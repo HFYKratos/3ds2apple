@@ -48,6 +48,6 @@
        game's SMDH cover (SkiaSharp; Avalonia already ships it, this pins the
        version for the headless Core project). -->
   <ItemGroup>
-    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
   </ItemGroup>
 </Project>
