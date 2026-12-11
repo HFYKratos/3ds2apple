@@ -132,6 +132,34 @@ struct GameViewDeviceMetrics: Equatable {
         )
     }
 
+    /// The same metrics built from one full-window view (its bounds and safe
+    /// area), with no window-scene lookup. The iPhone Duo fold probe caches
+    /// these during its layout pass (DuoFoldSource.swift); the screen size is
+    /// taken as the window size (the game runs full screen).
+    static func fromWindowView(size: CGSize, safeArea: UIEdgeInsets) -> GameViewDeviceMetrics {
+        let portraitSize = CGSize(width: min(size.width, size.height),
+                                  height: max(size.width, size.height))
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let insets = GameViewInsets(top: safeArea.top,
+                                    leading: safeArea.left,
+                                    bottom: safeArea.bottom,
+                                    trailing: safeArea.right)
+        if size.width > size.height {
+            return GameViewDeviceMetrics(
+                screenSize: portraitSize,
+                windowSize: portraitSize,
+                portraitInsets: portraitInsets(fromLandscape: insets, isPad: isPad),
+                landscapeInsets: insets
+            )
+        }
+        return GameViewDeviceMetrics(
+            screenSize: portraitSize,
+            windowSize: portraitSize,
+            portraitInsets: insets,
+            landscapeInsets: landscapeInsets(fromPortrait: insets, isPad: isPad)
+        )
+    }
+
     /// The unified picture stage in points for an orientation: the window
     /// content size (the physical screen on a full-screen phone window, the
     /// smaller window in iPad multitasking). Both skin and non-skin modes use

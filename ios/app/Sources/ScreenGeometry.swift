@@ -304,6 +304,17 @@ enum PresetScreenGeometry {
         integerScale: Bool
     ) -> (top: CGRect?, bottom: CGRect?, topSmall: CGRect?)? {
         let placement: CustomScreenPlacement
+        if let duo = settings.duoLayoutResult(for: orientation, stage: stage) {
+            // iPhone Duo layout: the same rectangles the presenter receives.
+            let viewports = CustomScreenGeometry.viewports(
+                available: stage,
+                placement: CustomScreenPlacement(duoLayout: duo, stage: stage),
+                rotation: rotation,
+                displayScale: displayScale,
+                integerScale: integerScale
+            )
+            return (top: viewports.top, bottom: viewports.bottom, topSmall: nil)
+        }
         switch orientation {
         case .landscape:
             if settings.landscapeScreenLayout == .custom {

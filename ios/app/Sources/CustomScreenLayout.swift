@@ -10,17 +10,16 @@
 //  stage shape is very different between them.
 //
 //  Where does this apply?
-//  - The readback (CGImage) path places the two screen images exactly at these
-//    rectangles; touch input on the lower screen keeps working because the same
-//    geometry reports its viewport (ScreenGeometry.swift's presenter geometry
-//    cannot do arbitrary rectangles: the upstream Zakuro presenter only knows
-//    its own five arrangements, see ios/app/README.md).
-//  - Because the Metal presenter cannot place one screen independently, a custom
-//    layout runs on the readback path: ROMSession skips the presenter while the
-//    custom layout is on, so both the picture and the touch mapping come from
-//    this single geometry. The tradeoff is documented in the Settings hint and
-//    in ios/app/README.md; extending the Zakuro presenter with a custom
-//    arrangement is the follow-up that removes it.
+//  - The Metal presenter draws a custom layout itself (ZK_LAYOUT_CUSTOM with the
+//    two normalised viewports from `presenterNormalisedViewports`, set through
+//    zk_presenter_set_custom_viewports), and touch on the lower screen maps
+//    through zk_present_custom_touch_map with the same rectangles; see ROMSession.
+//    AppSettings.usesReadbackPresentation has returned false since 0.1.6-beta2.
+//  - The readback (CGImage) path, used only when no presenter can be made on a
+//    device (and by -previewGameView), places the two screen images exactly at
+//    these rectangles with the same geometry, so both paths agree.
+//  - The iPhone Duo layout (DuoLayoutEngine.swift) feeds its rectangles through
+//    the same placement (`CustomScreenPlacement(duoLayout:stage:)`).
 //
 //  Rotation, integer scaling and the aspect setting are honoured by
 //  `CustomScreenGeometry.viewports`: the whole container is turned with the
@@ -629,6 +628,25 @@ enum ScreenKind: Hashable {
     case upper
     case lower
 }
+// MARK: - iPhone Duo layout
+
+extension CustomScreenPlacement {
+    /// The iPhone Duo engine's two rectangles as a custom placement normalised
+    /// to the picture stage (the presenter's custom viewports, the custom touch
+    /// map and the readback fallback all read this one value). The engine ran
+    /// in the stage's own points, so the fractions are exact; no clamping.
+    init(duoLayout: DuoLayoutResult, stage: CGSize) {
+        let rects = duoLayout.normalisedRects()
+        self.init(top: ScreenRect(x: rects.top.x, y: rects.top.y,
+                                  width: rects.top.width, height: rects.top.height),
+                  bottom: ScreenRect(x: rects.bottom.x, y: rects.bottom.y,
+                                     width: rects.bottom.width, height: rects.bottom.height),
+                  showsTop: true,
+                  showsBottom: true,
+                  keepsNativeAspect: true)
+    }
+}
+
 // MARK: - Large screen with the small screen at a chosen place (0.5.0-beta1)
 
 extension CustomScreenPlacement {

@@ -348,15 +348,24 @@ struct ContentView: View {
     /// in this direction: the presentation values below must not be overridden
     /// from Settings, menus or per-app overrides (design D5/D9). GameView's
     /// syncPresentedLayout uses the same rule.
+    /// The iPhone Duo layout pins the screen rectangles exactly like a
+    /// skin, so the user's custom placement is not pushed while it is active.
     private var isSkinScreenLayoutPinned: Bool {
-        settings.isSkinArtworkActive(for: sessionLayoutOrientation)
+        DuoSessionGuard.screenLayoutPinned(
+            duoActive: settings.isDuoLayoutActive(for: sessionLayoutOrientation),
+            skinArtworkActive: settings.isSkinArtworkActive(for: sessionLayoutOrientation)
+        )
     }
 
+    /// Upright while the Duo layout is active (its panes hold the upright
+    /// 5:3 / 4:3 pictures), the skin's rotation while a skin owns the picture.
     private func sessionScreenRotation(titleID: String?) -> ScreenRotation {
-        if let skin = settings.skinPresentationOverride(for: sessionLayoutOrientation) {
-            return skin.rotation
-        }
-        return settings.effectiveScreenRotation(titleID: titleID)
+        DuoSessionGuard.rotation(
+            duoActive: settings.isDuoLayoutActive(for: sessionLayoutOrientation),
+            upright: ScreenRotation.upright,
+            skin: settings.skinPresentationOverride(for: sessionLayoutOrientation)?.rotation,
+            user: settings.effectiveScreenRotation(titleID: titleID)
+        )
     }
 
     private func sessionIntegerScale(titleID: String?) -> Bool {

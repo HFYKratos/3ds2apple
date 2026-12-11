@@ -46,6 +46,9 @@ import UIKit
 struct GameView: View {
     @ObservedObject var model: ROMSession
     @ObservedObject var settings: AppSettings
+    /// iPhone Duo fold state (hinge + reserved regions, or the launch-argument
+    /// override); a change re-derives the screen rectangles and the controls.
+    @ObservedObject private var duoFold = DuoFoldCoordinator.shared
 
     @Environment(\.displayScale) private var displayScale
     /// Scene phase for the multi-tasking privacy cover: while the app is not
@@ -80,6 +83,9 @@ struct GameView: View {
     /// The point size `screenStage` currently reports (the safe-area game-view
     /// box, or the whole screen while skin artwork expands the stage).
     @State private var screenStageSize: CGSize = .zero
+    /// Bounded re-sync while the Duo inputs are mid-change; cancelled when the
+    /// game view goes away.
+    @State private var duoResync = DuoSettleRetry()
 
     private let topScreen = ZakuroScreen(which: 0)
     private let bottomScreen = ZakuroScreen(which: 1)
@@ -175,6 +181,7 @@ struct GameView: View {
                 }
             }
             .onAppear {
+                duoResync.resume()
                 model.onHotkey = { action in
                     handleHotkey(action)
                 }
@@ -228,7 +235,30 @@ struct GameView: View {
             .onChange(of: settings.showTouchControls) { shown in
                 // The user turned the app's controls on manually: the next skin
                 // deselection must not "restore" them again.
-                if shown { autoHiddenControlsForSkin = false }
+                if shown {
+                    autoHiddenControlsForSkin = false
+                    settings.duoControlsHiddenByUser = false
+                } else if settings.isDuoLayoutActive(for: presentationOrientation(isLandscape)) {
+                    // Hidden by the user while the Duo layout is active (the
+                    // skin auto-hide never runs then: the skin is off).
+                    settings.duoControlsHiddenByUser = true
+                }
+                // The Duo layout gives the touch screen the whole lower pane
+                // while the controls are hidden.
+                syncPresentedLayout(isLandscape)
+            }
+            .onChange(of: settings.duoLayout) { _ in
+                syncPresentedLayout(isLandscape)
+            }
+            // The fold handler exists only while the setting is Auto (Off
+            // subscribes to nothing). A fold/region/metrics change only
+            // re-derives the viewports (the presenter is never torn down);
+            // held touches are released only when the applied Duo layout
+            // really changes (syncPresentedLayout), never on a plain rotation.
+            .onReceive(duoFoldUpdates) { _ in
+                DispatchQueue.main.async {
+                    syncPresentedLayout(currentLayoutIsLandscape)
+                }
             }
             .onChange(of: settings.customScreenLayout) { _ in
                 syncPresentedLayout(isLandscape)
@@ -278,6 +308,7 @@ struct GameView: View {
                 }
             }
             .onDisappear {
+                duoResync.cancel()
                 model.onHotkey = nil
                 model.onMappingHotkey = nil
                 UIDevice.current.endGeneratingDeviceOrientationNotifications()
@@ -349,6 +380,18 @@ struct GameView: View {
         let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
         let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
         return ZStack {
+            // iPhone Duo: a transparent full-window probe that hosts the hinge
+            // interaction and reads the division/occlusion regions in the
+            // stage's own coordinates (DuoFoldSource.swift). Never hit-tested.
+            // Only while the setting is Auto; Off has no probe, no hinge
+            // interaction and no region queries (the stock view tree).
+            if settings.duoLayout == .auto {
+                DuoFoldProbe()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
             // 0.5.1 beta6 skin renderer: the picture stage first (its Metal layer
             // is opaque, so it must be the bottom-most skin layer). The skin
             // background is drawn ABOVE the stage: a normal skin punches the two
@@ -595,7 +638,18 @@ struct GameView: View {
     }
 
     /// The picture area: the whole game view, plain black, with no card styling.
+    /// The picture stage. Setting Off: exactly the stock stage. Auto: the Duo
+    /// stage below.
+    @ViewBuilder
     private func screenStage(isLandscape: Bool) -> some View {
+        if settings.duoLayout == .auto {
+            duoScreenStage(isLandscape: isLandscape)
+        } else {
+            stockScreenStage(isLandscape: isLandscape)
+        }
+    }
+
+    private func stockScreenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
             let skinArtwork = isSkinArtworkActive(isLandscape)
             // 0.5.3 Plan A: the picture box is the same unified stage in both
@@ -622,6 +676,81 @@ struct GameView: View {
         // that space).
         .ignoresSafeArea()
         .accessibilityIdentifier("screens-area")
+    }
+
+    /// iPhone Duo: the stock stage with its content wrapped in
+    /// DuoRelayout, so an applied Duo layout change re-lays out the pictures in
+    /// place (same view identity, no .id): the Metal view is never re-parented
+    /// or recreated; only the frames change, and the presenter viewports are
+    /// set by syncPresentedLayout through the existing viewport path.
+    ///
+    /// The stage size comes from duoStage (the probe-cached window metrics,
+    /// else the reader's own size), never from GameViewDeviceMetrics.current()
+    /// during the view update: that reads the UIKit window's bounds and safe
+    /// area, and in the simulator the stock stage logs
+    /// "[com.apple.attributegraph:error] Cycle detected through attribute" at
+    /// launch. After that cycle SwiftUI did not re-evaluate the stage's
+    /// content for a fold change.
+    private func duoScreenStage(isLandscape: Bool) -> some View {
+        GeometryReader { geometry in
+            let measured = geometry.size
+            DuoRelayout {
+                screenContent(available: duoStage(isLandscape, measured: measured), isLandscape: isLandscape)
+            }
+            .onAppear { updateScreenStageSize(measured) }
+            .onChange(of: geometry.size) { updateScreenStageSize($0) }
+        }
+        .background(Color.black)
+        .ignoresSafeArea()
+        .accessibilityIdentifier("screens-area")
+    }
+
+    /// Where a Duo layout can apply (the probe reports a division, this
+    /// device reported a fold and the window is inner-display sized, or the
+    /// window has the outer display's size): the stage without a UIKit query,
+    /// from the window metrics the fold probe cached from its own bounds (else
+    /// the reader's measured size, before the probe's first layout pass).
+    /// The outer display is included before its first hinge report: a stock
+    /// stage read there stops SwiftUI from re-evaluating the pictures, and
+    /// the closed layout then moved only the controls. Everywhere else
+    /// (ordinary iPhones, iPads) the stock stage, presentationStage, unchanged.
+    private func duoStage(_ isLandscape: Bool, measured: CGSize) -> CGSize {
+        let orientation = presentationOrientation(isLandscape)
+        let coordinator = DuoFoldCoordinator.shared
+        if let metrics = coordinator.metrics,
+           coordinator.isDuoCandidate(windowSize: metrics.windowSize)
+            || DuoLayoutEngine.isOuterDisplaySized(metrics.windowSize) {
+            let stage = metrics.stagePointSize(for: orientation)
+            return stage.width >= 1 && stage.height >= 1 ? stage : measured
+        }
+        if coordinator.metrics == nil,
+           DuoLayoutEngine.isInnerDisplaySized(measured) || DuoLayoutEngine.isOuterDisplaySized(measured) {
+            return measured
+        }
+        return presentationStage(isLandscape)
+    }
+
+    /// The fold/metrics updates GameView listens to; nothing while Off.
+    private var duoFoldUpdates: AnyPublisher<Int, Never> {
+        guard settings.duoLayout == .auto else { return Empty().eraseToAnyPublisher() }
+        return duoFold.$revision.dropFirst().eraseToAnyPublisher()
+    }
+
+    /// Whether the app's own controls are shown in this direction. Stock:
+    /// the "Show virtual controls" switch. While the Duo layout is active a
+    /// selected skin is suppressed, so controls hidden only for that skin come
+    /// back as the Duo default controls (unless the user hid them under Duo).
+    private func appControlsShown(_ isLandscape: Bool) -> Bool {
+        let orientation = presentationOrientation(isLandscape)
+        guard !settings.showTouchControls, settings.duoLayout == .auto else {
+            return settings.showTouchControls
+        }
+        return DuoSessionGuard.controlsVisible(
+            showTouchControls: false,
+            duoActive: settings.isDuoLayoutActive(for: orientation),
+            skinSelected: settings.storedSkinIdentifier(for: orientation) != nil,
+            hiddenByUserUnderDuo: settings.duoControlsHiddenByUser
+        )
     }
 
     /// Keeps the stage size the presentation values are derived from. The first
@@ -657,15 +786,35 @@ struct GameView: View {
     /// The full-screen floating on-screen controls. They take no layout space, so
     /// hiding them never moves the picture. `skippedElements` is passed through
     /// while skin artwork draws those controls itself (P1-B).
+    /// The on-screen controls. Setting Auto: wrapped in DuoRelayout so the Duo
+    /// control profile follows each applied Duo layout in place. Off: the
+    /// stock controls.
+    @ViewBuilder
     private func controlsOverlay(isLandscape: Bool,
                                  skippedElements: Set<ControlElement> = [],
                                  profile: ControlLayoutProfile? = nil) -> some View {
+        if settings.duoLayout == .auto {
+            DuoRelayout {
+                controlsLayer(isLandscape: isLandscape, skippedElements: skippedElements, profile: profile)
+            }
+        } else {
+            controlsLayer(isLandscape: isLandscape, skippedElements: skippedElements, profile: profile)
+        }
+    }
+
+    private func controlsLayer(isLandscape: Bool,
+                               skippedElements: Set<ControlElement>,
+                               profile: ControlLayoutProfile?) -> some View {
         // Turning "Show virtual controls" off hides every button except the
         // Settings button: it stays in its HOME slot and keeps opening the
         // in-game menu. While the menu is paused the whole layer stays hidden.
-        let settingsOnly = !settings.showTouchControls
+        let shown = appControlsShown(isLandscape)
+        let settingsOnly = !shown
+        let showsControls = shown && !model.isPaused
+        let duoProfile = profile == nil ? duoControlsProfile(isLandscape: isLandscape) : nil
         return VirtualControlsView(
-            profile: profile ?? settings.controlLayout(for: isLandscape ? .landscape : .portrait),
+            profile: profile ?? duoProfile
+                ?? settings.controlLayout(for: isLandscape ? .landscape : .portrait),
             opacityScale: settings.controlsBackgroundOpacity,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             highContrast: settings.effectiveControlAppearance(titleID: presentationTitleID) == .highContrast,
@@ -684,12 +833,44 @@ struct GameView: View {
             onSettings: { openInGameMenu() },
             fastForwardActive: fastForwardToggled,
             showsOnlySettings: settingsOnly,
-            skippedElements: skippedElements
+            skippedElements: skippedElements,
+            circularFaceButtons: duoProfile != nil,
+            angularDpadReach: duoProfile == nil ? nil : (duoDpadReach(isLandscape: isLandscape) ?? .zero)
         )
         .ignoresSafeArea()
-        .opacity(showsTouchControls ? 1 : (settingsOnly && !model.isPaused ? 1 : 0))
-        .allowsHitTesting(showsTouchControls || (settingsOnly && !model.isPaused))
+        .opacity(showsControls ? 1 : (settingsOnly && !model.isPaused ? 1 : 0))
+        .allowsHitTesting(showsControls || (settingsOnly && !model.isPaused))
         .accessibilityIdentifier("touch-controls-overlay")
+    }
+
+    /// The Duo default controls for the current fold layout (the engine's
+    /// control zones), or nil when the Duo layout is not active. The user's
+    /// saved control layouts are never touched.
+    private func duoControlsProfile(isLandscape: Bool) -> ControlLayoutProfile? {
+        // Stage and insets both come from the metrics the fold probe cached
+        // from its own bounds (one source for the engine input).
+        let orientation = presentationOrientation(isLandscape)
+        guard settings.duoLayout == .auto,
+              let metrics = DuoFoldCoordinator.shared.metrics,
+              let duo = settings.duoLayoutResult(for: orientation,
+                                                 stage: metrics.stagePointSize(for: orientation)) else {
+            return nil
+        }
+        return ControlLayoutProfile.duoDefault(for: duo)
+    }
+
+    /// How far the Duo D-pad's touch zone reaches past the drawn D-pad on
+    /// each side (the same layout as duoControlsProfile), or nil when the Duo
+    /// layout is not active.
+    private func duoDpadReach(isLandscape: Bool) -> DuoInsets? {
+        let orientation = presentationOrientation(isLandscape)
+        guard settings.duoLayout == .auto,
+              let metrics = DuoFoldCoordinator.shared.metrics,
+              let duo = settings.duoLayoutResult(for: orientation,
+                                                 stage: metrics.stagePointSize(for: orientation)) else {
+            return nil
+        }
+        return DuoControlPlan.dpadTouchZone(for: duo, spots: DuoControlPlan.spots(for: duo))?.reach
     }
 
     /// The performance overlay plus the floating pause fallback. The overlay
@@ -765,6 +946,10 @@ struct GameView: View {
     /// A selected skin forces the picture presentation its rectangles were drawn
     /// for (design D5/D9); otherwise the user's settings apply.
     private func presentedScreenRotation(_ isLandscape: Bool) -> ScreenRotation {
+        // The Duo rectangles are the upright 5:3 / 4:3 pictures in fixed panes.
+        if settings.isDuoLayoutActive(for: presentationOrientation(isLandscape)) {
+            return .upright
+        }
         if let skin = settings.skinPresentationOverride(for: presentationOrientation(isLandscape)) {
             return skin.rotation
         }
@@ -791,6 +976,29 @@ struct GameView: View {
 
     private func syncPresentedLayout(_ isLandscape: Bool) {
         let orientation = presentationOrientation(isLandscape)
+        // While the Duo inputs are mid-change (new window size, regions not
+        // yet reported in it; or no first hinge report in this game view yet)
+        // apply and log nothing. The probe's next report or the first hinge
+        // report re-syncs; the timed retry (50 ms steps, at most 2 s) only
+        // covers a report that never comes (main-queue turns alone are too
+        // short for the first hinge report at launch). The retry stops when
+        // the game view goes away. If it runs out, the coordinator still never
+        // builds a layout from regions read in other bounds: it keeps the last
+        // applied layout for this stage, or the stock layout. Never true while
+        // the setting is Off.
+        if settings.duoLayout == .auto,
+           DuoFoldCoordinator.shared.isMidChange(stage: presentationStage(isLandscape)) {
+            if duoResync.shouldRetry() {
+                let retry = duoResync
+                DispatchQueue.main.asyncAfter(deadline: .now() + DuoSettleRetry.interval) {
+                    guard !retry.isCancelled else { return }
+                    syncPresentedLayout(currentLayoutIsLandscape)
+                }
+                return
+            }
+            if duoResync.isCancelled { return }
+        }
+        duoResync.settled()
         let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
         if model.screenLayout != layout {
             model.setScreenLayout(layout)
@@ -813,6 +1021,16 @@ struct GameView: View {
         let skinArtwork = isSkinArtworkActive(isLandscape)
         model.setCustomScreenStretch(skinArtwork)
         model.setCustomScreenPlacement(placement)
+        // One log line per applied Duo layout change (or the change back to
+        // the stock layout).
+        if DuoFoldCoordinator.shared.logApplied(
+            settings.duoLayoutResult(for: orientation, stage: stage),
+            path: model.displayPath.usesMetalLayer ? "presenter" : "readback"
+        ) {
+            // The Duo places moved, so release held touches. The stage and
+            // the controls re-lay out in place (DuoRelayout).
+            model.clearOverlayInput()
+        }
         if skinArtwork,
            let skinLayout = activeSkinArtworkLayout(isLandscape),
            skinLayout.screens?.hasFilters == true,
@@ -1018,6 +1236,11 @@ struct GameView: View {
     private func rotateScreensClockwise() {
         guard !isSkinScreenLayoutLocked else {
             showToast(L10n.tr("Screen layout and screen rotation are controlled by the active skin."))
+            return
+        }
+        // The Duo layout keeps the pictures upright in its fixed panes.
+        guard !settings.isDuoLayoutActive(for: GameViewDeviceMetrics.currentLayoutOrientation) else {
+            showToast(L10n.tr("Screen layout and screen rotation are controlled by the iPhone Duo layout."))
             return
         }
         if let titleID = presentationTitleID,

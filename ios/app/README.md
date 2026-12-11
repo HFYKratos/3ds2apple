@@ -840,6 +840,129 @@ hint sits above it and the empty area stays inert) saves the current direction's
     global, persist and default to all visible / 100%; the control profile
     archives are unchanged.
 
+### iPhone Duo layout
+
+Files: `Sources/DuoLayoutEngine.swift` (pure Swift, no UIKit: value types, the
+`DuoLayoutEngine.layout(_:)` rules, the Duo control plan and the `-duoFake*`
+argument parser), `Sources/DuoFoldSource.swift` (UIKit: the fold sources, the
+`DuoFoldCoordinator`, the probe view and the Duo control profile), host tests in
+`Tests/DuoLayoutTests` (`bash ios/app/Tests/DuoLayoutTests/run.sh`).
+
+- **Input.** Only while the setting is Auto, `UIKitDuoFoldSource` adds a
+  `UIHingeInteraction` to a transparent full-window probe view under the game
+  picture and reads that view's reserved regions of kind `.division` (with
+  `.includeInactive`) and `.occlusion`, on every layout pass and from
+  `updateConstraints` (which registers UIKit's automatic invalidation). The
+  interaction moves to each new game view's probe and leaves with it; each
+  game view holds its first layout until the hinge reports there (at most
+  1 s), so every game starts like the first. iOS 27.1+
+  and only with an SDK that has the API (`#if compiler(>=6.4)`, which stands in
+  for the iOS 27.1 SDK: build with Xcode 27.1 or later; a Swift 6.4 toolchain
+  with an older SDK is not supported); the iOS 16
+  deployment target is unchanged and older systems never report a fold. Active
+  occlusions are remembered per window size (the simulator stops reporting the
+  sensor area once the status bar is hidden); an inner-display window size that
+  never reported one (a rotation during a game) uses the simulator-measured
+  sensor rect (`DuoLayoutEngine.fallbackOcclusions`). Hinge status changes alone are
+  debounced 0.35 s; region and bounds changes apply on the next main-queue
+  turn, and nothing is applied or logged while the window has its new size but
+  the regions were read in the old one. The orientation is never locked.
+- **Re-layout without a rebuild.** A fold change never re-parents or recreates
+  the Metal view: the stage's picture content and the controls sit in
+  `DuoRelayout`, a small view that observes the coordinator's
+  `appliedRevision` and re-runs only its content (same identity, new frames);
+  the presenter viewports change through the existing viewport path. The Duo
+  stage takes its size from the probe-cached window metrics, not from
+  `GameViewDeviceMetrics.current()`: reading the UIKit window during the view
+  update makes SwiftUI log `[com.apple.attributegraph:error] Cycle detected
+  through attribute` at launch (the stock stage does too), and in the simulator
+  the Duo stage content was then not re-evaluated on a fold change. With the
+  cached size the launch logs no cycle and the stage follows every change. With
+  the setting Off the stock stage is unchanged. Switching Auto/Off during a game
+  swaps the stage view once (a settings change, not a fold change).
+- **Rules.** All Duo arrangements share one control plan: round A/B/X/Y
+  (6 pt apart on the diagonals), the Circle Pad above the D-pad in the left
+  column, A/B/X/Y in the right column with Start over Select and Settings
+  beside Select, a shoulder row (L, ZL | ZR, R) directly above the touch
+  screen, and the utility buttons in a centred row under it. Every control
+  keeps 10 pt from the screens, the division, occlusions, the edges and the
+  other controls. Figures below are for the inner display (669x951 pt) and the
+  outer display (466x678 pt).
+  - Fold across the screen (half open or flat), clamshell: 5:3 top screen
+    above the division and below any occlusion (622.5x373.5 at 23.3,82); the
+    shoulder row just under the division (y 505.5-539.5); a 4:3 touch screen
+    centred under it (363x272.3 at 153,549.5); Circle Pad 100 pt, D-pad
+    128 pt with its bottom level with the touch screen; face buttons 51.6 pt;
+    C-stick 60 pt bottom right.
+  - Fold down the middle, half open: book, top screen in the left page and
+    touch screen in the right page, 12 pt off the division and off the
+    window's left and right edges, clear of occlusions (a camera in a page
+    ends that page's width), each centred in its page at one height, controls
+    12 pt under the screens, the whole block centred vertically.
+  - Fold down the middle, flat: the top screen takes the upper part
+    (600x360 at 133.5,0; 620 and 610 pt do not leave room for the full-size
+    D-pad and C-stick), the touch screen is centred under it (356x267 at
+    255.5,368), and the control columns sit beside the touch screen; the
+    utility buttons join the shoulder row because the touch screen reaches the
+    bottom safe edge. Circle Pad 91.5 pt, D-pad 128 pt below and inward of it,
+    face buttons 54 pt; nothing reaches the camera at x 867.
+  - Closed, portrait outer display (only with the setting Auto and a reported
+    closed hinge): top screen full width under the camera (466x279.6 at 0,82),
+    touch screen 215.9x161.9 at 125.1,415.6, face buttons 40 pt, Circle Pad
+    97.3 pt, D-pad 105 pt, C-stick 42.4 pt in the right column. The outer
+    display reports its camera both as an occlusion and as a full-height
+    84 pt right safe-area inset; the engine treats that inset as the camera's
+    top corner only, so the screens keep the full 466 pt width. The stage size
+    on the outer display comes from the probe, as on the inner display, so the
+    pictures and the controls always come from one layout result. Closed
+    landscape keeps the stock layout.
+  - An unknown hinge without a division, or no division on a window that is
+    not inner-display sized: no Duo layout (the stock layout, nothing paused).
+    An unknown hinge with a division still gets the Duo layout for that
+    division. Every screen avoids every occlusion rect. Swap screens only
+    trades the pictures between the two places.
+- **D-pad.** In the Duo profile the D-pad takes touches on its whole drawn
+  square plus up to 12 pt on each side, stopping 4 pt short of any other
+  control, a screen, an occlusion or the window edge.
+  `DuoDpadMapping.direction` (pure, unit tested) maps the touch angle from the
+  centre: dead zone 18% of the radius, 60 deg sectors for up/down/left/right
+  and 30 deg sectors for the diagonals (a diagonal presses both directions; an
+  exact sector edge counts as the cardinal direction). A touch that starts on
+  the pad keeps steering by angle until it lifts, even far past the edge.
+  Face buttons are drawn and hit-tested as circles in the Duo profile only;
+  with the setting Off the stock controls and their hit testing are unchanged.
+- **Hook.** `AppSettings.effectiveCustomScreenPlacement(for:stage:)` returns the
+  engine's rectangles normalised to the picture stage first (precedence: Duo >
+  Large screen preset > skin outputFrames > custom layout), and
+  `effectiveScreenLayout` reports `.custom`, so the GPU presenter gets them via
+  `zk_presenter_set_custom_viewports` and touch via `zk_present_custom_touch_map`.
+  `PresetScreenGeometry.readbackViewports` (readback fallback, `-previewGameView`,
+  the editors) uses the same rectangles. A skin's artwork is not shown while the
+  Duo layout is active. The on-screen controls use a Duo default profile built
+  from the engine's control zones; saved control layouts are not changed. While
+  the Duo layout is active the session gets no user rotation or saved custom
+  placement (the skin lock), and controls hidden only for a selected skin are
+  shown as the Duo controls. On a fold change the game view is not rebuilt: a
+  layout revision re-lays out the picture stage and the controls in place and
+  only the presenter viewports change.
+- **Setting.** `UI.duoLayout` = `auto` (default) / `off`, in Settings -> Layout
+  (`settings-duo-layout`) and the in-game menu (`menu-duo-layout`). Off is the
+  stock layout exactly.
+- **Log.** One line per applied change:
+  `[3ds2apple] duo layout <posture> top=x,y,w,h bottom=x,y,w,h band=<rect|none> occlusion=<rect;rect|none> hinge=<degrees|unknown> path=<presenter|readback>`,
+  plus `duo hinge: <status> angle <deg> deg` and `duo regions: ...` (raw regions,
+  once per change). Devices that never report a hinge or a division (other
+  iPhones, iPads) log none of these; the probe and the hinge interaction are
+  still installed while the setting is Auto.
+- **Simulator arguments.** `-duoFakeFold closed|half|flat|unknown` replaces the
+  hinge (a 40 pt division at mid-height, or mid-width in landscape),
+  `-duoFakeDivision x,y,w,h|none` sets the division frame in points or drops it
+  (a 0 pt band at the mid-line is used then), and `-duoFakeInner 1`
+  treats the current window as the inner display. On the Duo simulator's outer
+  display (466x678 pt) the engine still lays out in the real window, so such
+  screenshots are outer-display stand-ins. Example:
+  `xcrun simctl launch <udid> com.kratos.3ds2apple -previewGameView -duoFakeFold half -duoFakeInner 1`.
+
 ## Performance settings
 
 | Setting | Values | Behaviour |

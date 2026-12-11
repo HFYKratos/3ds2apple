@@ -82,6 +82,16 @@ struct VirtualControlsView: View {
     /// the skin does not draw are left here as fill-ins. Default empty: the full
     /// overlay, exactly as before.
     var skippedElements: Set<ControlElement> = []
+    /// Draw and hit-test A/B/X/Y as circles (the iPhone Duo profile, whose
+    /// diamond puts diagonal neighbours closer than a square frame allows).
+    /// Default false: the rounded squares, exactly as before.
+    var circularFaceButtons: Bool = false
+    /// The iPhone Duo D-pad: when set, the D-pad takes touches on its whole
+    /// square grown by these insets (points, from DuoControlPlan's touch
+    /// zone) and maps them by angle to eight directions (DuoDpadMapping).
+    /// Default nil: the cross-shaped touch area and four directions, exactly
+    /// as before.
+    var angularDpadReach: DuoInsets? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -135,7 +145,8 @@ struct VirtualControlsView: View {
                                 diameter: group.diameter,
                                 opacity: opacity,
                                 haptics: haptics,
-                                highContrast: highContrast) { element, pressed in
+                                highContrast: highContrast,
+                                angularReach: angularDpadReach) { element, pressed in
             if let bit = element.buttonBit {
                 onButton(bit, pressed)
             }
@@ -259,7 +270,9 @@ struct VirtualControlsView: View {
                 cornerFactor: CGFloat(element.shapeCornerFactor),
                 opacity: opacity,
                 haptics: haptics,
-                highContrast: highContrast
+                highContrast: highContrast,
+                circular: circularFaceButtons
+                    && DuoControlPlan.circularFaceKeys.contains(element.rawValue)
             ) { pressed in
                 onButton(bit, pressed)
             }
@@ -289,6 +302,8 @@ private struct OverlayButtonControl: View {
     let highContrast: Bool
     /// Toggled buttons (Fast-forward) draw their active background.
     var isActive: Bool = false
+    /// Drawn and hit-tested as a circle instead of a rounded square.
+    var circular: Bool = false
     let onButton: (Bool) -> Void
 
     @State private var isPressed = false
@@ -309,18 +324,29 @@ private struct OverlayButtonControl: View {
             .foregroundColor(.white.opacity(highContrast ? 1.0 : (isPressed ? 1.0 : 0.92)))
             .frame(width: width, height: height)
             .background(
-                RoundedRectangle(cornerRadius: min(width, height) * 0.42, style: .continuous)
-                    .fill(backgroundFill)
+                Group {
+                    if circular {
+                        Circle().fill(backgroundFill)
+                    } else {
+                        RoundedRectangle(cornerRadius: min(width, height) * 0.42, style: .continuous)
+                            .fill(backgroundFill)
+                    }
+                }
             )
             .overlay(
-                RoundedRectangle(cornerRadius: min(width, height) * 0.42, style: .continuous)
-                    .strokeBorder(Color.white.opacity(highContrast ? 0.95 : (isPressed ? 0.55 : 0.25)),
-                                  lineWidth: highContrast ? 2 : 1)
+                Group {
+                    if circular {
+                        Circle().strokeBorder(borderColor, lineWidth: highContrast ? 2 : 1)
+                    } else {
+                        RoundedRectangle(cornerRadius: min(width, height) * 0.42, style: .continuous)
+                            .strokeBorder(borderColor, lineWidth: highContrast ? 2 : 1)
+                    }
+                }
             )
             .scaleEffect(isPressed ? 0.94 : 1.0)
             .animation(.easeOut(duration: 0.08), value: isPressed)
             .opacity(opacity)
-            .contentShape(Rectangle())
+            .contentShape(OverlayButtonHitShape(circular: circular))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in
@@ -338,6 +364,10 @@ private struct OverlayButtonControl: View {
             )
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(identifier)
+    }
+
+    private var borderColor: Color {
+        Color.white.opacity(highContrast ? 0.95 : (isPressed ? 0.55 : 0.25))
     }
 
     private var fontSize: CGFloat {
@@ -526,22 +556,29 @@ struct DpadCrossShape: Shape {
 /// over the arms reports one direction at a time; sliding from one arm to
 /// another releases the old bit and presses the new one, and releasing the
 /// gesture releases everything.
+///
+/// With `angularReach` set (the iPhone Duo profile) the whole square plus
+/// that reach takes touches, and the touch angle picks one of eight
+/// directions (a diagonal presses two bits), see DuoDpadMapping.
 private struct DpadCrossControl: View {
     let center: CGPoint
     let diameter: CGFloat
     let opacity: Double
     let haptics: Bool
     let highContrast: Bool
+    var angularReach: DuoInsets? = nil
     let onPress: (ControlElement, Bool) -> Void
 
-    @State private var direction: ControlElement?
+    @State private var pressed: Set<ControlElement> = []
 
     private static let directions: [ControlElement] = ControlLayoutProfile.dpadDirections
 
     private var span: CGFloat { diameter * 2 }
 
     var body: some View {
-        let localCenter = CGPoint(x: span / 2, y: span / 2)
+        let reach = angularReach ?? .zero
+        let drawnCenter = CGPoint(x: span / 2, y: span / 2)
+        let localCenter = CGPoint(x: reach.left + span / 2, y: reach.top + span / 2)
         ZStack {
             DpadCrossShape()
                 .fill(
@@ -553,62 +590,75 @@ private struct DpadCrossControl: View {
                     )
                 )
             DpadCrossShape()
-                .stroke(Color.white.opacity(highContrast ? 0.95 : (direction == nil ? 0.28 : 0.46)),
+                .stroke(Color.white.opacity(highContrast ? 0.95 : (pressed.isEmpty ? 0.28 : 0.46)),
                         lineWidth: highContrast ? 2 : 1)
-            if let direction {
+            ForEach(Self.directions.filter { pressed.contains($0) }, id: \.self) { direction in
                 Circle()
                     .fill(Color.white.opacity(0.18))
                     .frame(width: diameter * 0.62, height: diameter * 0.62)
-                    .position(arrowPosition(for: direction, localCenter: localCenter))
+                    .position(arrowPosition(for: direction, localCenter: drawnCenter))
             }
             ForEach(Self.directions, id: \.self) { element in
                 Text(element.symbol)
                     .font(.system(size: max(min(diameter * 0.24, 18), 9),
                                   weight: .semibold, design: .rounded))
-                    .foregroundColor(direction == nil || direction == element
+                    .foregroundColor(pressed.isEmpty || pressed.contains(element)
                                      ? .white.opacity(highContrast ? 1.0 : 0.92)
                                      : .white.opacity(highContrast ? 0.70 : 0.38))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .position(arrowPosition(for: element, localCenter: localCenter))
+                    .position(arrowPosition(for: element, localCenter: drawnCenter))
             }
         }
         .frame(width: span, height: span)
         .opacity(opacity)
-        .contentShape(DpadCrossShape())
+        .padding(EdgeInsets(top: reach.top, leading: reach.left, bottom: reach.bottom, trailing: reach.right))
+        .contentShape(DpadHitShape(square: angularReach != nil, reach: reach))
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    let newDirection = direction(at: value.location, localCenter: localCenter)
-                    guard newDirection != direction else { return }
-                    if let old = direction, let bit = old.buttonBit {
+                    // The gesture keeps reporting after the finger leaves the
+                    // pad, so a slide past the edge keeps steering until lift.
+                    let next = directions(at: value.location, localCenter: localCenter)
+                    guard next != pressed else { return }
+                    for old in Self.directions where pressed.contains(old) && !next.contains(old) {
                         onPress(old, false)
                     }
-                    if let newDirection, let bit = newDirection.buttonBit {
-                        direction = newDirection
-                        if haptics {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
-                        onPress(newDirection, true)
-                    } else {
-                        direction = nil
+                    let added = Self.directions.filter { next.contains($0) && !pressed.contains($0) }
+                    pressed = next
+                    if !added.isEmpty, haptics {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
+                    for element in added { onPress(element, true) }
                 }
                 .onEnded { _ in
-                    if let old = direction, let bit = old.buttonBit {
+                    for old in Self.directions where pressed.contains(old) {
                         onPress(old, false)
                     }
-                    direction = nil
+                    pressed = []
                 }
         )
-        .position(center)
+        .position(x: center.x + (reach.right - reach.left) / 2, y: center.y + (reach.bottom - reach.top) / 2)
         .accessibilityLabel(L10n.tr("D-pad"))
         .accessibilityIdentifier("dpad-cross")
     }
 
-    private func direction(at location: CGPoint, localCenter: CGPoint) -> ControlElement? {
+    private func directions(at location: CGPoint, localCenter: CGPoint) -> Set<ControlElement> {
         let dx = location.x - localCenter.x
         let dy = location.y - localCenter.y
+        if angularReach != nil {
+            let mapped = DuoDpadMapping.direction(dx: dx, dy: dy, radius: span / 2)
+            var result: Set<ControlElement> = []
+            if mapped.contains(.up) { result.insert(.dpadUp) }
+            if mapped.contains(.down) { result.insert(.dpadDown) }
+            if mapped.contains(.left) { result.insert(.dpadLeft) }
+            if mapped.contains(.right) { result.insert(.dpadRight) }
+            return result
+        }
+        return direction(dx: dx, dy: dy).map { [$0] } ?? []
+    }
+
+    private func direction(dx: CGFloat, dy: CGFloat) -> ControlElement? {
         // The middle of the cross is neutral; the arms report their direction.
         if abs(dx) < diameter * 0.18 && abs(dy) < diameter * 0.18 {
             return nil
@@ -628,5 +678,31 @@ private struct DpadCrossControl: View {
         case .dpadRight: return CGPoint(x: localCenter.x + offset, y: localCenter.y)
         default: return localCenter
         }
+    }
+}
+
+/// The D-pad's touch area: the cross (stock), or the whole square plus the
+/// reach around it (the iPhone Duo profile).
+private struct DpadHitShape: Shape {
+    let square: Bool
+    let reach: DuoInsets
+
+    func path(in rect: CGRect) -> Path {
+        if square { return Path(rect) }
+        let drawn = CGRect(x: rect.minX + reach.left, y: rect.minY + reach.top,
+                           width: rect.width - reach.left - reach.right,
+                           height: rect.height - reach.top - reach.bottom)
+        return DpadCrossShape().path(in: drawn)
+    }
+}
+
+/// The touch area of an overlay button: its whole frame, or the inscribed
+/// circle for a circular button (a touch outside the circle reaches the
+/// control behind it).
+private struct OverlayButtonHitShape: Shape {
+    let circular: Bool
+
+    func path(in rect: CGRect) -> Path {
+        circular ? Path(ellipseIn: rect) : Path(rect)
     }
 }
