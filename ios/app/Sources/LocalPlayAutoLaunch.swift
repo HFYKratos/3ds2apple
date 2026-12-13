@@ -125,6 +125,12 @@ struct LocalPlayAutoPresenter: View {
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
+            .onAppear {
+                // task-74: raw TCP probe auto flags (-tcpProbeServer/-tcpProbeClient)
+                // run at launch, independent of the diagnostic page/section
+                // being scrolled into view. Idempotent inside the runtime.
+                RawTCPProbeRuntime.shared.startAutoRunIfRequested()
+            }
             .sheet(isPresented: $isPresented) {
                 NavigationStack {
                     // task-38: the P2P spike has its own headless run

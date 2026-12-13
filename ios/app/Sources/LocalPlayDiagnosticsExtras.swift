@@ -41,6 +41,8 @@ struct LocalPlayDiagnosticsPage: View {
 
     var body: some View {
         Form {
+            RawTCPProbeSection()
+
             Section {
                 if coordinator.localIPv4Addresses.isEmpty {
                     Text("No LAN IPv4 address. Connect this device to Wi-Fi or a hotspot.")
@@ -180,8 +182,6 @@ struct LocalPlayDiagnosticsPage: View {
                         .accessibilityIdentifier("room-error")
                 }
             }
-
-            RawTCPProbeSection()
 
             Section {
                 Button("Leave room", role: .destructive) {
@@ -507,6 +507,7 @@ final class RawTCPProbeRuntime: ObservableObject {
     @Published private(set) var log = ""
     private var listenFD: Int32 = -1
     private var acceptCount = 0
+    private var autoStarted = false
 
     private func appendLog(_ line: String) {
         DispatchQueue.main.async {
@@ -722,6 +723,8 @@ final class RawTCPProbeRuntime: ObservableObject {
     }
 
     func startAutoRunIfRequested() {
+        guard !autoStarted else { return }
+        autoStarted = true
         let args = CommandLine.arguments
         if let index = args.firstIndex(of: "-tcpProbeServer"), index + 1 < args.count {
             appendLog("auto: tcpProbeServer \(args[index + 1])")
