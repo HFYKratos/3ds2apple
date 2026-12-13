@@ -10,6 +10,12 @@
 //! same process joins it over loopback), another device joins it by
 //! `address` (IP:port).
 //!
+//! 0.6.1 adds a separate **candidate relay** (task-46): a room listener with no
+//! `Connection` and no `Link`, started for Bonjour discovery/election. A
+//! candidate is not a room session: `zk_room_leave` leaves the session only and
+//! `zk_relay_stop` owns the listener. Only a successful `zk_room_join` (to the
+//! elected peer or this relay's loopback address) hands a Link to UDS.
+//!
 //! Product behaviour: a normal launch never calls these functions, so no load
 //! attaches a room and every UDS call keeps the 0.6.0 answer (`WIRELESS_OFF`,
 //! like a console with wireless switched off). Opening or joining a room is
@@ -35,8 +41,17 @@
 //!  "members":[{"nickname":"…","game":"…","mac":"02:5A:4B:00:00:01"}],
 //!  "error":{"kind":"none|permissionDenied|unreachable|timeout|refusedVersion|refusedPassword|refusedFull|refusedNickname|badAddress|portInUse|roomLost|internal","message":"…"},
 //!  "elapsedMs":0,
+//!  "relay":{"running":false,"port":0,"name":"","passwordRequired":false,
+//!           "hasMembers":false,"members":0,"owned":false,"hostFlag":false},
 //!  "echo":{"sent":0,"received":0,"verified":0,"bytes":0}}
 //! ```
+//!
+//! `relay` is additive schema-2 data (task-46): `running`/`owned` mean this
+//! process owns the listener; `hasMembers`/`members` are the relay's current
+//! member count; `hostFlag` is runtime-derived (this process is connected to
+//! this relay over loopback) and is not the discovery layer's host/standby
+//! candidate intent. A relay-only status has `state=off`, no Link, and leaves
+//! UDS at `WIRELESS_OFF`.
 //!
 //! `error.kind` is the structured classification the page localises; `message`
 //! is diagnostic text for logs only. The echo helpers are diagnostic-only
@@ -235,6 +250,59 @@ enum State {
 /// without a const `Instant`.
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
+/// A candidate relay this process offers to the LAN election (task-46).
+///
+/// Unlike the manual `zk_room_host` session, a relay is just a room listener:
+/// it has no `Connection`, no `Link`, and never enters `System.room`. The
+/// Local Play discovery/election layer starts it on every device, publishes it
+/// with Bonjour, and later calls `zk_room_join` with either the elected peer
+/// address or this relay's loopback address. `zk_room_leave` leaves the
+/// session only; `zk_relay_stop` owns the listener's lifetime.
+struct Relay {
+    server: Server,
+    room_name: String,
+    password_required: bool,
+}
+
+/// The process-wide candidate relay, or none. Kept separate from `SESSION`
+/// so starting a candidate can never hand a room to a title by itself.
+static RELAY: Mutex<Option<Relay>> = Mutex::new(None);
+
+/// A read-only snapshot used to build the status JSON without holding the
+/// relay lock while the session lock is taken.
+#[derive(Clone)]
+struct RelayView {
+    port: u16,
+    room_name: String,
+    password_required: bool,
+    members: usize,
+}
+
+/// Runs `f` on the relay slot, recovering a poisoned lock (no panic across FFI).
+fn with_relay<T>(f: impl FnOnce(&mut Option<Relay>) -> T) -> T {
+    match RELAY.lock() {
+        Ok(mut slot) => f(&mut slot),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+/// Snapshots the candidate relay (and its member count) for status/UI.
+fn relay_snapshot() -> Option<RelayView> {
+    with_relay(|slot| {
+        slot.as_ref().map(|relay| RelayView {
+            port: relay.server.port(),
+            room_name: relay.room_name.clone(),
+            password_required: relay.password_required,
+            members: relay.server.members().len(),
+        })
+    })
+}
+
+/// Whether a candidate relay is currently listening.
+fn relay_is_running() -> bool {
+    with_relay(|slot| slot.is_some())
+}
+
 /// Hands out session generations (see `Session::generation`).
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -331,8 +399,8 @@ fn port_from_address(address: &str) -> u16 {
 
 /// Builds the schema-2 status document for `session` at `now`. `now` is a
 /// parameter so the join-deadline case can be tested without waiting 5 s.
-fn status_json(session: Option<&Session>, now: Instant) -> String {
-    let mut out = String::with_capacity(320);
+fn status_json(session: Option<&Session>, relay: Option<&RelayView>, now: Instant) -> String {
+    let mut out = String::with_capacity(480);
     out.push_str("{\"schema\":2,\"state\":");
 
     let mut state = "off";
@@ -443,6 +511,39 @@ fn status_json(session: Option<&Session>, now: Instant) -> String {
     out.push_str(",\"message\":");
     crate::push_json_string(&mut out, &error_message);
     out.push_str(&format!("}},\"elapsedMs\":{elapsed_ms}"));
+    // Candidate relay (task-46): additive schema-2 data. The relay can be
+    // running with no room session; in that case the title still sees the 0.6.0
+    // WIRELESS_OFF behaviour because no Link is attached.
+    let relay_running = relay.is_some();
+    let relay_port = relay.map(|relay| relay.port).unwrap_or(0);
+    let relay_name = relay.map(|relay| relay.room_name.as_str()).unwrap_or("");
+    let relay_password = relay.map(|relay| relay.password_required).unwrap_or(false);
+    let relay_members = relay.map(|relay| relay.members).unwrap_or(0);
+    let relay_has_members = relay_members > 0;
+    // hostFlag is runtime-derived: this process currently holds a loopback
+    // connection to this relay (it joined its own candidate as the active
+    // room). The discovery layer's host=1/standby=0 election intent is a
+    // Swift-side concept and is not inferred here.
+    let relay_host_flag = match (relay, session.map(|session| &session.state)) {
+        (Some(relay), Some(State::Connected { address, .. })) => {
+            address == &format!("127.0.0.1:{}", relay.port)
+        }
+        _ => false,
+    };
+    out.push_str(",\"relay\":{\"running\":");
+    out.push_str(if relay_running { "true" } else { "false" });
+    out.push_str(&format!(",\"port\":{relay_port},\"name\":"));
+    crate::push_json_string(&mut out, relay_name);
+    out.push_str(",\"passwordRequired\":");
+    out.push_str(if relay_password { "true" } else { "false" });
+    out.push_str(",\"hasMembers\":");
+    out.push_str(if relay_has_members { "true" } else { "false" });
+    out.push_str(&format!(
+        ",\"members\":{relay_members},\"owned\":{},\"hostFlag\":{}",
+        if relay_running { "true" } else { "false" },
+        if relay_host_flag { "true" } else { "false" }
+    ));
+    out.push('}');
     let echo = session.map(|session| session.echo).unwrap_or_default();
     out.push_str(&format!(
         ",\"echo\":{{\"sent\":{},\"received\":{},\"verified\":{},\"bytes\":{}}}",
@@ -504,6 +605,72 @@ fn check_password(password: &str) -> Option<String> {
     }
 }
 
+/// Starts a candidate relay: a room listener with no `Connection`, no
+/// `Link`, and no `System.room` attach. The discovery/election layer publishes
+/// it with Bonjour and later joins it through `zk_room_join`.
+///
+/// Returns the actual listening port (>0) on success, or -1 with
+/// `zk_last_error`. Port 0 asks the system for a free port. The same actual
+/// port is also in the status `relay.port` field. Only one relay may run, and
+/// it is mutually exclusive with an active room session / manual
+/// `zk_room_host`; the caller must leave/stop first.
+#[no_mangle]
+pub extern "C" fn zk_relay_start(port: u16, name: *const c_char, password: *const c_char) -> i32 {
+    let Some(name) = crate::read_c_string(name) else {
+        return fail("zk_relay_start: the room name is NULL or not UTF-8");
+    };
+    let Some(password) = crate::read_c_string(password) else {
+        return fail("zk_relay_start: the password is NULL or not UTF-8");
+    };
+    if let Some(message) = check_room_name(&name) {
+        return fail(format!("zk_relay_start: {message}"));
+    }
+    if let Some(message) = check_password(&password) {
+        return fail(format!("zk_relay_start: {message}"));
+    }
+    if !session_is_free() {
+        return fail("zk_relay_start: a room is already open or being joined; leave it first");
+    }
+    let result = with_relay(|slot| -> Result<u16, String> {
+        if slot.is_some() {
+            return Err("zk_relay_start: a relay candidate is already running".to_owned());
+        }
+        let server = Server::start(port, &name, &password, ROOM_MAX_MEMBERS).map_err(|error| {
+            let kind = classify_io_error(&error);
+            format!("zk_relay_start: could not open the relay on port {port} ({kind:?}): {error}")
+        })?;
+        let room_port = server.port();
+        *slot = Some(Relay {
+            server,
+            room_name: name.clone(),
+            password_required: !password.is_empty(),
+        });
+        Ok(room_port)
+    });
+    match result {
+        Ok(room_port) => {
+            eprintln!(
+                "zk_relay_start: candidate relay {name:?} listening on port {room_port} (not joined; no UDS attach)"
+            );
+            room_port as i32
+        }
+        Err(message) => fail(message),
+    }
+}
+
+/// Stops the candidate relay listener. A session that was already connected
+/// through this relay loses its connection (status becomes roomLost); call
+/// `zk_room_leave` first when the caller wants to leave cleanly. Stopping when
+/// no relay is running is harmless and returns 0.
+#[no_mangle]
+pub extern "C" fn zk_relay_stop() -> i32 {
+    let stopped = with_relay(|slot| slot.take().is_some());
+    if stopped {
+        eprintln!("zk_relay_stop: candidate relay stopped");
+    }
+    0
+}
+
 /// Opens a room on `port` (0 lets the system pick one) and joins it over
 /// loopback. See `ios/ZakuroBridge.h`; returns 0 or -1 with `zk_last_error`.
 #[no_mangle]
@@ -533,6 +700,11 @@ pub extern "C" fn zk_room_host(
     }
     if !session_is_free() {
         return fail("zk_room_host: a room is already open or being joined; leave it first");
+    }
+    if relay_is_running() {
+        return fail(
+            "zk_room_host: a relay candidate is running; stop it before opening a manual room",
+        );
     }
     let server = match Server::start(port, &name, &password, ROOM_MAX_MEMBERS) {
         Ok(server) => server,
@@ -712,7 +884,8 @@ pub extern "C" fn zk_room_set_playing(game: *const c_char) -> i32 {
 /// library and valid until the next status call on this thread.
 #[no_mangle]
 pub extern "C" fn zk_room_status_json() -> *const c_char {
-    let json = with_session(|slot| status_json(slot.as_ref(), Instant::now()));
+    let relay = relay_snapshot();
+    let json = with_session(|slot| status_json(slot.as_ref(), relay.as_ref(), Instant::now()));
     store_status_json(json)
 }
 
@@ -847,9 +1020,43 @@ mod tests {
         digits.parse().expect("the status port is a number")
     }
 
+    fn relay_json_slice() -> String {
+        let json = status();
+        let marker = "\"relay\":";
+        let start = json.find(marker).expect("status has a relay object") + marker.len();
+        json[start..].to_owned()
+    }
+
+    fn relay_port_from_status() -> u16 {
+        let tail = relay_json_slice();
+        let marker = "\"port\":";
+        let start = tail.find(marker).expect("relay has a port") + marker.len();
+        let digits: String = tail[start..]
+            .chars()
+            .take_while(|character| character.is_ascii_digit())
+            .collect();
+        digits.parse().expect("the relay port is a number")
+    }
+
+    fn relay_members_from_status() -> usize {
+        let tail = relay_json_slice();
+        let marker = "\"members\":";
+        let start = tail.find(marker).expect("relay has members") + marker.len();
+        let digits: String = tail[start..]
+            .chars()
+            .take_while(|character| character.is_ascii_digit())
+            .collect();
+        digits.parse().expect("the relay members count is a number")
+    }
+
     fn reset() {
         zk_room_leave();
+        zk_relay_stop();
         assert!(link().is_none(), "a previous test left a room open");
+        assert!(
+            !status().contains("\"relay\":{\"running\":true"),
+            "a previous test left a relay running"
+        );
     }
 
     /// The room a test joins lives outside this session (in the real app it is
@@ -1089,7 +1296,7 @@ mod tests {
             echo: EchoStats::default(),
             playing: None,
         };
-        let json = status_json(Some(&session), Instant::now());
+        let json = status_json(Some(&session), None, Instant::now());
         assert!(json.contains("\"state\":\"failed\""), "{json}");
         assert!(json.contains("\"kind\":\"timeout\""), "{json}");
         assert!(json.contains("did not answer within 5 s"), "{json}");
@@ -1184,9 +1391,177 @@ mod tests {
             echo: EchoStats::default(),
             playing: None,
         };
-        let json = status_json(Some(&session), Instant::now());
+        let json = status_json(Some(&session), None, Instant::now());
         assert!(json.contains("\"kind\":\"internal\""), "{json}");
         assert!(json.contains("\\\"x\\\""), "{json}");
         assert!(json.contains("\\n"), "{json}");
+    }
+
+    #[test]
+    fn relay_start_binds_a_candidate_without_a_room_or_link() {
+        let _guard = guard();
+        reset();
+        let name = c("Relay Room");
+        let password = c("pw");
+        let returned = zk_relay_start(0, name.as_ptr(), password.as_ptr());
+        assert!(returned > 0, "relay failed: {}", last_error());
+        let actual = relay_port_from_status();
+        assert_eq!(
+            actual, returned as u16,
+            "returned port must be the actual port"
+        );
+        let json = status();
+        assert!(json.contains("\"state\":\"off\""), "{json}");
+        assert!(json.contains("\"role\":\"none\""), "{json}");
+        assert!(json.contains("\"relay\":{\"running\":true"), "{json}");
+        assert!(json.contains("\"name\":\"Relay Room\""), "{json}");
+        assert!(json.contains("\"passwordRequired\":true"), "{json}");
+        assert!(json.contains("\"hasMembers\":false"), "{json}");
+        assert!(json.contains("\"members\":0"), "{json}");
+        assert!(json.contains("\"hostFlag\":false"), "{json}");
+        assert!(link().is_none(), "a relay candidate must not attach UDS");
+        assert_eq!(zk_relay_stop(), 0);
+        let stopped = status();
+        assert!(
+            stopped.contains("\"relay\":{\"running\":false"),
+            "{stopped}"
+        );
+        assert_eq!(zk_relay_stop(), 0, "stopping twice is harmless");
+    }
+
+    #[test]
+    fn relay_start_validates_config_and_rejects_duplicate_or_manual_host() {
+        let _guard = guard();
+        reset();
+        let long_name = c(&"x".repeat(MAX_ROOM_NAME_BYTES + 1));
+        assert_eq!(zk_relay_start(0, long_name.as_ptr(), c("").as_ptr()), -1);
+        assert!(last_error().contains("room name"), "{:?}", last_error());
+        let long_password = c(&"p".repeat(MAX_PASSWORD_BYTES + 1));
+        assert_eq!(
+            zk_relay_start(0, c("Relay Room").as_ptr(), long_password.as_ptr()),
+            -1
+        );
+        assert!(last_error().contains("password"), "{:?}", last_error());
+        assert!(
+            zk_relay_start(0, c("Relay Room").as_ptr(), c("").as_ptr()) > 0,
+            "{}",
+            last_error()
+        );
+        assert_eq!(
+            zk_relay_start(0, c("Relay Room").as_ptr(), c("").as_ptr()),
+            -1
+        );
+        assert!(
+            last_error().contains("already running"),
+            "{:?}",
+            last_error()
+        );
+        assert_eq!(
+            zk_room_host(
+                0,
+                c("Manual Room").as_ptr(),
+                c("").as_ptr(),
+                c("Host").as_ptr()
+            ),
+            -1
+        );
+        assert!(
+            last_error().contains("relay candidate"),
+            "{:?}",
+            last_error()
+        );
+        assert_eq!(zk_relay_stop(), 0);
+
+        assert_eq!(
+            zk_room_host(
+                0,
+                c("Manual Room").as_ptr(),
+                c("").as_ptr(),
+                c("Host").as_ptr()
+            ),
+            0
+        );
+        assert_eq!(
+            zk_relay_start(0, c("Relay Room").as_ptr(), c("").as_ptr()),
+            -1
+        );
+        assert!(last_error().contains("already open"), "{:?}", last_error());
+        reset();
+    }
+
+    #[test]
+    fn relay_join_reports_members_and_host_flag() {
+        let _guard = guard();
+        reset();
+        let name = c("Relay Room");
+        let password = c("pw");
+        assert!(
+            zk_relay_start(0, name.as_ptr(), password.as_ptr()) > 0,
+            "{}",
+            last_error()
+        );
+        let port = relay_port_from_status();
+        let address = c(&format!("127.0.0.1:{port}"));
+        assert_eq!(
+            zk_room_join(address.as_ptr(), password.as_ptr(), c("Host").as_ptr()),
+            0
+        );
+        let json = wait_for_status("\"state\":\"connected\"");
+        assert!(json.contains("\"hostFlag\":true"), "{json}");
+        assert!(json.contains("\"hasMembers\":true"), "{json}");
+        assert_eq!(relay_members_from_status(), 1, "{json}");
+        assert!(link().is_some(), "joined relay must attach its link");
+        assert_eq!(zk_room_leave(), 0);
+        let after_leave = status();
+        assert!(after_leave.contains("\"state\":\"off\""), "{after_leave}");
+        assert!(
+            after_leave.contains("\"relay\":{\"running\":true"),
+            "{after_leave}"
+        );
+        assert!(link().is_none());
+        assert_eq!(zk_relay_stop(), 0);
+    }
+
+    #[test]
+    fn an_external_member_makes_has_members_true_without_a_link() {
+        let _guard = guard();
+        reset();
+        assert!(
+            zk_relay_start(0, c("Relay Room").as_ptr(), c("").as_ptr()) > 0,
+            "{}",
+            last_error()
+        );
+        let address = format!("127.0.0.1:{}", relay_port_from_status());
+        let external = Connection::join(&address, "Member", "").expect("external member joins");
+        let json = wait_for_status("\"hasMembers\":true");
+        assert!(json.contains("\"members\":1"), "{json}");
+        assert!(json.contains("\"hostFlag\":false"), "{json}");
+        assert!(link().is_none(), "no local session exists");
+        drop(external);
+        reset();
+    }
+
+    #[test]
+    fn relay_stop_while_connected_marks_the_room_lost() {
+        let _guard = guard();
+        reset();
+        assert!(
+            zk_relay_start(0, c("Relay Room").as_ptr(), c("").as_ptr()) > 0,
+            "{}",
+            last_error()
+        );
+        let port = relay_port_from_status();
+        let address = c(&format!("127.0.0.1:{port}"));
+        assert_eq!(
+            zk_room_join(address.as_ptr(), c("").as_ptr(), c("Host").as_ptr()),
+            0
+        );
+        wait_for_status("\"state\":\"connected\"");
+        assert_eq!(zk_relay_stop(), 0);
+        let lost = wait_for_status("\"state\":\"roomLost\"");
+        assert!(lost.contains("\"kind\":\"roomLost\""), "{lost}");
+        assert!(lost.contains("\"relay\":{\"running\":false"), "{lost}");
+        assert!(link().is_none());
+        reset();
     }
 }

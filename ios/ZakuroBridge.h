@@ -1170,12 +1170,16 @@ const char *zk_profiler_hot_spots(zk_system_t system, uint32_t count);
 /* ------------------------------------------------- Local Play (room, 0.6.1) -- */
 
 /*
- * The "Local Play (experimental)" page's room session: one device opens a
- * Zakuro room on its local network (a TCP listener on every interface plus a
- * loopback join) and another device joins it at IP:port. A title loaded while
- * the app is in a room gets the room's link in System.room, so its UDS HLE
- * finds and talks to the other member's title. Without a room nothing changes:
- * a load behaves exactly like 0.6.0 (wireless off / WIRELESS_OFF).
+ * The "Local Play (experimental)" page has two related runtime objects:
+ * - a candidate relay: a room listener on every interface with no connection
+ *   and no Link, published for Bonjour discovery/election (task-46);
+ * - a room session: one device opens/joins a Zakuro room (a TCP connection to
+ *   the elected relay, or a manual loopback host+join).
+ * A candidate relay alone never attaches UDS: a title loaded while only a
+ * candidate runs behaves exactly like 0.6.0 (wireless off / WIRELESS_OFF).
+ * Only a successful zk_room_join (to the elected peer or the candidate's
+ * loopback address) hands a Link to System.room, and a title loaded after that
+ * gets the link.
  *
  * All calls are safe from the app's main queue; they never take a
  * zk_system_t. The next zk_create / zk_create_presented picks the current room
@@ -1196,11 +1200,18 @@ const char *zk_profiler_hot_spots(zk_system_t system, uint32_t count);
  *             refusedPassword|refusedFull|refusedNickname|badAddress|portInUse|
  *             roomLost|internal","message":"diagnostic text only"},
  *    "elapsedMs":0,
+ *    "relay":{"running":false,"port":0,"name":"","passwordRequired":false,
+ *             "hasMembers":false,"members":0,"owned":false,"hostFlag":false},
  *    "echo":{"sent":0,"received":0,"verified":0,"bytes":0}}
  *
  * "error.kind" is what the page localises; "message" is for logs/diagnostics
  * and must not be shown raw to people. "room.protocol" is the room wire
  * protocol (currently 1; the room server refuses a different version).
+ * "relay" is additive schema-2 data (task-46): running/owned describe this
+ * process's candidate listener; hasMembers/members are its current member
+ * count; hostFlag is runtime-derived (this process holds a loopback session
+ * to this relay) and is NOT the discovery layer's host=1/standby=0 intent.
+ * A relay-only document has state=off and no Link, so UDS stays WIRELESS_OFF.
  * "echo" is diagnostic-only (see the end of this section).
  *
  * Limits (validated by the runtime; the page also validates): room name
@@ -1209,16 +1220,33 @@ const char *zk_profiler_hot_spots(zk_system_t system, uint32_t count);
  * system pick one; the page defaults to 24873.
  */
 
-/**
- * Opens a room on \`port\` (0 lets the system pick one) and joins it over
- * loopback as \`nickname\`. \`room_name\` is the display name other devices see,
- * \`password\` its optional room password. The listener binds every interface,
- * so other devices on the same network join at this device's IP and the port
- * reported by zk_room_status_json.
+/*******************************************************************************
+ * Candidate relay (task-46)
  *
- * Returns 0 on success; -1 with the reason in zk_last_error when the arguments
- * are invalid, the port cannot be bound (kind portInUse), or another room is
- * already open/joining.
+ * Starts a room listener on every interface with no Connection, no Link and no
+ * System.room attach. The Bonjour/election layer publishes it and later joins
+ * it through zk_room_join. It is mutually exclusive with an active room session
+ * and with manual zk_room_host; use zk_room_leave/zk_relay_stop first.
+ *
+ * Returns the actual listening port (>0) on success; -1 with the reason in
+ * zk_last_error. Port 0 asks the system for a free port. The same actual port
+ * is also exposed as relay.port in zk_room_status_json. No UDS behaviour
+ * changes while only a relay runs.
+ ******************************************************************************/
+int32_t zk_relay_start(uint16_t port, const char *room_name, const char *password);
+
+/**
+ * Stops the candidate relay listener. A session already connected through this
+ * relay loses its connection (status becomes roomLost); call zk_room_leave
+ * first for a clean leave. Stopping when no relay runs returns 0.
+ */
+int32_t zk_relay_stop(void);
+
+/**
+ * Manual host path (kept for the fallback page). Opens a room on `port`
+ * (0 lets the system pick one), joins it over loopback as `nickname`, and
+ * attaches the resulting Link. Refuses while a candidate relay or another room
+ * session is running. Returns 0 on success; -1 with zk_last_error.
  */
 int32_t zk_room_host(uint16_t port, const char *room_name, const char *password,
                      const char *nickname);
@@ -1234,10 +1262,12 @@ int32_t zk_room_host(uint16_t port, const char *room_name, const char *password,
 int32_t zk_room_join(const char *address, const char *password, const char *nickname);
 
 /**
- * Leaves the room, or closes the one this device opened (the TCP listener and
- * every member connection go with it). A title already running sees the room go
- * away on its next UDS tick; the next load starts with no room, exactly like
- * 0.6.0. Returns 0.
+ * Leaves the current room session. For a manual zk_room_host session the TCP
+ * listener and every member connection go with it. For the automatic path only
+ * the Connection is dropped: the candidate relay started by zk_relay_start is
+ * separate and must be stopped with zk_relay_stop. A title already running sees
+ * the room go away on its next UDS tick; the next load starts with no room,
+ * exactly like 0.6.0. Returns 0.
  */
 int32_t zk_room_leave(void);
 
@@ -1249,9 +1279,11 @@ int32_t zk_room_leave(void);
 int32_t zk_room_set_playing(const char *game);
 
 /**
- * The room session as schema-2 JSON (see above). The pointer is owned by the
- * library and stays valid until the next status call on the same thread; copy
- * it (String(cString:) in Swift) before hopping to another queue.
+ * The current room session plus candidate relay as schema-2 JSON (see above).
+ * The relay block is always present (running=false when no candidate exists).
+ * The pointer is owned by the library and stays valid until the next status
+ * call on the same thread; copy it (String(cString:) in Swift) before hopping
+ * to another queue.
  */
 const char *zk_room_status_json(void);
 
