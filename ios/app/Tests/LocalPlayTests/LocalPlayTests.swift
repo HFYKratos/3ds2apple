@@ -1305,7 +1305,11 @@ func runRelayModelTests() {
         tests.expect(groups.first?.isActive ?? false, "active group sorts first")
         let openGroup = groups.first { $0.roomName == "3ds2apple" && $0.passwordFingerprint == nil }
         tests.expectEqual(openGroup?.hosts.count ?? 0, 3)
-        tests.expectEqual(openGroup?.hostNickname ?? "", "nick-00000001")
+        // The active relay's service name carries "!" (0x21), which sorts
+        // before digits in the byte-wise order, so the active host is the
+        // group's first host and the row's displayed nickname.
+        tests.expectEqual(openGroup?.hosts.first?.deviceID ?? "", "00000003")
+        tests.expectEqual(openGroup?.hostNickname ?? "", "nick-00000003")
         let protectedGroup = groups.first { $0.passwordFingerprint == fingerprint }
         tests.expectEqual(protectedGroup?.hosts.count ?? 0, 1)
         tests.expectEqual(protectedGroup?.passwordRequired ?? false, true)
