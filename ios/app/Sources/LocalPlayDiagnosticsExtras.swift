@@ -378,9 +378,24 @@ struct LocalPlayDiagnosticsPage: View {
             }
             var echoOK = false
             if roomUp && request.echoCount > 0 {
+                // T2 timing fix: the host used to send as soon as its own
+                // room was up (members==1), so the guest joined after the run
+                // had finished and received nothing. Wait for the guest for a
+                // short bounded time, then fall back to sending anyway (and
+                // record the member count so the result distinguishes a
+                // one-way run from a real echo run).
+                var waitedForGuest = false
+                if case .host = request.role {
+                    print("LocalPlayAuto: host waiting for members>=2 before echo")
+                    waitedForGuest = await waitForMembers(atLeast: 2, seconds: 3)
+                    print("LocalPlayAuto: host member wait done (members>=2: \(waitedForGuest))")
+                }
+                let membersAtSend = coordinator.status?.members.count ?? 0
                 runEcho(count: request.echoCount)
                 echoOK = await waitForEcho(verified: request.echoCount, seconds: request.timeout)
                 payload["echoOK"] = echoOK
+                payload["waitedForGuest"] = waitedForGuest
+                payload["membersAtSend"] = membersAtSend
             } else {
                 payload["echoOK"] = request.echoCount == 0
             }
@@ -394,6 +409,11 @@ struct LocalPlayDiagnosticsPage: View {
                 payload["received"] = Int(status.echo?.received ?? 0)
                 payload["verified"] = Int(status.echo?.verified ?? 0)
                 payload["bytes"] = Int(status.echo?.bytes ?? 0)
+                payload["members"] = status.members.count
+                let received = Int(status.echo?.received ?? 0)
+                let verified = Int(status.echo?.verified ?? 0)
+                payload["bidirectional"] = received >= Int(request.echoCount)
+                    && verified >= Int(request.echoCount)
                 payload["error"] = status.error?.message ?? ""
             }
             payload["endedAt"] = ISO8601DateFormatter().string(from: Date())
@@ -412,6 +432,20 @@ struct LocalPlayDiagnosticsPage: View {
         }
         refresh()
         return roomIsUp
+    }
+
+    @MainActor
+    private func waitForMembers(atLeast: Int, seconds: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            refresh()
+            if (coordinator.status?.members.count ?? 0) >= atLeast {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        refresh()
+        return (coordinator.status?.members.count ?? 0) >= atLeast
     }
 
     @MainActor
