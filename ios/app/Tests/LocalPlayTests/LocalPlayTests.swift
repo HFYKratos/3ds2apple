@@ -1317,3 +1317,75 @@ func runRelayModelTests() {
         tests.expect(!groups.contains { $0.hosts.contains { !$0.isHostCandidate } }, "standby is not a room row")
     }
 }
+
+// MARK: - Host-vs-host lifecycle (task-52)
+
+func runHostElectionLifecycleTests() {
+    func host(_ id: String, self isSelf: Bool = false, active: Bool = false) -> LocalPlayCandidate {
+        LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: id, isActive: active),
+                           deviceID: id,
+                           nickname: "nick-" + id,
+                           roomName: "3ds2apple",
+                           passwordRequired: false,
+                           passwordFingerprint: nil,
+                           isHostCandidate: true,
+                           port: 9527,
+                           addresses: ["192.168.1.4"],
+                           isSelf: isSelf,
+                           isActive: active)
+    }
+    tests.test("only a losing host-intent device downgrades its own relay") {
+        tests.expect(LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: false,
+                                                                         hostIntent: true),
+                     "losing host stops its relay")
+        tests.expect(!LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: true,
+                                                                          hostIntent: true),
+                     "the winning host keeps its relay")
+        tests.expect(!LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: false,
+                                                                          hostIntent: false),
+                     "a guest never owns a relay to downgrade")
+    }
+    tests.test("two hosts converge on the same relay and only the loser downgrades") {
+        // Perspective A (local id 1a2b3c4d).
+        let selfA = host("1a2b3c4d", self: true)
+        let peerB = host("00000001")
+        let targetA = LocalPlayElection.electTarget([selfA, peerB],
+                                                    mode: .host,
+                                                    localDeviceID: "1a2b3c4d",
+                                                    roomName: "3ds2apple",
+                                                    passwordRequired: false,
+                                                    passwordFingerprint: nil)
+        // Perspective B (local id 00000001).
+        let selfB = host("00000001", self: true)
+        let peerA = host("1a2b3c4d")
+        let targetB = LocalPlayElection.electTarget([selfB, peerA],
+                                                    mode: .host,
+                                                    localDeviceID: "00000001",
+                                                    roomName: "3ds2apple",
+                                                    passwordRequired: false,
+                                                    passwordFingerprint: nil)
+        tests.expectEqual(targetA?.deviceID ?? "", "00000001")
+        tests.expectEqual(targetB?.deviceID ?? "", "00000001")
+        tests.expectEqual(targetA?.name ?? "", targetB?.name ?? "", "both elect the same relay")
+        tests.expect(LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: targetA?.isSelf == true,
+                                                                         hostIntent: true),
+                     "A lost and must stop its relay")
+        tests.expect(!LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: targetB?.isSelf == true,
+                                                                          hostIntent: true),
+                     "B won and keeps its relay")
+    }
+    tests.test("an active ! peer wins the host election and the idle host downgrades") {
+        let idleSelf = host("1a2b3c4d", self: true)
+        let activePeer = host("ffffffff", active: true)
+        let target = LocalPlayElection.electTarget([idleSelf, activePeer],
+                                                   mode: .host,
+                                                   localDeviceID: "1a2b3c4d",
+                                                   roomName: "3ds2apple",
+                                                   passwordRequired: false,
+                                                   passwordFingerprint: nil)
+        tests.expectEqual(target?.deviceID ?? "", "ffffffff")
+        tests.expect(LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: target?.isSelf == true,
+                                                                         hostIntent: true),
+                     "the idle host stops its relay before joining the active one")
+    }
+}

@@ -520,6 +520,19 @@ final class LocalPlayDiscoveryEngine {
         startServicesIfPossible(forceRepublish: true)
     }
 
+    /// Drops the published own candidate while keeping the browser running.
+    /// Used when a host candidate loses the election and becomes a guest
+    /// (task-52): it must not keep advertising host=1. A later
+    /// updateOwnCandidate (e.g. retry as standby) publishes again.
+    func clearOwnCandidate() {
+        ownCandidate = nil
+        if let publishedName {
+            transport.unpublish(name: publishedName)
+        }
+        publishedName = nil
+        publishedSpec = nil
+    }
+
     /// Stops publishing/browsing and clears peer candidates. The relay/session
     /// lifecycle belongs to the caller.
     func stop() {

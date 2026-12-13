@@ -1124,6 +1124,13 @@ final class LocalPlayCoordinator: ObservableObject {
         stopElectionPolling()
         autoPhase = .joining
         autoElectionTarget = target
+        // Task-52: a host-intent device that lost the election must stop its
+        // own candidate relay (and stop advertising host=1) before joining the
+        // peer, otherwise two host rooms can split (T5).
+        if LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: target.isSelf,
+                                                               hostIntent: autoHostIntent) {
+            downgradeOwnRelayForGuestRole()
+        }
         joinRequest = JoinRequest(address: address,
                                   password: autoPassword,
                                   nickname: autoNickname)
@@ -1140,6 +1147,22 @@ final class LocalPlayCoordinator: ObservableObject {
         } else {
             refresh()
         }
+    }
+
+    /// The host lost the election: stop the own candidate relay, drop the host
+    /// intent and clear the published host=1 candidate before the peer join
+    /// (task-52). No room session exists yet, so no zk_room_leave is needed;
+    /// the discovery browser stays up for the guest join. A later retry as a
+    /// standby starts a host=0 relay again.
+    private func downgradeOwnRelayForGuestRole() {
+        guard autoHostIntent else { return }
+        AppLog.log("[3ds2apple] local play: host candidate lost the election; stopping the own relay")
+        LocalPlayRuntime.stopRelay()
+        autoHostIntent = false
+        relayPortFallback = nil
+        relayStatus = nil
+        discoveryEngine?.clearOwnCandidate()
+        refresh()
     }
 
     private func updateAutoFlow(with newStatus: LocalPlayStatus) {

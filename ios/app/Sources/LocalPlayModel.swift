@@ -471,6 +471,17 @@ enum LocalPlayNearbyRooms {
     }
 }
 
+/// Host-vs-host lifecycle rule (task-52): when a host-intent device loses the
+/// relay election to a peer, it must stop/degrade its own candidate relay before
+/// joining the peer. Otherwise it keeps advertising host=1 and two host rooms
+/// can split (design R2/T5). Guest-intent devices and the winning host keep
+/// their relay.
+enum LocalPlayHostElectionPolicy {
+    static func shouldDowngradeOwnRelay(targetIsSelf: Bool, hostIntent: Bool) -> Bool {
+        hostIntent && !targetIsSelf
+    }
+}
+
 /// Convenience relay queries used by the page and the auto flow.
 extension LocalPlayStatus {
     /// The candidate relay listening port, nil when the relay is not up.
