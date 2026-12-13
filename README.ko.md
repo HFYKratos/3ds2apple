@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="라이선스: GPL-3.0-or-later"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-brightgreen" alt="최신 릴리스: v0.6.0"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/release-v0.6.1-brightgreen" alt="최신 릴리스: v0.6.1"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -31,13 +31,13 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.1/3ds2apple-0.6.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.1/3ds2apple-0.6.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.1/3ds2apple-0.6.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub에서 모든 릴리스 보기"></a>
 </p>
 
-<p align="center"><sub><b>최신 안정 버전: v0.6.0</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.7 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 버전: v0.6.1</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.7 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -79,6 +79,12 @@
     <td align="center" width="25%">🧩<br><b>게임 업데이트도 AOT 그대로</b><br><sub>복호화한 게임 업데이트는 베이스 타이틀용으로 AOT 재빌드됩니다. AOT 빌드가 없거나 실패한 업데이트는 활성화되지 않으며, 실패 시 이전 GamePack을 복원하고 라이브러리 카드에 AOT 상태를 표시합니다. 기기는 절대 인터프리터로 폴백하지 않습니다. 아직 빌드되지 않은 게임 카드에는 Deploy가 자동으로 빌드하며, 미리 빌드하면 GamePack과 IPA를 내보낼 수 있다고 표시됩니다. 업데이트는 .32a나 단일 게임 IPA에 함께 담을 수도 있지만, 담긴 GamePack이 해당 업데이트로 빌드된 경우에만 가능합니다.</sub></td>
     <td align="center" width="25%">🔍<br><b>텍스처 팩 커버리지</b><br><sub>가져온 각 팩에 대해 서로 다른 이미지 수, 중복 파일, 무시되는 DDS/KTX 등의 형식, 매핑/플립 문제, 불일치 이유, 적중률 경고를 보고하고 카드의 오른쪽 클릭 메뉴에서 게임별로 펼쳐 볼 수 있습니다. 런타임의 schema-1 커버리지 보고서도 파싱해 같은 세부 정보에 합칠 수 있으며, 보고서가 가져오기를 막지는 않습니다.</sub></td>
     <td align="center" width="25%">📀<br><b>데이터 전용 DLC</b><br><sub>소유한 게임용 복호화 DLC CIA를 가져와 베이스 타이틀에 연결해 게임 데이터와 함께 푸시하거나, .32a 빌드 패키지에 넣거나 단일 게임 IPA에 포함해 빌드와 함께 옮길 수 있습니다. 앱의 게임 데이터 페이지에는 베이스, 업데이트, DLC와 런타임 연결 상태가 표시되며, 포함된 데이터는 별도의 "앱 내 데이터" 그룹으로 보입니다. DLC는 데이터로만 로드되며 실행되거나 해석되지 않습니다.</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">📶<br><b>로컬 플레이(실험적)</b><br><sub>같은 Wi-Fi 또는 핫스팟의 두 기기가 서로를 찾고 같은 relay를 자동 선택해 같은 방에 참가합니다(설정 → 로컬 플레이(실험적)). 방 시작, 주변 방 선택 또는 주소 직접 입력, 멤버와 relay 상태 확인, 이 기기의 로컬 주소 복사를 지원합니다. 실험적: 방당 포그라운드 세션 하나, 비밀번호는 입장 코드일 뿐이며, 일부 네트워크는 클라이언트를 격리하고 모든 게임이 지원하는 것은 아닙니다.</sub></td>
+    <td align="center" width="25%"></td>
+    <td align="center" width="25%"></td>
+    <td align="center" width="25%"></td>
   </tr>
   <tr>
     <td align="center" width="25%">🎛️<br><b>본체 프로필과 카메라</b><br><sub>System 페이지에서 게임이 보는 지역(제품 코드에서 자동, 또는 JPN/USA/EUR/AUS/CHN/KOR/TWN), 검색 가능한 국가/지역 목록, 12개 언어, 본체가 보고하는 생일, 기기 시계 또는 시뮬레이션 시계를 설정합니다. 세 카메라 각각 자신의 사진, 이 기기 카메라의 라이브 화면 또는 빈 프레임을 표시할 수 있고, System 페이지에는 New 3DS 모드도 있으며, 로그는 메시지마다 즉시 플러시할 수 있습니다.</sub></td>
@@ -213,6 +219,15 @@
 - **서명 갱신 / Refresh signing** — 두 런처의 Deploy 페이지에 있는 **서명 갱신** 버튼은 최근 배포로 구성했거나 단일 게임으로 내보낸 IPA를 그 자리에서 다시 서명해 덮어 설치하여 무료 Apple ID의 7일 서명을 갱신합니다. Windows는 내장 Impactor/plumesign을 사용하고, macOS는 로컬 Apple Development 인증서와 저장된 entitlements/프로비저닝 프로파일을 재사용해 `devicectl`로 덮어 설치하므로 같은 앱을 업데이트합니다(교체가 아님). 다시 컴파일·재구성·게임 추가·GamePack 업데이트는 하지 않으며(그것은 배포 사용), 설치된 앱의 게임 데이터와 세이브는 유지됩니다. 사용할 IPA가 없으면 버튼이 비활성화됩니다(먼저 배포하거나 한 번 내보내세요). macOS는 마지막으로 서명한 shell App도 필요하며, 없으면 먼저 한 번 배포하라고 안내합니다.
 - **런처 업데이트** — 세 런처의 **설정 → 런처 업데이트**는 GitHub Releases를 **Stable** 또는 **Prerelease** 채널로 확인하고 릴리스 상태를 표시하며 **이 버전 건너뛰기**(해제 가능)를 제공합니다. 수동 **지금 확인**과 함께 시작을 막지 않는 백그라운드 확인도 있습니다. 업데이트를 찾으면 현재 플랫폼 패키지를 내려받아 선언된 크기와 SHA-256을 검증한 뒤 스테이징하고 다시 해시를 계산합니다. **재시작 후 설치**는 독립 도우미를 시작해 실행 중인 런처가 종료될 때까지 기다렸다가 스테이징한 트리를 넣고 다시 시작하므로 실행 중인 바이너리는 교체되지 않습니다. 이전 버전은 `launcher-updates/backup/<버전>`에 보관되며 **롤백**은 같은 도우미로 복원합니다. 오프라인, GitHub 익명 API 레이트 리밋(시간당 60회), 체크섬 실패는 명확한 상태로 표시되고 런처를 망가뜨리지 않으며, 적용 실패 시 자동으로 롤백합니다. 확인은 GitHub 공개 API를 익명으로 사용하며 계정이나 토큰이 필요 없습니다.
 
+## 로컬 플레이(실험적)
+
+**설정 → 로컬 플레이(실험적)**(카메라·게임패드와 나란한 최상위 분류)은 같은 Wi-Fi 또는 핫스팟의 두 기기를 연결합니다. 두 앱 모두 포그라운드에 있고 서로 도달할 수 있어야 하며, 처음에는 iOS가 로컬 네트워크 권한을 요청하므로 페이지가 먼저 용도를 설명합니다.
+
+- **방 시작** — 두 기기에서 같은 방 이름(선택적 비밀번호)을 입력하고 **로컬 플레이 시작**을 누릅니다. 각 기기는 작은 로컬 relay를 실행해 Bonjour로 알리고, 결정적 규칙으로 같은 relay(이미 멤버가 있는 것 우선)를 선택해 자동 참가합니다. **방 열기**로 직접 연 방도 같은 방식으로 주변 기기에 알려집니다. 기본 포트는 9527이며 사용 중이면 다음 빈 포트로 대체합니다.
+- **주변 방** — 발견된 방에는 방 이름, 호스트 닉네임, 비밀번호 필요 여부, 활성 여부가 표시됩니다. 방을 탭하면 참가하며, 비밀번호가 없는 방은 바로 참가하고 비밀번호가 있는 방은 먼저 비밀번호를 묻습니다. **수동 주소**는 항상 대체 경로로 남아 있어 이 기기의 로컬 주소와 포트를 복사하거나 IP:포트를 직접 입력할 수 있습니다.
+- **연결 중** — 현재 방과 즉시 사용할 수 있는 **나가기**, 역할(이 기기가 relay인지, 어느 기기를 통해 연결됐는지), 방, 멤버 목록, 로컬 주소가 표시됩니다. 비밀번호는 검색용 입장 코드일 뿐 암호화가 아닙니다.
+- **제한** — 로컬 플레이는 실험적 기능입니다: 같은 네트워크에서 상호 도달이 가능해야 하고, 앱이 포그라운드에 있는 동안만 동작하며(백그라운드에서 돌아오면 이전 방을 닫고 알림을 표시한 뒤 검색을 다시 시작합니다), 모든 게임이 지원하는 것은 아닙니다. 일부 Wi-Fi/핫스팟은 클라이언트를 격리하므로 방이 도달 불가로 표시되고 휴대폰 핫스팟을 권장합니다(외부 relay는 향후 작업). 직접 P2P(AWDL)와 백그라운드 플레이는 연구 중이며 이번 버전에 포함되지 않았습니다. 로컬 플레이는 로컬 네트워크만 사용하며 relay 서버, 계정, 인터넷 트래픽이 없습니다.
+
 ## 복호화 CIA, 게임 업데이트, DLC
 
 ROM과 `.32a` 빌드 패키지 외에도 런처는 **복호화 CIA 기본 게임**(`.cia`)을 가져올 수 있고, 기존 게임에 **복호화 게임 업데이트 CIA**와 **복호화 DLC CIA**를 연결할 수 있습니다. 런처 자체는 아무것도 복호화하지 않습니다. 같은 복호화 데이터를 빌드 자체에 담을 수도 있습니다. .32a 내보내기는 schema v2 페이로드로, 단일 게임 IPA는 서명된 앱 안에 포함할 수 있습니다. 차이는 전달 방식뿐입니다——푸시된 데이터는 `Documents/Games/`에 놓이고 이후 배포로 교체될 수 있으며, 패키지 데이터는 서명된 앱의 일부로 새 빌드를 설치하면 교체됩니다. 카드의 오른쪽 클릭 메뉴에 업데이트와 DLC 작업——**업데이트 가져오기…**, **업데이트 교체…**, **업데이트 AOT 빌드**, **업데이트 제거**, **DLC 가져오기**, **DLC 교체**, **DLC 제거**——이 있으며, 업데이트와 DLC 가져오기는 하나의 가용성 규칙을 공유합니다(런처가 바쁠 때 두 명령이 함께 비활성화).
@@ -324,6 +339,10 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 복호화 업데이트만 가능합니다. 게임 카드를 오른쪽 클릭해 **업데이트 가져오기…**(또는 **업데이트 교체…**)를 선택한 뒤 배포하세요: 런처가 업데이트를 로컬 AOT GamePack으로 빌드해 기본 게임 옆에 푸시하고 앱이 자동으로 로드합니다. AOT 빌드가 성공한 경우에만 활성화되며, 빌드되지 않았거나 실패한 업데이트는 거부되어 인터프리터로 실행되지 않습니다(재빌드 실패 시 이전 GamePack 복원). 카드는 베이스 버전을 표시하고 업데이트를 가져오면 업데이트 버전으로 전환됩니다. 암호화 업데이트는 거부되며 런처는 복호화하지 않습니다. 업데이트는 .32a에 담거나 단일 게임 IPA에 포함할 수도 있습니다——담긴 GamePack이 해당 업데이트로 빌드된 경우에만 가능합니다.
 
+### 로컬 멀티플레이를 할 수 있나요?
+
+예, 다만 실험적 기능입니다. **설정 → 로컬 플레이(실험적)**에서 같은 Wi-Fi 또는 핫스팟의 두 기기를 연결합니다: 두 앱을 포그라운드에 두고 같은 방 이름을 사용하면 앱이 방을 찾아 같은 relay를 선택해 자동 참가합니다. 주변 방을 탭해 참가하거나(비밀번호가 있는 방은 먼저 비밀번호를 묻습니다) 수동 IP:포트 입력으로 대체할 수도 있습니다. **방 열기**로 직접 연 방도 주변 방 목록에 표시됩니다. 페이지에는 현재 방과 즉시 사용할 수 있는 **나가기**, 멤버, relay 역할, 이 기기의 로컬 주소가 표시됩니다. 비밀번호는 입장 코드이며 암호화가 아닙니다. 이 모드는 포그라운드 전용이며, 백그라운드에서 돌아오면 이전 방이 닫히고 검색이 다시 시작됩니다. 일부 Wi-Fi/핫스팟은 클라이언트를 격리하고 모든 게임이 지원하는 것은 아닙니다. 직접 P2P와 백그라운드 플레이는 아직 포함되지 않았습니다.
+
 ### 내 DLC를 사용할 수 있나요?
 
 가능합니다(직접 덤프한 복호화 DLC만). 게임 카드를 오른쪽 클릭해 **DLC 가져오기**(또는 **DLC 교체**)를 선택하세요: 런처가 복호화 DLC CIA를 베이스 게임에 연결해 게임 데이터와 함께 푸시하고, 앱은 실행 시 이를 발견해 런타임이 실제로 연결한 내용을 게임 내 **게임 데이터** 페이지에 표시합니다. 카드에도 DLC 수 상태 줄이 추가됩니다. DLC도 .32a에 담거나 단일 게임 IPA에 포함할 수 있으며, 게임 데이터 페이지는 포함된 데이터와 푸시된 데이터를 구분해 표시합니다. DLC는 데이터 전용이며 실행되거나 해석되지 않고, 암호화 DLC는 거부됩니다. DLC는 포함되거나 다운로드되지 않습니다.
@@ -383,7 +402,7 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 | 플랫폼 | 지원 |
 |---|---|
-| **iPhone / iPad** | iOS 16 이상. 앱 하나에 라이브러리, 새로워진 인게임 메뉴(네이티브 push/pop 하위 페이지 포함), 게임 내 레이아웃 편집과 전체 게임패드 매핑이 가능한 New 3DS 전체 컨트롤, 가로 6종/세로 3종 화면 레이아웃(8가지 작은 화면 위치 포함), 확장된 설정 페이지(본체 지역 / 국가 / 언어 / 시계 / 생일, New 3DS 모드, 사진과 실제 카메라를 쓰는 카메라, 직접 준비한 복호화 덤프로 쓰는 amiibo, 최대 8x 내부 해상도, 텍스처 샘플링과 사용자 지정 텍스처 켜기/끄기 페이지), 세이브 스테이트, 성능 오버레이, 앱별 설정, 자신의 치트 파일, 실험적 렌더러 최적화 6종이 들어갑니다. 단일 게임 빌드는 한 타이틀을 독립 앱으로 실행하며 게임과 선택적 update/DLC 데이터를 포함할 수 있습니다. |
+| **iPhone / iPad** | iOS 16 이상. 앱 하나에 라이브러리, 새로워진 인게임 메뉴(네이티브 push/pop 하위 페이지 포함), 게임 내 레이아웃 편집과 전체 게임패드 매핑이 가능한 New 3DS 전체 컨트롤, 가로 6종/세로 3종 화면 레이아웃(8가지 작은 화면 위치 포함), 확장된 설정 페이지(본체 지역 / 국가 / 언어 / 시계 / 생일, New 3DS 모드, 사진과 실제 카메라를 쓰는 카메라, 직접 준비한 복호화 덤프로 쓰는 amiibo, 최대 8x 내부 해상도, 텍스처 샘플링과 사용자 지정 텍스처 켜기/끄기 페이지), 세이브 스테이트, 성능 오버레이, 앱별 설정, 자신의 치트 파일, 실험적 렌더러 최적화 6종, 그리고 실험적 로컬 플레이가 들어갑니다. 단일 게임 빌드는 한 타이틀을 독립 앱으로 실행하며 게임과 선택적 update/DLC 데이터를 포함할 수 있습니다. |
 | **Windows** | Windows 10/11 x64. 자체 완결형 단일 파일 런처. Mac 없이 빌드, 서명, 설치, 푸시가 가능하고 휴대용 `.32a` 빌드와 게임 데이터를 내장한 서명되지 않은 자체 완결형 단일 게임 IPA 내보내기(둘 다 update/DLC 데이터를 담을 수 있음), 설정 페이지에 고급 AOT 빌드 설정이 있습니다. **검증된 경로.** |
 | **macOS** | macOS 13+(Intel + Apple 실리콘). Xcode 서명을 쓰는 SwiftUI 런처. 패키지가 아직 자체 완결적이지 않고 실제 기기 설치가 메인테이너에 의해 검증되지 않았습니다. **개발자 프리뷰.** |
 | **Linux** | Linux x86_64 데스크톱(X11 또는 Wayland). Windows와 Avalonia UI·엔진을 공유하는 GUI 런처: ROM과 `.32a` 패키지 가져오기, 일치하는 패키지의 빌드 캐시 재사용, 내장 공식 plumesign-linux로 서명·덮어 설치, 내장 devpush와 usbmuxd로 게임 데이터 푸시를 지원합니다. **로컬 AOT 지원**: 내장 3dsrecomp + LLVM/LLD 23.1.7으로 GamePack을 빌드할 수 있고 `.32a` 가져오기와 빌드 캐시 재사용도 지원합니다. 메인테이너의 CachyOS x86_64 머신에서 종단 간 검증 완료. **검증된 경로.** |
@@ -504,10 +523,10 @@ licenses/          타사 라이선스 텍스트(Impactor MIT, apple-codesign MP
 - **호환성은 게임마다.** 부팅에 실패하거나 렌더링이 잘못되는 타이틀이 있습니다. 타이틀 ID를 포함한 제보를 환영합니다 — [문제 보고와 성능 데이터](#문제-보고와-성능-데이터) 참고.
 - **사용자 지정 화면 레이아웃은 0.1.6부터 GPU 경로입니다.** 임의 사각형, 회전, 상하 화면 교체를 GPU 프레젠터가 그립니다. 0.1.5 이전은 화면 리드백 경로였습니다. 적용은 여전히 다음 게임 로드부터입니다.
 - **C 스틱은 게임에 따라 다름.** New 3DS 너브 API로 보고되므로 너브를 읽지 않는 타이틀은 무시하고, 이전 런타임으로 빌드된 셸은 제공하지 않습니다.
-- **중국 본토 iPhone은 첫 텍스트 입력에서 "무선 데이터"를 요청할 수 있습니다.** 알려진 iOS 특성입니다. 시스템 텍스트 입력이 처음 나타날 때(예: 게임 내 키보드 오버레이) UIKit 자체의 받아쓰기/네트워크 경로 검사가 앱에 귀속되어 iOS가 "무선 데이터 허용" 알림을 표시합니다. 3ds2apple의 네트워크 요청은 GitHub Releases 업데이트 확인(익명, **Settings → General → Check for updates**, 기본 켜짐. 계정, 토큰, 분석 또는 사용 데이터를 보내지 않으며 사용자나 게임에 관한 정보도 업로드하지 않습니다)뿐입니다. *허용 안 함* 또는 *Wi-Fi만*을 선택해도 게임과 다른 모든 기능은 동작합니다——업데이트 확인은 허용된 연결만 사용합니다——재설치 시 다시 표시될 수 있습니다. 자세한 내용은 [ios/app/README.md](ios/app/README.md).
+- **중국 본토 iPhone은 첫 텍스트 입력에서 "무선 데이터"를 요청할 수 있습니다.** 알려진 iOS 특성입니다. 시스템 텍스트 입력이 처음 나타날 때(예: 게임 내 키보드 오버레이) UIKit 자체의 받아쓰기/네트워크 경로 검사가 앱에 귀속되어 iOS가 "무선 데이터 허용" 알림을 표시합니다. 로컬 플레이를 사용하지 않을 때 3ds2apple의 인터넷 요청은 GitHub Releases 업데이트 확인(익명, **Settings → General → Check for updates**, 기본 켜짐. 계정, 토큰, 분석 또는 사용 데이터를 보내지 않으며 사용자나 게임에 관한 정보도 업로드하지 않습니다)뿐입니다. 로컬 플레이는 로컬 네트워크만 사용하며(Bonjour 검색과 사용자 기기 간 TCP 방) 게임 데이터를 인터넷으로 보내지 않습니다. *허용 안 함* 또는 *Wi-Fi만*을 선택해도 게임과 다른 모든 기능은 동작합니다——업데이트 확인은 허용된 연결만 사용합니다——재설치 시 다시 표시될 수 있습니다. 자세한 내용은 [ios/app/README.md](ios/app/README.md).
 - **이전 설치와 이전 푸시도 계속 동작.** `GameInfo.json`은 선택적 필드만 추가했고(스키마 버전은 1 유지) 0.1.0 런처가 푸시한 게임 데이터도 계속 검증·실행됩니다. 다시 배포하기 전까지 카드에는 퍼블리셔, 실제 SMDH 아이콘, 크기가 없습니다. 0.1.0에서 업데이트한 앱은 라이브러리와 세이브를 유지합니다. 구버전 런처가 푸시한 게임 업데이트도 계속 로드됩니다. `GameInfo.json`에 업데이트 기록이 있으면 크기와 SHA-256을 검증하고, 불일치는 실행하지 않고 명확한 오류로 거부합니다. 기록이 없으면 기존과 같이 파일을 받아들이고 경고를 로그에 남깁니다.
 - **포함된 update/DLC 데이터는 빌드에 묶입니다.** 업데이트를 담은 .32a나 단일 게임 IPA는 해당 GamePack의 빌드 원본인 업데이트만 로드합니다. schema v2 레이아웃의 .32a는 가져오는 쪽에 0.6 런처가 필요하며, v1 패키지와 ROM만 있는 단일 게임 IPA는 구버전에서도 동작합니다.
-- **로컬 멀티플레이는 계속 연구 단계입니다.** 0.6.0에는 플레이 가능한 로컬 무선·온라인 멀티플레이가 없습니다. 초기 호스트 측·시뮬레이터 타당성 조사는 내부 연구이며 사용자 기능을 추가하지 않고, 멀티플레이 출시 시점도 약속하지 않습니다.
+- **로컬 플레이는 실험적입니다.** 0.6.1은 같은 Wi-Fi 또는 핫스팟에서 서로 도달할 수 있고 두 앱이 포그라운드에 있는 두 기기를 위한 로컬 무선 모드를 추가했습니다. 백그라운드에서 돌아오면 이전 방이 닫히고 검색이 다시 시작됩니다. 방 비밀번호는 입장 코드이며 암호화가 아닙니다. 일부 Wi-Fi/핫스팟은 클라이언트를 격리해 방이 도달 불가로 표시됩니다(휴대폰 핫스팟을 시도하세요. 외부 relay는 향후 작업). 직접 P2P(AWDL)와 백그라운드 플레이는 연구 중이며 미포함이고, 모든 게임이 로컬 플레이를 지원하는 것은 아닙니다. 온라인 멀티플레이 서비스는 없습니다.
 - **라이브 카메라는 동시에 하나만.** 사진은 카메라마다 다르게 쓸 수 있지만 이 기기는 동시에 하나의 실제 카메라만 캡처합니다. 내부와 외부 카메라가 모두 라이브 카메라를 쓰면 후면 카메라가 우선되고 다른 쪽은 검은 프레임이 됩니다.
 - **Amiibo는 직접 준비합니다.** 앱은 amiibo 키, 덤프, 태그 데이터를 포함하거나 다운로드하지 않습니다. 직접 준비한 복호화 540바이트 `.bin`을 `Documents/Amiibo`에 두세요(`amiitool -d` 평문 또는 wumiibo identity-only). 앱은 복호화하지 않고 keys도 처리하지 않으며 암호화 retail 덤프를 거부합니다. 게임의 쓰기는 메모리에만 남고 덤프는 바뀌지 않습니다.
 - **macOS 패키지는 개발자 프리뷰.** 자체 완결적이지 않고 실제 기기 설치도 아직 메인테이너에 의해 검증되지 않았습니다. 실제 기기 승인 요청은 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)에서 추적합니다. Windows와 Linux 패키지가 검증된 경로입니다.
