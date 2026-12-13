@@ -44,6 +44,9 @@ echo "  tests:   $DIR"
 "$SWIFTC" -swift-version 5 -Onone -g -o "$OUT/local-play-tests" \
     "$SOURCES/LocalPlayModel.swift" \
     "$SOURCES/LocalPlayErrorMessage.swift" \
+    "$SOURCES/LocalPlayInterface.swift" \
+    "$SOURCES/LocalPlayElection.swift" \
+    "$SOURCES/LocalPlayDiscovery.swift" \
     "$LOC_SOURCE" \
     "$DIR/Main.swift" \
     "$DIR/TestSupport.swift" \

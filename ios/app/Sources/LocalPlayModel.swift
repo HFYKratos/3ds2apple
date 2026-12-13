@@ -52,9 +52,36 @@ enum LocalPlayProtocol {
     static let pollInterval: TimeInterval = 0.5
     /// How long the permission probe waits for the browser to become ready.
     static let permissionProbeTimeout: TimeInterval = 3
-    /// Bonjour service type declared in NSBonjourServices (discovery list comes
-    /// after the T0 spike; the probe and the host advert use this type).
-    static let bonjourServiceType = "_3ds2apple._tcp"
+    /// Bonjour service type for the S2Arm-style discovery list (0.6.1 task-47):
+    /// candidate relays advertise this type and the permission probe uses it.
+    /// NSBonjourServices in ios/app/project.yml must declare exactly this type.
+    static let bonjourServiceType = "_3ds2apple-ldn._tcp"
+    /// The previous probe-only type; kept for the migration tests only. The
+    /// product must not advertise or browse it anymore (design 4.1).
+    static let legacyBonjourServiceType = "_3ds2apple._tcp"
+    /// Bonjour domain for the service type above.
+    static let bonjourServiceDomain = "local."
+    /// Discovery service-name prefix; the full name is
+    /// prefix + optional "!" (relay has members) + deviceId8 (design 4.2).
+    static let discoveryServicePrefix = "3ds2apple-ldn-"
+    /// Discovery TXT protocol version; different versions never mix (design 4.3).
+    static let discoveryProtocolVersion = 1
+    /// Bundle identifier used to ignore other apps advertising the same type.
+    static let discoveryAppIdentifier = "com.kratos.3ds2apple"
+    /// Persistent per-install random device id: lowercase hex characters.
+    static let deviceIdLength = 8
+    /// UserDefaults key for the persistent device id.
+    static let deviceIdDefaultsKey = "localPlay.discovery.deviceId"
+    /// Password fingerprint length: 8 SHA-256 bytes rendered as 16 hex chars.
+    static let passwordFingerprintLength = 16
+    /// Settle window before an election result may be used (design 5.3).
+    static let discoverySettleInterval: TimeInterval = 1.0
+    /// Consecutive identical election results required before joining.
+    static let discoveryRequiredStableResults = 2
+    /// Timeout for resolving one Bonjour service (design 4.4).
+    static let discoveryResolveTimeout: TimeInterval = 5
+    /// Maximum UTF-8 bytes of the advertised nickname (TXT value limit budget).
+    static let discoveryNicknameMaximumBytes = 64
 }
 
 // MARK: - Status document (schema 2)

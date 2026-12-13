@@ -340,7 +340,10 @@ func runProtocolConstantTests() {
         tests.expectEqual(LocalPlayProtocol.fallbackNickname, "player")
         tests.expectEqual(LocalPlayProtocol.joinTimeout, 5)
         tests.expectEqual(LocalPlayProtocol.pollInterval, 0.5)
-        tests.expectEqual(LocalPlayProtocol.bonjourServiceType, "_3ds2apple._tcp")
+        tests.expectEqual(LocalPlayProtocol.bonjourServiceType, "_3ds2apple-ldn._tcp")
+        tests.expectEqual(LocalPlayProtocol.legacyBonjourServiceType, "_3ds2apple._tcp")
+        tests.expect(LocalPlayProtocol.bonjourServiceType != LocalPlayProtocol.legacyBonjourServiceType,
+                     "the product must advertise only the new LDN type")
     }
 
     tests.test("the error kind raw values are the schema-2 spellings") {
@@ -551,5 +554,697 @@ func runPortFallbackTests() {
         let fallback = LocalPlayPortFallbackNotice(requested: 9527, actual: 19527)
         tests.expect(!direct.isFallback, "a direct bind is not a fallback")
         tests.expect(fallback.isFallback, "a shifted bind is a fallback")
+    }
+}
+
+// MARK: - Discovery: election (U1)
+
+func runDiscoveryElectionTests() {
+    tests.test("U1: the byte-wise smallest candidate wins and the local entry is included") {
+        let entries = [
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-1a2b3c4d", isSelf: true),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-0f0f0f0f"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-ffffffff"),
+        ]
+        let winner = tests.expectNotNil(LocalPlayElection.electEntry(entries))
+        tests.expectEqual(winner?.name ?? "", "3ds2apple-ldn-0f0f0f0f")
+        tests.expect(!(winner?.isSelf ?? true), "the local candidate only wins on ties")
+    }
+
+    tests.test("U1: an active ! relay wins over idle relays") {
+        let entries = [
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-00000001"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-!ffffffff"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-00000002"),
+        ]
+        let winner = tests.expectNotNil(LocalPlayElection.electEntry(entries))
+        tests.expectEqual(winner?.name ?? "", "3ds2apple-ldn-!ffffffff")
+    }
+
+    tests.test("U1: prefix filtering ignores other services and empty names") {
+        let entries = [
+            LocalPlayElectionEntry(name: "other-3ds2apple-ldn-00000001"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-"),
+            LocalPlayElectionEntry(name: ""),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-00000002"),
+        ]
+        let winner = tests.expectNotNil(LocalPlayElection.electEntry(entries))
+        tests.expectEqual(winner?.name ?? "", "3ds2apple-ldn-00000002")
+        tests.expectNil(LocalPlayElection.electEntry([]), "no entries must elect nil")
+        tests.expectNil(LocalPlayElection.electEntry([LocalPlayElectionEntry(name: "nope")]),
+                        "a non-prefixed name must elect nil")
+    }
+
+    tests.test("U1: UTF-8 bytes decide, not locale or case folding") {
+        let entries = [
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-é0000000"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-f0000000"),
+        ]
+        let winner = tests.expectNotNil(LocalPlayElection.electEntry(entries))
+        tests.expectEqual(winner?.name ?? "", "3ds2apple-ldn-f0000000")
+        tests.expectEqual(LocalPlayElection.electEntry([
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-A0000000"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-a0000000"),
+        ])?.name ?? "", "3ds2apple-ldn-A0000000")
+    }
+
+    tests.test("U1: the local entry wins an exact duplicate tie; first wins otherwise") {
+        let tie = [
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-12345678"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-12345678", isSelf: true),
+        ]
+        tests.expect((LocalPlayElection.electEntry(tie)?.isSelf ?? false), "self wins the tie")
+        let duplicates = [
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-12345678"),
+            LocalPlayElectionEntry(name: "3ds2apple-ldn-12345678"),
+        ]
+        tests.expect(!(LocalPlayElection.electEntry(duplicates)?.isSelf ?? true), "first keeps a non-self tie")
+    }
+
+    tests.test("U1: service-name helpers build and identify candidate names") {
+        let deviceID = "1a2b3c4d"
+        tests.expectEqual(LocalPlayElection.fullServiceName(deviceID: deviceID, isActive: false),
+                          "3ds2apple-ldn-1a2b3c4d")
+        tests.expectEqual(LocalPlayElection.fullServiceName(deviceID: deviceID, isActive: true),
+                          "3ds2apple-ldn-!1a2b3c4d")
+        tests.expect(LocalPlayElection.isSelfServiceName("3ds2apple-ldn-1a2b3c4d", deviceID: deviceID), "self idle")
+        tests.expect(LocalPlayElection.isSelfServiceName("3ds2apple-ldn-!1a2b3c4d", deviceID: deviceID), "self active")
+        tests.expect(!LocalPlayElection.isSelfServiceName("3ds2apple-ldn-ffffffff", deviceID: deviceID), "peer")
+        tests.expect(LocalPlayElection.isActiveServiceName("3ds2apple-ldn-!1a2b3c4d"), "active marker")
+        tests.expect(!LocalPlayElection.isActiveServiceName("3ds2apple-ldn-1a2b3c4d"), "no marker")
+        tests.expectEqual(LocalPlayElection.parseDeviceID(from: "3ds2apple-ldn-!1a2b3c4d") ?? "", deviceID)
+        tests.expectNil(LocalPlayElection.parseDeviceID(from: "3ds2apple-ldn-" as String), "empty id")
+        tests.expectNil(LocalPlayElection.parseDeviceID(from: "3ds2apple-ldn-!1A2B3C4D"), "uppercase id")
+        tests.expect(LocalPlayElection.isValidDeviceID(deviceID), "lowercase 8-hex")
+        tests.expect(!LocalPlayElection.isValidDeviceID("1a2b3c4"), "too short")
+        tests.expect(!LocalPlayElection.isValidDeviceID("1a2b3c4d0"), "too long")
+        tests.expect(!LocalPlayElection.isValidDeviceID("1a2b3c4g"), "non-hex")
+    }
+}
+
+// MARK: - Discovery: TXT record (U2)
+
+func runDiscoveryTXTRecordTests() {
+    tests.test("U2: the TXT record round-trips every discovery field") {
+        let record = LocalPlayTXTRecord.make(deviceID: "1a2b3c4d",
+                                             nickname: "player",
+                                             roomName: "3ds2apple",
+                                             password: "secret",
+                                             isHostCandidate: true,
+                                             port: 9527,
+                                             state: "connected")
+        let decoded = tests.expectNotNil(LocalPlayTXTRecord.decode(record.encodedFields()))
+        tests.expect(decoded == record, "TXT round-trip")
+        tests.expectEqual(decoded?.protocolVersion ?? 0, 1)
+        tests.expectEqual(decoded?.appIdentifier ?? "", "com.kratos.3ds2apple")
+        tests.expectEqual(decoded?.passwordRequired ?? false, true)
+        tests.expectEqual(decoded?.isHostCandidate ?? false, true)
+        tests.expectEqual(decoded?.port ?? 0, 9527)
+        tests.expectEqual(decoded?.state ?? "", "connected")
+        tests.expectEqual(decoded?.nickname ?? "", "player")
+        tests.expectEqual(decoded?.roomName ?? "", "3ds2apple")
+    }
+
+    tests.test("U2: no password means pw=0 and no pwh field") {
+        let record = LocalPlayTXTRecord.make(deviceID: "1a2b3c4d",
+                                             nickname: "player",
+                                             roomName: "3ds2apple",
+                                             password: "",
+                                             isHostCandidate: false,
+                                             port: 9527)
+        let fields = record.encodedFields()
+        tests.expectEqual(fields["pw"] ?? "", "0")
+        tests.expectNil(fields["pwh"], "no fingerprint without a password")
+        tests.expectEqual(LocalPlayTXTRecord.decode(fields)?.passwordRequired ?? true, false)
+    }
+
+    tests.test("U2: malformed TXT fields are rejected") {
+        var fields = LocalPlayTXTRecord.make(deviceID: "1a2b3c4d",
+                                             nickname: "player",
+                                             roomName: "3ds2apple",
+                                             password: "",
+                                             isHostCandidate: true,
+                                             port: 9527).encodedFields()
+        tests.expectNotNil(LocalPlayTXTRecord.decode(fields))
+        var missingDevice = fields
+        missingDevice.removeValue(forKey: "dev")
+        tests.expectNil(LocalPlayTXTRecord.decode(missingDevice), "missing dev")
+        var badPort = fields
+        badPort["port"] = "0"
+        tests.expectNil(LocalPlayTXTRecord.decode(badPort), "port 0")
+        var badHost = fields
+        badHost["host"] = "2"
+        tests.expectNil(LocalPlayTXTRecord.decode(badHost), "bad host flag")
+        var badFingerprint = fields
+        badFingerprint["pw"] = "1"
+        badFingerprint["pwh"] = "zz"
+        tests.expectNil(LocalPlayTXTRecord.decode(badFingerprint), "bad pwh")
+        var badState = fields
+        badState["state"] = "bogus"
+        tests.expectNil(LocalPlayTXTRecord.decode(badState), "bad state")
+        var tooLongRoom = fields
+        tooLongRoom["room"] = String(repeating: "a", count: 33)
+        tests.expectNil(LocalPlayTXTRecord.decode(tooLongRoom), "room too long")
+        var badDevice = fields
+        badDevice["dev"] = "1A2B3C4D"
+        tests.expectNil(LocalPlayTXTRecord.decode(badDevice), "uppercase dev")
+        fields["proto"] = "2"
+        tests.expectNotNil(LocalPlayTXTRecord.decode(fields), "unknown proto decodes for compatibility check")
+    }
+
+    tests.test("U2: protocol and app mismatches are not compatible") {
+        let record = LocalPlayTXTRecord.make(deviceID: "1a2b3c4d",
+                                             nickname: "player",
+                                             roomName: "3ds2apple",
+                                             password: "",
+                                             isHostCandidate: true,
+                                             port: 9527)
+        let configuration = LocalPlayDiscoveryConfiguration(deviceID: "ffffffff")
+        tests.expect(record.isCompatible(with: configuration), "standard record")
+        var otherProtocol = record
+        otherProtocol.protocolVersion = 2
+        tests.expect(!otherProtocol.isCompatible(with: configuration), "protocol version differs")
+        var otherApp = record
+        otherApp.appIdentifier = "com.example.other"
+        tests.expect(!otherApp.isCompatible(with: configuration), "another app differs")
+    }
+
+    tests.test("U2: password fingerprints are short, deterministic and grouped") {
+        #if canImport(CryptoKit)
+        let first = LocalPlayPasswordFingerprint.fingerprint(room: "3ds2apple", password: "secret")
+        let second = LocalPlayPasswordFingerprint.fingerprint(room: "3ds2apple", password: "secret")
+        let otherPassword = LocalPlayPasswordFingerprint.fingerprint(room: "3ds2apple", password: "other")
+        let otherRoom = LocalPlayPasswordFingerprint.fingerprint(room: "other", password: "secret")
+        let fingerprint = tests.expectNotNil(first) ?? ""
+        tests.expectEqual(fingerprint.count, 16)
+        tests.expect(LocalPlayPasswordFingerprint.isValid(fingerprint), "lowercase hex")
+        tests.expectEqual(first, second, "deterministic")
+        tests.expect(first != otherPassword, "password changes the fingerprint")
+        tests.expect(first != otherRoom, "room changes the fingerprint")
+        #else
+        tests.expectNil(LocalPlayPasswordFingerprint.fingerprint(room: "3ds2apple", password: "secret"),
+                        "CryptoKit missing on this host; the product computes it on iOS")
+        #endif
+        tests.expectNil(LocalPlayPasswordFingerprint.fingerprint(room: "3ds2apple", password: ""),
+                        "empty password has no fingerprint")
+        tests.expect(LocalPlayPasswordFingerprint.isValid("0123456789abcdef"), "16 lowercase hex")
+        tests.expect(!LocalPlayPasswordFingerprint.isValid("0123456789ABCDEF"), "uppercase rejected")
+        tests.expect(!LocalPlayPasswordFingerprint.isValid("0123"), "short rejected")
+    }
+
+    tests.test("U2: our current and stale renamed service names are identified as self") {
+        let deviceID = "1a2b3c4d"
+        tests.expect(LocalPlayElection.isSelfServiceName("3ds2apple-ldn-1a2b3c4d", deviceID: deviceID),
+                     "self idle name")
+        tests.expect(LocalPlayElection.isSelfServiceName("3ds2apple-ldn-!1a2b3c4d", deviceID: deviceID),
+                     "self active name")
+        tests.expect(!LocalPlayElection.isSelfServiceName("3ds2apple-ldn-ffffffff", deviceID: deviceID),
+                     "a peer is not self")
+        tests.expectNil(LocalPlayElection.parseDeviceID(from: "3ds2apple-ldn-!1a2b3c4"),
+                        "short ids are rejected for self identification")
+    }
+
+    tests.test("U2: the old probe service type is kept only for migration") {
+        tests.expectEqual(LocalPlayProtocol.bonjourServiceType, "_3ds2apple-ldn._tcp")
+        tests.expectEqual(LocalPlayProtocol.legacyBonjourServiceType, "_3ds2apple._tcp")
+        tests.expect(LocalPlayProtocol.bonjourServiceType != LocalPlayProtocol.legacyBonjourServiceType,
+                     "the product only advertises the new type")
+        tests.expectEqual(LocalPlayProtocol.bonjourServiceDomain, "local.")
+        tests.expectEqual(LocalPlayProtocol.discoveryServicePrefix, "3ds2apple-ldn-")
+    }
+}
+
+// MARK: - Discovery: target election + settle/generation (U3)
+
+func runDiscoveryElectionTargetTests() {
+    func makeCandidate(_ deviceID: String,
+                       active: Bool = false,
+                       host: Bool = true,
+                       isSelf: Bool = false,
+                       room: String = "3ds2apple",
+                       passwordRequired: Bool = false,
+                       fingerprint: String? = nil) -> LocalPlayCandidate {
+        LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: deviceID, isActive: active),
+                           deviceID: deviceID,
+                           nickname: "nick-" + deviceID,
+                           roomName: room,
+                           passwordRequired: passwordRequired,
+                           passwordFingerprint: fingerprint,
+                           isHostCandidate: host,
+                           port: 9527,
+                           addresses: ["192.168.1.4"],
+                           isSelf: isSelf,
+                           isActive: active,
+                           state: "idle")
+    }
+
+    tests.test("U3: host mode can target its own relay; join mode only peer hosts") {
+        let own = makeCandidate("1a2b3c4d", isSelf: true)
+        let ownTarget = LocalPlayElection.electTarget([own],
+                                                     mode: .host,
+                                                     localDeviceID: "1a2b3c4d",
+                                                     roomName: "3ds2apple",
+                                                     passwordRequired: false,
+                                                     passwordFingerprint: nil)
+        tests.expectEqual(ownTarget?.name ?? "", own.name)
+        tests.expectNil(LocalPlayElection.electTarget([own],
+                                                      mode: .join,
+                                                      localDeviceID: "1a2b3c4d",
+                                                      roomName: "3ds2apple",
+                                                      passwordRequired: false,
+                                                      passwordFingerprint: nil),
+                        "join mode must not target our own standby/host")
+    }
+
+    tests.test("U3: standby candidates and other rooms are never join targets") {
+        let peerHost = makeCandidate("00000001")
+        let peerStandby = makeCandidate("00000002", host: false)
+        let otherRoom = makeCandidate("00000003", room: "other-room")
+        let target = LocalPlayElection.electTarget([peerStandby, otherRoom, peerHost],
+                                                   mode: .join,
+                                                   localDeviceID: "1a2b3c4d",
+                                                   roomName: "3ds2apple",
+                                                   passwordRequired: false,
+                                                   passwordFingerprint: nil)
+        tests.expectEqual(target?.deviceID ?? "", "00000001")
+    }
+
+    tests.test("U3: active ! candidates win over idle ones in candidate election") {
+        let idle = makeCandidate("00000001")
+        let active = makeCandidate("ffffffff", active: true)
+        let target = LocalPlayElection.electTarget([idle, active],
+                                                   mode: .join,
+                                                   localDeviceID: "1a2b3c4d",
+                                                   roomName: "3ds2apple",
+                                                   passwordRequired: false,
+                                                   passwordFingerprint: nil)
+        tests.expectEqual(target?.name ?? "", active.name)
+    }
+
+    tests.test("U3: password fingerprints group candidates; missing fingerprints never match") {
+        let fingerprint = "0123456789abcdef"
+        let protected = makeCandidate("00000001", passwordRequired: true, fingerprint: fingerprint)
+        tests.expect(LocalPlayElection.passwordGroupMatches(localPasswordRequired: true,
+                                                            localFingerprint: fingerprint,
+                                                            candidate: protected),
+                     "same fingerprint groups")
+        tests.expect(!LocalPlayElection.passwordGroupMatches(localPasswordRequired: true,
+                                                             localFingerprint: "ffffffffffffffff",
+                                                             candidate: protected),
+                     "different password is excluded")
+        tests.expect(!LocalPlayElection.passwordGroupMatches(localPasswordRequired: true,
+                                                             localFingerprint: nil,
+                                                             candidate: protected),
+                     "empty local password cannot join a protected room")
+        let open = makeCandidate("00000002")
+        tests.expect(LocalPlayElection.passwordGroupMatches(localPasswordRequired: false,
+                                                            localFingerprint: nil,
+                                                            candidate: open),
+                     "a room without a password matches")
+        let noFingerprint = makeCandidate("00000003", passwordRequired: true, fingerprint: nil)
+        tests.expect(!LocalPlayElection.passwordGroupMatches(localPasswordRequired: true,
+                                                             localFingerprint: fingerprint,
+                                                             candidate: noFingerprint),
+                     "a protected candidate without pwh is not trusted")
+    }
+
+    tests.test("U3: settle requires the window plus two identical results") {
+        var tracker = LocalPlaySettleTracker(settleInterval: 1.0, requiredStableResults: 2)
+        let target = makeCandidate("00000001")
+        tracker.discoveryChanged()
+        tests.expectEqual(tracker.generation, 1)
+
+        let first = tracker.observe(target: target, now: 0)
+        guard case .waiting(let firstGeneration, let deadline) = first else {
+            tests.fail("first observation must wait")
+            return
+        }
+        tests.expectEqual(firstGeneration, 1)
+        tests.expectEqual(deadline, 1.0)
+
+        let inWindow = tracker.observe(target: target, now: 0.5)
+        if case .waiting = inWindow {} else { tests.fail("no join inside the settle window") }
+
+        let oneResult = tracker.observe(target: target, now: 1.01)
+        if case .waiting = oneResult {} else { tests.fail("one stable result is not enough") }
+
+        let ready = tracker.observe(target: target, now: 1.2)
+        guard case .ready(let readyTarget, let readyGeneration) = ready else {
+            tests.fail("two stable results after the window must be ready")
+            return
+        }
+        tests.expectEqual(readyTarget.name, target.name)
+        tests.expectEqual(readyGeneration, 1)
+    }
+
+    tests.test("U3: discovery changes bump the generation and stale results are dropped") {
+        var tracker = LocalPlaySettleTracker(settleInterval: 1.0, requiredStableResults: 2)
+        let target = makeCandidate("00000001")
+        tracker.discoveryChanged()
+        _ = tracker.observe(target: target, now: 0)
+        _ = tracker.observe(target: target, now: 1.1)
+        let ready = tracker.observe(target: target, now: 1.2)
+        guard case .ready(_, let oldGeneration) = ready else {
+            tests.fail("expected a ready decision")
+            return
+        }
+        tracker.discoveryChanged()
+        tests.expectEqual(tracker.generation, oldGeneration + 1)
+        tests.expect(!tracker.isCurrent(generation: oldGeneration),
+                     "the pre-change decision must be stale")
+        let afterChange = tracker.observe(target: target, now: 1.3)
+        guard case .waiting(let newGeneration, _) = afterChange else {
+            tests.fail("a discovery change must restart settle")
+            return
+        }
+        tests.expectEqual(newGeneration, oldGeneration + 1)
+    }
+
+    tests.test("U3: a changed target resets the settle window") {
+        var tracker = LocalPlaySettleTracker(settleInterval: 1.0, requiredStableResults: 2)
+        let first = makeCandidate("00000001")
+        let second = makeCandidate("00000002")
+        tracker.discoveryChanged()
+        _ = tracker.observe(target: first, now: 0)
+        _ = tracker.observe(target: first, now: 1.1)
+        let changed = tracker.observe(target: second, now: 1.2)
+        if case .waiting = changed {} else { tests.fail("a changed target must wait again") }
+    }
+
+    tests.test("U3: a live room freezes the target; leave unfreezes and re-elects") {
+        var tracker = LocalPlaySettleTracker(settleInterval: 1.0, requiredStableResults: 2)
+        let target = makeCandidate("00000001")
+        let other = makeCandidate("00000002")
+        tracker.discoveryChanged()
+        tracker.freeze(on: target)
+        guard case .frozen(let frozen) = tracker.observe(target: other, now: 100) else {
+            tests.fail("a live room must keep the frozen target")
+            return
+        }
+        tests.expectEqual(frozen.name, target.name)
+        tracker.discoveryChanged()
+        tests.expect(tracker.isFrozen, "discovery changes do not switch a live room")
+        if case .frozen = tracker.observe(target: other, now: 101) {} else {
+            tests.fail("still frozen after a discovery change")
+        }
+        tracker.unfreeze()
+        guard case .noCandidate = tracker.observe(target: nil, now: 102) else {
+            tests.fail("unfreeze allows noCandidate")
+            return
+        }
+        tests.expect(!tracker.isFrozen)
+    }
+
+    tests.test("U3: no eligible candidate never produces a ready target") {
+        var tracker = LocalPlaySettleTracker(settleInterval: 1.0, requiredStableResults: 2)
+        tracker.discoveryChanged()
+        guard case .noCandidate(let generation) = tracker.observe(target: nil, now: 0) else {
+            tests.fail("empty candidate set must be noCandidate")
+            return
+        }
+        tests.expectEqual(generation, 1)
+        tests.expectNil(LocalPlayElection.electTarget([], mode: .join,
+                                                      localDeviceID: "1a2b3c4d",
+                                                      roomName: "3ds2apple",
+                                                      passwordRequired: false,
+                                                      passwordFingerprint: nil),
+                        "no peer must not auto-join an empty room")
+    }
+}
+
+// MARK: - Discovery: interface selection (U6)
+
+func runDiscoveryInterfaceTests() {
+    tests.test("U6: only en/bridge interfaces with usable IPv4 are advertised") {
+        let interfaces = [
+            LocalPlayIPv4Interface(name: "en0", address: "192.168.1.4"),
+            LocalPlayIPv4Interface(name: "bridge100", address: "172.20.10.1"),
+            LocalPlayIPv4Interface(name: "pdp_ip0", address: "10.92.5.49"),
+            LocalPlayIPv4Interface(name: "utun0", address: "10.0.0.2"),
+            LocalPlayIPv4Interface(name: "ipsec0", address: "10.0.0.3"),
+            LocalPlayIPv4Interface(name: "lo0", address: "127.0.0.1", isLoopback: true),
+            LocalPlayIPv4Interface(name: "awdl0", address: "169.254.1.1", isLinkLocal: true),
+            LocalPlayIPv4Interface(name: "llw0", address: "169.254.1.2", isLinkLocal: true),
+            LocalPlayIPv4Interface(name: "en1", address: "169.254.10.20", isLinkLocal: true),
+            LocalPlayIPv4Interface(name: "en2", address: "192.168.1.4"),
+            LocalPlayIPv4Interface(name: "en3", address: "127.0.0.2"),
+        ]
+        tests.expectEqual(LocalPlayInterfaceSelection.usableAddresses(from: interfaces),
+                          ["192.168.1.4", "172.20.10.1"])
+        tests.expectEqual(LocalPlayInterfaceSelection.preferredAddress(from: interfaces) ?? "", "192.168.1.4")
+        tests.expectNil(LocalPlayInterfaceSelection.preferredAddress(from: [
+            LocalPlayIPv4Interface(name: "pdp_ip0", address: "10.92.5.49"),
+        ]), "cellular only means no LAN address")
+    }
+
+    tests.test("U6: en0 ranks before bridge, then other Wi-Fi interfaces") {
+        let interfaces = [
+            LocalPlayIPv4Interface(name: "en1", address: "192.168.1.20"),
+            LocalPlayIPv4Interface(name: "bridge100", address: "172.20.10.1"),
+            LocalPlayIPv4Interface(name: "en0", address: "192.168.1.4"),
+        ]
+        tests.expectEqual(LocalPlayInterfaceSelection.usableAddresses(from: interfaces),
+                          ["192.168.1.4", "172.20.10.1", "192.168.1.20"])
+        tests.expect(LocalPlayInterfaceSelection.rank(interfaces[2]) < LocalPlayInterfaceSelection.rank(interfaces[1]),
+                     "en0 before bridge")
+        tests.expect(LocalPlayInterfaceSelection.rank(interfaces[1]) < LocalPlayInterfaceSelection.rank(interfaces[0]),
+                     "bridge before other en")
+    }
+
+    tests.test("U6: the peer address sharing our subnet is preferred") {
+        tests.expectEqual(LocalPlayInterfaceSelection.targetAddress(from: ["192.168.9.4", "192.168.1.4"],
+                                                                    localAddresses: ["192.168.1.11"]) ?? "",
+                          "192.168.1.4")
+        tests.expectEqual(LocalPlayInterfaceSelection.targetAddress(from: ["10.0.0.5"],
+                                                                    localAddresses: ["192.168.1.11"]) ?? "",
+                          "10.0.0.5")
+        tests.expectNil(LocalPlayInterfaceSelection.targetAddress(from: ["127.0.0.1", "169.254.1.1"],
+                                                                  localAddresses: ["192.168.1.11"]),
+                        "no usable peer address")
+        tests.expect(LocalPlayInterfaceSelection.sameSubnet("192.168.1.4", "192.168.1.11"), "/24 same subnet")
+        tests.expect(!LocalPlayInterfaceSelection.sameSubnet("192.168.2.4", "192.168.1.11"), "different /24")
+    }
+
+    tests.test("U6: invalid, loopback, link-local and rejected interfaces are filtered") {
+        tests.expect(!LocalPlayInterfaceSelection.isUsableAddress("0.0.0.0"), "zero address")
+        tests.expect(!LocalPlayInterfaceSelection.isUsableAddress("127.0.0.1"), "loopback")
+        tests.expect(!LocalPlayInterfaceSelection.isUsableAddress("169.254.1.1"), "link-local")
+        tests.expect(!LocalPlayInterfaceSelection.isUsableAddress("192.168.1"), "not a dotted quad")
+        tests.expect(!LocalPlayInterfaceSelection.isAllowedInterfaceName("pdp_ip0"), "cellular name")
+        tests.expect(LocalPlayInterfaceSelection.isRejectedInterfaceName("utun0"), "tunnel name")
+        tests.expect(LocalPlayInterfaceSelection.isAllowedInterfaceName("bridge100"), "hotspot bridge")
+        tests.expect(!LocalPlayInterfaceSelection.isUsable(LocalPlayIPv4Interface(name: "en0",
+                                                                                   address: "192.168.1.4",
+                                                                                   isUp: false)),
+                     "down interface")
+        tests.expect(!LocalPlayInterfaceSelection.isUsable(LocalPlayIPv4Interface(name: "pdp_ip0",
+                                                                                   address: "10.92.5.49")),
+                     "cellular interface")
+    }
+}
+
+// MARK: - Discovery: permission/background state machine (U7)
+
+final class LocalPlayMockDiscoveryTransport: LocalPlayDiscoveryTransport {
+    var onEvent: ((LocalPlayDiscoveryEvent) -> Void)?
+    private(set) var publishedSpecs: [LocalPlayDiscoveryServiceSpec] = []
+    private(set) var unpublishedNames: [String] = []
+    private(set) var browseStartCount = 0
+    private(set) var browseStopCount = 0
+    private(set) var resolvedNames: [String] = []
+
+    func publish(_ spec: LocalPlayDiscoveryServiceSpec) {
+        publishedSpecs.append(spec)
+    }
+
+    func unpublish(name: String) {
+        unpublishedNames.append(name)
+    }
+
+    func startBrowsing(type: String, domain: String) {
+        browseStartCount += 1
+    }
+
+    func stopBrowsing() {
+        browseStopCount += 1
+    }
+
+    func resolve(name: String) {
+        resolvedNames.append(name)
+    }
+
+    func emit(_ event: LocalPlayDiscoveryEvent) {
+        onEvent?(event)
+    }
+}
+
+func runDiscoveryStateMachineTests() {
+    let ownDeviceID = "1a2b3c4d"
+    func configuration() -> LocalPlayDiscoveryConfiguration {
+        LocalPlayDiscoveryConfiguration(deviceID: ownDeviceID)
+    }
+    func ownCandidate(active: Bool = false) -> LocalPlayCandidate {
+        LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: ownDeviceID, isActive: active),
+                           deviceID: ownDeviceID,
+                           nickname: "me",
+                           roomName: "3ds2apple",
+                           passwordRequired: false,
+                           passwordFingerprint: nil,
+                           isHostCandidate: true,
+                           port: 9527,
+                           addresses: ["192.168.1.4"],
+                           isSelf: true,
+                           isActive: active,
+                           state: "idle")
+    }
+    func peerTXT(_ deviceID: String, host: Bool) -> [String: String] {
+        LocalPlayTXTRecord.make(deviceID: deviceID,
+                                nickname: "peer",
+                                roomName: "3ds2apple",
+                                password: "",
+                                isHostCandidate: host,
+                                port: 9527).encodedFields()
+    }
+
+    tests.test("U7: a ready browser is never permission evidence") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: false)
+        engine.start(ownCandidate: ownCandidate())
+        engine.handle(.browserReady)
+        tests.expect(!engine.permissionGranted, "ready must not grant the permission")
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.waitingForPermission)
+        tests.expectEqual(transport.publishedSpecs.count, 0)
+        tests.expectEqual(transport.browseStartCount, 0)
+    }
+
+    tests.test("U7: a confirmed permission starts publishing and browsing") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: false)
+        let own = ownCandidate()
+        engine.start(ownCandidate: own)
+        engine.setPermissionGranted(true)
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.browsing)
+        tests.expectEqual(transport.publishedSpecs.count, 1)
+        tests.expectEqual(transport.publishedSpecs.first?.name ?? "", own.name)
+        tests.expectEqual(transport.browseStartCount, 1)
+        engine.handle(.published(name: own.name))
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.browsing)
+    }
+
+    tests.test("U7: the background -72000 is not a denial and foreground restarts") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        let own = ownCandidate()
+        engine.start(ownCandidate: own)
+        engine.enterBackground()
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.background)
+        tests.expectEqual(transport.publishedSpecs.count, 1)
+        tests.expectEqual(transport.browseStopCount, 1)
+        engine.handle(.publishFailed(name: own.name,
+                                     code: LocalPlayDiscoveryFailure.backgroundServiceErrorCode,
+                                     message: "NSNetServicesErrorDomain -72000"))
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.background)
+        tests.expect(engine.lastFailure == .backgroundSuspended, "background suspension, not denied")
+        tests.expect(engine.permissionGranted, "background suspension is not a denial")
+        engine.enterForeground()
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.browsing)
+        tests.expectEqual(transport.publishedSpecs.count, 2)
+        tests.expectEqual(transport.browseStartCount, 2)
+    }
+
+    tests.test("U7: a foreground policy failure is a permission denial") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        let own = ownCandidate()
+        engine.start(ownCandidate: own)
+        engine.handle(.publishFailed(name: own.name,
+                                     code: -72000,
+                                     message: "The operation is not permitted (policy)."))
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.denied)
+        tests.expect(engine.lastFailure == .permissionDenied, "foreground policy failure is denied")
+        engine.handle(.browserFailed(code: -72000, message: "policy denied"))
+        tests.expect(engine.lastFailure == .permissionDenied, "foreground policy failure is denied")
+        engine.handle(.browserReady)
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.denied,
+                          "ready must not clear a denial")
+        // A re-confirmed permission restarts publishing/browsing.
+        engine.setPermissionGranted(true)
+        tests.expectEqual(engine.state, LocalPlayDiscoveryEngine.State.browsing)
+        tests.expectEqual(transport.publishedSpecs.count, 2)
+        tests.expectEqual(transport.browseStartCount, 2)
+    }
+
+    tests.test("U7: resolving, deduplicating and removing peer candidates") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        engine.start(ownCandidate: ownCandidate())
+        let peerID = "00000001"
+        let peerName = LocalPlayElection.fullServiceName(deviceID: peerID, isActive: false)
+        engine.handle(.resolved(name: peerName,
+                                addresses: ["192.168.1.4"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true)))
+        tests.expectEqual(engine.candidates.count, 1)
+        tests.expectEqual(engine.candidates.first?.deviceID ?? "", peerID)
+        tests.expectEqual(engine.candidates.first?.addresses.first ?? "", "192.168.1.4")
+        tests.expect(!(engine.candidates.first?.isActive ?? true), "idle service")
+        tests.expect(engine.electionCandidates().count == 2, "own candidate plus peer")
+
+        // A rename to the active ! name replaces the entry (old name cleanup).
+        let activeName = LocalPlayElection.fullServiceName(deviceID: peerID, isActive: true)
+        engine.handle(.resolved(name: activeName,
+                                addresses: ["192.168.1.4"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true)))
+        tests.expectEqual(engine.candidates.count, 1, "one device keeps one candidate")
+        tests.expectEqual(engine.candidates.first?.name ?? "", activeName)
+        tests.expect(engine.candidates.first?.isActive ?? false, "active marker")
+        engine.handle(.removed(name: activeName))
+        tests.expectEqual(engine.candidates.count, 0)
+
+        // Self services (current and stale renamed) are never peers.
+        engine.handle(.resolved(name: ownCandidate(active: true).name,
+                                addresses: ["192.168.1.4"],
+                                port: 9527,
+                                txt: LocalPlayTXTRecord.make(deviceID: ownDeviceID,
+                                                             nickname: "me",
+                                                             roomName: "3ds2apple",
+                                                             password: "",
+                                                             isHostCandidate: true,
+                                                             port: 9527).encodedFields()))
+        tests.expectEqual(engine.candidates.count, 0)
+    }
+
+    tests.test("U7: invalid peer TXT and unusable addresses are ignored") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        engine.start(ownCandidate: ownCandidate())
+        let peerID = "00000002"
+        let peerName = LocalPlayElection.fullServiceName(deviceID: peerID, isActive: false)
+        var badTXT = peerTXT(peerID, host: true)
+        badTXT["proto"] = "2"
+        engine.handle(.resolved(name: peerName, addresses: ["192.168.1.5"], port: 9527, txt: badTXT))
+        tests.expectEqual(engine.candidates.count, 0, "protocol mismatch")
+        engine.handle(.resolved(name: peerName, addresses: [], port: 9527, txt: peerTXT(peerID, host: true)))
+        tests.expectEqual(engine.candidates.count, 0, "no address")
+        engine.handle(.resolved(name: peerName, addresses: ["127.0.0.1"], port: 9527, txt: peerTXT(peerID, host: true)))
+        tests.expectEqual(engine.candidates.count, 0, "loopback address")
+        engine.handle(.resolved(name: "3ds2apple-ldn-!0000000",
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT("00000003", host: true)))
+        tests.expectEqual(engine.candidates.count, 0, "malformed service name")
     }
 }
