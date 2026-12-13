@@ -212,7 +212,9 @@ final class LocalPlayCoordinator: ObservableObject {
     private static let purposeKey = "localPlay.discoveryPurposeAcknowledged"
     private static let electionPollInterval: TimeInterval = 0.5
     private static let autoElectionTimeout: TimeInterval = 10
-    private lazy var discoveryTransport: LocalPlayDiscoveryTransport = LocalPlayNSNetServiceTransport()
+    private lazy var discoveryTransport = LocalPlayNSNetServiceTransport(log: { message in
+        AppLog.log("[3ds2apple] local play discovery: %@", message)
+    })
     private var discoveryEngine: LocalPlayDiscoveryEngine?
     private var settleTracker = LocalPlaySettleTracker()
     private var electionTimer: Timer?
@@ -812,7 +814,8 @@ final class LocalPlayCoordinator: ObservableObject {
         selectedRoomID = nil
         relayPortFallback = nil
         settleTracker.unfreeze()
-        AppLog.log("[3ds2apple] local play: starting a host candidate relay for the automatic flow")
+        AppLog.log("[3ds2apple] local play: starting a host candidate relay for the automatic flow (interfaces %@)",
+                   LocalPlayInterfaceSelection.currentInterfaceDescriptions())
         guard startRelayForAutoFlow() else {
             resetAutoAfterFailure()
             return
@@ -939,7 +942,12 @@ final class LocalPlayCoordinator: ObservableObject {
                     self?.discoveryCandidatesChanged()
                 }
             }
+            engine.log = { message in
+                AppLog.log("[3ds2apple] local play discovery: %@", message)
+            }
             discoveryEngine = engine
+            AppLog.log("[3ds2apple] local play discovery: interfaces %@",
+                       LocalPlayInterfaceSelection.currentInterfaceDescriptions())
         }
         guard let engine = discoveryEngine else { return }
         engine.setPermissionGranted(permission == .granted)
@@ -1136,7 +1144,7 @@ final class LocalPlayCoordinator: ObservableObject {
                                   nickname: autoNickname)
         hostRequest = nil
         clientError = nil
-        AppLog.log("[3ds2apple] local play: auto-joining the elected relay")
+        AppLog.log("[3ds2apple] local play: auto-joining the elected relay (target self=\(target.isSelf) name=\(target.name) port=\(target.port) hostIntent=\(autoHostIntent) relayRunning=\(relayStatus?.running == true))")
         if let errorText = LocalPlayRuntime.join(address: address,
                                                  password: autoPassword,
                                                  nickname: autoNickname) {

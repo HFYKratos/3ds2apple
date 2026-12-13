@@ -446,6 +446,10 @@ final class LocalPlayDiscoveryEngine {
 
     var onCandidatesChanged: (([LocalPlayCandidate]) -> Void)?
     var onStateChanged: ((State) -> Void)?
+    /// Optional app log sink (the host tests leave it nil; LocalPlayCoordinator
+    /// forwards it to AppLog). Used to diagnose discovery/interface failures
+    /// such as the T1 hotspot-host empty-list case (task-54).
+    var log: ((String) -> Void)?
 
     let configuration: LocalPlayDiscoveryConfiguration
     private let transport: LocalPlayDiscoveryTransport
@@ -471,6 +475,7 @@ final class LocalPlayDiscoveryEngine {
     /// The caller confirms the permission (positive evidence only, task-31).
     func setPermissionGranted(_ granted: Bool) {
         permissionGranted = granted
+        logEvent("set permission granted=\(granted) started=\(isStarted) state=\(state)")
         guard isStarted else {
             if !granted, state != .idle { setState(.waitingForPermission) }
             return
@@ -490,11 +495,16 @@ final class LocalPlayDiscoveryEngine {
         self.ownCandidate = ownCandidate
         isStarted = true
         isInBackground = false
+        logEvent("start own=\(ownCandidate.name) port=\(ownCandidate.port) host=\(ownCandidate.isHostCandidate) active=\(ownCandidate.isActive) permission=\(permissionGranted)")
         guard permissionGranted else {
             setState(.waitingForPermission)
             return
         }
         startServicesIfPossible()
+    }
+
+    private func logEvent(_ message: String) {
+        log?(message)
     }
 
     /// Browses nearby candidates without publishing an own relay yet (the page
@@ -505,6 +515,7 @@ final class LocalPlayDiscoveryEngine {
         ownCandidate = nil
         isStarted = true
         isInBackground = false
+        logEvent("start browsing-only permission=\(permissionGranted)")
         guard permissionGranted else {
             setState(.waitingForPermission)
             return
@@ -516,7 +527,11 @@ final class LocalPlayDiscoveryEngine {
     /// nickname changed, active ! flag changed) and republishes when running.
     func updateOwnCandidate(_ candidate: LocalPlayCandidate) {
         ownCandidate = candidate
-        guard isStarted, permissionGranted, !isInBackground else { return }
+        logEvent("update own=\(candidate.name) port=\(candidate.port) host=\(candidate.isHostCandidate) active=\(candidate.isActive) permission=\(permissionGranted) started=\(isStarted) background=\(isInBackground)")
+        guard isStarted, permissionGranted, !isInBackground else {
+            logEvent("update own ignored (not started / no permission / background)")
+            return
+        }
         startServicesIfPossible(forceRepublish: true)
     }
 
@@ -527,6 +542,7 @@ final class LocalPlayDiscoveryEngine {
     func clearOwnCandidate() {
         ownCandidate = nil
         if let publishedName {
+            logEvent("clear own candidate, unpublish \(publishedName)")
             transport.unpublish(name: publishedName)
         }
         publishedName = nil
@@ -621,6 +637,7 @@ final class LocalPlayDiscoveryEngine {
         }
         publishedName = spec.name
         publishedSpec = spec
+        logEvent("publish name=\(spec.name) type=\(spec.type) domain=\(spec.domain) port=\(spec.port) txt=\(spec.txt.keys.sorted())")
         transport.publish(spec)
     }
 
@@ -662,10 +679,12 @@ final class LocalPlayDiscoveryEngine {
             guard matchesPublishedName else { return }
             if state != .denied { setState(.browsing) }
         case .publishFailed(let name, let code, let message):
+            logEvent("publish FAILED name=\(name) code=\(code) message=\(message)")
             let matchesPublishedName = publishedName.map { $0 == name } ?? true
             guard matchesPublishedName else { return }
             handleFailure(code: code, message: message)
         case .found(let name):
+            logEvent("browser found name=\(name)")
             guard isStarted, permissionGranted, !isInBackground else { return }
             // Browser sees our own published (and possibly stale renamed)
             // services too; self identification happens on TXT (dev) as well.
@@ -678,6 +697,7 @@ final class LocalPlayDiscoveryEngine {
         case .removed(let name):
             removeCandidate(serviceName: name)
         case .resolved(let name, let addresses, let port, let txt):
+            logEvent("resolved name=\(name) port=\(port) addresses=\(addresses) txtKeys=\(txt.keys.sorted())")
             handleResolved(name: name, addresses: addresses, port: port, txt: txt)
         case .resolveFailed:
             break
@@ -689,6 +709,7 @@ final class LocalPlayDiscoveryEngine {
                 setState(.browsing)
             }
         case .browserFailed(let code, let message):
+            logEvent("browser FAILED code=\(code) message=\(message)")
             handleFailure(code: code, message: message)
         }
     }
@@ -761,12 +782,25 @@ import Darwin
 /// the S2Arm architecture (design 4.4) and the host tests inject a mock.
 final class LocalPlayNSNetServiceTransport: NSObject, LocalPlayDiscoveryTransport {
     var onEvent: ((LocalPlayDiscoveryEvent) -> Void)?
+    /// Optional app log sink; the coordinator forwards it to AppLog. The
+    /// mock transport in the tests does not need it.
+    var log: ((String) -> Void)?
 
     private var services: [String: NetService] = [:]
+
+    init(log: ((String) -> Void)? = nil) {
+        self.log = log
+        super.init()
+    }
+
+    private func logEvent(_ message: String) {
+        log?(message)
+    }
     private var discovered: [String: NetService] = [:]
     private var browser: NetServiceBrowser?
 
     func publish(_ spec: LocalPlayDiscoveryServiceSpec) {
+        logEvent("transport publish name=\(spec.name) type=\(spec.type) domain=\(spec.domain) port=\(spec.port)")
         let txtData = spec.txt.mapValues { Data($0.utf8) }
         let txtRecord = NetService.data(fromTXTRecord: txtData)
         let service = NetService(domain: spec.domain,
@@ -780,10 +814,12 @@ final class LocalPlayNSNetServiceTransport: NSObject, LocalPlayDiscoveryTranspor
     }
 
     func unpublish(name: String) {
+        logEvent("transport unpublish name=\(name)")
         services.removeValue(forKey: name)?.stop()
     }
 
     func startBrowsing(type: String, domain: String) {
+        logEvent("transport startBrowsing type=(type) domain=(domain)")
         let browser = NetServiceBrowser()
         browser.delegate = self
         browser.searchForServices(ofType: normalizedType(type), inDomain: domain)
@@ -797,7 +833,11 @@ final class LocalPlayNSNetServiceTransport: NSObject, LocalPlayDiscoveryTranspor
     }
 
     func resolve(name: String) {
-        guard let service = discovered[name] else { return }
+        guard let service = discovered[name] else {
+            logEvent("transport resolve missing discovered service name=\(name)")
+            return
+        }
+        logEvent("transport resolve name=\(name)")
         service.resolve(withTimeout: LocalPlayProtocol.discoveryResolveTimeout)
     }
 
@@ -827,6 +867,7 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     }
 
     func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
+        logEvent("transport publishFailed name=\(sender.name) \(describe(errorDict))")
         onEvent?(.publishFailed(name: sender.name,
                                 code: errorCode(errorDict),
                                 message: describe(errorDict)))
@@ -834,6 +875,7 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
 
     func netServiceDidResolveAddress(_ sender: NetService) {
         let addresses = (sender.addresses ?? []).compactMap { ipv4Address(from: $0) }
+        logEvent("transport didResolve name=\(sender.name) port=\(sender.port) ipv4=\(addresses)")
         onEvent?(.resolved(name: sender.name,
                           addresses: addresses,
                           port: UInt16(exactly: sender.port) ?? 0,
@@ -847,6 +889,7 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     }
 
     func netServiceBrowserWillSearch(_ browser: NetServiceBrowser) {
+        logEvent("transport browser willSearch")
         onEvent?(.browserReady)
     }
 
@@ -867,6 +910,7 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
 
     func netServiceBrowser(_ browser: NetServiceBrowser,
                            didNotSearch errorDict: [String: NSNumber]) {
+        logEvent("transport browser didNotSearch \(describe(errorDict))")
         onEvent?(.browserFailed(code: errorCode(errorDict),
                                 message: describe(errorDict)))
     }

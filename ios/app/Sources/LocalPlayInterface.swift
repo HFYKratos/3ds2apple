@@ -223,5 +223,17 @@ extension LocalPlayInterfaceSelection {
     static func currentPreferredAddress() -> String? {
         preferredAddress(from: currentInterfaces())
     }
+
+    /// One-line diagnostics for every AF_INET interface, prepared vs ignored.
+    /// The T1 hotspot-host case needs to show en0 (home Wi-Fi) next to
+    /// bridge100 (hotspot) to debug Bonjour interface selection (task-54).
+    static func currentInterfaceDescriptions() -> [String] {
+        currentInterfaces().map { interface in
+            let state = isUsable(interface) ? "usable" : "ignored"
+            let loopback = interface.isLoopback ? " loopback" : ""
+            let linkLocal = interface.isLinkLocal ? " linkLocal" : ""
+            return "(interface.name)=(interface.address) (state)(loopback)(linkLocal)"
+        }
+    }
 }
 #endif
