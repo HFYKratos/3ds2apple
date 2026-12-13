@@ -497,6 +497,21 @@ final class LocalPlayDiscoveryEngine {
         startServicesIfPossible()
     }
 
+    /// Browses nearby candidates without publishing an own relay yet (the page
+    /// opens before Start Local Play starts a relay; task-48). The caller later
+    /// calls updateOwnCandidate to publish once a relay is running.
+    func startBrowsingOnly() {
+        guard !isStarted else { return }
+        ownCandidate = nil
+        isStarted = true
+        isInBackground = false
+        guard permissionGranted else {
+            setState(.waitingForPermission)
+            return
+        }
+        startServicesIfPossible()
+    }
+
     /// Updates the own candidate (relay started/stopped, port changed, room or
     /// nickname changed, active ! flag changed) and republishes when running.
     func updateOwnCandidate(_ candidate: LocalPlayCandidate) {
@@ -553,8 +568,12 @@ final class LocalPlayDiscoveryEngine {
     // MARK: - Services
 
     private func startServicesIfPossible(forceRepublish: Bool = false) {
-        guard isStarted, permissionGranted, !isInBackground, let candidate = ownCandidate else { return }
-        publishOwnCandidate(candidate, force: forceRepublish)
+        guard isStarted, permissionGranted, !isInBackground else { return }
+        // Browsing-only mode (page open, no relay yet) has no own candidate to
+        // publish; the relay flow calls updateOwnCandidate later.
+        if let candidate = ownCandidate {
+            publishOwnCandidate(candidate, force: forceRepublish)
+        }
         if !isBrowsing {
             isBrowsing = true
             transport.startBrowsing(type: configuration.serviceType, domain: configuration.domain)

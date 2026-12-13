@@ -342,3 +342,54 @@ struct LocalPlayPortFallbackNotice: Equatable {
 
     var isFallback: Bool { requested != actual }
 }
+// MARK: - Discovery / automatic flow UI copy (0.6.1 task-48)
+
+/// UI-only copy for the automatic discovery/relay flow. Runtime failures keep
+/// using the structured LocalPlayErrorKind copy above; this covers the page
+/// states that never reach the runtime (purpose explanation, empty list,
+/// waiting/electing, relay role, manual fallback label).
+enum LocalPlayDiscoveryCopy {
+    static var purposeTitle: String { L10n.tr("Before you start") }
+    static var purposeMessage: String {
+        L10n.tr("Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption.")
+    }
+    static var purposeConfirm: String { L10n.tr("Continue") }
+    static var nearbyRooms: String { L10n.tr("Nearby rooms") }
+    static var noRooms: String {
+        L10n.tr("No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play.")
+    }
+    static var reload: String { L10n.tr("Refresh") }
+    static var startLocalPlay: String { L10n.tr("Start Local Play") }
+    static var startHint: String {
+        L10n.tr("Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy.")
+    }
+    static var thisDevice: String { L10n.tr("This device") }
+    static var startingRelay: String { L10n.tr("Starting the room relay…") }
+    static var choosingRelay: String { L10n.tr("Choosing the room relay…") }
+    static var joiningRoom: String { L10n.tr("Joining the room…") }
+    static var relayOnThisDevice: String { L10n.tr("This device is the relay") }
+    static var relayOnAnotherDevice: String { L10n.tr("Connected via another device") }
+    static var waitingForHost: String {
+        L10n.tr("Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot.")
+    }
+    static var wrongRoomPassword: String {
+        L10n.tr("The password does not match that room, or the room is gone.")
+    }
+    static var roomLostRejoin: String {
+        L10n.tr("The relay left the room. Try again or pick another room.")
+    }
+    static var manualPath: String { L10n.tr("Manual IP:port (advanced)") }
+    static var joinSelected: String { L10n.tr("Join room") }
+    static var cancel: String { L10n.tr("Cancel") }
+    static var passwordField: String { L10n.tr("Room password") }
+    static var hostNicknameFallback: String { L10n.tr("Another device") }
+    static func hostNickname(_ nickname: String) -> String {
+        nickname.isEmpty ? hostNicknameFallback : nickname
+    }
+    static func relayPortFallback(requested: UInt16, actual: UInt16) -> String {
+        L10n.format("Port %ld was busy; the relay uses %ld.", Int(requested), Int(actual))
+    }
+    static func activeRoomBadge(_ active: Bool) -> String? {
+        active ? L10n.tr("Active") : nil
+    }
+}

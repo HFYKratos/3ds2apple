@@ -42,16 +42,28 @@ struct LocalPlayView: View {
     @State private var validationMessage: String?
     /// "Copied" feedback under the address rows.
     @State private var copiedHint: String?
+    /// Automatic discovery/relay flow form state (task-48).
+    @State private var autoRoomName = LocalPlayProtocol.defaultRoomName
+    @State private var autoPassword = ""
+    @State private var selectedRoom: LocalPlayNearbyRoom?
+    @State private var selectedRoomPassword = ""
 
     var body: some View {
         SettingsPageScaffold(title: "Local Play (Experimental)") {
             introductionSection
             nicknameSection
-            permissionSection
+            if coordinator.needsPurposeExplanation {
+                purposeSection
+            } else {
+                permissionSection
+                nearbyRoomsSection
+                startLocalPlaySection
+                autoStatusSection
+            }
             statusSection
             addressSection
-            hostSection
-            joinSection
+            hostSection.disabled(autoInteractionBlocked)
+            joinSection.disabled(autoInteractionBlocked)
             if let message = validationMessage {
                 Section {
                     Text(message)
@@ -77,12 +89,184 @@ struct LocalPlayView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             // Coming back from Settings is how the user grants the local
-            // network permission; re-probe (a granted state is kept) and
-            // re-read the room.
-            coordinator.probePermission(force: false)
-            coordinator.refresh()
+            // network permission; re-probe, restart Bonjour, re-read the room.
+            coordinator.appWillEnterForeground()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            coordinator.appDidEnterBackground()
         }
         .accessibilityIdentifier("local-play-view")
+    }
+
+    /// The manual host/join controls are disabled while the automatic flow
+    /// owns the relay/session (the runtime also refuses the manual host then).
+    private var autoInteractionBlocked: Bool {
+        coordinator.isAutoActive || coordinator.relayStatus?.running == true
+    }
+
+    // MARK: - Purpose explanation / permission
+
+    /// First-use explanation (shown once per install, design 4.5/9.2): the
+    /// permission probe and discovery start only after the user continues.
+    private var purposeSection: some View {
+        Section {
+            Text(LocalPlayDiscoveryCopy.purposeMessage)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(LocalPlayDiscoveryCopy.purposeConfirm) {
+                coordinator.acknowledgePurpose()
+            }
+            .accessibilityIdentifier("local-play-purpose-continue")
+        } header: {
+            Text(LocalPlayDiscoveryCopy.purposeTitle)
+        }
+    }
+
+    // MARK: - Nearby rooms / Start Local Play / This device
+
+    private var nearbyRoomsSection: some View {
+        Section {
+            if coordinator.nearbyRooms.isEmpty {
+                Text(LocalPlayDiscoveryCopy.noRooms)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(coordinator.nearbyRooms) { room in
+                    Button {
+                        selectedRoom = room
+                        selectedRoomPassword = ""
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(room.roomName)
+                                    .font(.body)
+                                Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            if room.isActive {
+                                Text("Active")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.green)
+                            }
+                            if room.passwordRequired {
+                                Image(systemName: "lock.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("local-play-nearby-room")
+                }
+            }
+            if let room = selectedRoom {
+                SecureField(LocalPlayDiscoveryCopy.passwordField, text: $selectedRoomPassword)
+                    .accessibilityIdentifier("local-play-nearby-password")
+                HStack(spacing: 16) {
+                    Button(LocalPlayDiscoveryCopy.joinSelected) {
+                        coordinator.startAutoGuest(room: room,
+                                                   password: selectedRoomPassword,
+                                                   nickname: nickname)
+                        selectedRoom = nil
+                    }
+                    .disabled(autoInteractionBlocked)
+                    .accessibilityIdentifier("local-play-nearby-join")
+                    Button(LocalPlayDiscoveryCopy.cancel) {
+                        selectedRoom = nil
+                        selectedRoomPassword = ""
+                    }
+                    .accessibilityIdentifier("local-play-nearby-cancel")
+                }
+                .font(.footnote.weight(.semibold))
+            }
+            Button(LocalPlayDiscoveryCopy.reload) {
+                coordinator.reloadNearbyRooms()
+            }
+            .accessibilityIdentifier("local-play-nearby-reload")
+        } header: {
+            Text(LocalPlayDiscoveryCopy.nearbyRooms)
+        } footer: {
+            Text("Select a room to join it. Rooms on other devices appear after both devices allow the local network permission.")
+                .lineLimit(2)
+        }
+    }
+
+    private var startLocalPlaySection: some View {
+        Section {
+            TextField(L10n.tr("Room name"), text: $autoRoomName)
+                .accessibilityIdentifier("local-play-auto-room-name")
+            SecureField(L10n.tr("Password (optional)"), text: $autoPassword)
+                .accessibilityIdentifier("local-play-auto-password")
+            Button(LocalPlayDiscoveryCopy.startLocalPlay) {
+                coordinator.startAutoHost(roomName: autoRoomName,
+                                          password: autoPassword,
+                                          nickname: nickname)
+            }
+            .disabled(!coordinator.canStartAuto || autoInteractionBlocked)
+            .accessibilityIdentifier("local-play-auto-start")
+        } header: {
+            Text(LocalPlayDiscoveryCopy.startLocalPlay)
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(LocalPlayDiscoveryCopy.startHint)
+                if let fallback = coordinator.relayPortFallback, fallback.isFallback {
+                    Text(LocalPlayDiscoveryCopy.relayPortFallback(requested: fallback.requested,
+                                                                  actual: fallback.actual))
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.footnote)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var autoStatusSection: some View {
+        Section {
+            if coordinator.isAutoActive {
+                if let role = coordinator.autoRelayRoleText {
+                    SettingsInfoRow(title: "Status", value: role)
+                        .accessibilityIdentifier("local-play-auto-role")
+                }
+                if let port = coordinator.autoRelayPort {
+                    SettingsInfoRow(title: "Relay port", value: String(port))
+                        .accessibilityIdentifier("local-play-auto-relay-port")
+                }
+                if let target = coordinator.autoTargetNickname, !target.isEmpty {
+                    SettingsInfoRow(title: "Relay", value: target)
+                        .accessibilityIdentifier("local-play-auto-target")
+                }
+                if let message = coordinator.autoMessage {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("local-play-auto-message")
+                }
+                HStack(spacing: 16) {
+                    Button(leaveButtonTitle, role: .destructive) {
+                        coordinator.leave()
+                        validationMessage = nil
+                        selectedRoom = nil
+                    }
+                    .accessibilityIdentifier("local-play-auto-leave")
+                    if coordinator.autoPhase == .roomLost || coordinator.activeErrorPresentation != nil {
+                        Button("Retry") { coordinator.retry() }
+                            .accessibilityIdentifier("local-play-auto-retry")
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+            } else {
+                Text("Start Local Play on both devices with the same room name, or pick a nearby room above.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text(LocalPlayDiscoveryCopy.thisDevice)
+        }
     }
 
     // MARK: - Introduction

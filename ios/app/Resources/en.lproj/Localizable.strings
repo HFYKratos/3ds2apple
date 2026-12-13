@@ -1466,3 +1466,31 @@
 "Port %ld was busy; the room uses %ld instead." = "Port %ld was busy; the room uses %ld instead.";
 "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted.";
 "Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "Type the host's IPv4 address and port, for example 192.168.1.11:9527.";
+
+/* 0.6.1 task-48: automatic discovery/relay UI copy. */
+"Active" = "Active";
+"Another device" = "Another device";
+"Before you start" = "Before you start";
+"Choosing the room relay…" = "Choosing the room relay…";
+"Connected via another device" = "Connected via another device";
+"Continue" = "Continue";
+"Joining the room…" = "Joining the room…";
+"Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption." = "Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption.";
+"Manual IP:port (advanced)" = "Manual IP:port (advanced)";
+"Nearby rooms" = "Nearby rooms";
+"No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play." = "No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play.";
+"Port %ld was busy; the relay uses %ld." = "Port %ld was busy; the relay uses %ld.";
+"Refresh" = "Refresh";
+"Relay" = "Relay";
+"Relay port" = "Relay port";
+"Room password" = "Room password";
+"Select a room to join it. Rooms on other devices appear after both devices allow the local network permission." = "Select a room to join it. Rooms on other devices appear after both devices allow the local network permission.";
+"Start Local Play" = "Start Local Play";
+"Start Local Play on both devices with the same room name, or pick a nearby room above." = "Start Local Play on both devices with the same room name, or pick a nearby room above.";
+"Starting the room relay…" = "Starting the room relay…";
+"Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy." = "Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy.";
+"The password does not match that room, or the room is gone." = "The password does not match that room, or the room is gone.";
+"The relay left the room. Try again or pick another room." = "The relay left the room. Try again or pick another room.";
+"This device" = "This device";
+"This device is the relay" = "This device is the relay";
+"Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot." = "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot.";

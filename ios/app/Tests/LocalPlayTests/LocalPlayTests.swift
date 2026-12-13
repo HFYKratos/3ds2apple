@@ -1248,3 +1248,67 @@ func runDiscoveryStateMachineTests() {
         tests.expectEqual(engine.candidates.count, 0, "malformed service name")
     }
 }
+
+// MARK: - Relay status + nearby rooms (task-48)
+
+func runRelayModelTests() {
+    tests.test("the schema-2 relay block decodes and drives the ! marker") {
+        let json = """
+        {"schema":2,"state":"off","role":"none","address":"","members":[],"relay":{"running":true,"port":9527,"name":"3ds2apple","passwordRequired":false,"hasMembers":true,"members":2,"owned":true,"hostFlag":false},"error":{"kind":"none","message":""},"elapsedMs":0}
+        """
+        let status = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(status?.relay?.running ?? false, true)
+        tests.expectEqual(status?.relayPort ?? 0, 9527)
+        tests.expectEqual(status?.relayHasMembers ?? false, true)
+        tests.expectEqual(status?.relay?.members ?? -1, 2)
+        tests.expectEqual(status?.relay?.owned ?? false, true)
+        tests.expectEqual(status?.relay?.hostFlag ?? true, false)
+        tests.expectEqual(status?.state ?? .failed, .off)
+        tests.expect(!(status?.isRoomUp ?? true), "a relay-only document has no room")
+    }
+
+    tests.test("older documents without the relay block still decode") {
+        let status = tests.expectNotNil(LocalPlayStatus.decode(json: LocalPlayFixtures.statusJSON()))
+        tests.expectNil(status?.relay, "missing relay block")
+        tests.expectEqual(status?.state ?? .off, .connected)
+    }
+
+    tests.test("nearby rooms group host candidates by room and password group") {
+        func candidate(_ id: String, room: String, active: Bool = false,
+                       password: String? = nil, host: Bool = true, self isSelf: Bool = false) -> LocalPlayCandidate {
+            LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: id, isActive: active),
+                               deviceID: id,
+                               nickname: "nick-" + id,
+                               roomName: room,
+                               passwordRequired: password != nil,
+                               passwordFingerprint: password,
+                               isHostCandidate: host,
+                               port: 9527,
+                               addresses: ["192.168.1.4"],
+                               isSelf: isSelf,
+                               isActive: active)
+        }
+        let fingerprint = "0123456789abcdef"
+        let candidates = [
+            candidate("00000001", room: "3ds2apple"),
+            candidate("00000002", room: "3ds2apple"),
+            candidate("00000003", room: "3ds2apple", active: true),
+            candidate("00000004", room: "other"),
+            candidate("00000005", room: "3ds2apple", password: fingerprint),
+            candidate("00000006", room: "3ds2apple", host: false),
+            candidate("00000007", room: "3ds2apple", self: true),
+        ]
+        let groups = LocalPlayNearbyRooms.groups(from: candidates)
+        tests.expectEqual(groups.count, 3)
+        tests.expectEqual(groups.first?.roomName ?? "", "3ds2apple")
+        tests.expect(groups.first?.isActive ?? false, "active group sorts first")
+        let openGroup = groups.first { $0.roomName == "3ds2apple" && $0.passwordFingerprint == nil }
+        tests.expectEqual(openGroup?.hosts.count ?? 0, 3)
+        tests.expectEqual(openGroup?.hostNickname ?? "", "nick-00000001")
+        let protectedGroup = groups.first { $0.passwordFingerprint == fingerprint }
+        tests.expectEqual(protectedGroup?.hosts.count ?? 0, 1)
+        tests.expectEqual(protectedGroup?.passwordRequired ?? false, true)
+        tests.expect(!groups.contains { $0.hosts.contains { $0.isSelf } }, "own candidate is not a nearby room")
+        tests.expect(!groups.contains { $0.hosts.contains { !$0.isHostCandidate } }, "standby is not a room row")
+    }
+}

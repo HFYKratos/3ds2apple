@@ -1468,3 +1468,31 @@
 "Port %ld was busy; the room uses %ld instead." = "端口 %ld 被占用，房间改用 %ld。";
 "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "例如 192.168.1.11:9527；省略端口时默认 9527。";
 "Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "请输入房主的 IPv4 地址和端口，例如 192.168.1.11:9527。";
+
+/* 0.6.1 task-48：自动发现/中继 UI 文案。 */
+"Active" = "活跃";
+"Another device" = "另一台设备";
+"Before you start" = "开始之前";
+"Choosing the room relay…" = "正在选择房间中继…";
+"Connected via another device" = "通过另一台设备连接";
+"Continue" = "继续";
+"Joining the room…" = "正在加入房间…";
+"Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption." = "本地联机通过局域网在同一 Wi-Fi 或热点上寻找房间；iOS 首次会询问本地网络权限。密码只是进入房间的口令，不会加密连接。";
+"Manual IP:port (advanced)" = "手动 IP:端口（高级）";
+"Nearby rooms" = "附近的房间";
+"No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play." = "暂时没有发现房间。请确认两台设备在同一 Wi-Fi 或热点上，且另一台设备已点“开始本地联机”。";
+"Port %ld was busy; the relay uses %ld." = "端口 %ld 被占用，中继改用 %ld。";
+"Refresh" = "刷新";
+"Relay" = "中继";
+"Relay port" = "中继端口";
+"Room password" = "房间密码";
+"Select a room to join it. Rooms on other devices appear after both devices allow the local network permission." = "选择房间即可加入。两台设备允许本地网络权限后才会显示对方房间。";
+"Start Local Play" = "开始本地联机";
+"Start Local Play on both devices with the same room name, or pick a nearby room above." = "在两台设备上用相同房间名点“开始本地联机”，或从上方选择附近的房间。";
+"Starting the room relay…" = "正在启动房间中继…";
+"Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy." = "在本机启动房间中继并自动加入选出的中继。两台设备应使用相同房间名；默认端口 9527 被占用时会自动回退。";
+"The password does not match that room, or the room is gone." = "密码与该房间不匹配，或房间已不存在。";
+"The relay left the room. Try again or pick another room." = "中继已离开房间。请重试或选择其它房间。";
+"This device" = "本机";
+"This device is the relay" = "本机是房间中继";
+"Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot." = "正在等待房主出现。请确认两台设备在同一 Wi-Fi 或热点上。";

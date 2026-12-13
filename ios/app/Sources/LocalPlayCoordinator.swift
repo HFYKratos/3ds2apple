@@ -71,6 +71,25 @@ enum LocalPlayRuntime {
         }
     }
 
+    /// Starts a candidate relay listener (task-46): no join, no UDS attach.
+    /// Returns the actual listening port (>0), or nil with lastError() set.
+    /// The caller publishes the Bonjour candidate and later joins the elected
+    /// relay (this one over loopback or a peer over the LAN).
+    static func startRelay(port: UInt16, roomName: String, password: String) -> UInt16? {
+        let result = roomName.withCString { roomPointer in
+            password.withCString { passwordPointer in
+                zk_relay_start(port, roomPointer, passwordPointer)
+            }
+        }
+        guard result > 0 else { return nil }
+        return UInt16(exactly: result)
+    }
+
+    /// Stops the candidate relay listener; safe when none is running.
+    static func stopRelay() {
+        _ = zk_relay_stop()
+    }
+
     /// Leaves the room or closes the room this device opened.
     static func leave() {
         _ = zk_room_leave()
@@ -160,6 +179,49 @@ final class LocalPlayCoordinator: ObservableObject {
     private var joinRequest: JoinRequest?
     private var didAutoSuffixNickname = false
 
+    // MARK: - Automatic discovery/relay flow (task-48)
+
+    /// Where the automatic (Bonjour discovery + election) flow is. Manual
+    /// host/join keeps using the status document directly and never starts a
+    /// candidate relay.
+    enum AutoPhase: Equatable {
+        case off
+        case browsing
+        case startingRelay
+        case electing
+        case joining
+        case hosting
+        case connected
+        case roomLost
+    }
+
+    @Published private(set) var autoPhase: AutoPhase = .off
+    /// Nearby rooms grouped from the discovery engine's peer candidates.
+    @Published private(set) var nearbyRooms: [LocalPlayNearbyRoom] = []
+    @Published private(set) var selectedRoomID: String?
+    /// The candidate relay block from the last status document.
+    @Published private(set) var relayStatus: LocalPlayRelay?
+    /// Set when the relay started on a fallback port (default 9527 busy).
+    @Published private(set) var relayPortFallback: LocalPlayPortFallbackNotice?
+    @Published private(set) var autoElectionTarget: LocalPlayCandidate?
+    /// One short UI hint (waiting for host / wrong password / relay lost).
+    @Published private(set) var autoMessage: String?
+    @Published private(set) var needsPurposeExplanation = !UserDefaults.standard.bool(forKey: LocalPlayCoordinator.purposeKey)
+    @Published private(set) var isAutoActive = false
+
+    private static let purposeKey = "localPlay.discoveryPurposeAcknowledged"
+    private static let electionPollInterval: TimeInterval = 0.5
+    private static let autoElectionTimeout: TimeInterval = 10
+    private lazy var discoveryTransport: LocalPlayDiscoveryTransport = LocalPlayNSNetServiceTransport()
+    private var discoveryEngine: LocalPlayDiscoveryEngine?
+    private var settleTracker = LocalPlaySettleTracker()
+    private var electionTimer: Timer?
+    private var autoHostIntent = false
+    private var autoRoomName = ""
+    private var autoPassword = ""
+    private var autoNickname = ""
+    private var autoStartedAt: Date?
+
     private init() {}
 
     // MARK: - Page lifecycle
@@ -170,8 +232,17 @@ final class LocalPlayCoordinator: ObservableObject {
         isActive = true
         refreshLocalAddresses()
         refresh()
-        probePermission(force: false)
         startPolling()
+        if needsPurposeExplanation {
+            // The purpose explanation comes first; the probe and discovery
+            // start from acknowledgePurpose() (design 4.5/9.2).
+        } else {
+            probePermission(force: false)
+            startDiscoveryIfPossible()
+        }
+        if isAutoActive, autoPhase == .electing {
+            beginElectionPolling()
+        }
     }
 
     /// Called when the page disappears or the app leaves the foreground: stop
@@ -185,6 +256,16 @@ final class LocalPlayCoordinator: ObservableObject {
             permission = .unknown
         }
         cancelPermissionProbe()
+        if isAutoActive {
+            // Keep the relay/discovery alive for a live automatic room so the
+            // ! marker and late joiners still work; only the UI polling pauses.
+            stopElectionPolling()
+        } else {
+            discoveryEngine?.stop()
+            discoveryEngine = nil
+            nearbyRooms = []
+            if autoPhase == .browsing { autoPhase = .off }
+        }
     }
 
     // MARK: - Queries the page uses
@@ -237,6 +318,11 @@ final class LocalPlayCoordinator: ObservableObject {
     /// reported busy; a custom port is tried once. The page then shows the real
     /// port from the status document plus the fallback notice.
     func host(roomName: String, port: UInt16, password: String, nickname: String) {
+        guard !isAutoActive, relayStatus?.running != true else {
+            clientError = ClientError(kind: .internalError,
+                                      detail: "leave the automatic room first")
+            return
+        }
         let request = HostRequest(roomName: roomName,
                                   port: port,
                                   password: password,
@@ -289,6 +375,11 @@ final class LocalPlayCoordinator: ObservableObject {
 
     /// Joins a room at the already-normalized IP:port.
     func join(address: String, password: String, nickname: String) {
+        guard !isAutoActive, relayStatus?.running != true else {
+            clientError = ClientError(kind: .internalError,
+                                      detail: "leave the automatic room first")
+            return
+        }
         let request = JoinRequest(address: address,
                                   password: password,
                                   nickname: nickname)
@@ -312,21 +403,44 @@ final class LocalPlayCoordinator: ObservableObject {
         }
     }
 
-    /// Leaves the room (or closes the hosted room). Clears the retry request.
+    /// Leaves the room (or closes the hosted room). Clears the retry request and
+    /// tears the automatic flow down in the clean order: session leave, relay
+    /// stop, then engine stop (design 6.3; manual sessions have no relay).
     func leave() {
         AppLog.log("[3ds2apple] local play: leaving the room")
+        stopElectionPolling()
+        settleTracker.unfreeze()
+        isAutoActive = false
+        autoPhase = .off
+        autoElectionTarget = nil
+        autoMessage = nil
+        relayPortFallback = nil
+        autoStartedAt = nil
+        selectedRoomID = nil
+        nearbyRooms = []
+        discoveryEngine?.stop()
+        discoveryEngine = nil
+        relayStatus = nil
         LocalPlayRuntime.leave()
+        LocalPlayRuntime.stopRelay()
         hostRequest = nil
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
         portFallback = nil
         refresh()
+        if isActive, !needsPurposeExplanation {
+            startDiscoveryIfPossible()
+        }
     }
 
     /// Re-runs the last host/join request (the Retry / Rejoin button).
     func retry() {
         clientError = nil
+        if isAutoActive {
+            retryAuto()
+            return
+        }
         if let request = hostRequest {
             host(roomName: request.roomName,
                  port: request.port,
@@ -368,6 +482,7 @@ final class LocalPlayCoordinator: ObservableObject {
     private func apply(_ newStatus: LocalPlayStatus) {
         let previous = status
         status = newStatus
+        relayStatus = newStatus.relay
         if let previous, previous.isRoomUp, newStatus.state == .roomLost {
             AppLog.log("[3ds2apple] local play: the room was lost")
         }
@@ -376,6 +491,7 @@ final class LocalPlayCoordinator: ObservableObject {
         if newStatus.isRoomUp {
             confirmPermissionFromRoomSuccess()
         }
+        updateAutoFlow(with: newStatus)
         handleDuplicateNicknameIfNeeded(newStatus)
     }
 
@@ -385,6 +501,7 @@ final class LocalPlayCoordinator: ObservableObject {
         permission = .granted
         cancelPermissionProbe()
         AppLog.log("[3ds2apple] local play: permission confirmed by a successful room session")
+        startDiscoveryIfPossible()
     }
 
     /// Q5: a duplicate nickname gets a 4-digit hex suffix; retry the join once
@@ -519,6 +636,7 @@ final class LocalPlayCoordinator: ObservableObject {
         AppLog.log("[3ds2apple] local play: permission confirmed (own advertised service discovered)")
         permission = .granted
         cancelPermissionProbe()
+        startDiscoveryIfPossible()
     }
 
     private func handleProbeListenerState(_ state: NWListener.State) {
@@ -626,5 +744,426 @@ final class LocalPlayCoordinator: ObservableObject {
             )
         }
         return lanAddresses
+    }
+    // MARK: - Automatic discovery / relay flow (task-48)
+
+    /// Whether Start Local Play is allowed right now (no manual session and no
+    /// relay is already running; the UI disables the button otherwise).
+    var canStartAuto: Bool {
+        guard !isAutoActive else { return false }
+        if status?.isSessionActive == true { return false }
+        if relayStatus?.running == true { return false }
+        return true
+    }
+
+    /// One line describing the automatic flow for the This device section.
+    var autoRelayRoleText: String? {
+        switch autoPhase {
+        case .off, .browsing: return nil
+        case .startingRelay: return LocalPlayDiscoveryCopy.startingRelay
+        case .electing: return LocalPlayDiscoveryCopy.choosingRelay
+        case .joining: return LocalPlayDiscoveryCopy.joiningRoom
+        case .hosting: return LocalPlayDiscoveryCopy.relayOnThisDevice
+        case .connected: return LocalPlayDiscoveryCopy.relayOnAnotherDevice
+        case .roomLost: return LocalPlayDiscoveryCopy.roomLostRejoin
+        }
+    }
+
+    /// The elected peer nickname while/after electing, nil before that.
+    var autoTargetNickname: String? { autoElectionTarget?.nickname }
+    /// The candidate relay port (from the status relay block).
+    var autoRelayPort: UInt16? { relayStatus?.effectivePort ?? status?.relayPort }
+    /// The room name the automatic flow is using.
+    var autoRoomDisplayName: String { autoRoomName }
+
+    /// The user confirmed the local-network purpose explanation (persisted so
+    /// it is shown once per install; design 4.5/9.2).
+    func acknowledgePurpose() {
+        UserDefaults.standard.set(true, forKey: Self.purposeKey)
+        needsPurposeExplanation = false
+        guard isActive else { return }
+        probePermission(force: false)
+        startDiscoveryIfPossible()
+    }
+
+    /// Refresh button for the Nearby rooms list.
+    func reloadNearbyRooms() {
+        if !needsPurposeExplanation { startDiscoveryIfPossible() }
+        refreshNearbyRooms()
+    }
+
+    /// Host flow: start the host candidate relay (default 9527 with the busy
+    /// fallback), publish host=1, settle/elect including this device, then join
+    /// the elected relay (loopback when this device won, the peer otherwise).
+    func startAutoHost(roomName: String, password: String, nickname: String) {
+        guard canStartAuto else {
+            clientError = ClientError(kind: .internalError, detail: "leave the current room or relay first")
+            return
+        }
+        autoHostIntent = true
+        autoRoomName = LocalPlayRoomName.normalized(roomName)
+        autoPassword = password
+        autoNickname = LocalPlayNickname.normalized(nickname) ?? defaultNickname
+        isAutoActive = true
+        autoPhase = .startingRelay
+        autoStartedAt = Date()
+        clientError = nil
+        autoMessage = nil
+        selectedRoomID = nil
+        relayPortFallback = nil
+        settleTracker.unfreeze()
+        AppLog.log("[3ds2apple] local play: starting a host candidate relay for the automatic flow")
+        guard startRelayForAutoFlow() else {
+            resetAutoAfterFailure()
+            return
+        }
+        autoPhase = .electing
+        settleTracker.discoveryChanged()
+        beginElectionPolling()
+    }
+
+    /// Guest flow: join the selected nearby room. The entered password must
+    /// match the room's password group before a standby relay is started (an
+    /// empty/wrong password must not create an empty room: design 4.4/6.2).
+    func startAutoGuest(room: LocalPlayNearbyRoom, password: String, nickname: String) {
+        guard canStartAuto else {
+            clientError = ClientError(kind: .internalError, detail: "leave the current room or relay first")
+            return
+        }
+        let effectivePassword = room.passwordRequired ? password : ""
+        let fingerprint = LocalPlayPasswordFingerprint.fingerprint(room: room.roomName,
+                                                                   password: effectivePassword)
+        let matches = room.hosts.contains { candidate in
+            LocalPlayElection.passwordGroupMatches(localPasswordRequired: !effectivePassword.isEmpty,
+                                                   localFingerprint: fingerprint,
+                                                   candidate: candidate)
+        }
+        guard matches else {
+            clientError = ClientError(kind: .refusedPassword, detail: nil)
+            autoMessage = LocalPlayDiscoveryCopy.wrongRoomPassword
+            return
+        }
+        autoHostIntent = false
+        autoRoomName = room.roomName
+        autoPassword = effectivePassword
+        autoNickname = LocalPlayNickname.normalized(nickname) ?? defaultNickname
+        isAutoActive = true
+        autoPhase = .startingRelay
+        autoStartedAt = Date()
+        clientError = nil
+        autoMessage = nil
+        selectedRoomID = room.id
+        relayPortFallback = nil
+        settleTracker.unfreeze()
+        AppLog.log("[3ds2apple] local play: starting a standby relay for the selected nearby room")
+        guard startRelayForAutoFlow() else {
+            resetAutoAfterFailure()
+            return
+        }
+        autoPhase = .electing
+        settleTracker.discoveryChanged()
+        beginElectionPolling()
+    }
+
+    /// Retry button for the automatic flow (error card / roomLost).
+    func retryAuto() {
+        guard isAutoActive else { return }
+        clientError = nil
+        autoMessage = nil
+        stopElectionPolling()
+        settleTracker.unfreeze()
+        if let state = status?.state, state == .failed || state == .roomLost {
+            LocalPlayRuntime.leave()
+        }
+        refresh()
+        if relayStatus?.running == true {
+            autoPhase = .electing
+            settleTracker.discoveryChanged()
+            beginElectionPolling()
+        } else {
+            autoPhase = .startingRelay
+            guard startRelayForAutoFlow() else {
+                resetAutoAfterFailure()
+                return
+            }
+            autoPhase = .electing
+            settleTracker.discoveryChanged()
+            beginElectionPolling()
+        }
+    }
+
+    /// App background: Bonjour stops; relay/session stay in memory (design 4.6).
+    func appDidEnterBackground() {
+        AppLog.log("[3ds2apple] local play: app went to the background; stopping Bonjour")
+        stopElectionPolling()
+        stopPolling()
+        discoveryEngine?.enterBackground()
+    }
+
+    /// App foreground: probe permission, restart Bonjour/discovery and polling.
+    func appWillEnterForeground() {
+        guard isActive else { return }
+        AppLog.log("[3ds2apple] local play: app returned to the foreground")
+        probePermission(force: false)
+        startPolling()
+        refresh()
+        if discoveryEngine != nil {
+            discoveryEngine?.enterForeground()
+        } else if !needsPurposeExplanation {
+            startDiscoveryIfPossible()
+        }
+        if isAutoActive, autoPhase == .electing {
+            beginElectionPolling()
+        }
+    }
+
+    // MARK: - Automatic flow internals
+
+    private func startDiscoveryIfPossible() {
+        guard isActive, !needsPurposeExplanation else { return }
+        ensureDiscoveryBrowsing()
+        refreshNearbyRooms()
+        if permission == .granted, autoPhase == .off {
+            autoPhase = .browsing
+        }
+    }
+
+    private func ensureDiscoveryBrowsing() {
+        guard !needsPurposeExplanation else { return }
+        if discoveryEngine == nil {
+            let engine = LocalPlayDiscoveryEngine(transport: discoveryTransport,
+                                                  configuration: LocalPlayDiscoveryConfiguration.standard(),
+                                                  permissionGranted: permission == .granted)
+            engine.onCandidatesChanged = { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.discoveryCandidatesChanged()
+                }
+            }
+            discoveryEngine = engine
+        }
+        guard let engine = discoveryEngine else { return }
+        engine.setPermissionGranted(permission == .granted)
+        switch engine.state {
+        case .idle:
+            engine.startBrowsingOnly()
+        case .denied, .failed(_):
+            engine.stop()
+            engine.startBrowsingOnly()
+        default:
+            break
+        }
+    }
+
+    private func discoveryCandidatesChanged() {
+        refreshNearbyRooms()
+        if isAutoActive, autoPhase == .electing {
+            settleTracker.discoveryChanged()
+            evaluateElection()
+        }
+    }
+
+    private func refreshNearbyRooms() {
+        nearbyRooms = LocalPlayNearbyRooms.groups(from: discoveryEngine?.candidates ?? [])
+    }
+
+    private func startRelayForAutoFlow() -> Bool {
+        ensureDiscoveryBrowsing()
+        let candidates = LocalPlayPortFallback.candidates(requestedPort: LocalPlayPortFallback.defaultPort)
+        var lastErrorText = ""
+        for (index, candidate) in candidates.enumerated() {
+            AppLog.log("[3ds2apple] local play: starting the candidate relay (port %ld)", Int(candidate))
+            if let actualPort = LocalPlayRuntime.startRelay(port: candidate,
+                                                            roomName: autoRoomName,
+                                                            password: autoPassword) {
+                if candidate != LocalPlayPortFallback.defaultPort {
+                    relayPortFallback = LocalPlayPortFallbackNotice(
+                        requested: LocalPlayPortFallback.defaultPort,
+                        actual: actualPort
+                    )
+                }
+                refresh()
+                syncOwnCandidate()
+                return true
+            }
+            lastErrorText = LocalPlayRuntime.lastError()
+            let hasNext = index + 1 < candidates.count
+            if hasNext && LocalPlayPortFallback.isAddressInUseError(lastErrorText) {
+                continue
+            }
+            break
+        }
+        AppLog.log("[3ds2apple] local play: the candidate relay could not start: %@", lastErrorText)
+        clientError = ClientError(kind: Self.synchronousFailureKind(lastErrorText), detail: lastErrorText)
+        return false
+    }
+
+    private func resetAutoAfterFailure() {
+        stopElectionPolling()
+        settleTracker.unfreeze()
+        isAutoActive = false
+        autoPhase = .off
+        autoElectionTarget = nil
+        autoStartedAt = nil
+    }
+
+    private func beginElectionPolling() {
+        stopElectionPolling()
+        let timer = Timer(timeInterval: Self.electionPollInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.evaluateElection()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        electionTimer = timer
+        evaluateElection()
+    }
+
+    private func stopElectionPolling() {
+        electionTimer?.invalidate()
+        electionTimer = nil
+    }
+
+    private func evaluateElection() {
+        guard isAutoActive, autoPhase == .electing else { return }
+        let mode: LocalPlayElectionMode = autoHostIntent ? .host : .join
+        let passwordRequired = !autoPassword.isEmpty
+        let fingerprint = LocalPlayPasswordFingerprint.fingerprint(room: autoRoomName,
+                                                                   password: autoPassword)
+        let target = LocalPlayElection.electTarget(engineCandidatesForElection(),
+                                                   mode: mode,
+                                                   localDeviceID: discoveryDeviceID,
+                                                   roomName: autoRoomName,
+                                                   passwordRequired: passwordRequired,
+                                                   passwordFingerprint: fingerprint)
+        autoElectionTarget = target
+        let decision = settleTracker.observe(target: target,
+                                             now: ProcessInfo.processInfo.systemUptime)
+        switch decision {
+        case .ready(let chosen, let generation):
+            guard settleTracker.isCurrent(generation: generation) else { return }
+            performAutoJoin(chosen)
+        case .frozen:
+            break
+        case .noCandidate:
+            if !autoHostIntent, let started = autoStartedAt,
+               Date().timeIntervalSince(started) > Self.autoElectionTimeout {
+                autoMessage = LocalPlayDiscoveryCopy.waitingForHost
+            }
+        case .waiting:
+            break
+        }
+    }
+
+    private func engineCandidatesForElection() -> [LocalPlayCandidate] {
+        var all: [LocalPlayCandidate] = []
+        if let own = autoCandidate() {
+            all.append(own)
+        }
+        all.append(contentsOf: discoveryEngine?.candidates ?? [])
+        return all
+    }
+
+    private var discoveryDeviceID: String {
+        discoveryEngine?.configuration.deviceID
+            ?? LocalPlayDiscoveryConfiguration.standard().deviceID
+    }
+
+    private func autoCandidate() -> LocalPlayCandidate? {
+        guard isAutoActive, let relay = relayStatus, relay.running, let port = relay.effectivePort else {
+            return nil
+        }
+        let active = relay.hasMembers
+        return LocalPlayCandidate(
+            name: LocalPlayElection.fullServiceName(deviceID: discoveryDeviceID, isActive: active),
+            deviceID: discoveryDeviceID,
+            nickname: autoNickname,
+            roomName: autoRoomName,
+            passwordRequired: !autoPassword.isEmpty,
+            passwordFingerprint: LocalPlayPasswordFingerprint.fingerprint(room: autoRoomName,
+                                                                           password: autoPassword),
+            isHostCandidate: autoHostIntent,
+            port: port,
+            addresses: localIPv4Addresses,
+            isSelf: true,
+            isActive: active,
+            state: autoStateText()
+        )
+    }
+
+    private func autoStateText() -> String {
+        switch autoPhase {
+        case .joining: return "joining"
+        case .hosting, .connected: return "connected"
+        case .roomLost: return "lost"
+        default: return "idle"
+        }
+    }
+
+    private func syncOwnCandidate() {
+        ensureDiscoveryBrowsing()
+        guard let engine = discoveryEngine, let candidate = autoCandidate() else { return }
+        engine.setPermissionGranted(permission == .granted)
+        engine.updateOwnCandidate(candidate)
+    }
+
+    private func performAutoJoin(_ target: LocalPlayCandidate) {
+        guard autoPhase == .electing else { return }
+        let address: String
+        if target.isSelf {
+            address = "127.0.0.1:" + String(target.port)
+        } else {
+            guard let ip = LocalPlayInterfaceSelection.targetAddress(
+                from: target.addresses,
+                localAddresses: localIPv4Addresses
+            ) else {
+                clientError = ClientError(kind: .badAddress, detail: "the elected relay has no usable IPv4 address")
+                return
+            }
+            address = ip + ":" + String(target.port)
+        }
+        stopElectionPolling()
+        autoPhase = .joining
+        autoElectionTarget = target
+        joinRequest = JoinRequest(address: address,
+                                  password: autoPassword,
+                                  nickname: autoNickname)
+        hostRequest = nil
+        clientError = nil
+        AppLog.log("[3ds2apple] local play: auto-joining the elected relay")
+        if let errorText = LocalPlayRuntime.join(address: address,
+                                                 password: autoPassword,
+                                                 nickname: autoNickname) {
+            AppLog.log("[3ds2apple] local play: auto-join could not start: %@", errorText)
+            clientError = ClientError(kind: Self.synchronousFailureKind(errorText), detail: errorText)
+            autoPhase = .electing
+            beginElectionPolling()
+        } else {
+            refresh()
+        }
+    }
+
+    private func updateAutoFlow(with newStatus: LocalPlayStatus) {
+        if isAutoActive, relayStatus?.running == true {
+            syncOwnCandidate()
+            if autoPhase == .electing { evaluateElection() }
+        }
+        guard isAutoActive else { return }
+        if autoPhase == .joining, newStatus.isRoomUp {
+            if let target = autoElectionTarget {
+                settleTracker.freeze(on: target)
+            }
+            autoPhase = newStatus.role == .host ? .hosting : .connected
+            stopElectionPolling()
+            autoMessage = nil
+            AppLog.log("[3ds2apple] local play: automatic room is up")
+        }
+        if newStatus.state == .roomLost,
+           autoPhase == .hosting || autoPhase == .connected {
+            autoPhase = .roomLost
+            settleTracker.unfreeze()
+            stopElectionPolling()
+            autoMessage = LocalPlayDiscoveryCopy.roomLostRejoin
+            AppLog.log("[3ds2apple] local play: the automatic room was lost")
+        }
     }
 }

@@ -168,6 +168,68 @@ struct LocalPlayRoom: Decodable, Hashable {
     }
 }
 
+/// The candidate relay block of the status document (schema 2 additive data,
+/// task-46). Always present in current runtime documents; optional here so an
+/// older document still decodes. hostFlag is runtime-derived (loopback session)
+/// and is NOT the discovery layer's host=1/standby=0 election intent.
+struct LocalPlayRelay: Decodable, Hashable {
+    let running: Bool
+    let port: Int
+    let name: String
+    let passwordRequired: Bool
+    let hasMembers: Bool
+    let members: Int
+    let owned: Bool
+    let hostFlag: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case running
+        case port
+        case name
+        case passwordRequired
+        case hasMembers
+        case members
+        case owned
+        case hostFlag
+    }
+
+    init(running: Bool = false,
+         port: Int = 0,
+         name: String = "",
+         passwordRequired: Bool = false,
+         hasMembers: Bool = false,
+         members: Int = 0,
+         owned: Bool = false,
+         hostFlag: Bool = false) {
+        self.running = running
+        self.port = port
+        self.name = name
+        self.passwordRequired = passwordRequired
+        self.hasMembers = hasMembers
+        self.members = members
+        self.owned = owned
+        self.hostFlag = hostFlag
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        running = (try? container.decodeIfPresent(Bool.self, forKey: .running)) ?? nil ?? false
+        port = (try? container.decodeIfPresent(Int.self, forKey: .port)) ?? nil ?? 0
+        name = (try? container.decodeIfPresent(String.self, forKey: .name)) ?? nil ?? ""
+        passwordRequired = (try? container.decodeIfPresent(Bool.self, forKey: .passwordRequired)) ?? nil ?? false
+        hasMembers = (try? container.decodeIfPresent(Bool.self, forKey: .hasMembers)) ?? nil ?? false
+        members = (try? container.decodeIfPresent(Int.self, forKey: .members)) ?? nil ?? 0
+        owned = (try? container.decodeIfPresent(Bool.self, forKey: .owned)) ?? nil ?? false
+        hostFlag = (try? container.decodeIfPresent(Bool.self, forKey: .hostFlag)) ?? nil ?? false
+    }
+
+    /// The listening port as a usable UInt16, nil when the relay is not up.
+    var effectivePort: UInt16? {
+        guard running, port > 0, port <= Int(UInt16.max) else { return nil }
+        return UInt16(port)
+    }
+}
+
 /// The structured error block. An unknown future kind decodes as nil so the UI
 /// falls back to the generic error copy instead of mislabelling it.
 struct LocalPlayError: Decodable, Hashable {
@@ -229,6 +291,8 @@ struct LocalPlayStatus: Decodable, Hashable {
     let address: String
     let members: [LocalPlayMember]
     let error: LocalPlayError?
+    /// Candidate relay status (task-46 additive block; nil on older documents).
+    let relay: LocalPlayRelay?
     let elapsedMs: Int
     let echo: LocalPlayEcho?
 
@@ -240,6 +304,7 @@ struct LocalPlayStatus: Decodable, Hashable {
         case address
         case members
         case error
+        case relay
         case elapsedMs
         case echo
     }
@@ -251,6 +316,7 @@ struct LocalPlayStatus: Decodable, Hashable {
          address: String = "",
          members: [LocalPlayMember] = [],
          error: LocalPlayError? = nil,
+         relay: LocalPlayRelay? = nil,
          elapsedMs: Int = 0,
          echo: LocalPlayEcho? = nil) {
         self.schema = schema
@@ -260,6 +326,7 @@ struct LocalPlayStatus: Decodable, Hashable {
         self.address = address
         self.members = members
         self.error = error
+        self.relay = relay
         self.elapsedMs = elapsedMs
         self.echo = echo
     }
@@ -290,6 +357,7 @@ struct LocalPlayStatus: Decodable, Hashable {
         } else {
             error = nil
         }
+        relay = (try? container.decodeIfPresent(LocalPlayRelay.self, forKey: .relay)) ?? nil
         elapsedMs = ((try? container.decodeIfPresent(Int.self, forKey: .elapsedMs)) ?? nil) ?? 0
         if let rawEcho = (try? container.decodeIfPresent(LocalPlayEcho.self, forKey: .echo)) ?? nil {
             echo = rawEcho
@@ -343,6 +411,74 @@ struct LocalPlayStatus: Decodable, Hashable {
         guard !json.isEmpty else { return nil }
         return decode(json: json)
     }
+}
+
+
+// MARK: - Nearby rooms (discovery list, task-48)
+
+/// One row of the Nearby rooms list: the host candidates that advertise the
+/// same room name and password group (design 4.4/9.1). Standby candidates are
+/// never shown as join targets.
+struct LocalPlayNearbyRoom: Equatable, Identifiable {
+    let roomName: String
+    let passwordRequired: Bool
+    let passwordFingerprint: String?
+    /// Host candidates in this group, byte-wise name order (at least one).
+    let hosts: [LocalPlayCandidate]
+
+    /// Stable row identity: room name + password group.
+    var id: String { roomName + "|" + (passwordFingerprint ?? "-") }
+
+    /// Host nickname shown in the row (the first host by name order).
+    var hostNickname: String { hosts.first?.nickname ?? "" }
+
+    /// Whether one of the hosts already has members (the ! badge).
+    var isActive: Bool { hosts.contains { $0.isActive } }
+}
+
+enum LocalPlayNearbyRooms {
+    /// Groups peer host candidates by room + password fingerprint. The own
+    /// candidate and standby candidates (host=0) never appear. Rows with an
+    /// active (!) host sort first, then by room name and password group.
+    static func groups(from candidates: [LocalPlayCandidate]) -> [LocalPlayNearbyRoom] {
+        var byKey: [String: LocalPlayNearbyRoom] = [:]
+        for candidate in candidates {
+            guard candidate.isHostCandidate, !candidate.isSelf, candidate.port > 0 else { continue }
+            let key = candidate.roomName + "|" + (candidate.passwordFingerprint ?? "-")
+            if var existing = byKey[key] {
+                existing = LocalPlayNearbyRoom(roomName: existing.roomName,
+                                               passwordRequired: existing.passwordRequired,
+                                               passwordFingerprint: existing.passwordFingerprint,
+                                               hosts: (existing.hosts + [candidate]).sorted {
+                                                   LocalPlayElection.utf8Less($0.name, $1.name)
+                                               })
+                byKey[key] = existing
+            } else {
+                byKey[key] = LocalPlayNearbyRoom(roomName: candidate.roomName,
+                                                 passwordRequired: candidate.passwordRequired,
+                                                 passwordFingerprint: candidate.passwordFingerprint,
+                                                 hosts: [candidate])
+            }
+        }
+        return byKey.values.sorted { lhs, rhs in
+            if lhs.isActive != rhs.isActive { return lhs.isActive }
+            if lhs.roomName != rhs.roomName {
+                return LocalPlayElection.utf8Less(lhs.roomName, rhs.roomName)
+            }
+            return LocalPlayElection.utf8Less(lhs.passwordFingerprint ?? "",
+                                              rhs.passwordFingerprint ?? "")
+        }
+    }
+}
+
+/// Convenience relay queries used by the page and the auto flow.
+extension LocalPlayStatus {
+    /// The candidate relay listening port, nil when the relay is not up.
+    var relayPort: UInt16? { relay?.effectivePort }
+    /// Whether the candidate relay is running in this process.
+    var relayRunning: Bool { relay?.running ?? false }
+    /// Whether the candidate relay already has members (drives the ! name).
+    var relayHasMembers: Bool { relay?.hasMembers ?? false }
 }
 
 // MARK: - Input parsing
