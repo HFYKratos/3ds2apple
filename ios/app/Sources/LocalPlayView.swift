@@ -134,37 +134,38 @@ struct LocalPlayView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(coordinator.nearbyRooms) { room in
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(room.roomName)
-                                .font(.body)
-                            Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                    // One explicit Button per row: no parent onTapGesture or
+                    // nested child Button competing for the hit (build5 QA:
+                    // the action never fired). The full row is the hit target.
+                    Button {
+                        chooseNearbyRoom(room)
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(room.roomName)
+                                    .font(.body)
+                                Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            if room.isActive {
+                                Text("Active")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.green)
+                            }
+                            if room.passwordRequired {
+                                Image(systemName: "lock.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(LocalPlayDiscoveryCopy.joinSelected)
+                                .font(.footnote.weight(.semibold))
                         }
-                        Spacer(minLength: 8)
-                        if room.isActive {
-                            Text("Active")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.green)
-                        }
-                        if room.passwordRequired {
-                            Image(systemName: "lock.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        // An explicit per-row action is the reliable WDA/QA
-                        // target (a plain row Button was not hit in build4).
-                        Button(LocalPlayDiscoveryCopy.joinSelected) {
-                            chooseNearbyRoom(room)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityIdentifier("local-play-nearby-join-\(room.id)")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { chooseNearbyRoom(room) }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("local-play-nearby-room-\(room.id)")
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("local-play-nearby-join-\(room.id)")
                 }
             }
             if let room = selectedRoom {
@@ -661,6 +662,9 @@ struct LocalPlayView: View {
     /// password + Join/Cancel controls; a room without a password joins
     /// directly (the build4 T1 room used the default empty password).
     private func chooseNearbyRoom(_ room: LocalPlayNearbyRoom) {
+        AppLog.log("[3ds2apple] local play: nearby room chosen %@ passwordRequired=%@",
+                   room.roomName,
+                   room.passwordRequired ? "1" : "0")
         if room.passwordRequired {
             selectedRoom = room
             selectedRoomPassword = ""

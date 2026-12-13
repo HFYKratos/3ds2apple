@@ -841,7 +841,13 @@ final class LocalPlayCoordinator: ObservableObject {
     /// match the room's password group before a standby relay is started (an
     /// empty/wrong password must not create an empty room: design 4.4/6.2).
     func startAutoGuest(room: LocalPlayNearbyRoom, password: String, nickname: String) {
+        AppLog.log("[3ds2apple] local play: startAutoGuest room=%@ passwordRequired=%@ autoActive=%@ relayRunning=%@",
+                   room.roomName,
+                   room.passwordRequired ? "1" : "0",
+                   isAutoActive ? "1" : "0",
+                   relayStatus?.running == true ? "1" : "0")
         guard canStartAuto else {
+            AppLog.log("[3ds2apple] local play: startAutoGuest rejected (canStartAuto=false)")
             clientError = ClientError(kind: .internalError, detail: "leave the current room or relay first")
             return
         }
@@ -854,6 +860,7 @@ final class LocalPlayCoordinator: ObservableObject {
                                                    candidate: candidate)
         }
         guard matches else {
+            AppLog.log("[3ds2apple] local play: startAutoGuest password/room group did not match")
             clientError = ClientError(kind: .refusedPassword, detail: nil)
             autoMessage = LocalPlayDiscoveryCopy.wrongRoomPassword
             return
