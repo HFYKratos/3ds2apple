@@ -23,6 +23,7 @@ struct LocalPlayTestsMain {
         runDiscoveryStateMachineTests()
         runRelayModelTests()
         runHostElectionLifecycleTests()
+        runDiscoveryPublishChurnTests()
         runProtocolConstantTests()
         exit(tests.finish())
     }

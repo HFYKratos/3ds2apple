@@ -1389,3 +1389,47 @@ func runHostElectionLifecycleTests() {
                      "the idle host stops its relay before joining the active one")
     }
 }
+
+// MARK: - Publish churn (task-54 stage 2)
+
+func runDiscoveryPublishChurnTests() {
+    tests.test("an unchanged own candidate does not republish; a real change republishes once") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let configuration = LocalPlayDiscoveryConfiguration(deviceID: "1a2b3c4d")
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration,
+                                              permissionGranted: true)
+        let idle = LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: "1a2b3c4d", isActive: false),
+                                      deviceID: "1a2b3c4d",
+                                      nickname: "me",
+                                      roomName: "3ds2apple",
+                                      passwordRequired: false,
+                                      passwordFingerprint: nil,
+                                      isHostCandidate: true,
+                                      port: 9527,
+                                      addresses: ["192.168.1.4"],
+                                      isSelf: true,
+                                      isActive: false)
+        engine.start(ownCandidate: idle)
+        tests.expectEqual(transport.publishedSpecs.count, 1)
+        for _ in 0..<5 {
+            engine.updateOwnCandidate(idle)
+        }
+        tests.expectEqual(transport.publishedSpecs.count, 1, "unchanged polls are a no-op")
+        let active = LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: "1a2b3c4d", isActive: true),
+                                        deviceID: "1a2b3c4d",
+                                        nickname: "me",
+                                        roomName: "3ds2apple",
+                                        passwordRequired: false,
+                                        passwordFingerprint: nil,
+                                        isHostCandidate: true,
+                                        port: 9527,
+                                        addresses: ["192.168.1.4"],
+                                        isSelf: true,
+                                        isActive: true)
+        engine.updateOwnCandidate(active)
+        tests.expectEqual(transport.publishedSpecs.count, 2, "the ! change republishes once")
+        engine.updateOwnCandidate(active)
+        tests.expectEqual(transport.publishedSpecs.count, 2, "the new state is stable")
+    }
+}

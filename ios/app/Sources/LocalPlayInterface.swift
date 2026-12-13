@@ -232,7 +232,7 @@ extension LocalPlayInterfaceSelection {
             let state = isUsable(interface) ? "usable" : "ignored"
             let loopback = interface.isLoopback ? " loopback" : ""
             let linkLocal = interface.isLinkLocal ? " linkLocal" : ""
-            return "(interface.name)=(interface.address) (state)(loopback)(linkLocal)"
+            return "\(interface.name)=\(interface.address) \(state)\(loopback)\(linkLocal)"
         }
     }
 }

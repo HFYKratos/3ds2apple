@@ -391,6 +391,7 @@ final class LocalPlayCoordinator: ObservableObject {
         didAutoSuffixNickname = false
         portFallback = nil
         AppLog.log("[3ds2apple] local play: joining a room")
+        AppLog.log("[3ds2apple] local play: join requested address=%@", address)
         if let errorText = LocalPlayRuntime.join(address: address,
                                                  password: password,
                                                  nickname: nickname) {
@@ -484,6 +485,17 @@ final class LocalPlayCoordinator: ObservableObject {
     private func apply(_ newStatus: LocalPlayStatus) {
         let previous = status
         status = newStatus
+        if previous?.state != newStatus.state
+            || previous?.error?.kind != newStatus.error?.kind
+            || previous?.relay?.running != newStatus.relay?.running
+            || previous?.relay?.hasMembers != newStatus.relay?.hasMembers {
+            AppLog.log("[3ds2apple] local play: status state=%@ role=%@ kind=%@ relayRunning=%@ relayMembers=%@",
+                       newStatus.state.rawValue,
+                       newStatus.role?.rawValue ?? "none",
+                       newStatus.error?.kind?.rawValue ?? "none",
+                       newStatus.relay?.running == true ? "1" : "0",
+                       String(newStatus.relay?.members ?? 0))
+        }
         relayStatus = newStatus.relay
         if let previous, previous.isRoomUp, newStatus.state == .roomLost {
             AppLog.log("[3ds2apple] local play: the room was lost")
@@ -1111,7 +1123,12 @@ final class LocalPlayCoordinator: ObservableObject {
         ensureDiscoveryBrowsing()
         guard let engine = discoveryEngine, let candidate = autoCandidate() else { return }
         engine.setPermissionGranted(permission == .granted)
-        engine.updateOwnCandidate(candidate)
+        // The status poll runs every 0.5 s; only push a real candidate change so
+        // the Bonjour service is not unpublished/republished on every tick
+        // (task-54 T1 churn: 94 unpublish/95 publish in a few seconds).
+        if engine.ownCandidate != candidate {
+            engine.updateOwnCandidate(candidate)
+        }
     }
 
     private func performAutoJoin(_ target: LocalPlayCandidate) {

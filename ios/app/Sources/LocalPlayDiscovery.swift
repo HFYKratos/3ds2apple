@@ -526,13 +526,23 @@ final class LocalPlayDiscoveryEngine {
     /// Updates the own candidate (relay started/stopped, port changed, room or
     /// nickname changed, active ! flag changed) and republishes when running.
     func updateOwnCandidate(_ candidate: LocalPlayCandidate) {
+        let previous = ownCandidate
         ownCandidate = candidate
+
+        if previous == candidate, publishedSpec != nil {
+            // Polling calls this every 0.5 s with an unchanged relay/candidate.
+            // Re-publishing would churn the mDNS record (and hide the service
+            // from browsing peers), so an equivalent candidate is a no-op.
+            return
+        }
         logEvent("update own=\(candidate.name) port=\(candidate.port) host=\(candidate.isHostCandidate) active=\(candidate.isActive) permission=\(permissionGranted) started=\(isStarted) background=\(isInBackground)")
         guard isStarted, permissionGranted, !isInBackground else {
             logEvent("update own ignored (not started / no permission / background)")
             return
         }
-        startServicesIfPossible(forceRepublish: true)
+        // forceRepublish=false: publishOwnCandidate compares the full spec
+        // (name/port/TXT) and only unpublishes/republishes on a real change.
+        startServicesIfPossible(forceRepublish: false)
     }
 
     /// Drops the published own candidate while keeping the browser running.
@@ -819,7 +829,7 @@ final class LocalPlayNSNetServiceTransport: NSObject, LocalPlayDiscoveryTranspor
     }
 
     func startBrowsing(type: String, domain: String) {
-        logEvent("transport startBrowsing type=(type) domain=(domain)")
+        logEvent("transport startBrowsing type=\(type) domain=\(domain)")
         let browser = NetServiceBrowser()
         browser.delegate = self
         browser.searchForServices(ofType: normalizedType(type), inDomain: domain)
