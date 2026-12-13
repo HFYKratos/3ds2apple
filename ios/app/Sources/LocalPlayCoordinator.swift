@@ -178,6 +178,10 @@ final class LocalPlayCoordinator: ObservableObject {
     private var hostRequest: HostRequest?
     private var joinRequest: JoinRequest?
     private var didAutoSuffixNickname = false
+    /// One automatic nickname-suffix retry per auto run (task-63 T9): two
+    /// devices with the default nickname would otherwise make the auto guest
+    /// join fail with refusedNickname and never retry.
+    private var autoDidSuffixNickname = false
 
     // MARK: - Automatic discovery/relay flow (task-48)
 
@@ -521,6 +525,9 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Q5: a duplicate nickname gets a 4-digit hex suffix; retry the join once
     /// automatically, then let the error card suggest editing the nickname.
     private func handleDuplicateNicknameIfNeeded(_ newStatus: LocalPlayStatus) {
+        // The automatic flow owns its own one-shot retry (autoDidSuffixNickname);
+        // do not let the manual handler double-retry the same auto join.
+        guard !isAutoActive else { return }
         guard newStatus.state == .failed,
               newStatus.failureKind == .refusedNickname,
               let request = joinRequest,
@@ -815,6 +822,7 @@ final class LocalPlayCoordinator: ObservableObject {
             return
         }
         autoHostIntent = true
+        autoDidSuffixNickname = false
         autoRoomName = LocalPlayRoomName.normalized(roomName)
         autoPassword = password
         autoNickname = LocalPlayNickname.normalized(nickname) ?? defaultNickname
@@ -866,6 +874,7 @@ final class LocalPlayCoordinator: ObservableObject {
             return
         }
         autoHostIntent = false
+        autoDidSuffixNickname = false
         autoRoomName = room.roomName
         autoPassword = effectivePassword
         autoNickname = LocalPlayNickname.normalized(nickname) ?? defaultNickname
@@ -892,6 +901,7 @@ final class LocalPlayCoordinator: ObservableObject {
         guard isAutoActive else { return }
         clientError = nil
         autoMessage = nil
+        autoDidSuffixNickname = false
         stopElectionPolling()
         settleTracker.unfreeze()
         if let state = status?.state, state == .failed || state == .roomLost {
@@ -1219,6 +1229,24 @@ final class LocalPlayCoordinator: ObservableObject {
             stopElectionPolling()
             autoMessage = LocalPlayDiscoveryCopy.roomLostRejoin
             AppLog.log("[3ds2apple] local play: the automatic room was lost")
+        }
+        // T9: the room refused our nickname (both sides kept the default). Do
+        // the same one-shot hex-suffix retry the manual path has, against the
+        // same elected target: leave the failed session, suffix the nickname,
+        // and rejoin once.
+        if isAutoActive, autoPhase == .joining,
+           newStatus.failureKind == .refusedNickname,
+           !autoDidSuffixNickname,
+           let target = autoElectionTarget {
+            autoDidSuffixNickname = true
+            let retryNickname = LocalPlayNickname.suffixed(autoNickname)
+            AppLog.log("[3ds2apple] local play: automatic join refused the nickname; retrying once as %@",
+                       retryNickname)
+            autoNickname = retryNickname
+            LocalPlayRuntime.leave()
+            refresh()
+            autoPhase = .electing
+            performAutoJoin(target)
         }
     }
 }
