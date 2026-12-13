@@ -2,10 +2,11 @@
 # run.sh — compile and run the Local Play model/message unit tests with swiftc.
 #
 # Pure Swift (Foundation only), no UIKit/Network/FFI, no simulator, no app
-# target: it compiles LocalPlayModel.swift + LocalPlayErrorMessage.swift plus
-# this test folder and runs the executable. Intended for the macOS build VM; it
-# also runs on a Linux host (ios-ui manual section 3.2 toolchain) with a small
-# L10n stub instead of the Combine-based Localization.swift.
+# target: it compiles the pure Local Play sources plus this test folder and runs
+# the executable. The tests always use the local L10nStub.swift, never the
+# app-only Localization.swift (that file depends on AppLog/Combine and is not
+# part of the pure test set), so the same command works on the macOS build VM
+# and on a Linux host.
 #
 #   bash ios/app/Tests/LocalPlayTests/run.sh
 #   SWIFTC=/path/to/swiftc bash ios/app/Tests/LocalPlayTests/run.sh
@@ -31,14 +32,13 @@ if [[ -z "$SWIFTC" ]]; then
     fi
 fi
 
-LOC_SOURCE="$SOURCES/Localization.swift"
-if [[ "$(uname -s)" != "Darwin" ]]; then
-    LOC_SOURCE="$DIR/L10nStub.swift"
-fi
+# Always the test stub: the real Localization.swift is app-only (AppLog/Combine)
+# and would drag app sources into the pure Foundation test target.
+LOC_SOURCE="$DIR/L10nStub.swift"
 
 echo "compiling LocalPlay tests"
 echo "  swiftc:  $SWIFTC"
-echo "  sources: $SOURCES (LocalPlayModel, LocalPlayErrorMessage, $LOC_SOURCE)"
+echo "  sources: $SOURCES (LocalPlayModel, LocalPlayErrorMessage, ...) + $LOC_SOURCE"
 echo "  tests:   $DIR"
 
 "$SWIFTC" -swift-version 5 -Onone -g -o "$OUT/local-play-tests" \

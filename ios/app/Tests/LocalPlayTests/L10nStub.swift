@@ -1,8 +1,8 @@
 //
 //  L10nStub.swift
-//  LocalPlay unit tests on a Linux host (no Combine): the minimal L10n surface
-//  LocalPlayModel/LocalPlayErrorMessage use. On macOS the real Localization.swift
-//  is compiled instead (run.sh picks one).
+//  LocalPlay unit tests (macOS VM or Linux host): the minimal L10n surface
+//  LocalPlayModel/LocalPlayErrorMessage use. run.sh always compiles this stub,
+//  never the app-only Localization.swift (which depends on AppLog/Combine).
 //
 
 import Foundation

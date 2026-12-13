@@ -288,8 +288,9 @@ func runErrorMessageTests() {
             tests.expect(!presentation.message.isEmpty, "\(kind.rawValue) message")
             tests.expect(presentation.canRetry, "\(kind.rawValue) stays retryable")
         }
-        tests.expectNil(LocalPlayErrorMessage.presentation(for: .none), "none has no card")
-        tests.expectNil(LocalPlayErrorMessage.presentation(for: LocalPlayError(kind: .none)),
+        tests.expectNil(LocalPlayErrorMessage.presentation(for: LocalPlayErrorKind.none),
+                        "none has no card")
+        tests.expectNil(LocalPlayErrorMessage.presentation(for: LocalPlayError(kind: LocalPlayErrorKind.none)),
                         "none error has no card")
     }
 
