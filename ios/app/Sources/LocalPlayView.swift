@@ -134,37 +134,43 @@ struct LocalPlayView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(coordinator.nearbyRooms) { room in
-                    Button {
-                        selectedRoom = room
-                        selectedRoomPassword = ""
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(room.roomName)
-                                    .font(.body)
-                                Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            if room.isActive {
-                                Text("Active")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.green)
-                            }
-                            if room.passwordRequired {
-                                Image(systemName: "lock.fill")
-                                    .foregroundStyle(.secondary)
-                            }
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(room.roomName)
+                                .font(.body)
+                            Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
+                        Spacer(minLength: 8)
+                        if room.isActive {
+                            Text("Active")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.green)
+                        }
+                        if room.passwordRequired {
+                            Image(systemName: "lock.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        // An explicit per-row action is the reliable WDA/QA
+                        // target (a plain row Button was not hit in build4).
+                        Button(LocalPlayDiscoveryCopy.joinSelected) {
+                            chooseNearbyRoom(room)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("local-play-nearby-join-\(room.id)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("local-play-nearby-room")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { chooseNearbyRoom(room) }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("local-play-nearby-room-\(room.id)")
                 }
             }
             if let room = selectedRoom {
                 SecureField(LocalPlayDiscoveryCopy.passwordField, text: $selectedRoomPassword)
                     .accessibilityIdentifier("local-play-nearby-password")
+                    .contentShape(Rectangle())
                 HStack(spacing: 16) {
                     Button(LocalPlayDiscoveryCopy.joinSelected) {
                         coordinator.startAutoGuest(room: room,
@@ -173,7 +179,7 @@ struct LocalPlayView: View {
                         selectedRoom = nil
                     }
                     .disabled(autoInteractionBlocked)
-                    .accessibilityIdentifier("local-play-nearby-join")
+                    .accessibilityIdentifier("local-play-nearby-join-password")
                     Button(LocalPlayDiscoveryCopy.cancel) {
                         selectedRoom = nil
                         selectedRoomPassword = ""
@@ -649,6 +655,20 @@ struct LocalPlayView: View {
 
     private var sessionIsActive: Bool {
         coordinator.status?.isSessionActive == true
+    }
+
+    /// Row tap / per-row Join: a password-protected room opens the inline
+    /// password + Join/Cancel controls; a room without a password joins
+    /// directly (the build4 T1 room used the default empty password).
+    private func chooseNearbyRoom(_ room: LocalPlayNearbyRoom) {
+        if room.passwordRequired {
+            selectedRoom = room
+            selectedRoomPassword = ""
+        } else {
+            selectedRoom = nil
+            selectedRoomPassword = ""
+            coordinator.startAutoGuest(room: room, password: "", nickname: nickname)
+        }
     }
 
     private func showCopiedHint() {
