@@ -385,16 +385,26 @@ struct LocalPlayDiagnosticsPage: View {
                 // record the member count so the result distinguishes a
                 // one-way run from a real echo run).
                 var waitedForGuest = false
+                var waitedSeconds: TimeInterval = 0
                 if case .host = request.role {
-                    print("LocalPlayAuto: host waiting for members>=2 before echo")
-                    waitedForGuest = await waitForMembers(atLeast: 2, seconds: 3)
-                    print("LocalPlayAuto: host member wait done (members>=2: \(waitedForGuest))")
+                    // T2 build8: a 3 s budget expired before the guest finished
+                    // its own join/election path (membersAtSend=1), so the host
+                    // echoed into an empty room. Wait for members>=2 for up to
+                    // 30 s (bounded by the request timeout), polling every
+                    // 200 ms; only send after that or after the deadline.
+                    let waitBudget = min(max(request.timeout, 20), 30)
+                    print("LocalPlayAuto: host waiting for members>=2 (budget \(waitBudget)s) before echo")
+                    let waitStarted = Date()
+                    waitedForGuest = await waitForMembers(atLeast: 2, seconds: waitBudget)
+                    waitedSeconds = Date().timeIntervalSince(waitStarted)
+                    print("LocalPlayAuto: host member wait done members>=2=\(waitedForGuest) waited=\(waitedSeconds)s")
                 }
                 let membersAtSend = coordinator.status?.members.count ?? 0
                 runEcho(count: request.echoCount)
                 echoOK = await waitForEcho(verified: request.echoCount, seconds: request.timeout)
                 payload["echoOK"] = echoOK
                 payload["waitedForGuest"] = waitedForGuest
+                payload["waitedSeconds"] = waitedSeconds
                 payload["membersAtSend"] = membersAtSend
             } else {
                 payload["echoOK"] = request.echoCount == 0
