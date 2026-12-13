@@ -16,6 +16,7 @@
 #if THREEDS2APPLE_DIAG_LOCAL_PLAY
 
 import Combine
+import Darwin
 import SwiftUI
 
 /// The diagnostic Local Play page, linked from the product page and the Debug
@@ -179,6 +180,8 @@ struct LocalPlayDiagnosticsPage: View {
                         .accessibilityIdentifier("room-error")
                 }
             }
+
+            RawTCPProbeSection()
 
             Section {
                 Button("Leave room", role: .destructive) {
@@ -476,4 +479,307 @@ struct LocalPlayDiagnosticsPage: View {
     }
 }
 
+
+// MARK: - Raw TCP probe (diag-only; task-72)
+
+/// POSIX TCP server/client independent of the room/relay, so the QA matrix can
+/// distinguish "network blocks the path" from "our relay/implementation has a
+/// bug" (user asked for an independent TCP client). All code is diag-gated.
+struct RawTCPProbeResult: Encodable {
+    let mode: String
+    let target: String
+    let bindMode: String
+    let boundLocal: String
+    let peer: String
+    let connected: Bool
+    let elapsedMs: Int
+    let errno: Int32
+    let errnoText: String
+    let sentBytes: Int
+    let receivedBytes: Int
+    let patternMatch: Bool
+    let error: String
+}
+
+final class RawTCPProbeRuntime: ObservableObject {
+    static let shared = RawTCPProbeRuntime()
+    @Published private(set) var serverRunning = false
+    @Published private(set) var log = ""
+    private var listenFD: Int32 = -1
+    private var acceptCount = 0
+
+    private func appendLog(_ line: String) {
+        DispatchQueue.main.async {
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            self.log = self.log + "[" + stamp + "] " + line + "\n"
+        }
+    }
+
+    static func parseTarget(_ raw: String) -> (String, UInt16)? {
+        let parts = raw.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
+        guard parts.count == 2, let port = UInt16(parts[1]), port > 0 else { return nil }
+        let host = String(parts[0])
+        guard LocalPlayAddress.isValidIPv4(host) else { return nil }
+        return (host, port)
+    }
+
+    static func sockaddrIPv4(_ host: String, _ port: UInt16) -> sockaddr_in {
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = port.bigEndian
+        inet_pton(AF_INET, host, &addr.sin_addr)
+        return addr
+    }
+
+    static func name(for fd: Int32, peer: Bool) -> String {
+        var storage = sockaddr_storage()
+        var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
+        let result = withUnsafeMutablePointer(to: &storage) { pointer -> Int32 in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                peer ? getpeername(fd, $0, &length) : getsockname(fd, $0, &length)
+            }
+        }
+        guard result == 0 else { return "errno=\(errno)" }
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        var service = [CChar](repeating: 0, count: Int(NI_MAXSERV))
+        let info = withUnsafePointer(to: &storage) { pointer -> Int32 in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getnameinfo($0, length, &host, socklen_t(host.count), &service, socklen_t(service.count),
+                            NI_NUMERICHOST | NI_NUMERICSERV)
+            }
+        }
+        guard info == 0 else { return "errno=\(errno)" }
+        return String(cString: host) + ":" + String(cString: service)
+    }
+
+    static func chosenLocalAddress(_ bindMode: String) -> String? {
+        let interfaces = LocalPlayInterfaceSelection.currentInterfaces()
+        let usable = interfaces.filter { LocalPlayInterfaceSelection.isUsable($0) }
+        switch bindMode {
+        case "en0": return usable.first { $0.name == "en0" }?.address
+        case "bridge": return usable.first { $0.name.hasPrefix("bridge") }?.address
+        default: return usable.sorted { LocalPlayInterfaceSelection.rank($0) < LocalPlayInterfaceSelection.rank($1) }.first?.address
+        }
+    }
+
+    func startServer(portText: String) {
+        guard let port = UInt16(portText), port > 0 else {
+            appendLog("server: invalid port")
+            return
+        }
+        guard !serverRunning else { appendLog("server already running"); return }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { appendLog("server: socket errno=\(errno)"); return }
+        var reuse: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        var addr = Self.sockaddrIPv4("0.0.0.0", port)
+        let bindResult = withUnsafePointer(to: &addr) { pointer -> Int32 in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bindResult == 0, listen(fd, 4) == 0 else {
+            appendLog("server: bind/listen errno=\(errno)")
+            close(fd)
+            return
+        }
+        listenFD = fd
+        serverRunning = true
+        appendLog("server listening local=\(Self.name(for: fd, peer: false))")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            while self.serverRunning {
+                var peerAddr = sockaddr_storage()
+                var peerLength = socklen_t(MemoryLayout<sockaddr_storage>.size)
+                let client = withUnsafeMutablePointer(to: &peerAddr) { pointer -> Int32 in
+                    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(fd, $0, &peerLength) }
+                }
+                guard client >= 0 else {
+                    if self.serverRunning { self.appendLog("server: accept errno=\(errno)") }
+                    break
+                }
+                self.acceptCount += 1
+                let peer = Self.name(for: client, peer: true)
+                self.appendLog("server: accepted #\(self.acceptCount) peer=\(peer)")
+                var total = 0
+                var buffer = [UInt8](repeating: 0, count: 1024)
+                while true {
+                    let count = recv(client, &buffer, buffer.count, 0)
+                    if count <= 0 { break }
+                    total += count
+                    _ = send(client, buffer, count, 0)
+                }
+                self.appendLog("server: connection closed bytes=\(total)")
+                close(client)
+            }
+            self.appendLog("server: stopped acceptCount=\(self.acceptCount)")
+        }
+    }
+
+    func stopServer() {
+        guard serverRunning else { return }
+        serverRunning = false
+        if listenFD >= 0 {
+            close(listenFD)
+            listenFD = -1
+        }
+        appendLog("server: stop requested")
+    }
+
+    func runClient(targetText: String, bindMode: String) {
+        guard let (host, port) = Self.parseTarget(targetText) else {
+            appendLog("client: invalid target '\(targetText)'")
+            return
+        }
+        appendLog("client: target=\(host):\(port) bind=\(bindMode)")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let started = Date()
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            guard fd >= 0 else { self.finishClient("socket errno=\(errno)", err: errno, started: started, bound: "", peer: "", connected: false, sent: 0, received: 0, match: false); close(fd); return }
+            var bound = ""
+            if bindMode != "unbound", let local = Self.chosenLocalAddress(bindMode) {
+                var localAddr = Self.sockaddrIPv4(local, 0)
+                let result = withUnsafePointer(to: &localAddr) { pointer -> Int32 in
+                    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                    }
+                }
+                if result != 0 {
+                    self.finishClient("bind(\(local)) errno=\(errno)", err: errno, started: started, bound: local, peer: "", connected: false, sent: 0, received: 0, match: false)
+                    close(fd)
+                    return
+                }
+                bound = local
+            }
+            let flags = fcntl(fd, F_GETFL, 0)
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+            var addr = Self.sockaddrIPv4(host, port)
+            let connectResult = withUnsafePointer(to: &addr) { pointer -> Int32 in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            var err: Int32 = 0
+            var connected = false
+            if connectResult == 0 {
+                connected = true
+            } else if errno == EINPROGRESS {
+                var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                let pollResult = poll(&pfd, 1, 5000)
+                var soError: Int32 = 0
+                var errorLength = socklen_t(MemoryLayout<Int32>.size)
+                getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &errorLength)
+                connected = pollResult > 0 && soError == 0
+                err = pollResult > 0 ? soError : ETIMEDOUT
+            } else {
+                err = errno
+            }
+            let peer = Self.name(for: fd, peer: true)
+            let localName = Self.name(for: fd, peer: false)
+            guard connected else {
+                self.finishClient("connect failed errno=\(err) (\(String(cString: strerror(err))))", err: err, started: started, bound: bound, peer: peer, connected: false, sent: 0, received: 0, match: false)
+                close(fd)
+                return
+            }
+            let pattern = (0..<64).map { UInt8($0 % 251) }
+            let sent = pattern.withUnsafeBytes { send(fd, $0.baseAddress, pattern.count, 0) }
+            var received = [UInt8](repeating: 0, count: 64)
+            var receivedTotal = 0
+            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let deadline = Date().addingTimeInterval(5)
+            while receivedTotal < 64, Date() < deadline {
+                let pollResult = poll(&pfd, 1, 1000)
+                if pollResult > 0 {
+                    let count = recv(fd, &received, 64, 0)
+                    if count > 0 { receivedTotal += count } else { break }
+                }
+            }
+            let match = receivedTotal == sent && Array(received.prefix(64)) == pattern
+            close(fd)
+            self.finishClient("connect ok local=\(localName) peer=\(peer) bound=\(bound) sent=\(sent) received=\(receivedTotal) match=\(match)",
+                              err: 0, started: started, bound: bound, peer: peer, connected: true,
+                              sent: sent, received: receivedTotal, match: match)
+        }
+    }
+
+    private func finishClient(_ message: String, err: Int32, started: Date, bound: String, peer: String,
+                              connected: Bool, sent: Int, received: Int, match: Bool) {
+        let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+        appendLog("client: \(message) elapsedMs=\(elapsed)")
+        let result = RawTCPProbeResult(mode: "client", target: "", bindMode: bound.isEmpty ? "unbound" : "bound",
+                                       boundLocal: bound, peer: peer, connected: connected,
+                                       elapsedMs: elapsed, errno: err, errnoText: String(cString: strerror(err)),
+                                       sentBytes: sent, receivedBytes: received, patternMatch: match, error: connected ? "" : message)
+        Self.writeJSON(result, name: "TCPProbeResult-client.json")
+    }
+
+    static func writeJSON(_ result: RawTCPProbeResult, name: String) {
+        guard let data = try? JSONEncoder().encode(result) else { return }
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+        try? data.write(to: url)
+    }
+
+    func startAutoRunIfRequested() {
+        let args = CommandLine.arguments
+        if let index = args.firstIndex(of: "-tcpProbeServer"), index + 1 < args.count {
+            appendLog("auto: tcpProbeServer \(args[index + 1])")
+            startServer(portText: args[index + 1])
+        }
+        if let index = args.firstIndex(of: "-tcpProbeClient"), index + 1 < args.count {
+            let bindMode = args.firstIndex(of: "-tcpProbeBind").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "unbound"
+            appendLog("auto: tcpProbeClient \(args[index + 1]) bind=\(bindMode)")
+            runClient(targetText: args[index + 1], bindMode: bindMode)
+        }
+    }
+}
+
+/// Raw TCP server/client controls for the diagnostic page only (product page
+/// and product shell never compile this file).
+struct RawTCPProbeSection: View {
+    @ObservedObject private var probe = RawTCPProbeRuntime.shared
+    @State private var serverPort = "9527"
+    @State private var target = ""
+    @State private var bindMode = "unbound"
+
+    var body: some View {
+        Section {
+            TextField("Server port", text: $serverPort)
+                .keyboardType(.numberPad)
+                .accessibilityIdentifier("rawtcp-server-port")
+            HStack(spacing: 16) {
+                Button("Start server") { probe.startServer(portText: serverPort) }
+                    .disabled(probe.serverRunning)
+                    .accessibilityIdentifier("rawtcp-server-start")
+                Button("Stop server", role: .destructive) { probe.stopServer() }
+                    .disabled(!probe.serverRunning)
+                    .accessibilityIdentifier("rawtcp-server-stop")
+            }
+            TextField("Target IP:port", text: $target)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("rawtcp-client-target")
+            Picker("Bind", selection: $bindMode) {
+                Text("unbound").tag("unbound")
+                Text("auto").tag("auto")
+                Text("en0").tag("en0")
+                Text("bridge").tag("bridge")
+            }
+            .accessibilityIdentifier("rawtcp-client-bind")
+            Button("Run client") { probe.runClient(targetText: target, bindMode: bindMode) }
+                .accessibilityIdentifier("rawtcp-client-run")
+            Text(verbatim: probe.log)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .accessibilityIdentifier("rawtcp-log")
+        } header: {
+            Text("Raw TCP probe (diagnostic)")
+        } footer: {
+            Text("POSIX TCP echo independent of the room/relay: starts a 0.0.0.0 server or runs an unbound (OS route) / source-bound client, sends 64 B and reads it back. Results in Documents/TCPProbeResult-*.json; auto flags: -tcpProbeServer <port>, -tcpProbeClient <ip:port> [-tcpProbeBind en0|bridge|auto].")
+                .lineLimit(3)
+        }
+        .onAppear { probe.startAutoRunIfRequested() }
+    }
+}
 #endif
