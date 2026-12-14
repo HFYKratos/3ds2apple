@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：11 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：13 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon skeleton）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -27,6 +27,8 @@
 | 9 | 0009-runtime-kbr.patch | 0040-0041 | render scale reload；Kernel::end_wait AddressArbiter waiter 清理（KBR fix） | gpu |
 | 10 | 0010-uds-trace.patch | 新增（无原始 patch） | nwm::UDS trace v4（仅 ZK_UDS_TRACE=1 时写 stderr，不改返回/时序）：命令 id/参数摘要/result/state/peers/beacon/binds/network/耗时、host/beacon/GetConnectionStatus/signal_status；v4 加 Data 收发 len/network/channel/from/to、bind 匹配/队列、Pull 返回 size/from/队列、SendTo/Bind、Leave/Eject/Destroy/Shutdown、Connect success/timeout | gpu |
 | 11 | 0011-uds-host-lifecycle.patch | 新增（无原始 patch） | nwm::UDS host 生命周期：room 层收到 Wireless::Join 时即使 UDS 未初始化/Shutdown 也按 MAC 暂存（跨 Initialize/Shutdown，5s 过期），BeginHostingNetwork 后 drain 并 accept（Welcome/Peers/status）；含 join_before_hosting_is_replayed、join_before_initialize_is_replayed_after_initialize、wrong_passphrase_pending_join_is_refused 单测 | gpu |
+| 12 | 0012-uds-secure-node.patch | 新增（无原始 patch） | nwm::UDS 会话数据面第一版：内部 SecureDataHeader/LLC/sequence/SHA1-MIC 封装（HLE-to-HLE，game payload 不变）、SendTo/Pull 集成、NodeMap node→MAC/bitmask、secure trace；含 secure round-trip/tamper、NodeMap 单测 | gpu |
+| 13 | 0013-uds-auth-beacon.patch | 新增（无原始 patch） | task-89 D0 skeleton（仅测试，不改行为）：NetworkInfo/NodeInfo/beacon tag layout contract，供 D2 auth/EAPOL/加密 beacon 实现使用 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -44,10 +46,16 @@
 
 0011 是 host 生命周期候选修复（task-83 后续 UDS host lifecycle 候选）：0011b 将 Join 捕获提前到 room 层，跨 Initialize/Shutdown 保留（5s 过期），对应 strict overlap 中 A Join 在 B Shutdown/未 Initialize 时到达的现象；它改变 UDS 行为，必须走严格重叠双机回归。
 
+0012 是 task-89 D1 数据面第一版：内部 secure envelope 目前是 SHA1 stream/MIC（不是最终 AES-CCMP；HLE-to-HLE 私有格式，game payload 不变），先验证 guest/host Data 双向和 NodeMap；D2 再补 auth/beacon/AES-CCMP。
+
+0013 是 D0 测试骨架（仅 layout contract，无行为）；D2 在同组实现 shared page/MAC/NetworkInfo/NodeInfo/auth/EAPOL/encrypted beacon。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
 - clean 14e5786 + 9 个历史 group patch（严格顺序）：T1_9=d2f8df161ddbb30b774e3a0943857b0d81ae59d8（历史基线）。
 - clean 14e5786 + 10 个 group patch（严格顺序，含 0010-uds-trace v4）：T1_10=78a3359b8880713b7eeabff0d40f103e4b5275d4。
 - clean 14e5786 + 11 个 group patch（严格顺序，含 0011-uds-host-lifecycle 0011b）：T1_11=cb89db236d725aa9a7879ad297263e36b02c6170。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；UDS tests 5/5 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 host-lifecycle 证据。
+- clean 14e5786 + 12 个 group patch（严格顺序，含 0012-uds-secure-node）：T1_12=b2ea8bc0b19931cfd673d4437db582f7b5a9f94d。
+- clean 14e5786 + 13 个 group patch（严格顺序，含 0013-uds-auth-beacon skeleton）：T1_13=acba2aaca03c72f3d70373762dcee26be35e93c9。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node；T1_13 与 T1_12 的差异仅为 0013 skeleton tests；UDS tests 10/10 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
