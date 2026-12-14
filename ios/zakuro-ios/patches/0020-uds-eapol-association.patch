@@ -1,0 +1,322 @@
+diff --git a/crates/zakuro-core/src/services/mod.rs b/crates/zakuro-core/src/services/mod.rs
+index 6d1b00c..42608f5 100644
+--- a/crates/zakuro-core/src/services/mod.rs
++++ b/crates/zakuro-core/src/services/mod.rs
+@@ -30,6 +30,7 @@ pub mod srv;
+ pub mod system_archives;
+ pub mod uds;
+ mod uds_beacon_crypto;
++mod uds_eapol;
+ mod uds_ccmp;
+ pub mod y2r;
+ 
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 8e8f74e..1ea1f6e 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -77,6 +77,12 @@ pub(crate) enum Wireless {
+     Refused,
+     /// who's in the network now, whenever that changes
+     Peers(Vec<Peer>),
++    /// EAPoL Start association request carrying the title's NodeInfo
++    EapolStart { frame: Vec<u8> },
++    /// EAPoL Logoff from the host with the assigned node id and current nodes
++    EapolLogoff { frame: Vec<u8> },
++    /// explicit NodeMap update (node bitmask + list)
++    NodeMap { bitmask: u16, peers: Vec<Peer> },
+     /// a client leaves, or the host ends the network or kicks a client
+     Leave,
+     /// data for a node of a network, or for all of them
+@@ -431,6 +437,10 @@ pub struct UdsState {
+     status_events: u64,
+     /// host data received before CLIENT or before a matching Bind
+     pending_data: VecDeque<PendingData>,
++    /// EAPoL association id assigned by the host
++    association_id: u16,
++    /// incremented on each NodeMap/association refresh
++    node_map_generation: u32,
+ }
+ 
+ impl UdsState {
+@@ -503,6 +513,9 @@ fn trace_wireless_name(message: &Wireless) -> &'static str {
+         Wireless::Welcome { .. } => "Welcome",
+         Wireless::Refused => "Refused",
+         Wireless::Peers(_) => "Peers",
++        Wireless::EapolStart { .. } => "EapolStart",
++        Wireless::EapolLogoff { .. } => "EapolLogoff",
++        Wireless::NodeMap { .. } => "NodeMap",
+         Wireless::Leave => "Leave",
+         Wireless::Data { .. } => "Data",
+         Wireless::DlpOffer(_) => "DlpOffer",
+@@ -1156,7 +1169,7 @@ fn signal_status(system: &mut System) {
+     if trace_enabled() {
+         let uds = &system.services.uds;
+         eprintln!(
+-            "[uds-trace] signal_status event={:?} state={} reason={} node={} peers={} total={} changed=0x{:04X} bitmask=0x{:04X} phase={:?} events={} node_map=0x{:04X} network=0x{:08X}",
++            "[uds-trace] signal_status event={:?} state={} reason={} node={} peers={} total={} changed=0x{:04X} bitmask=0x{:04X} phase={:?} events={} node_map=0x{:04X} assoc={} gen={} network=0x{:08X}",
+             uds.status_event,
+             uds.status.status,
+             uds.status.reason,
+@@ -1168,6 +1181,8 @@ fn signal_status(system: &mut System) {
+             uds.link_phase,
+             uds.status_events,
+             uds.node_map.bitmask(),
++            uds.association_id,
++            uds.node_map_generation,
+             uds.network_id()
+         );
+     }
+@@ -1232,6 +1247,8 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     uds.secure_sequence = 0;
+     uds.link_phase = LinkPhase::Disconnected;
+     uds.status_events = 0;
++    uds.association_id = 0;
++    uds.node_map_generation = 0;
+     event
+ }
+ 
+@@ -1262,6 +1279,8 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     let peers = uds.peers.clone();
+     uds.status.take_peers(&peers);
+     uds.node_map = NodeMap::from_peers(&peers);
++    uds.association_id = HOST_NODE;
++    uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
+     uds.link_phase = LinkPhase::Hosting;
+     uds.next_beacon = Some(tick);
+     if trace_enabled() {
+@@ -1318,7 +1337,9 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+         }
+     }
+     let node = system.services.uds.node.clone();
+-    send(system, host, &Wireless::Join { network_id, spectator, passphrase, node });
++    send(system, host, &Wireless::Join { network_id, spectator, passphrase, node: node.clone() });
++    let start = crate::services::uds_eapol::start_frame(0, if spectator { 2 } else { 1 }, &node);
++    send(system, host, &Wireless::EapolStart { frame: start });
+     let event = system.kernel.objects.insert(KObject::Event(crate::kernel::sync::Event::new(ResetType::OneShot, "UDS join")));
+     system.kernel.objects.add_ref(event);
+     let tick = system.cpu.cycles;
+@@ -1666,8 +1687,19 @@ fn accept_join(system: &mut System, from: Mac, network_id: u32, spectator: bool,
+     }
+     log::info!("uds: {} joined as node {node_id}", mac_text(&from));
+     log::info!("uds: node map now 0x{:04X}", uds.node_map.bitmask());
+-    let welcome = Wireless::Welcome { node_id, network: uds.network.clone(), peers: uds.peers.clone() };
++    uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
++    let peers = uds.peers.clone();
++    let nodes: Vec<Vec<u8>> = peers.iter().map(node_bytes).collect();
++    let bitmask = uds.node_map.bitmask();
++    let (total, max) = (uds.status.total, uds.status.max);
++    let welcome = Wireless::Welcome { node_id, network: uds.network.clone(), peers: peers.clone() };
+     send(system, from, &welcome);
++    let logoff = crate::services::uds_eapol::logoff_frame(node_id, &from, &nodes, total, max);
++    send(system, from, &Wireless::EapolLogoff { frame: logoff });
++    let nodemap = Wireless::NodeMap { bitmask, peers: peers.clone() };
++    for peer in peers.iter().filter(|peer| peer.node_id != HOST_NODE) {
++        send(system, peer.mac, &nodemap);
++    }
+     tell_peers(system);
+     signal_status(system);
+ }
+@@ -1790,6 +1822,51 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+                 end(system, NOT_CONNECTED, ESTABLISHED);
+             }
+         }
++        Wireless::EapolStart { frame } => {
++            if system.services.uds.status.status == HOST && system.services.uds.peers.iter().any(|peer| peer.mac == from) {
++                if let Some((association_id, connection_type, _node)) = crate::services::uds_eapol::parse_start(&frame) {
++                    let uds = &system.services.uds;
++                    let assigned = uds.peers.iter().find(|peer| peer.mac == from).map_or(HOST_NODE, |peer| peer.node_id);
++                    let nodes: Vec<Vec<u8>> = uds.peers.iter().map(node_bytes).collect();
++                    let logoff = crate::services::uds_eapol::logoff_frame(assigned, &from, &nodes, uds.status.total, uds.status.max);
++                    if trace_enabled() {
++                        eprintln!("[uds-trace] eapol start from={} assoc={} type={} -> logoff", mac_text(&from), association_id, connection_type);
++                    }
++                    send(system, from, &Wireless::EapolLogoff { frame: logoff });
++                }
++            }
++        }
++        Wireless::EapolLogoff { frame } => {
++            let uds = &mut system.services.uds;
++            if uds.host == Some(from) && matches!(uds.status.status, CONNECTING | CLIENT | SPECTATOR) {
++                if let Some((assigned, client_mac, connected, max, nodes)) = crate::services::uds_eapol::parse_logoff(&frame) {
++                    uds.association_id = assigned;
++                    uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
++                    if trace_enabled() {
++                        eprintln!(
++                            "[uds-trace] eapol logoff assigned={assigned} client={} connected={connected} max={max} nodes={} gen={}",
++                            mac_text(&client_mac),
++                            nodes.len(),
++                            uds.node_map_generation
++                        );
++                    }
++                }
++            }
++        }
++        Wireless::NodeMap { bitmask, peers } => {
++            let uds = &mut system.services.uds;
++            if uds.host == Some(from) && matches!(uds.status.status, CLIENT | SPECTATOR) {
++                uds.peers = peers;
++                uds.node_map = NodeMap::from_peers(&uds.peers);
++                uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
++                let peers = uds.peers.clone();
++                uds.status.take_peers(&peers);
++                if trace_enabled() {
++                    eprintln!("[uds-trace] node map rx bitmask=0x{:04X} peers={} gen={}", bitmask, uds.peers.len(), uds.node_map_generation);
++                }
++                signal_status(system);
++            }
++        }
+         Wireless::Peers(peers) => {
+             let uds = &mut system.services.uds;
+             if !matches!(status, CLIENT | SPECTATOR) || uds.host != Some(from) {
+@@ -2408,6 +2485,9 @@ mod tests {
+         assert!(host.services.uds.status_events >= 2);
+         assert!(client.services.uds.status_events >= 2);
+         assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(host.services.uds.association_id, HOST_NODE);
++        assert_eq!(client.services.uds.association_id, 2);
++        assert!(client.services.uds.node_map_generation > 0);
+     }
+ 
+     /// host Data that arrives while the guest is CONNECTING must be replayed after CLIENT/Bind
+diff --git a/crates/zakuro-core/src/services/uds_eapol.rs b/crates/zakuro-core/src/services/uds_eapol.rs
+new file mode 100644
+index 0000000..d12ea99
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_eapol.rs
+@@ -0,0 +1,136 @@
++// Independent NWM EAPoL association frames (Start/Logoff) for the HLE-to-HLE UDS session.
++// Layout follows the public NWM packet structures; no GPL code copied.
++
++pub const START_MAGIC: u16 = 0x201;
++pub const LOGOFF_MAGIC: u16 = 0x202;
++pub const NODE_LEN: usize = 0x28;
++pub const START_LEN: usize = 0x30;
++pub const LOGOFF_LEN: usize = 0x298;
++pub const MAX_NODES: usize = 16;
++
++fn put_node(out: &mut [u8], node: &[u8]) {
++    if out.len() < NODE_LEN {
++        return;
++    }
++    let mut raw = vec![0u8; 0x28];
++    let n = node.len().min(raw.len());
++    raw[..n].copy_from_slice(&node[..n]);
++    out[0..8].copy_from_slice(&u64::from_le_bytes(raw[0..8].try_into().unwrap()).to_be_bytes());
++    for i in 0..10 {
++        let unit = u16::from_le_bytes([raw[8 + i * 2], raw[9 + i * 2]]);
++        out[8 + i * 2..10 + i * 2].copy_from_slice(&unit.to_be_bytes());
++    }
++    let id = u16::from_le_bytes([raw[0x20], raw[0x21]]);
++    out[0x1C..0x1E].copy_from_slice(&id.to_be_bytes());
++}
++
++fn get_node(frame: &[u8]) -> Option<Vec<u8>> {
++    if frame.len() < NODE_LEN {
++        return None;
++    }
++    let mut raw = vec![0u8; 0x28];
++    raw[0..8].copy_from_slice(&u64::from_be_bytes(frame[0..8].try_into().unwrap()).to_le_bytes());
++    for i in 0..10 {
++        let unit = u16::from_be_bytes([frame[8 + i * 2], frame[9 + i * 2]]);
++        raw[8 + i * 2..10 + i * 2].copy_from_slice(&unit.to_le_bytes());
++    }
++    let id = u16::from_be_bytes([frame[0x1C], frame[0x1D]]);
++    raw[0x20..0x22].copy_from_slice(&id.to_le_bytes());
++    Some(raw)
++}
++
++/// EAPoL Start: magic, association id, connection type (LE u32), pad3, EAPoL NodeInfo.
++pub fn start_frame(association_id: u16, connection_type: u8, node: &[u8]) -> Vec<u8> {
++    let mut frame = vec![0u8; START_LEN];
++    frame[0..2].copy_from_slice(&START_MAGIC.to_be_bytes());
++    frame[2..4].copy_from_slice(&association_id.to_be_bytes());
++    frame[4..8].copy_from_slice(&(connection_type as u32).to_le_bytes());
++    put_node(&mut frame[8..8 + NODE_LEN], node);
++    frame
++}
++
++pub fn parse_start(frame: &[u8]) -> Option<(u16, u8, Vec<u8>)> {
++    if frame.len() != START_LEN || u16::from_be_bytes([frame[0], frame[1]]) != START_MAGIC {
++        return None;
++    }
++    let association_id = u16::from_be_bytes([frame[2], frame[3]]);
++    let connection_type = u32::from_le_bytes(frame[4..8].try_into().unwrap()) as u8;
++    let node = get_node(&frame[8..8 + NODE_LEN])?;
++    Some((association_id, connection_type, node))
++}
++
++/// EAPoL Logoff: magic, assigned node id, client MAC, counts, EAPoL node list (16x0x28).
++pub fn logoff_frame(assigned_node_id: u16, client_mac: &[u8; 6], nodes: &[Vec<u8>], connected: u8, max: u8) -> Vec<u8> {
++    let mut frame = vec![0u8; LOGOFF_LEN];
++    frame[0..2].copy_from_slice(&LOGOFF_MAGIC.to_be_bytes());
++    frame[4..6].copy_from_slice(&assigned_node_id.to_be_bytes());
++    frame[6..12].copy_from_slice(client_mac);
++    frame[18] = connected;
++    frame[19] = max;
++    for (index, node) in nodes.iter().take(MAX_NODES).enumerate() {
++        let start = 24 + index * NODE_LEN;
++        put_node(&mut frame[start..start + NODE_LEN], node);
++    }
++    frame
++}
++
++pub fn parse_logoff(frame: &[u8]) -> Option<(u16, [u8; 6], u8, u8, Vec<Vec<u8>>)> {
++    if frame.len() != LOGOFF_LEN || u16::from_be_bytes([frame[0], frame[1]]) != LOGOFF_MAGIC {
++        return None;
++    }
++    let assigned = u16::from_be_bytes([frame[4], frame[5]]);
++    let mut mac = [0u8; 6];
++    mac.copy_from_slice(&frame[6..12]);
++    let connected = frame[18];
++    let max = frame[19];
++    let mut nodes = Vec::new();
++    for index in 0..MAX_NODES {
++        let start = 24 + index * NODE_LEN;
++        let node = get_node(&frame[start..start + NODE_LEN])?;
++        let id = u16::from_le_bytes([node[0x20], node[0x21]]);
++        if id != 0 {
++            nodes.push(node);
++        }
++    }
++    Some((assigned, mac, connected, max, nodes))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn node(id: u16) -> Vec<u8> {
++        let mut raw = vec![0u8; 0x28];
++        raw[0..8].copy_from_slice(&0x1122_3344_5566_7788u64.to_le_bytes());
++        for i in 0..10 {
++            raw[8 + i * 2..10 + i * 2].copy_from_slice(&(0x0041 + i as u16).to_le_bytes());
++        }
++        raw[0x20..0x22].copy_from_slice(&id.to_le_bytes());
++        raw
++    }
++
++    #[test]
++    fn eapol_start_layout_round_trip() {
++        let frame = start_frame(7, 1, &node(2));
++        assert_eq!(frame.len(), START_LEN);
++        assert_eq!(&frame[0..2], &[0x02, 0x01]);
++        assert_eq!(u16::from_be_bytes([frame[2], frame[3]]), 7);
++        assert_eq!(u32::from_le_bytes(frame[4..8].try_into().unwrap()), 1);
++        let (assoc, kind, parsed) = parse_start(&frame).expect("start parses");
++        assert_eq!((assoc, kind), (7, 1));
++        assert_eq!(parsed, node(2));
++    }
++
++    #[test]
++    fn eapol_logoff_layout_round_trip() {
++        let mac = [2, 0x5A, 0x4B, 0, 0, 2];
++        let frame = logoff_frame(2, &mac, &[node(1), node(2)], 2, 4);
++        assert_eq!(frame.len(), LOGOFF_LEN);
++        assert_eq!(&frame[0..2], &[0x02, 0x02]);
++        let (assigned, parsed_mac, connected, max, nodes) = parse_logoff(&frame).expect("logoff parses");
++        assert_eq!(assigned, 2);
++        assert_eq!(parsed_mac, mac);
++        assert_eq!((connected, max), (2, 4));
++        assert_eq!(nodes, vec![node(1), node(2)]);
++    }
++}
