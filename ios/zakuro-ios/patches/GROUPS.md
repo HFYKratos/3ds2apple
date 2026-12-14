@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：16 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：17 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -32,6 +32,7 @@
 | 14 | 0014-uds-payload-trace.patch | 新增（无原始 patch） | task-89 trace v6（仅诊断）：game payload len/FNV hash/前16B prefix（内部），用于对比 host tx 与 guest rx、定位应用层停滞；不改行为 | gpu |
 | 15 | 0015-uds-pending-data.patch | 新增（无原始 patch） | task-89 guest pending-data 缓冲（0015b）：room/tick 层即使 UDS 未 Initialize/Shutdown/未 connected 也按 from/channel 暂存 host Data（64条/15s），跨 Initialize/Shutdown 保留，Bind/CLIENT 后重放；含 early_host_data_is_replayed_after_connect 单测 | gpu |
 | 16 | 0016-uds-fresh-session.patch | 新增（无原始 patch） | task-89 fresh-session 清理：新 Join 丢弃上一会话/预 Join 的 stale host Data（避免 host#1 旧 176 泄漏进 host#2 会话），仅重放当前 Join 后 5s 内 host Data；含 stale_pre_join_data_is_discarded_fresh_replayed 单测 | gpu |
+| 17 | 0017-uds-beacon-d2c.patch | 新增（无原始 patch） | task-89 D2c：独立 MD5 + AES-128-CTR（all-zero NWM beacon key，BeaconDataCryptoCTR=host_mac/wlan_comm_id/id/network_id）；beacon node tags 24/25 加密；DecryptBeaconData/GetNodeInformationList(0x000E/0x001F) 解密并还原 NodeInfo；MD5/CTR/节点列表单测 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -59,6 +60,8 @@
 
 0016 是 fresh-session 清理：0015b 实测已把 host#1 旧 176 延迟 12.7s 重放进 host#2 会话，但 guest 仍无 game tx；0016 在新 Join 时丢弃 stale pre-Join data，只重放当前 Join 后 5s 内数据，避免跨 host 会话泄漏（不是首包后停滞的修复）。
 
+0017 是 D2c：beacon node tags 24/25 改为 MD5+AES-CTR 加密，DecryptBeaconData/GetNodeInformationList 解密还原 NodeInfo；network info tag/beacon header 仍明文；独立 MD5/AES-CTR 实现，未复制 GPL 代码。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
@@ -70,4 +73,5 @@
 - clean 14e5786 + 14 个 group patch（严格顺序，含 0014 payload trace v6）：T1_14=8fdbbc567aa6fea1beb2c81bd7b5bed984b9b452。
 - clean 14e5786 + 15 个 group patch（严格顺序，含 0015 pending data 0015b）：T1_15=ea749901e1c1edf360bae5de617129e26db21fb9。
 - clean 14e5786 + 16 个 group patch（严格顺序，含 0016 fresh session）：T1_16=d6b8ecbe912d2ddbe9f8c168358c4fdeb1e5d992。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；UDS tests 17/17 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 17 个 group patch（严格顺序，含 0017 beacon D2c）：T1_17=2f16dc1ba1e5e01ee46abbb22b01003072ad1b5f。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；UDS tests 20/20 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
