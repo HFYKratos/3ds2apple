@@ -1,0 +1,49 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index a7d3072..f4c6a38 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -754,6 +754,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let passphrase = read(system, pointer, size);
+             let code = host(system, network, passphrase);
+             reply_result(system, buffer, command, code);
++            if code == 0 {
++                // host-ready signal after BeginHosting returns, even with no guest yet;
++                // otherwise the title can treat a lone host as failed and Destroy in ~0.2s
++                let uds = &system.services.uds;
++                if trace_enabled() {
++                    eprintln!(
++                        "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X}",
++                        uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
++                    );
++                }
++                signal_status(system);
++            }
+         }
+         // DestroyNetwork
+         0x0008 => {
+@@ -2386,6 +2398,25 @@ mod tests {
+         assert_eq!(&data, b"early");
+     }
+ 
++    /// BeginHosting must signal a host-ready status event even when no guest is present
++    #[test]
++    fn host_begin_signals_host_ready_even_alone() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        initialize(&mut host, &host_buffer, 'H');
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        assert_eq!(host.services.uds.status.status, HOST);
++        assert_eq!(host.services.uds.peers.len(), 1);
++        assert!(host.services.uds.status_events >= 2, "host-ready event after BeginHosting");
++        drop(second);
++    }
++
+     /// stale pre-Join host data is dropped at Connect; current-Join early data is replayed
+     #[test]
+     fn stale_pre_join_data_is_discarded_fresh_replayed() {
