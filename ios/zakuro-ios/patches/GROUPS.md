@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：10 个 group patch（历史 9 个原始 group + 新增 0010 UDS trace）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：11 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -26,6 +26,7 @@
 | 8 | 0008-shared-font-home.patch | 0034-0036,0039 | shared font path/CJK/user block、home symbol glyph | gpu |
 | 9 | 0009-runtime-kbr.patch | 0040-0041 | render scale reload；Kernel::end_wait AddressArbiter waiter 清理（KBR fix） | gpu |
 | 10 | 0010-uds-trace.patch | 新增（无原始 patch） | nwm::UDS trace v3（仅 ZK_UDS_TRACE=1 时写 stderr，不改返回/时序）：命令 id/参数摘要/result/state/peers/beacon/binds/network/耗时；tick beacon tx、room tx/rx、GetConnectionStatus 正确 offset 的 words、signal_status、host begin/destroy 原因、host network info、beacon header/tag/hash | gpu |
+| 11 | 0011-uds-host-lifecycle.patch | 新增（无原始 patch） | nwm::UDS host 生命周期：host 未起来时收到的 Wireless::Join 暂存，BeginHostingNetwork 后重放给 host（Welcome/Peers/status），使严格重叠下提前 Join 的 guest 能在 host 起来后完成接入；含 `join_before_hosting_is_replayed` 单测 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -41,9 +42,12 @@
 
 0010 是 task-78/81/83 新增的 UDS trace group，不对应原始 40 patch；它只加日志、不改行为（task-81 扩展 v2，task-83 扩展 v3）。
 
+0011 是 host 生命周期候选修复（task-83 后续 UDS host lifecycle 候选），对应 strict overlap 中 A Join 早于 B BeginHosting 的现象；它改变 UDS 行为，必须走 host-alone + 严格重叠双机回归。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
 - clean 14e5786 + 9 个历史 group patch（严格顺序）：T1_9=d2f8df161ddbb30b774e3a0943857b0d81ae59d8（历史基线）。
 - clean 14e5786 + 10 个 group patch（严格顺序，含 0010-uds-trace v3）：T1_10=5aca674d30201ac19b37571bfdc932a7888eccb6。
-- 40/40 原始覆盖；10/10 strict apply 通过；T1_10 与 T1_9 的差异仅为 0010-uds-trace（新增 UDS trace v3，不改行为）；详见 verification-0.6.1/local-play/real-game/uds-trace/。
+- clean 14e5786 + 11 个 group patch（严格顺序，含 0011-uds-host-lifecycle）：T1_11=836b0d3a36d566f0c996d69403a0ce71f31145a4。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v3 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace（新增 UDS trace v3，不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 host-lifecycle 证据。
