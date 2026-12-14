@@ -1,15 +1,15 @@
 # Zakuro patch groups
 
-> 维护者：gpu；最后更新：2026-12-05。
+> 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：9 个 group patch；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt。
+> 合并后：10 个 group patch（历史 9 个原始 group + 新增 0010 UDS trace）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
 1. group patch 必须按编号顺序 apply；不得重排、拆分或跳过。
 2. 新建/修改 patch 前先查本文件：与现有 group 文件/函数重合或相关，直接改原 group patch；只有完全无关才新增 group。
 3. 任何 group 内容变更都要重跑：clean 14e5786 strict apply、tree hash、iOS app/shell 构建、KBR 8min + MHXX O2/Oz + FE/Ocarina/MH3G 矩阵 smoke。
-4. 合并前后 tree hash 必须一致；不一致必须逐 hunk 解释，否则回退。
+4. 原始 patch 合并（consolidation）前后 tree hash 必须一致；新增功能 group 会有意改变 tree hash，必须记录 T0/T1 并解释新增 patch 是唯一差异，不得借新增 group 掩盖 group 内的非等价改动。
 5. 已发布 tag/资产/shell 不改；本目录变更走新版本。
 
 ## Groups（apply 顺序）
@@ -25,6 +25,7 @@
 | 7 | 0007-amiibo-nfc.patch | 0031,0033,0037,0038 | amiibo/nfc live tag、decrypted dump、identity-only、decrypted-only | gpu |
 | 8 | 0008-shared-font-home.patch | 0034-0036,0039 | shared font path/CJK/user block、home symbol glyph | gpu |
 | 9 | 0009-runtime-kbr.patch | 0040-0041 | render scale reload；Kernel::end_wait AddressArbiter waiter 清理（KBR fix） | gpu |
+| 10 | 0010-uds-trace.patch | 新增（无原始 patch） | nwm::UDS 命令级 trace（仅 ZK_UDS_TRACE=1 时写 stderr，不改返回/时序）；命令 id/参数摘要/result/state/peers/beacon/binds/network/耗时 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -38,8 +39,11 @@
 0034-0036,0039 -> 0008
 0040-0041 -> 0009
 
+0010 是 task-78 新增的 UDS trace group，不对应原始 40 patch；它只加日志、不改行为。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
-- clean 14e5786 + 9 group patch（严格顺序）：T1=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
-- 40/40 覆盖，T0==T1；strict apply 通过；详见 verification-0.5.5/patch-consolidation/。
+- clean 14e5786 + 9 个历史 group patch（严格顺序）：T1_9=d2f8df161ddbb30b774e3a0943857b0d81ae59d8（历史基线）。
+- clean 14e5786 + 10 个 group patch（严格顺序，含 0010-uds-trace）：T1_10=e77d97c2664c8540cf7391a2594435ba13396423。
+- 40/40 原始覆盖；10/10 strict apply 通过；T1_10 与 T1_9 的差异仅为 0010-uds-trace（新增 UDS trace，不改行为）；详见 verification-0.6.1/local-play/real-game/uds-trace/。

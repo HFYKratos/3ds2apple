@@ -1,0 +1,178 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 34dab5d..9ce59a5 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -4,6 +4,8 @@
+ //! w/o a room wireless is off, like when a player switches it off
+ 
+ use std::collections::VecDeque;
++use std::sync::OnceLock;
++use std::time::Instant;
+ 
+ use serde::{Deserialize, Serialize};
+ use sha1::{Digest, Sha1};
+@@ -226,7 +228,156 @@ impl UdsState {
+     }
+ }
+ 
++
++// ---- ZK_UDS_TRACE: runtime-only command trace (task-78) ---------------------
++//
++// Trace is off unless ZK_UDS_TRACE=1 (or true) is present in the app's launch
++// environment. It only writes to stderr, which the iOS host captures in
++// app.log as [runtime]; it must not change UDS replies or timing.
++// Arguments are summarised (ids/sizes/state/counts), never payload bytes or
++// passphrases. Keep this block independent of the UDS protocol logic.
++
++fn trace_enabled() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| {
++        std::env::var("ZK_UDS_TRACE")
++            .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
++            .unwrap_or(false)
++    })
++}
++
++fn trace_command_name(command: u16) -> &'static str {
++    match command {
++        0x0001 => "Initialize",
++        0x0002 => "Scrap",
++        0x0003 => "Shutdown",
++        0x0004 => "BeginHostingNetworkDeprecated",
++        0x0005 => "EjectClient",
++        0x0006 => "EjectSpectators",
++        0x0007 => "UpdateNetworkAttribute",
++        0x0008 => "DestroyNetwork",
++        0x0009 => "ConnectToNetworkDeprecated",
++        0x000A => "DisconnectNetwork",
++        0x000B => "GetConnectionStatus",
++        0x000D => "GetNodeInformation",
++        0x000E => "DecryptBeaconDataDeprecated",
++        0x000F => "RecvBeaconBroadcastData",
++        0x0010 => "SetApplicationData",
++        0x0011 => "GetApplicationData",
++        0x0012 => "Bind",
++        0x0013 => "Unbind",
++        0x0014 => "PullPacket",
++        0x0015 => "SetMaxSendDelay",
++        0x0017 => "SendTo",
++        0x001A => "GetChannel",
++        0x001B => "InitializeWithVersion",
++        0x001D => "BeginHostingNetwork",
++        0x001E => "ConnectToNetwork",
++        0x001F => "GetNodeInformationList/Decrypt",
++        0x0020 => "Flush",
++        0x0021 => "SetProbeResponseParam",
++        0x0022 => "ScanOnConnection",
++        _ => "unknown",
++    }
++}
++
++fn trace_wireless_name(message: &Wireless) -> &'static str {
++    match message {
++        Wireless::Beacon { .. } => "Beacon",
++        Wireless::Join { .. } => "Join",
++        Wireless::Welcome { .. } => "Welcome",
++        Wireless::Refused => "Refused",
++        Wireless::Peers(_) => "Peers",
++        Wireless::Leave => "Leave",
++        Wireless::Data { .. } => "Data",
++        Wireless::DlpOffer(_) => "DlpOffer",
++        Wireless::DlpJoin { .. } => "DlpJoin",
++        Wireless::DlpTaken { .. } => "DlpTaken",
++        Wireless::DlpRefused => "DlpRefused",
++        Wireless::DlpStart => "DlpStart",
++        Wireless::DlpNeed { .. } => "DlpNeed",
++        Wireless::DlpPiece { .. } => "DlpPiece",
++        Wireless::DlpReady => "DlpReady",
++        Wireless::DlpBegin { .. } => "DlpBegin",
++        Wireless::DlpLeave => "DlpLeave",
++    }
++}
++
++fn trace_entry(system: &mut System, buffer: &CommandBuffer, command: u16) -> Option<Instant> {
++    if !trace_enabled() {
++        return None;
++    }
++    let w1 = buffer.get(&mut system.memory, 1);
++    let w2 = buffer.get(&mut system.memory, 2);
++    let w3 = buffer.get(&mut system.memory, 3);
++    let w4 = buffer.get(&mut system.memory, 4);
++    let uds = &system.services.uds;
++    let room_open = system.room.as_ref().is_some_and(|room| room.open());
++    eprintln!(
++        "[uds-trace] enter cmd=0x{command:04X} name={} w1=0x{w1:08X} w2=0x{w2:08X} w3=0x{w3:08X} w4=0x{w4:08X} state={} node={} peers={} beacons={} binds={} network=0x{:08X} initialized={} roomOpen={}",
++        trace_command_name(command),
++        uds.status.status,
++        uds.status.node_id,
++        uds.peers.len(),
++        uds.beacons.len(),
++        uds.binds.len(),
++        uds.network_id(),
++        uds.initialized,
++        room_open
++    );
++    Some(Instant::now())
++}
++
++fn trace_exit(
++    system: &mut System,
++    buffer: &CommandBuffer,
++    command: u16,
++    started: Option<Instant>,
++    handled: bool,
++) {
++    let Some(started) = started else { return };
++    let result = buffer.get(&mut system.memory, 1);
++    let uds = &system.services.uds;
++    eprintln!(
++        "[uds-trace] exit cmd=0x{command:04X} name={} result=0x{result:08X} handled={handled} elapsed_us={} state={} node={} peers={} beacons={} binds={} network=0x{:08X}",
++        trace_command_name(command),
++        started.elapsed().as_micros(),
++        uds.status.status,
++        uds.status.node_id,
++        uds.peers.len(),
++        uds.beacons.len(),
++        uds.binds.len(),
++        uds.network_id()
++    );
++}
++
++fn trace_rx(system: &System, from: Mac, message: &Wireless) {
++    if !trace_enabled() {
++        return;
++    }
++    let uds = &system.services.uds;
++    eprintln!(
++        "[uds-trace] rx wireless={} from={} state={} node={} peers={} beacons={} network=0x{:08X}",
++        trace_wireless_name(message),
++        mac_text(&from),
++        uds.status.status,
++        uds.status.node_id,
++        uds.peers.len(),
++        uds.beacons.len(),
++        uds.network_id()
++    );
++}
++// ---- end ZK_UDS_TRACE ------------------------------------------------------
++
+ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
++    let command = header.command_id();
++    let trace_started = trace_entry(system, buffer, command);
++    let handled = handle_inner(system, buffer, header);
++    trace_exit(system, buffer, command, trace_started, handled);
++    handled
++}
++
++fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
+     // w/o a room wireless is off, like the offline answer has it, unless a title already started on it in one
+     if !system.services.uds.initialized && system.room.as_ref().is_none_or(|room| !room.open()) {
+         return false;
+@@ -866,6 +1017,7 @@ pub fn tick(system: &mut System) {
+ 
+ /// what a console sent this one
+ fn take(system: &mut System, from: Mac, message: Wireless) {
++    trace_rx(system, from, &message);
+     let status = system.services.uds.status.status;
+     match message {
+         Wireless::Beacon { channel, frame } => {
