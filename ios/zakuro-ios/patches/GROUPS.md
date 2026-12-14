@@ -25,7 +25,7 @@
 | 7 | 0007-amiibo-nfc.patch | 0031,0033,0037,0038 | amiibo/nfc live tag、decrypted dump、identity-only、decrypted-only | gpu |
 | 8 | 0008-shared-font-home.patch | 0034-0036,0039 | shared font path/CJK/user block、home symbol glyph | gpu |
 | 9 | 0009-runtime-kbr.patch | 0040-0041 | render scale reload；Kernel::end_wait AddressArbiter waiter 清理（KBR fix） | gpu |
-| 10 | 0010-uds-trace.patch | 新增（无原始 patch） | nwm::UDS 命令级 trace（仅 ZK_UDS_TRACE=1 时写 stderr，不改返回/时序）；命令 id/参数摘要/result/state/peers/beacon/binds/network/耗时 | gpu |
+| 10 | 0010-uds-trace.patch | 新增（无原始 patch） | nwm::UDS trace v2（仅 ZK_UDS_TRACE=1 时写 stderr，不改返回/时序）：命令 id/参数摘要/result/state/peers/beacon/binds/network/耗时；tick beacon tx、room tx/rx、GetConnectionStatus words、signal_status、host begin/destroy | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -39,11 +39,11 @@
 0034-0036,0039 -> 0008
 0040-0041 -> 0009
 
-0010 是 task-78 新增的 UDS trace group，不对应原始 40 patch；它只加日志、不改行为。
+0010 是 task-78/81 新增的 UDS trace group，不对应原始 40 patch；它只加日志、不改行为（task-81 扩展 v2）。
 
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
 - clean 14e5786 + 9 个历史 group patch（严格顺序）：T1_9=d2f8df161ddbb30b774e3a0943857b0d81ae59d8（历史基线）。
-- clean 14e5786 + 10 个 group patch（严格顺序，含 0010-uds-trace）：T1_10=e77d97c2664c8540cf7391a2594435ba13396423。
-- 40/40 原始覆盖；10/10 strict apply 通过；T1_10 与 T1_9 的差异仅为 0010-uds-trace（新增 UDS trace，不改行为）；详见 verification-0.6.1/local-play/real-game/uds-trace/。
+- clean 14e5786 + 10 个 group patch（严格顺序，含 0010-uds-trace v2）：T1_10=76ee8d5b5b7724696f31741a189f3a1faa604fa9。
+- 40/40 原始覆盖；10/10 strict apply 通过；T1_10 与 T1_9 的差异仅为 0010-uds-trace（新增 UDS trace v2，不改行为）；详见 verification-0.6.1/local-play/real-game/uds-trace/。
