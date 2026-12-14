@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：33 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed + 0022 host-only friend seed + 0023 console id + 0024 svc0x29/nwm::SOC + 0025 Azahar L1 + 0026 Azahar L2a + 0027 Azahar L2b + 0028 Azahar L3 + 0029 stale-appdata/host-ready + 0030 host-ready-all + 0031 guest-ready + 0032 fresh-only + 0033 host-appdata-barrier）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：34 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed + 0022 host-only friend seed + 0023 console id + 0024 svc0x29/nwm::SOC + 0025 Azahar L1 + 0026 Azahar L2a + 0027 Azahar L2b + 0028 Azahar L3 + 0029 stale-appdata/host-ready + 0030 host-ready-all + 0031 guest-ready + 0032 fresh-only + 0033 host-appdata-barrier + 0034 visible-appdata-sync）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -49,6 +49,7 @@
 | 31 | 0031-azahar-guest-ready.patch | 新增（无原始 patch） | task-102 0031：guest 完成 HLE CLIENT/NodeMap 后发 HLE-only READY(0x88B5) 控制帧；host-ready 改为等 READY 而非 EAPoL Start，保证 host 游戏启动时 A 已完成 connect success（避免 host 0.2s 超时发48 close）；UDS 40/40、Azahar 16/16 | gpu |
 | 32 | 0032-azahar-fresh-only.patch | 新增（无原始 patch） | task-102 0032：取消 host appdata 复用；BeginHosting 前到达的 early Auth 视为旧 hall 丢弃不再重放；fresh guest（Begin 后 Auth）走 READY→host 启动；新增 fresh/early-drop 测试；UDS 39/39 | gpu |
 | 33 | 0033-azahar-host-appdata-barrier.patch | 新增（无原始 patch） | task-102 0033：host SetApplicationData 前不发 beacon、不接受 Auth（network_ready barrier；early Auth 丢弃 reason=host-appdata-not-ready）；Set 后置 ready 并发首个 beacon；fresh A 只会在 host 最终 appdata 就绪后看到/加入 hall；Bind 已有 pending data flush；UDS 39/39 | gpu |
+| 34 | 0034-azahar-visible-appdata-sync.patch | 新增（无原始 patch） | task-102 0034：回退 0033 barrier（恢复首 beacon/可见 hall、HOST 接受 Auth）；SetApplicationData(HOST) 后发 HLE-only Data 0x88B6 把最终 network appdata 同步给已连接 guest；保留 fresh-only/READY/Bind pending flush；UDS 39/39、strict 34/34 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -110,6 +111,8 @@
 
 0033：0032 真机 A Auth 均在 Begin 后（fresh），但 B 的 SetApplicationData 在 A 已开始/完成连接后才发生（host appdata 08.399 更新，A 扫描/连接用的是 Set 前 hall appdata）；host 用新 appdata、guest 用旧 hall appdata，仍拒绝。0033 在 host 首次 SetApplicationData 前不发 beacon、不接受 Auth；Set 后网络才可被发现/加入，保证 fresh guest 的 hall appdata=host 最终 appdata。
 
+0034：0033 真机回归确认 barrier 死锁（host 游戏未连接 guest 时不调用 SetApplicationData，Set=0、beacon=0、双方搜不到 hall）。0034 回退 barrier（恢复首 beacon/可见 hall、HOST 接受 Auth）；改为在 SetApplicationData 时若已有 guest，则通过 HLE-only Data（EtherType 0x88B6）把最终 network appdata 同步给 guest，使 guest 在 app 握手前拿到 Set 后 appdata；保留 0032 fresh-only/READY 与 Bind pending flush。0033 commit 仍在历史，功能由 0034 覆盖。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
@@ -138,4 +141,5 @@
 - clean 14e5786 + 31 个 group patch（严格顺序，含 0031 guest-ready）：T1_31=d77f0b4d5bdefa79d3fb54f18000c564498cae2f。
 - clean 14e5786 + 32 个 group patch（严格顺序，含 0032 fresh-only）：T1_32=726e937eb21d66be21f9989a7d5044a461bb7dfe。
 - clean 14e5786 + 33 个 group patch（严格顺序，含 0033 host-appdata-barrier）：T1_33=7b0a5ee5f14669b0bb023228b06e945ce12564a5。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；T1_22 与 T1_21 的差异仅为 0022 host-only friend seed；T1_23 与 T1_22 的差异仅为 0023 console id；T1_24 与 T1_23 的差异仅为 0024 svc0x29/nwm::SOC；T1_25 与 T1_24 的差异仅为 0025 Azahar L1；T1_26 与 T1_25 的差异仅为 0026 Azahar L2a；T1_27 与 T1_26 的差异仅为 0027 Azahar L2b；T1_28 与 T1_27 的差异仅为 0028 Azahar L3；T1_29 与 T1_28 的差异仅为 0029 stale-appdata/host-ready；T1_30 与 T1_29 的差异仅为 0030 host-ready-all；T1_31 与 T1_30 的差异仅为 0031 guest-ready；T1_32 与 T1_31 的差异仅为 0032 fresh-only；T1_33 与 T1_32 的差异仅为 0033 host-appdata-barrier；UDS tests 39/39 + Azahar 16/16 + soc 1/1 + svc 4/4 + cfg 3/3 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 34 个 group patch（严格顺序，含 0034 visible-appdata-sync）：T1_34=e2bcd7679b11cce62c329b541c92ea195ca5d364。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；T1_22 与 T1_21 的差异仅为 0022 host-only friend seed；T1_23 与 T1_22 的差异仅为 0023 console id；T1_24 与 T1_23 的差异仅为 0024 svc0x29/nwm::SOC；T1_25 与 T1_24 的差异仅为 0025 Azahar L1；T1_26 与 T1_25 的差异仅为 0026 Azahar L2a；T1_27 与 T1_26 的差异仅为 0027 Azahar L2b；T1_28 与 T1_27 的差异仅为 0028 Azahar L3；T1_29 与 T1_28 的差异仅为 0029 stale-appdata/host-ready；T1_30 与 T1_29 的差异仅为 0030 host-ready-all；T1_31 与 T1_30 的差异仅为 0031 guest-ready；T1_32 与 T1_31 的差异仅为 0032 fresh-only；T1_33 与 T1_32 的差异仅为 0033 host-appdata-barrier；T1_34 与 T1_33 的差异仅为 0034 visible-appdata-sync（回退 barrier + appdata 同步；UDS 39/39）；UDS tests 39/39 + Azahar 16/16 + soc 1/1 + svc 4/4 + cfg 3/3 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
