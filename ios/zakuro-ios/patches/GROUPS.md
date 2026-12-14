@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：25 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed + 0022 host-only friend seed + 0023 console id + 0024 svc0x29/nwm::SOC + 0025 Azahar L1）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：26 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed + 0022 host-only friend seed + 0023 console id + 0024 svc0x29/nwm::SOC + 0025 Azahar L1 + 0026 Azahar L2a）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -41,6 +41,7 @@
 | 23 | 0023-uds-console-id.patch | 新增（无原始 patch） | task-89 0023：cfg 0x00090000 在 console_id=默认占位值 0x5A4B… 时按 room MAC（否则配置 MAC）派生唯一 console id（本地 wireless/friend code seed 来源）；撤销 0021/0022 HLE friend seed spoof，使游戏本地 NodeInfo 与 UDS 广告一致；cfg 单测 + UDS tests | gpu |
 | 24 | 0024-uds-svc-soc.patch | 新增（无原始 patch） | task-89 0024：实现 svc 0x29 GetHandleInfo（KPROCESS_ELAPSED_TICKS/REFERENCE_COUNT/stub，当前进程伪句柄，误用返回 INVALID_ENUM/HANDLE）；注册 nwm::SOC GetMACAddress（room MAC/配置 MAC，静态缓冲返回）；kernel::svc 与 soc 单测 | gpu |
 | 25 | 0025-azahar-l1-wire-beacon-identity.patch | 新增（无原始 patch） | task-102 L1（GPLv3 Azahar 移植）：新 services/uds_azahar/{wire,identity,beacon,data,transport}.rs；WifiPacket/room Link 传输、NetworkInfo/NodeInfo/ConnectionStatus/NodeMap、Azahar beacon tags/加密/解密、LLC/SecureDataHeader/EAPoL Start/Logoff 帧；10 个 L1 单测；尚未切换 nwm::UDS 主路径 | gpu |
+| 26 | 0026-azahar-l2-session-auth-eapol.patch | 新增（无原始 patch） | task-102 L2a：connection.rs（Authentication/AssociationResponse 帧）；session.rs（Azahar host/guest auth→assoc→EAPoL Start/Logoff→NodeMap、Deauth、事件/状态）；EAPoL 帧加 LLC 头；14 个 L1+L2 单测；尚未切换 nwm::UDS 主路径（L2b 路由/命令切换） | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -86,6 +87,8 @@
 
 0025 是 task-102 L1（GPLv3 Azahar 移植）：从零移植 Azahar NWM_UDS 基础层（独立模块 uds_azahar，尚未切换主路径）；源码保留 Azahar 版权/GPLv3 头与修改说明；后续 L2 切换 EAPOL/NodeMap/host-guest lifecycle 与主命令路由。
 
+0026 是 L2a：新增 Azahar connection/auth/assoc 帧与 Session 状态机（host-alone 保持、guest auth→assoc→EAPoL Start→host EAPoL Logoff+NodeMap→guest CLIENT、Deauth、事件标志）；L2b 将切换 nwm::UDS 主路径/命令与 WifiPacket 传输。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
@@ -106,4 +109,5 @@
 - clean 14e5786 + 23 个 group patch（严格顺序，含 0023 console id）：T1_23=7c0d1e4f67c0016c04f3ea57c2053437c0f98808。
 - clean 14e5786 + 24 个 group patch（严格顺序，含 0024 svc0x29/nwm::SOC）：T1_24=76f48352d018494dadc83cffc77be720bccb288e。
 - clean 14e5786 + 25 个 group patch（严格顺序，含 0025 Azahar L1）：T1_25=254aa253832e4b437c4b48a16440395f6cc22fea。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；T1_22 与 T1_21 的差异仅为 0022 host-only friend seed；T1_23 与 T1_22 的差异仅为 0023 console id；T1_24 与 T1_23 的差异仅为 0024 svc0x29/nwm::SOC；T1_25 与 T1_24 的差异仅为 0025 Azahar L1；UDS tests 24/24 + L1 10/10 + soc 1/1 + svc 4/4 + cfg 3/3 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 26 个 group patch（严格顺序，含 0026 Azahar L2a）：T1_26=df8c51cd9887a30b2386af307f8d97230e95d353。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；T1_22 与 T1_21 的差异仅为 0022 host-only friend seed；T1_23 与 T1_22 的差异仅为 0023 console id；T1_24 与 T1_23 的差异仅为 0024 svc0x29/nwm::SOC；T1_25 与 T1_24 的差异仅为 0025 Azahar L1；T1_26 与 T1_25 的差异仅为 0026 Azahar L2a；UDS tests 24/24 + Azahar 14/14 + soc 1/1 + svc 4/4 + cfg 3/3 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。

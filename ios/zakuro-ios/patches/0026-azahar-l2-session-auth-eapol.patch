@@ -1,0 +1,690 @@
+diff --git a/crates/zakuro-core/src/services/uds_azahar/connection.rs b/crates/zakuro-core/src/services/uds_azahar/connection.rs
+new file mode 100644
+index 0000000..dcd4a15
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/connection.rs
+@@ -0,0 +1,78 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar src/core/hle/service/nwm/uds_connection.{h,cpp}
++// (AuthenticationFrame, AssociationResponseFrame helpers).
++// Copyright 2017 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): Rust translation.
++
++pub const AUTH_FRAME_SIZE: usize = 6;
++pub const ASSOC_RESPONSE_FRAME_SIZE: usize = 6;
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[repr(u16)]
++pub enum AuthenticationSeq {
++    Seq1 = 1,
++    Seq2 = 2,
++}
++
++/// 802.11 authentication frame body (algorithm OpenSystem, seq, success).
++pub fn authentication_frame(seq: AuthenticationSeq) -> Vec<u8> {
++    let mut out = vec![0u8; AUTH_FRAME_SIZE];
++    out[0..2].copy_from_slice(&0u16.to_le_bytes()); // OpenSystem
++    out[2..4].copy_from_slice(&(seq as u16).to_le_bytes());
++    out[4..6].copy_from_slice(&0u16.to_le_bytes()); // successful
++    out
++}
++
++pub fn authentication_seq(data: &[u8]) -> Option<AuthenticationSeq> {
++    if data.len() < AUTH_FRAME_SIZE {
++        return None;
++    }
++    match u16::from_le_bytes([data[2], data[3]]) {
++        1 => Some(AuthenticationSeq::Seq1),
++        2 => Some(AuthenticationSeq::Seq2),
++        _ => None,
++    }
++}
++
++/// 802.11 Association Response body: capabilities, status, assoc_id|0xC000, SSID tag (network id hex).
++pub fn association_response_frame(status: u16, association_id: u16, network_id: u32) -> Vec<u8> {
++    let mut out = vec![0u8; ASSOC_RESPONSE_FRAME_SIZE];
++    out[0..2].copy_from_slice(&0x0431u16.to_le_bytes());
++    out[2..4].copy_from_slice(&status.to_le_bytes());
++    out[4..6].copy_from_slice(&(association_id | 0xC000).to_le_bytes());
++    out.extend_from_slice(&[0, 8]);
++    out.extend_from_slice(format!("{network_id:08X}").as_bytes());
++    out
++}
++
++/// Returns (association status, association id) from an Association Response body.
++pub fn association_result(data: &[u8]) -> Option<(u16, u16)> {
++    if data.len() < ASSOC_RESPONSE_FRAME_SIZE {
++        return None;
++    }
++    let status = u16::from_le_bytes([data[2], data[3]]);
++    let association_id = u16::from_le_bytes([data[4], data[5]]) & 0x3FFF;
++    Some((status, association_id))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn authentication_frames_round_trip() {
++        let frame = authentication_frame(AuthenticationSeq::Seq1);
++        assert_eq!(frame.len(), AUTH_FRAME_SIZE);
++        assert_eq!(authentication_seq(&frame), Some(AuthenticationSeq::Seq1));
++        assert_eq!(authentication_seq(&authentication_frame(AuthenticationSeq::Seq2)), Some(AuthenticationSeq::Seq2));
++    }
++
++    #[test]
++    fn association_response_round_trip() {
++        let frame = association_response_frame(0, 7, 0x1122_3344);
++        assert_eq!(frame.len(), 6 + 10);
++        assert_eq!(&frame[6..8], &[0, 8]);
++        assert_eq!(&frame[8..16], b"11223344");
++        assert_eq!(association_result(&frame), Some((0, 7)));
++    }
++}
+diff --git a/crates/zakuro-core/src/services/uds_azahar/data.rs b/crates/zakuro-core/src/services/uds_azahar/data.rs
+index a105461..be2558a 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/data.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/data.rs
+@@ -14,8 +14,11 @@ pub const EAPOL_LOGOFF_MAGIC: u16 = 0x202;
+ pub const SECURE_DATA_HEADER_SIZE: usize = 14;
+ pub const LLC_HEADER_SIZE: usize = 8;
+ pub const EAPOL_NODE_INFO_SIZE: usize = 0x28;
+-pub const EAPOL_START_SIZE: usize = 0x30;
+-pub const EAPOL_LOGOFF_SIZE: usize = 0x298;
++pub const EAPOL_START_BODY_SIZE: usize = 0x30;
++pub const EAPOL_LOGOFF_BODY_SIZE: usize = 0x298;
++/// EAPoL Start/Logoff frames include the 8-byte LLC header on the wire (as in Azahar).
++pub const EAPOL_START_SIZE: usize = LLC_HEADER_SIZE + EAPOL_START_BODY_SIZE;
++pub const EAPOL_LOGOFF_SIZE: usize = LLC_HEADER_SIZE + EAPOL_LOGOFF_BODY_SIZE;
+ pub const MAX_NODES: usize = 16;
+ 
+ /// 802.2 SNAP header with the given EtherType.
+@@ -129,55 +132,69 @@ pub fn node_info_from_eapol(raw: &[u8]) -> Option<NodeInfo> {
+ }
+ 
+ pub fn eapol_start_frame(association_id: u16, connection_type: ConnectionType, node: &NodeInfo) -> Vec<u8> {
+-    let mut out = vec![0u8; EAPOL_START_SIZE];
+-    out[0..2].copy_from_slice(&EAPOL_START_MAGIC.to_be_bytes());
+-    out[2..4].copy_from_slice(&association_id.to_be_bytes());
+-    out[4..8].copy_from_slice(&(connection_type as u32).to_le_bytes());
+-    out[8..8 + EAPOL_NODE_INFO_SIZE].copy_from_slice(&eapol_node_info(node));
++    let mut out = Vec::with_capacity(EAPOL_START_SIZE);
++    out.extend_from_slice(&llc_header(ETHER_TYPE_EAPOL));
++    out.extend_from_slice(&[0u8; EAPOL_START_BODY_SIZE]);
++    let body = &mut out[LLC_HEADER_SIZE..];
++    body[0..2].copy_from_slice(&EAPOL_START_MAGIC.to_be_bytes());
++    body[2..4].copy_from_slice(&association_id.to_be_bytes());
++    body[4..8].copy_from_slice(&(connection_type as u32).to_le_bytes());
++    body[8..8 + EAPOL_NODE_INFO_SIZE].copy_from_slice(&eapol_node_info(node));
+     out
+ }
+ 
+ pub fn parse_eapol_start(frame: &[u8]) -> Option<(u16, ConnectionType, NodeInfo)> {
+-    if frame.len() != EAPOL_START_SIZE || u16::from_be_bytes([frame[0], frame[1]]) != EAPOL_START_MAGIC {
++    if frame.len() < EAPOL_START_SIZE || frame[..LLC_HEADER_SIZE] != llc_header(ETHER_TYPE_EAPOL) {
+         return None;
+     }
+-    let association_id = u16::from_be_bytes([frame[2], frame[3]]);
+-    let connection_type = match u32::from_le_bytes(frame[4..8].try_into().unwrap()) {
++    let body = &frame[LLC_HEADER_SIZE..];
++    if u16::from_be_bytes([body[0], body[1]]) != EAPOL_START_MAGIC {
++        return None;
++    }
++    let association_id = u16::from_be_bytes([body[2], body[3]]);
++    let connection_type = match u32::from_le_bytes(body[4..8].try_into().unwrap()) {
+         1 => ConnectionType::Client,
+         2 => ConnectionType::Spectator,
+         _ => return None,
+     };
+-    let node = node_info_from_eapol(&frame[8..8 + EAPOL_NODE_INFO_SIZE])?;
++    let node = node_info_from_eapol(&body[8..8 + EAPOL_NODE_INFO_SIZE])?;
+     Some((association_id, connection_type, node))
+ }
+ 
+ pub fn eapol_logoff_frame(assigned_node_id: u16, client_mac: MacAddress, nodes: &[NodeInfo], connected: u8, max: u8) -> Vec<u8> {
+-    let mut out = vec![0u8; EAPOL_LOGOFF_SIZE];
+-    out[0..2].copy_from_slice(&EAPOL_LOGOFF_MAGIC.to_be_bytes());
+-    out[4..6].copy_from_slice(&assigned_node_id.to_be_bytes());
+-    out[6..12].copy_from_slice(&client_mac);
+-    out[18] = connected;
+-    out[19] = max;
++    let mut out = Vec::with_capacity(EAPOL_LOGOFF_SIZE);
++    out.extend_from_slice(&llc_header(ETHER_TYPE_EAPOL));
++    out.extend_from_slice(&[0u8; EAPOL_LOGOFF_BODY_SIZE]);
++    let body = &mut out[LLC_HEADER_SIZE..];
++    body[0..2].copy_from_slice(&EAPOL_LOGOFF_MAGIC.to_be_bytes());
++    body[4..6].copy_from_slice(&assigned_node_id.to_be_bytes());
++    body[6..12].copy_from_slice(&client_mac);
++    body[18] = connected;
++    body[19] = max;
+     for (index, node) in nodes.iter().take(MAX_NODES).enumerate() {
+         let start = 24 + index * EAPOL_NODE_INFO_SIZE;
+-        out[start..start + EAPOL_NODE_INFO_SIZE].copy_from_slice(&eapol_node_info(node));
++        body[start..start + EAPOL_NODE_INFO_SIZE].copy_from_slice(&eapol_node_info(node));
+     }
+     out
+ }
+ 
+ pub fn parse_eapol_logoff(frame: &[u8]) -> Option<(u16, MacAddress, u8, u8, Vec<NodeInfo>)> {
+-    if frame.len() != EAPOL_LOGOFF_SIZE || u16::from_be_bytes([frame[0], frame[1]]) != EAPOL_LOGOFF_MAGIC {
++    if frame.len() < EAPOL_LOGOFF_SIZE || frame[..LLC_HEADER_SIZE] != llc_header(ETHER_TYPE_EAPOL) {
++        return None;
++    }
++    let body = &frame[LLC_HEADER_SIZE..];
++    if u16::from_be_bytes([body[0], body[1]]) != EAPOL_LOGOFF_MAGIC {
+         return None;
+     }
+-    let assigned = u16::from_be_bytes([frame[4], frame[5]]);
++    let assigned = u16::from_be_bytes([body[4], body[5]]);
+     let mut client = [0u8; 6];
+-    client.copy_from_slice(&frame[6..12]);
+-    let connected = frame[18];
+-    let max = frame[19];
++    client.copy_from_slice(&body[6..12]);
++    let connected = body[18];
++    let max = body[19];
+     let mut nodes = Vec::new();
+     for index in 0..MAX_NODES {
+         let start = 24 + index * EAPOL_NODE_INFO_SIZE;
+-        if let Some(node) = node_info_from_eapol(&frame[start..start + EAPOL_NODE_INFO_SIZE]) {
++        if let Some(node) = node_info_from_eapol(&body[start..start + EAPOL_NODE_INFO_SIZE]) {
+             if node.network_node_id != 0 {
+                 nodes.push(node);
+             }
+diff --git a/crates/zakuro-core/src/services/uds_azahar/mod.rs b/crates/zakuro-core/src/services/uds_azahar/mod.rs
+index af33c19..9c779f6 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/mod.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/mod.rs
+@@ -9,7 +9,9 @@
+ //! WifiPacket transport; independent tests. See NOTICE/THIRD_PARTY_LICENSES.md.
+ 
+ pub mod beacon;
++pub mod connection;
+ pub mod data;
+ pub mod identity;
++pub mod session;
+ pub mod transport;
+ pub mod wire;
+diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
+new file mode 100644
+index 0000000..068e40e
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
+@@ -0,0 +1,476 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar src/core/hle/service/nwm/nwm_uds.cpp:
++// NWM_UDS connection/auth/EAPoL/NodeMap/host-guest lifecycle handlers
++// (StartConnectionSequence, HandleAuthenticationFrame, HandleAssociationResponseFrame,
++// HandleEAPoLPacket, HandleNodeMapPacket, HandleDeauthenticationFrame, BroadcastNodeMap).
++// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): Rust translation over WifiPacket/room Link;
++// synchronous event flags returned to the caller; no custom Join/Welcome wire state.
++
++use std::collections::VecDeque;
++
++use super::connection::{association_response_frame, association_result, authentication_frame, authentication_seq, AuthenticationSeq};
++use super::data::{eapol_logoff_frame, eapol_start_frame, parse_eapol_logoff, parse_eapol_start, ETHER_TYPE_EAPOL};
++use super::identity::*;
++use super::wire::{MacAddress, PacketType, WifiPacket};
++
++pub const MAX_BEACON_FRAMES: usize = 15;
++pub const DEFAULT_CHANNEL: u8 = 11;
++pub const DEFAULT_EXTRA_CAPABILITIES: u16 = 0x0431;
++
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
++pub struct SessionEvents {
++    /// connection_status_event should be signaled
++    pub status: bool,
++    /// connection_event (ConnectToNetwork wakeup) should be signaled
++    pub connection: bool,
++}
++
++pub struct Session {
++    pub initialized: bool,
++    pub network: NetworkInfo,
++    /// node_info indexed by node id - 1
++    pub nodes: Vec<NodeInfo>,
++    pub map: NodeMap,
++    pub status: ConnectionStatus,
++    pub conn_type: Option<ConnectionType>,
++    pub current_node: NodeInfo,
++    pub received_beacons: VecDeque<WifiPacket>,
++    pub channel: u8,
++    /// association id assigned by host, for trace/tests
++    pub association_id: u16,
++    pub node_map_generation: u32,
++}
++
++impl Default for Session {
++    fn default() -> Self {
++        Self {
++            initialized: false,
++            network: NetworkInfo::default(),
++            nodes: Vec::new(),
++            map: NodeMap::default(),
++            status: ConnectionStatus::default(),
++            conn_type: None,
++            current_node: NodeInfo::default(),
++            received_beacons: VecDeque::new(),
++            channel: DEFAULT_CHANNEL,
++            association_id: 0,
++            node_map_generation: 0,
++        }
++    }
++}
++
++impl Session {
++    pub fn initialize(&mut self, node: NodeInfo) {
++        self.current_node = node.clone();
++        self.nodes = vec![node];
++        self.map.clear();
++        self.status = ConnectionStatus::default();
++        self.network = NetworkInfo::default();
++        self.conn_type = None;
++        self.association_id = 0;
++        self.node_map_generation = 0;
++        self.received_beacons.clear();
++        self.initialized = true;
++    }
++
++    pub fn next_available_node_id(&self) -> Option<u16> {
++        for index in 0..MAX_NODES {
++            if self.status.bitmask & (1 << index) == 0 {
++                let id = index as u16 + 1;
++                if id <= self.status.max.max(1) as u16 {
++                    return Some(id);
++                }
++            }
++        }
++        None
++    }
++
++    /// Azahar BeginHostingNetwork: status Host, host node 1, total 1, bitmask/changed bit 1.
++    pub fn begin_hosting(&mut self, mut network: NetworkInfo) -> Vec<WifiPacket> {
++        network.set_oui(NINTENDO_OUI);
++        network.set_oui_type(21);
++        network.set_total_nodes(1);
++        let max = network.max_nodes().max(2);
++        network.set_max_nodes(max);
++        self.channel = if network.channel() != 0 { network.channel() } else { network.set_channel(DEFAULT_CHANNEL); DEFAULT_CHANNEL };
++        self.network = network;
++        self.nodes = vec![NodeInfo { network_node_id: 1, ..self.current_node.clone() }];
++        self.current_node.network_node_id = 1;
++        self.map.clear();
++        self.status = ConnectionStatus {
++            status: NetworkStatus::ConnectedAsHost as u32,
++            reason: StatusChangeReason::ConnectionEstablished as u32,
++            node_id: 1,
++            changed: 1,
++            nodes: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
++            total: 1,
++            max: self.network.max_nodes(),
++            bitmask: 1,
++        };
++        self.conn_type = None;
++        self.association_id = 1;
++        self.node_map_generation = self.node_map_generation.wrapping_add(1);
++        let mut packets = vec![self.beacon_packet()];
++        // host advertises itself only after a client joins; no NodeMap entry for host (Azahar parity)
++        let _ = &mut packets;
++        packets
++    }
++
++    /// Azahar StartConnectionSequence: status Connecting, send Authentication SEQ1 to server MAC.
++    pub fn connect(&mut self, network: NetworkInfo, conn_type: ConnectionType, host_mac: MacAddress) -> Vec<WifiPacket> {
++        self.network = network;
++        self.conn_type = Some(conn_type);
++        self.channel = if self.network.channel() != 0 { self.network.channel() } else { DEFAULT_CHANNEL };
++        self.status = ConnectionStatus {
++            status: NetworkStatus::Connecting as u32,
++            reason: 0,
++            node_id: 0,
++            ..ConnectionStatus::default()
++        };
++        let mut auth = WifiPacket::new(PacketType::Authentication, authentication_frame(AuthenticationSeq::Seq1), [0; 6], host_mac, self.channel);
++        auth.channel = self.channel;
++        vec![auth]
++    }
++
++    pub fn beacon_packet(&self) -> WifiPacket {
++        let frame = super::beacon::beacon_frame(&self.network, &self.nodes);
++        WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
++    }
++
++    fn node_id_for_mac(&self, mac: MacAddress) -> Option<u16> {
++        self.map.get(&mac).map(|entry| entry.node_id)
++    }
++
++    fn broadcast_node_map(&mut self) -> WifiPacket {
++        let entries: Vec<(&MacAddress, &NodeMapEntry)> = self.map.entries().filter(|(_, entry)| entry.connected && !entry.spec).collect();
++        let mut data = Vec::with_capacity(8 + entries.len() * 8);
++        data.extend_from_slice(&(entries.len() as u64).to_le_bytes());
++        for (mac, entry) in entries {
++            data.extend_from_slice(mac);
++            data.extend_from_slice(&entry.node_id.to_le_bytes());
++        }
++        self.node_map_generation = self.node_map_generation.wrapping_add(1);
++        WifiPacket::broadcast(PacketType::NodeMap, data, self.network.host_mac(), self.channel)
++    }
++
++    fn handle_node_map_packet(&mut self, packet: &WifiPacket) {
++        if self.status.status == NetworkStatus::ConnectedAsHost as u32 {
++            return;
++        }
++        let data = &packet.data;
++        if data.len() < 8 {
++            return;
++        }
++        let count = u64::from_le_bytes(data[0..8].try_into().unwrap()) as usize;
++        let mut map = NodeMap::default();
++        let mut offset = 8;
++        for _ in 0..count {
++            if offset + 8 > data.len() {
++                break;
++            }
++            let mut mac = [0u8; 6];
++            mac.copy_from_slice(&data[offset..offset + 6]);
++            let node_id = u16::from_le_bytes([data[offset + 6], data[offset + 7]]);
++            map.insert(mac, NodeMapEntry { node_id, connected: true, spec: false });
++            offset += 8;
++        }
++        self.map = map;
++        self.node_map_generation = self.node_map_generation.wrapping_add(1);
++    }
++
++    /// Main WifiPacket handler; returns outgoing packets and which events to signal.
++    pub fn handle_packet(&mut self, packet: WifiPacket) -> (Vec<WifiPacket>, SessionEvents) {
++        let mut out = Vec::new();
++        let mut events = SessionEvents::default();
++        if !self.initialized {
++            return (out, events);
++        }
++        match packet.kind {
++            PacketType::Beacon => {
++                if let Some(existing) = self.received_beacons.iter().position(|old| old.transmitter == packet.transmitter) {
++                    self.received_beacons.remove(existing);
++                }
++                self.received_beacons.push_back(packet);
++                while self.received_beacons.len() > MAX_BEACON_FRAMES {
++                    self.received_beacons.pop_front();
++                }
++            }
++            PacketType::Authentication => {
++                if authentication_seq(&packet.data) == Some(AuthenticationSeq::Seq1) {
++                    if self.status.status != NetworkStatus::ConnectedAsHost as u32 {
++                        return (out, events);
++                    }
++                    if self.map.get(&packet.transmitter).is_some() {
++                        return (out, events);
++                    }
++                    if self.status.total >= self.status.max {
++                        return (out, events);
++                    }
++                    self.map.insert(packet.transmitter, NodeMapEntry { node_id: 0, connected: false, spec: false });
++                    out.push(WifiPacket::new(PacketType::Authentication, authentication_frame(AuthenticationSeq::Seq2), self.network.host_mac(), packet.transmitter, self.channel));
++                    out.push(WifiPacket::new(PacketType::AssociationResponse, association_response_frame(0, 1, self.network.network_id()), self.network.host_mac(), packet.transmitter, self.channel));
++                }
++            }
++            PacketType::AssociationResponse => {
++                if self.status.status != NetworkStatus::Connecting as u32 {
++                    return (out, events);
++                }
++                let Some((status, assoc_id)) = association_result(&packet.data) else { return (out, events); };
++                if status != 0 {
++                    events.status = true;
++                    return (out, events);
++                }
++                self.association_id = assoc_id;
++                let conn = self.conn_type.unwrap_or(ConnectionType::Client);
++                let node = NodeInfo { network_node_id: 0, ..self.current_node.clone() };
++                let frame = eapol_start_frame(assoc_id, conn, &node);
++                let mut start = WifiPacket::new(PacketType::Data, frame, [0; 6], packet.transmitter, self.channel);
++                start.transmitter = [0; 6]; // SendPacket fills local MAC
++                out.push(start);
++            }
++            PacketType::Data => {
++                if packet.data.len() < 8 {
++                    return (out, events);
++                }
++                let ether_type = u16::from_be_bytes([packet.data[6], packet.data[7]]);
++                if ether_type == ETHER_TYPE_EAPOL {
++                    self.handle_eapol(&packet, &mut out, &mut events);
++                }
++                // SecureData is handled by L3 data plane after L2 handshake
++            }
++            PacketType::NodeMap => self.handle_node_map_packet(&packet),
++            PacketType::Deauthentication => {
++                if self.status.status == NetworkStatus::ConnectedAsHost as u32 {
++                    self.remove_client(packet.transmitter);
++                    events.status = true;
++                } else if self.status.status == NetworkStatus::ConnectedAsClient as u32 || self.status.status == NetworkStatus::ConnectedAsSpectator as u32 {
++                    self.status.status = NetworkStatus::NotConnected as u32;
++                    self.status.reason = StatusChangeReason::ConnectionLost as u32;
++                    events.status = true;
++                }
++            }
++        }
++        (out, events)
++    }
++
++    fn handle_eapol(&mut self, packet: &WifiPacket, out: &mut Vec<WifiPacket>, events: &mut SessionEvents) {
++        let Some((_, _, _)) = parse_eapol_start(&packet.data) else {
++            // Not Start; try Logoff when guest/connected.
++            if let Some((assigned, _client, connected, max, nodes)) = parse_eapol_logoff(&packet.data) {
++                if self.status.status == NetworkStatus::Connecting as u32 {
++                    self.network.set_host_mac(packet.transmitter);
++                    self.network.set_total_nodes(connected);
++                    self.network.set_max_nodes(max);
++                    self.status.node_id = assigned;
++                    self.association_id = assigned;
++                    self.status.total = connected;
++                    self.status.max = max;
++                    self.nodes = vec![NodeInfo::default(); max as usize];
++                    let old = self.status.bitmask;
++                    self.status.bitmask = 0;
++                    for node in nodes {
++                        let index = node.network_node_id as usize;
++                        if index == 0 || index > MAX_NODES {
++                            continue;
++                        }
++                        self.status.bitmask |= 1 << (index - 1);
++                        self.status.changed |= 1 << (index - 1);
++                        self.status.nodes[index - 1] = node.network_node_id;
++                        self.nodes[index - 1] = node;
++                    }
++                    let _ = old;
++                    self.status.status = if self.conn_type == Some(ConnectionType::Spectator) {
++                        NetworkStatus::ConnectedAsSpectator as u32
++                    } else {
++                        NetworkStatus::ConnectedAsClient as u32
++                    };
++                    self.status.reason = StatusChangeReason::ConnectionEstablished as u32;
++                    events.status = true;
++                    events.connection = true;
++                } else if self.status.status == NetworkStatus::ConnectedAsClient as u32 || self.status.status == NetworkStatus::ConnectedAsSpectator as u32 {
++                    self.network.set_total_nodes(connected);
++                    self.status.total = connected;
++                    self.nodes = vec![NodeInfo::default(); max as usize];
++                    let old = self.status.bitmask;
++                    self.status.bitmask = 0;
++                    for node in nodes {
++                        let index = node.network_node_id as usize;
++                        if index == 0 || index > MAX_NODES {
++                            continue;
++                        }
++                        self.status.bitmask |= 1 << (index - 1);
++                        self.status.nodes[index - 1] = node.network_node_id;
++                        self.nodes[index - 1] = node;
++                    }
++                    self.status.changed = old ^ self.status.bitmask;
++                    events.status = true;
++                }
++            }
++            return;
++        };
++        if self.status.status != NetworkStatus::ConnectedAsHost as u32 {
++            return;
++        }
++        let Some((_assoc, conn_type, mut node)) = parse_eapol_start(&packet.data) else { return; };
++        let Some(entry) = self.map.get(&packet.transmitter).copied() else { return; };
++        if entry.connected {
++            return;
++        }
++        let Some(node_id) = self.next_available_node_id() else { return; };
++        node.network_node_id = node_id;
++        self.status.bitmask |= 1 << (node_id - 1);
++        self.status.changed |= 1 << (node_id - 1);
++        self.status.nodes[node_id as usize - 1] = node_id;
++        self.status.total = self.status.total.saturating_add(1);
++        if self.nodes.len() < self.status.max as usize {
++            self.nodes.resize(self.status.max as usize, NodeInfo::default());
++        }
++        self.nodes[node_id as usize - 1] = node.clone();
++        self.network.set_total_nodes(self.status.total);
++        self.map.insert(packet.transmitter, NodeMapEntry { node_id, connected: true, spec: conn_type == ConnectionType::Spectator });
++        self.association_id = node_id;
++        out.push(self.broadcast_node_map());
++        let all_nodes: Vec<NodeInfo> = self.nodes.iter().filter(|node| node.network_node_id != 0).cloned().collect();
++        let logoff = eapol_logoff_frame(node_id, packet.transmitter, &all_nodes, self.status.total, self.status.max);
++        out.push(WifiPacket::broadcast(PacketType::Data, logoff, self.network.host_mac(), self.channel));
++        events.status = true;
++    }
++
++    fn remove_client(&mut self, mac: MacAddress) {
++        let Some(entry) = self.map.get(&mac).copied() else { return; };
++        self.map.remove(&mac);
++        if !entry.connected || entry.node_id == 0 || entry.node_id as usize > MAX_NODES {
++            return;
++        }
++        let index = entry.node_id as usize - 1;
++        self.status.bitmask &= !(1 << index);
++        self.status.changed |= 1 << index;
++        self.status.total = self.status.total.saturating_sub(1);
++        self.status.nodes[index] = 0;
++        if index < self.nodes.len() {
++            self.nodes[index] = NodeInfo::default();
++        }
++        self.network.set_total_nodes(self.status.total);
++    }
++
++    pub fn end(&mut self) {
++        let node_id = self.status.node_id;
++        let max = self.status.max;
++        self.status = ConnectionStatus { status: NetworkStatus::NotConnected as u32, node_id, max, ..ConnectionStatus::default() };
++        self.map.clear();
++        self.nodes.clear();
++        self.network = NetworkInfo::default();
++        self.conn_type = None;
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::services::uds_azahar::identity::{NetworkInfo, NodeInfo};
++    use crate::services::uds_azahar::{connection, data};
++
++    fn network(host: MacAddress) -> NetworkInfo {
++        let mut network = NetworkInfo::default();
++        network.set_host_mac(host);
++        network.set_channel(11);
++        network.set_network_id(0x1122_3344);
++        network.set_max_nodes(4);
++        network.set_application_data(&vec![0x5A; 200]);
++        network
++    }
++
++    fn node(id: u16, seed: u64) -> NodeInfo {
++        NodeInfo { friend_code_seed: seed, username: [b'Z' as u16, b'a' as u16, b'k' as u16, b'u' as u16, b'r' as u16, b'o' as u16, 0, 0, 0, 0], network_node_id: id }
++    }
++
++    fn deliver(session: &mut Session, packets: Vec<WifiPacket>, sender: MacAddress, local: MacAddress) -> (Vec<WifiPacket>, SessionEvents) {
++        let mut out = Vec::new();
++        let mut events = SessionEvents::default();
++        for mut packet in packets {
++            packet.transmitter = sender;
++            let (mut responses, ev) = session.handle_packet(packet);
++            for response in &mut responses {
++                response.transmitter = local;
++            }
++            out.append(&mut responses);
++            events.status |= ev.status;
++            events.connection |= ev.connection;
++        }
++        (out, events)
++    }
++
++    #[test]
++    fn host_alone_stays_hosting_with_first_node() {
++        let host_mac = [2, 0x5A, 0x4B, 0, 0, 1];
++        let mut session = Session::default();
++        session.initialize(node(0, 0x1111));
++        let packets = session.begin_hosting(network(host_mac));
++        assert_eq!(session.status.status, NetworkStatus::ConnectedAsHost as u32);
++        assert_eq!(session.status.node_id, 1);
++        assert_eq!(session.status.total, 1);
++        assert_eq!(session.status.bitmask, 1);
++        assert_eq!(session.status.changed, 1);
++        assert_eq!(session.nodes[0].network_node_id, 1);
++        assert_eq!(packets.len(), 1);
++        assert_eq!(packets[0].kind, PacketType::Beacon);
++        assert_eq!(session.next_available_node_id(), Some(2));
++    }
++
++    #[test]
++    fn auth_assoc_eapol_node_map_guest_flow() {
++        let host_mac = [2, 0x5A, 0x4B, 0, 0, 1];
++        let guest_mac = [2, 0x5A, 0x4B, 0, 0, 2];
++        let mut host = Session::default();
++        host.initialize(node(0, 0x1111));
++        host.begin_hosting(network(host_mac));
++
++        let mut guest = Session::default();
++        guest.initialize(node(0, 0x2222));
++        let auth = guest.connect(network(host_mac), ConnectionType::Client, host_mac);
++        assert_eq!(guest.status.status, NetworkStatus::Connecting as u32);
++        assert_eq!(auth[0].kind, PacketType::Authentication);
++        assert_eq!(data::parse_eapol_start(&[]), None);
++
++        // guest -> host Authentication SEQ1
++        let (responses, events) = deliver(&mut host, auth, guest_mac, host_mac);
++        assert!(!events.connection);
++        assert_eq!(responses.len(), 2);
++        assert_eq!(responses[0].kind, PacketType::Authentication);
++        assert_eq!(responses[1].kind, PacketType::AssociationResponse);
++
++        // host -> guest SEQ2 + AssociationResponse; guest emits EAPOL Start
++        let (mut guest_out, _) = deliver(&mut guest, responses, host_mac, guest_mac);
++        let start = guest_out.pop().expect("EAPOL Start");
++        assert_eq!(start.kind, PacketType::Data);
++        assert!(data::parse_eapol_start(&start.data).is_some());
++
++        // guest -> host EAPOL Start; host assigns node 2 and emits NodeMap + EAPOL Logoff
++        let (host_out, events) = deliver(&mut host, vec![start], guest_mac, host_mac);
++        assert!(events.status);
++        assert_eq!(host.status.total, 2);
++        assert_eq!(host.status.bitmask, 0b11);
++        assert_eq!(host.status.node_id, 1);
++        assert!(host.map.get(&guest_mac).is_some());
++        let logoff = host_out.iter().find(|p| p.kind == PacketType::Data).expect("logoff");
++        let parsed = data::parse_eapol_logoff(&logoff.data).expect("logoff parses");
++        assert_eq!(parsed.0, 2);
++        assert_eq!(parsed.4.len(), 2);
++        assert!(host_out.iter().any(|p| p.kind == PacketType::NodeMap));
++
++        // host -> guest Logoff; guest becomes CLIENT with two nodes and signals events
++        let (guest_out, events) = deliver(&mut guest, host_out, host_mac, guest_mac);
++        assert!(guest_out.is_empty());
++        assert!(events.status && events.connection);
++        assert_eq!(guest.status.status, NetworkStatus::ConnectedAsClient as u32);
++        assert_eq!(guest.status.node_id, 2);
++        assert_eq!(guest.status.total, 2);
++        assert_eq!(guest.status.bitmask, 0b11);
++        assert_eq!(guest.status.changed & 0b11, 0b11);
++        assert_eq!(guest.association_id, 2);
++        assert_eq!(guest.nodes[0].network_node_id, 1);
++        assert_eq!(guest.nodes[1].network_node_id, 2);
++        let _ = connection::AUTH_FRAME_SIZE;
++    }
++}
