@@ -1,8 +1,55 @@
 diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
-index ef3c04e..e652573 100644
+index 1f77ce2..217f5d0 100644
 --- a/crates/zakuro-core/src/services/uds.rs
 +++ b/crates/zakuro-core/src/services/uds.rs
-@@ -2022,6 +2022,54 @@ mod tests {
+@@ -1065,8 +1065,30 @@ fn send(system: &System, to: Mac, message: &Wireless) {
+ }
+ 
+ /// starts the service (or starts it over) w/ the title's node
++/// NWM_UDS exposes the room member MAC through the shared page, like the real module.
++fn sync_shared_page_mac(system: &mut System) {
++    let Some(mac) = system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()) else {
++        return;
++    };
++    let page = system.memory.phys.shared_page_mut();
++    if page.len() < 0x66 {
++        return;
++    }
++    let mut previous = [0u8; 6];
++    previous.copy_from_slice(&page[0x60..0x66]);
++    page[0x60..0x66].copy_from_slice(&mac);
++    if trace_enabled() {
++        eprintln!(
++            "[uds-trace] shared page mac old={} new={}",
++            mac_text(&previous),
++            mac_text(&mac)
++        );
++    }
++}
++
+ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     leave(system);
++    sync_shared_page_mac(system);
+     let event = match system.services.uds.status_event {
+         Some(event) => event,
+         None => {
+@@ -1093,6 +1115,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     let Some(mac) = system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()) else {
+         return result(NOT_AUTHORIZED, Summary::InvalidState, Level::Status);
+     };
++    sync_shared_page_mac(system);
+     let max = network[0x1D].clamp(2, MAX_NODES as u8);
+     network[0..6].copy_from_slice(&mac);
+     if network[6] == 0 {
+@@ -1156,6 +1179,7 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+     if system.room.as_ref().is_none_or(|room| !room.open()) {
+         return;
+     }
++    sync_shared_page_mac(system);
+     let node = system.services.uds.node.clone();
+     send(system, host, &Wireless::Join { network_id, spectator, passphrase, node });
+     let event = system.kernel.objects.insert(KObject::Event(crate::kernel::sync::Event::new(ResetType::OneShot, "UDS join")));
+@@ -2010,6 +2034,91 @@ mod tests {
          assert_eq!(map.bitmask(), 0);
      }
  
@@ -52,6 +99,43 @@ index ef3c04e..e652573 100644
 +        assert_eq!(frame[13], 8);
 +        assert_eq!(frame[14..22], [0u8; 8]);
 +        assert!(frame.windows(2).any(|pair| pair == &[0xDD, 0x07]));
++    }
++
++    /// the shared page MAC must follow the room MAC once UDS initializes
++    #[test]
++    fn shared_page_mac_syncs_to_room() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let room_mac = host.room.as_ref().unwrap().mac();
++        initialize(&mut host, &host_buffer, 'H');
++        let page = host.memory.phys.shared_page_mut();
++        assert_eq!(&page[0x60..0x66], &room_mac);
++        drop(second);
++    }
++
++    /// host NetworkInfo fields must match the room/shared-page identity
++    #[test]
++    fn host_network_info_alignment_contract() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let room_mac = host.room.as_ref().unwrap().mac();
++        initialize(&mut host, &host_buffer, 'H');
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        let uds = &host.services.uds;
++        assert_eq!(&uds.network[0..6], &room_mac);
++        assert_eq!(&uds.network[0x0C..0x0F], &NINTENDO_OUI);
++        assert_eq!(uds.network[0x0F], 21);
++        assert_eq!(uds.network[6], DEFAULT_CHANNEL);
++        assert_eq!(uds.network[0x1D], 4);
++        let page_mac = host.memory.phys.shared_page_mut()[0x60..0x66].to_vec();
++        assert_eq!(page_mac, room_mac);
++        drop(second);
 +    }
 +
      /// w/o a room wireless is off like it was
