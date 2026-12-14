@@ -1,8 +1,17 @@
 diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
-index fd59e41..430cb77 100644
+index fd59e41..fec2a03 100644
 --- a/crates/zakuro-core/src/services/uds.rs
 +++ b/crates/zakuro-core/src/services/uds.rs
-@@ -336,6 +336,18 @@ fn secure_decode(frame: &[u8]) -> Option<(SecureDataHeader, Vec<u8>)> {
+@@ -41,6 +41,8 @@ const BEACON_NANOS: u64 = 102_400_000;
+ const SCAN_NANOS: u64 = 300_000_000;
+ /// joining waits this long for the host
+ const JOIN_NANOS: u64 = 5_000_000_000;
++/// host data may precede the guest's Join/Initialize by a few seconds, keep it across that gap
++const PENDING_DATA_NANOS: u64 = 15_000_000_000;
+ const MAX_BINDS: usize = 16;
+ const MIN_RECEIVE_BUFFER: u32 = 0x5F4;
+ const MAX_SEND: u32 = 0x5C6;
+@@ -336,6 +338,18 @@ fn secure_decode(frame: &[u8]) -> Option<(SecureDataHeader, Vec<u8>)> {
      Some((header, payload))
  }
  
@@ -21,7 +30,7 @@ index fd59e41..430cb77 100644
  /// a title waiting on ConnectNetwork2 for the host to answer
  #[derive(Debug, Serialize, Deserialize)]
  struct Joining {
-@@ -388,6 +400,8 @@ pub struct UdsState {
+@@ -388,6 +402,8 @@ pub struct UdsState {
      link_phase: LinkPhase,
      /// number of status events signaled in this UDS session
      status_events: u64,
@@ -30,7 +39,7 @@ index fd59e41..430cb77 100644
  }
  
  impl UdsState {
-@@ -904,6 +918,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -904,6 +920,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              if trace_enabled() {
                  eprintln!("[uds-trace] bind id={id} size={size} channel={channel} from={from} queue=0");
              }
@@ -38,30 +47,29 @@ index fd59e41..430cb77 100644
              let handle = system.kernel.handles.create(&mut system.kernel.objects, event, "UDS bind event");
              buffer.set(&mut system.memory, 0, Header::new(command, 1, 2).0);
              buffer.set(&mut system.memory, 1, 0);
-@@ -1146,6 +1161,7 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
-     uds.secure_sequence = 0;
-     uds.link_phase = LinkPhase::Disconnected;
-     uds.status_events = 0;
-+    uds.pending_data.clear();
-     event
- }
- 
-@@ -1277,6 +1293,7 @@ fn end(system: &mut System, status: u32, reason: u32) {
-     uds.passphrase.clear();
-     uds.node_map.clear();
-     uds.link_phase = LinkPhase::Disconnected;
-+    uds.pending_data.clear();
-     for bind in &mut uds.binds {
-         bind.queue.clear();
-     }
-@@ -1585,6 +1602,40 @@ fn queue_pending_join(system: &mut System, from: Mac, network_id: u32, spectator
+@@ -1490,6 +1507,14 @@ pub fn tick(system: &mut System) {
+         match postcard::from_bytes::<Wireless>(&body) {
+             Ok(message) if message.download_play() => crate::services::dlp::take(system, from, message),
+             Ok(message) if system.services.uds.initialized => take(system, from, message),
++            Ok(Wireless::Data { network_id, channel, from: node, to, payload }) => {
++                // room-level buffer: the guest may still be shut down/not initialized
++                let message = Wireless::Data { network_id, channel, from: node, to, payload };
++                trace_rx(system, from, &message);
++                if let Wireless::Data { network_id, channel, from: node, to, payload } = message {
++                    queue_pending_data(system, from, network_id, channel, node, to, payload);
++                }
++            }
+             Ok(Wireless::Join { network_id, spectator, passphrase, node }) => {
+                 trace_rx(system, from, &Wireless::Join { network_id, spectator, passphrase: passphrase.clone(), node: node.clone() });
+                 queue_pending_join(system, from, network_id, spectator, passphrase, node);
+@@ -1585,6 +1610,40 @@ fn queue_pending_join(system: &mut System, from: Mac, network_id: u32, spectator
      }
  }
  
 +/// keeps host data that arrived before this guest was ready; replayed after CLIENT/Bind
 +fn queue_pending_data(system: &mut System, from: Mac, network_id: u32, channel: u8, node: u16, to: u16, payload: Vec<u8>) {
 +    let now = system.cpu.cycles;
-+    let wait = nanos_to_ticks(JOIN_NANOS);
++    let wait = nanos_to_ticks(PENDING_DATA_NANOS);
 +    let uds = &mut system.services.uds;
 +    uds.pending_data.retain(|data| now.saturating_sub(data.at) <= wait);
 +    let bytes = payload.len();
@@ -79,7 +87,7 @@ index fd59e41..430cb77 100644
 +        return;
 +    }
 +    let now = system.cpu.cycles;
-+    let wait = nanos_to_ticks(JOIN_NANOS);
++    let wait = nanos_to_ticks(PENDING_DATA_NANOS);
 +    let pending: Vec<PendingData> = system.services.uds.pending_data.drain(..).filter(|data| now.saturating_sub(data.at) <= wait).collect();
 +    if pending.is_empty() {
 +        return;
@@ -95,7 +103,7 @@ index fd59e41..430cb77 100644
  fn take(system: &mut System, from: Mac, message: Wireless) {
      trace_rx(system, from, &message);
      let status = system.services.uds.status.status;
-@@ -1649,6 +1700,7 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+@@ -1649,6 +1708,7 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
                  );
              }
              signal_status(system);
@@ -103,7 +111,7 @@ index fd59e41..430cb77 100644
          }
          Wireless::Refused => {
              if system.services.uds.joining.is_some() && system.services.uds.host == Some(from) {
-@@ -1693,8 +1745,8 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+@@ -1693,8 +1753,8 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
              }
          }
          Wireless::Data { network_id, channel, from: node, to, payload } => {
@@ -113,12 +121,12 @@ index fd59e41..430cb77 100644
                  eprintln!(
                      "[uds-trace] data rx from={} network=0x{network_id:08X} channel={channel} from_node={node} to={to} bytes={} state={} node={} peers={} binds={}",
                      mac_text(&from),
-@@ -1705,13 +1757,23 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+@@ -1705,13 +1765,23 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
                      uds.binds.len()
                  );
              }
 +            if !system.services.uds.connected() {
-+                if system.services.uds.initialized && system.services.uds.status.status == CONNECTING {
++                if system.services.uds.initialized {
 +                    queue_pending_data(system, from, network_id, channel, node, to, payload);
 +                    return;
 +                }
@@ -140,7 +148,7 @@ index fd59e41..430cb77 100644
                          ours,
                          network_id == uds.network_id(),
                          to == BROADCAST_NODE || to == uds.status.node_id
-@@ -1753,6 +1815,14 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+@@ -1753,6 +1823,14 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
                      payload.len()
                  );
              }
@@ -155,7 +163,7 @@ index fd59e41..430cb77 100644
              let mut events = Vec::new();
              for bind in uds.binds.iter_mut().filter(|bind| bind.channel == channel && (bind.from == BROADCAST_NODE || bind.from == node)) {
                  // a title that stopped pulling doesn't get them piling up
-@@ -2211,6 +2281,55 @@ mod tests {
+@@ -2211,6 +2289,100 @@ mod tests {
          assert_eq!(client.services.uds.status.status, CLIENT);
      }
  
@@ -177,16 +185,7 @@ index fd59e41..430cb77 100644
 +        let passphrase = Descriptor::static_buffer(8, 0);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
 +
-+        // guest binds before connecting, like the title does
-+        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
-+        network[0..6].copy_from_slice(&host_mac);
-+        client.memory.write_bytes(0x0800_0000, &network);
-+        client.memory.write_bytes(0x0800_0200, b"password");
-+        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
-+        request(&mut client, &client_buffer, &connect);
-+        assert_eq!(client.services.uds.status.status, CONNECTING);
-+
-+        // host sends Data before it has accepted the Join; only the guest ticks, so it is still CONNECTING
++        // host sends Data while the guest is still initialized but NOT_CONNECTED
 +        host.memory.write_bytes(0x0800_0800, b"early");
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 5, 0, Descriptor::static_buffer(5, 0), 0x0800_0800]), 0);
 +        for _ in 0..40 {
@@ -196,9 +195,15 @@ index fd59e41..430cb77 100644
 +                break;
 +            }
 +        }
-+        assert_eq!(client.services.uds.pending_data.len(), 1, "early Data is buffered");
++        assert_eq!(client.services.uds.pending_data.len(), 1, "early Data is buffered before Connect");
 +
-+        // now let the handshake finish; Welcome + Bind flush the pending packet
++        // guest binds and connects after the early Data arrived; Welcome flush replays it
++        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
++        request(&mut client, &client_buffer, &connect);
 +        settle(&mut [&mut host, &mut client]);
 +        assert_eq!(client.services.uds.status.status, CLIENT);
 +        assert_eq!(client.services.uds.pending_data.len(), 0);
@@ -206,6 +211,54 @@ index fd59e41..430cb77 100644
 +        let mut data = vec![0u8; 5];
 +        client.memory.read_bytes(0x0800_3000, &mut data);
 +        assert_eq!(&data, b"early");
++    }
++
++    /// room-level buffer must survive no Initialize and a shutdown before the guest connects
++    #[test]
++    fn early_data_before_initialize_survives_shutdown() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        let host_mac = host.room.as_ref().unwrap().mac();
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++
++        // client has never initialized; host Data must still be kept by the room-level buffer
++        host.memory.write_bytes(0x0800_0800, b"early2");
++        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 6, 0, Descriptor::static_buffer(6, 0), 0x0800_0800]), 0);
++        for _ in 0..40 {
++            std::thread::sleep(std::time::Duration::from_millis(2));
++            tick(&mut client);
++            if !client.services.uds.pending_data.is_empty() {
++                break;
++            }
++        }
++        assert_eq!(client.services.uds.pending_data.len(), 1, "early Data is buffered before Initialize");
++
++        end(&mut client, NOT_CONNECTED, ESTABLISHED);
++        assert_eq!(client.services.uds.pending_data.len(), 1, "pending Data survives shutdown");
++        initialize(&mut client, &client_buffer, 'C');
++        assert_eq!(client.services.uds.pending_data.len(), 1, "pending Data survives Initialize");
++
++        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
++        request(&mut client, &client_buffer, &connect);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(client.services.uds.pending_data.len(), 0);
++        assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
++        let mut data = vec![0u8; 6];
++        client.memory.read_bytes(0x0800_3000, &mut data);
++        assert_eq!(&data, b"early2");
 +    }
 +
      /// w/o a room wireless is off like it was

@@ -30,7 +30,7 @@
 | 12 | 0012-uds-secure-node.patch | 新增（无原始 patch） | nwm::UDS 会话数据面：独立 AES-128-CCMP（L=2/M=8/AAD）内部 HLE-to-HLE SecureDataHeader/LLC/sequence 封装（game payload 不变）、SendTo/Pull 集成、NodeMap node→MAC/bitmask、secure trace；含 FIPS AES、CCMP round-trip/tamper、NodeMap 单测 | gpu |
 | 13 | 0013-uds-auth-beacon.patch | 新增（无原始 patch） | task-89 D0/D2b1/D2b2：layout contract；shared page MAC 同步 room MAC；host NetworkInfo identity；内部 LinkPhase 认证/关联/EAPOL/Connected/Hosting、status_events、NodeMap、auth/status trace；D2c 再补 encrypted beacon/DecryptBeaconData | gpu |
 | 14 | 0014-uds-payload-trace.patch | 新增（无原始 patch） | task-89 trace v6（仅诊断）：game payload len/FNV hash/前16B prefix（内部），用于对比 host tx 与 guest rx、定位应用层停滞；不改行为 | gpu |
-| 15 | 0015-uds-pending-data.patch | 新增（无原始 patch） | task-89 guest pending-data 缓冲：CONNECTING 或无可匹配 bind 时收到的 host Data 按 from/channel 暂存（5s/64条上限），Welcome/Bind 后重放；含 early_host_data_is_replayed_after_connect 单测 | gpu |
+| 15 | 0015-uds-pending-data.patch | 新增（无原始 patch） | task-89 guest pending-data 缓冲（0015b）：room/tick 层即使 UDS 未 Initialize/Shutdown/未 connected 也按 from/channel 暂存 host Data（64条/15s），跨 Initialize/Shutdown 保留，Bind/CLIENT 后重放；含 early_host_data_is_replayed_after_connect、early_data_before_initialize_survives_shutdown 单测 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -54,7 +54,7 @@
 
 0014 是 trace v6 诊断组：只记 game payload len/hash/前16B prefix（内部证据，不公开），用于判断 host 176/48 与 guest rx 是否字节一致、guest 为何不回应。
 
-0015 是 guest pending-data 候选修复：buffer CONNECTING/无 bind 时收到的 host Data，Welcome/Bind 后 flush；对应“guest 未就绪前早期 host 数据被丢”假设。
+0015 是 guest pending-data 候选修复（0015b）：room/tick 层在 UDS 未 Initialize/Shutdown/未 connected 时也 buffer host Data（64条/15s），跨 Initialize/Shutdown 保留，Bind/CLIENT 后 flush；对应 host#1 早期 176/48 在 guest 未就绪前被丢的实测现象。
 
 ## 验收记录
 
@@ -65,5 +65,5 @@
 - clean 14e5786 + 12 个 group patch（严格顺序，含 0012-uds-secure-node / D2a AES-CCMP）：T1_12=9a6d1605545d5ca883bbc5d4a21663aa754d633b。
 - clean 14e5786 + 13 个 group patch（严格顺序，含 0013-uds-auth-beacon D2b2）：T1_13=04ae04a7bc172693d0132b02c9ee1e91d947a3b0。
 - clean 14e5786 + 14 个 group patch（严格顺序，含 0014 payload trace v6）：T1_14=8fdbbc567aa6fea1beb2c81bd7b5bed984b9b452。
-- clean 14e5786 + 15 个 group patch（严格顺序，含 0015 pending data）：T1_15=a3997ecfbcae586abe5fd7fef647d8f35c177c5a。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data；UDS tests 16/16 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 15 个 group patch（严格顺序，含 0015 pending data 0015b）：T1_15=ea749901e1c1edf360bae5de617129e26db21fb9。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；UDS tests 17/17 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
