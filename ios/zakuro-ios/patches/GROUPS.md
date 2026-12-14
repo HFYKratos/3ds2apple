@@ -28,7 +28,7 @@
 | 10 | 0010-uds-trace.patch | 新增（无原始 patch） | nwm::UDS trace v4（仅 ZK_UDS_TRACE=1 时写 stderr，不改返回/时序）：命令 id/参数摘要/result/state/peers/beacon/binds/network/耗时、host/beacon/GetConnectionStatus/signal_status；v4 加 Data 收发 len/network/channel/from/to、bind 匹配/队列、Pull 返回 size/from/队列、SendTo/Bind、Leave/Eject/Destroy/Shutdown、Connect success/timeout | gpu |
 | 11 | 0011-uds-host-lifecycle.patch | 新增（无原始 patch） | nwm::UDS host 生命周期：room 层收到 Wireless::Join 时即使 UDS 未初始化/Shutdown 也按 MAC 暂存（跨 Initialize/Shutdown，5s 过期），BeginHostingNetwork 后 drain 并 accept（Welcome/Peers/status）；含 join_before_hosting_is_replayed、join_before_initialize_is_replayed_after_initialize、wrong_passphrase_pending_join_is_refused 单测 | gpu |
 | 12 | 0012-uds-secure-node.patch | 新增（无原始 patch） | nwm::UDS 会话数据面：独立 AES-128-CCMP（L=2/M=8/AAD）内部 HLE-to-HLE SecureDataHeader/LLC/sequence 封装（game payload 不变）、SendTo/Pull 集成、NodeMap node→MAC/bitmask、secure trace；含 FIPS AES、CCMP round-trip/tamper、NodeMap 单测 | gpu |
-| 13 | 0013-uds-auth-beacon.patch | 新增（无原始 patch） | task-89 D0/D2b1：NetworkInfo/NodeInfo/beacon tag layout contract；shared page MAC 与 room MAC 对齐（shared_page 0x60..0x66）、host NetworkInfo identity alignment 测试；D2b2/D2c 再补 auth-assoc/EAPOL/事件/encrypted beacon | gpu |
+| 13 | 0013-uds-auth-beacon.patch | 新增（无原始 patch） | task-89 D0/D2b1/D2b2：layout contract；shared page MAC 同步 room MAC；host NetworkInfo identity；内部 LinkPhase 认证/关联/EAPOL/Connected/Hosting、status_events、NodeMap、auth/status trace；D2c 再补 encrypted beacon/DecryptBeaconData | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -48,7 +48,7 @@
 
 0012 是 task-89 D1/D2a 数据面：内部 SecureDataHeader/LLC/sequence + 独立 AES-128-CCMP（HLE-to-HLE 私有格式，game payload 不变），NodeMap node→MAC/bitmask；AES 为独立实现（非 Azahar 代码），单测 FIPS-197/CCMP round-trip/tamper。D2b/D2c 再补 shared page/MAC/NetworkInfo/NodeInfo/auth/EAPOL/encrypted beacon。
 
-0013 是 D0/D2b1 身份/字段组：shared page MAC 同步 room MAC、NetworkInfo/NodeInfo/beacon layout contract；D2b2 在同组实现 auth-assoc/EAPOL/NodeMap/事件，D2c 再补 encrypted beacon/DecryptBeaconData。
+0013 是 D0/D2b1/D2b2 身份/会话组：shared page MAC 同步 room MAC、NetworkInfo/NodeInfo/beacon layout contract；内部 LinkPhase 认证/关联/EAPOL/Connected/Hosting、status_events、NodeMap、auth/status trace；D2c 再补 encrypted beacon/DecryptBeaconData。
 
 ## 验收记录
 
@@ -57,5 +57,5 @@
 - clean 14e5786 + 10 个 group patch（严格顺序，含 0010-uds-trace v4）：T1_10=78a3359b8880713b7eeabff0d40f103e4b5275d4。
 - clean 14e5786 + 11 个 group patch（严格顺序，含 0011-uds-host-lifecycle 0011b）：T1_11=cb89db236d725aa9a7879ad297263e36b02c6170。
 - clean 14e5786 + 12 个 group patch（严格顺序，含 0012-uds-secure-node / D2a AES-CCMP）：T1_12=9a6d1605545d5ca883bbc5d4a21663aa754d633b。
-- clean 14e5786 + 13 个 group patch（严格顺序，含 0013-uds-auth-beacon D2b1）：T1_13=06ca8f134c101e7adab09732ee2b6bf3a6e0b102。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 shared page/identity）；UDS tests 14/14 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 13 个 group patch（严格顺序，含 0013-uds-auth-beacon D2b2）：T1_13=04ae04a7bc172693d0132b02c9ee1e91d947a3b0。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；UDS tests 15/15 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
