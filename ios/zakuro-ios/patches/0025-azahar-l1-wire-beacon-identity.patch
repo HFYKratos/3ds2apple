@@ -1,0 +1,1032 @@
+diff --git a/crates/zakuro-core/src/services/mod.rs b/crates/zakuro-core/src/services/mod.rs
+index 5d6d31c..c2c66e3 100644
+--- a/crates/zakuro-core/src/services/mod.rs
++++ b/crates/zakuro-core/src/services/mod.rs
+@@ -30,6 +30,7 @@ pub mod srv;
+ pub mod system_archives;
+ mod soc;
+ pub mod uds;
++mod uds_azahar;
+ mod uds_beacon_crypto;
+ mod uds_eapol;
+ mod uds_ccmp;
+diff --git a/crates/zakuro-core/src/services/uds_azahar/beacon.rs b/crates/zakuro-core/src/services/uds_azahar/beacon.rs
+new file mode 100644
+index 0000000..457731e
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/beacon.rs
+@@ -0,0 +1,243 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar src/core/hle/service/nwm/uds_beacon.{h,cpp}
++// (GenerateFixedParameters, GenerateNintendoTaggedParameters, GeneratedEncryptedData,
++// GetBeaconCryptoCTR, GenerateBeaconFrame).
++// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): Rust translation using the independent
++// MD5/AES-CTR primitives in uds_beacon_crypto; test helpers added.
++
++use sha1::{Digest, Sha1};
++
++use crate::services::uds_beacon_crypto;
++
++use super::identity::{NodeInfo, NetworkInfo, NINTENDO_OUI};
++use super::wire::MacAddress;
++
++pub const DEFAULT_NETWORK_UPTIME: u64 = 900_000_000;
++pub const DEFAULT_BEACON_INTERVAL: u16 = 100;
++pub const DEFAULT_EXTRA_CAPABILITIES: u16 = 0x0431;
++pub const UDS_BEACON_SSID_SIZE: u8 = 8;
++pub const ENCRYPTED_DATA_SIZE_CUTOFF: usize = 0xFA;
++
++pub const TAG_ID_SSID: u8 = 0;
++pub const TAG_ID_VENDOR_SPECIFIC: u8 = 221;
++pub const NINTENDO_TAG_DUMMY: u8 = 20;
++pub const NINTENDO_TAG_NETWORK_INFO: u8 = 21;
++pub const NINTENDO_TAG_ENCRYPTED_DATA0: u8 = 24;
++pub const NINTENDO_TAG_ENCRYPTED_DATA1: u8 = 25;
++
++pub const BEACON_FRAME_HEADER_LEN: usize = 12;
++
++/// Fixed parameters of the 802.11 beacon (timestamp, interval, capabilities).
++pub fn fixed_parameters() -> Vec<u8> {
++    let mut out = Vec::with_capacity(BEACON_FRAME_HEADER_LEN);
++    out.extend_from_slice(&DEFAULT_NETWORK_UPTIME.to_le_bytes());
++    out.extend_from_slice(&DEFAULT_BEACON_INTERVAL.to_le_bytes());
++    out.extend_from_slice(&DEFAULT_EXTRA_CAPABILITIES.to_le_bytes());
++    out
++}
++
++pub fn ssid_tag() -> Vec<u8> {
++    let mut out = vec![0u8; 2 + UDS_BEACON_SSID_SIZE as usize];
++    out[0] = TAG_ID_SSID;
++    out[1] = UDS_BEACON_SSID_SIZE;
++    out
++}
++
++/// Nintendo dummy tag (OUI, type 20, 3 data bytes).
++pub fn dummy_tag() -> Vec<u8> {
++    let mut out = vec![0u8; 9];
++    out[0] = TAG_ID_VENDOR_SPECIFIC;
++    out[1] = 7;
++    out[2..5].copy_from_slice(&NINTENDO_OUI);
++    out[5] = NINTENDO_TAG_DUMMY;
++    out[6..9].copy_from_slice(&[0x0A, 0x00, 0x00]);
++    out
++}
++
++/// NetworkInfoTag: header, network info slice (0x1F, starts with OUI/type), SHA1 over
++/// that slice + sha placeholder + appdata_size + appdata, then appdata. Length is 52+appdata.
++pub fn network_info_tag(network: &NetworkInfo) -> Vec<u8> {
++    let raw = network.raw();
++    let appdata = network.application_data();
++    let mut body = Vec::with_capacity(0x1F + 20 + 1 + appdata.len());
++    body.extend_from_slice(&raw[0x0C..0x0C + 0x1F]);
++    body.extend_from_slice(&[0u8; 20]);
++    body.push(appdata.len() as u8);
++    body.extend_from_slice(appdata);
++    let hash: [u8; 20] = Sha1::digest(&body).into();
++    body[0x1F..0x33].copy_from_slice(&hash);
++    let mut out = Vec::with_capacity(2 + body.len());
++    out.push(TAG_ID_VENDOR_SPECIFIC);
++    out.push(body.len() as u8);
++    out.extend_from_slice(&body);
++    out
++}
++
++/// Serializes the connected nodes as BeaconData and encrypts it with MD5/AES-CTR.
++pub fn encrypted_beacon_data(network: &NetworkInfo, nodes: &[NodeInfo]) -> Vec<u8> {
++    let mut buffer = vec![0u8; 0x12]; // BeaconData: md5[16] + bitmask BE(2)
++    let mut bitmask = 0u16;
++    for node in nodes {
++        if (1..=0x10).contains(&node.network_node_id) {
++            bitmask |= 1 << (node.network_node_id - 1);
++        }
++    }
++    buffer[0x10..0x12].copy_from_slice(&bitmask.to_be_bytes());
++    for node in nodes {
++        let mut entry = vec![0u8; 0x1E];
++        entry[0..8].copy_from_slice(&node.friend_code_seed.to_be_bytes());
++        for (index, unit) in node.username.iter().enumerate() {
++            entry[8 + index * 2..10 + index * 2].copy_from_slice(&unit.to_be_bytes());
++        }
++        entry[0x1C..0x1E].copy_from_slice(&node.network_node_id.to_be_bytes());
++        buffer.extend_from_slice(&entry);
++    }
++    uds_beacon_crypto::seal_beacon_data(network.raw(), &mut buffer);
++    buffer
++}
++
++pub fn encrypted_tag(kind: u8, payload: &[u8]) -> Vec<u8> {
++    let mut out = Vec::with_capacity(4 + payload.len());
++    out.push(TAG_ID_VENDOR_SPECIFIC);
++    out.push((4 + payload.len()) as u8);
++    out.extend_from_slice(&NINTENDO_OUI);
++    out.push(kind);
++    out.extend_from_slice(payload);
++    out
++}
++
++pub fn encrypted_data_tags(network: &NetworkInfo, nodes: &[NodeInfo]) -> Vec<u8> {
++    let encrypted = encrypted_beacon_data(network, nodes);
++    let first_len = encrypted.len().min(ENCRYPTED_DATA_SIZE_CUTOFF);
++    let mut out = encrypted_tag(NINTENDO_TAG_ENCRYPTED_DATA0, &encrypted[..first_len]);
++    if encrypted.len() > ENCRYPTED_DATA_SIZE_CUTOFF {
++        out.extend_from_slice(&encrypted_tag(NINTENDO_TAG_ENCRYPTED_DATA1, &encrypted[ENCRYPTED_DATA_SIZE_CUTOFF..]));
++    }
++    out
++}
++
++/// Full beacon frame as a title reads it from a scan (management header + SSID + Nintendo tags).
++pub fn beacon_frame(network: &NetworkInfo, nodes: &[NodeInfo]) -> Vec<u8> {
++    let mut frame = fixed_parameters();
++    frame.extend_from_slice(&ssid_tag());
++    frame.extend_from_slice(&dummy_tag());
++    frame.extend_from_slice(&network_info_tag(network));
++    frame.extend_from_slice(&encrypted_data_tags(network, nodes));
++    frame
++}
++
++/// Decrypts an encrypted BeaconData buffer and returns the BeaconNodeInfo entries.
++pub fn decrypt_beacon_data(network: &NetworkInfo, encrypted: &[u8]) -> Vec<Vec<u8>> {
++    let mut buffer = encrypted.to_vec();
++    uds_beacon_crypto::open_beacon_data(network.raw(), &mut buffer);
++    if buffer.len() < 0x12 {
++        return Vec::new();
++    }
++    let max = network.max_nodes() as usize;
++    let mut nodes = Vec::new();
++    for index in 0..max.min(0x10) {
++        let start = 0x12 + index * 0x1E;
++        if start + 0x1E > buffer.len() {
++            break;
++        }
++        let entry = &buffer[start..start + 0x1E];
++        let mut node = vec![0u8; 0x28];
++        node[0..8].copy_from_slice(&u64::from_be_bytes(entry[0..8].try_into().unwrap()).to_le_bytes());
++        for i in 0..10 {
++            let unit = u16::from_be_bytes([entry[8 + i * 2], entry[9 + i * 2]]);
++            node[8 + i * 2..10 + i * 2].copy_from_slice(&unit.to_le_bytes());
++        }
++        node[0x20..0x22].copy_from_slice(&u16::from_be_bytes([entry[0x1C], entry[0x1D]]).to_le_bytes());
++        if node[0x20] != 0 || node[0x21] != 0 {
++            nodes.push(node);
++        }
++    }
++    nodes
++}
++
++/// Extracts encrypted data payloads from beacon tags (OUI+type+payload) for DecryptBeaconData.
++pub fn collect_encrypted_data(frame: &[u8]) -> (Vec<u8>, Vec<u8>) {
++    let mut first = Vec::new();
++    let mut second = Vec::new();
++    let mut index = BEACON_FRAME_HEADER_LEN;
++    while index + 2 <= frame.len() {
++        let tag = frame[index];
++        let length = frame[index + 1] as usize;
++        if index + 2 + length > frame.len() {
++            break;
++        }
++        if tag == TAG_ID_VENDOR_SPECIFIC && length >= 4 && frame[index + 2..index + 5] == NINTENDO_OUI {
++            let kind = frame[index + 5];
++            let payload = &frame[index + 2..index + 2 + length];
++            if kind == NINTENDO_TAG_ENCRYPTED_DATA0 {
++                first = payload.to_vec();
++            } else if kind == NINTENDO_TAG_ENCRYPTED_DATA1 {
++                second = payload.to_vec();
++            }
++        }
++        index += 2 + length;
++    }
++    (first, second)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::services::uds_azahar::identity::NetworkInfo;
++
++    fn network() -> NetworkInfo {
++        let mut network = NetworkInfo::default();
++        network.set_host_mac([2, 0x5A, 0x4B, 0, 0, 1]);
++        network.set_channel(11);
++        network.set_oui(NINTENDO_OUI);
++        network.set_oui_type(21);
++        network.set_wlan_comm_id(0x0019_7110);
++        network.set_network_id(0x1122_3344);
++        network.set_max_nodes(4);
++        network.set_total_nodes(1);
++        network.set_application_data(&vec![0x5A; 200]);
++        network
++    }
++
++    fn node(id: u16, seed: u64) -> NodeInfo {
++        NodeInfo { friend_code_seed: seed, username: [b'Z' as u16, b'a' as u16, b'k' as u16, b'u' as u16, b'r' as u16, b'o' as u16, 0, 0, 0, 0], network_node_id: id }
++    }
++
++    #[test]
++    fn beacon_tags_follow_azahar_layout() {
++        let network = network();
++        let frame = beacon_frame(&network, &[node(1, 0x1122_3344_5566_7788)]);
++        assert_eq!(frame.len() >= 12 + 10, true);
++        assert_eq!(frame[12], 0);
++        assert_eq!(frame[13], 8);
++        assert_eq!(&frame[14..22], &[0u8; 8]);
++        // SSID (10) + dummy (9) + network info tag (4 + 0x1F+20+1+200) + encrypted data0
++        let network_tag_len = 2 + 0x1F + 20 + 1 + 200;
++        let encrypted0_start = 12 + 10 + 9 + network_tag_len;
++        assert_eq!(frame[encrypted0_start], 221);
++        assert_eq!(frame[encrypted0_start + 2..encrypted0_start + 5], NINTENDO_OUI);
++        assert_eq!(frame[encrypted0_start + 5], NINTENDO_TAG_ENCRYPTED_DATA0);
++        // 200-byte appdata gives network tag total 254 / length 252, matching observed traces
++        assert_eq!(frame[12 + 10 + 9 + 1], 252);
++        assert_eq!(frame[12 + 10 + 9 + 2..12 + 10 + 9 + 5], NINTENDO_OUI);
++        assert_eq!(frame[12 + 10 + 9 + 5], NINTENDO_TAG_NETWORK_INFO);
++    }
++
++    #[test]
++    fn encrypted_beacon_data_round_trip() {
++        let network = network();
++        let nodes = vec![node(1, 0x1122_3344_5566_7788), node(2, 0x99AA_BBCC_DDEE_FF00)];
++        let frame = beacon_frame(&network, &nodes);
++        let (first, second) = collect_encrypted_data(&frame);
++        assert!(!first.is_empty());
++        assert!(second.is_empty(), "two nodes fit in encrypted data0");
++        let payload = first[4..].to_vec();
++        let parsed = decrypt_beacon_data(&network, &payload);
++        assert_eq!(parsed.len(), 2);
++        assert_eq!(&parsed[0][0..8], &0x1122_3344_5566_7788u64.to_le_bytes());
++        assert_eq!(u16::from_le_bytes([parsed[0][0x20], parsed[0][0x21]]), 1);
++        assert_eq!(u16::from_le_bytes([parsed[1][0x20], parsed[1][0x21]]), 2);
++        assert_eq!(NodeInfo::from_raw(&parsed[0]), nodes[0]);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/uds_azahar/data.rs b/crates/zakuro-core/src/services/uds_azahar/data.rs
+new file mode 100644
+index 0000000..a105461
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/data.rs
+@@ -0,0 +1,230 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar src/core/hle/service/nwm/uds_data.{h,cpp}:
++// LLCHeader/SecureDataHeader/EAPoL Start/Logoff frame layouts and helpers.
++// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): Rust translation; CCMP stays in uds_ccmp (L3).
++
++use super::identity::{ConnectionType, NodeInfo};
++use super::wire::MacAddress;
++
++pub const ETHER_TYPE_SECURE_DATA: u16 = 0x876D;
++pub const ETHER_TYPE_EAPOL: u16 = 0x888E;
++pub const EAPOL_START_MAGIC: u16 = 0x201;
++pub const EAPOL_LOGOFF_MAGIC: u16 = 0x202;
++pub const SECURE_DATA_HEADER_SIZE: usize = 14;
++pub const LLC_HEADER_SIZE: usize = 8;
++pub const EAPOL_NODE_INFO_SIZE: usize = 0x28;
++pub const EAPOL_START_SIZE: usize = 0x30;
++pub const EAPOL_LOGOFF_SIZE: usize = 0x298;
++pub const MAX_NODES: usize = 16;
++
++/// 802.2 SNAP header with the given EtherType.
++pub fn llc_header(protocol: u16) -> [u8; LLC_HEADER_SIZE] {
++    let mut header = [0u8; LLC_HEADER_SIZE];
++    header[0] = 0xAA;
++    header[1] = 0xAA;
++    header[2] = 0x03;
++    header[6..8].copy_from_slice(&protocol.to_be_bytes());
++    header
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct SecureDataHeader {
++    pub protocol_size: u16,
++    pub securedata_size: u16,
++    pub is_management: u8,
++    pub data_channel: u8,
++    pub sequence_number: u16,
++    pub destination_node_id: u16,
++    pub source_node_id: u16,
++}
++
++impl SecureDataHeader {
++    pub fn for_payload(data_size: usize, channel: u8, destination: u16, source: u16, sequence: u16, is_management: bool) -> Self {
++        let protocol_size = (data_size + SECURE_DATA_HEADER_SIZE) as u16;
++        Self {
++            protocol_size,
++            securedata_size: protocol_size.wrapping_sub(4),
++            is_management: is_management as u8,
++            data_channel: channel,
++            sequence_number: sequence,
++            destination_node_id: destination,
++            source_node_id: source,
++        }
++    }
++
++    pub fn to_bytes(&self) -> [u8; SECURE_DATA_HEADER_SIZE] {
++        let mut out = [0u8; SECURE_DATA_HEADER_SIZE];
++        out[0..2].copy_from_slice(&self.protocol_size.to_be_bytes());
++        out[4..6].copy_from_slice(&self.securedata_size.to_be_bytes());
++        out[6] = self.is_management;
++        out[7] = self.data_channel;
++        out[8..10].copy_from_slice(&self.sequence_number.to_be_bytes());
++        out[10..12].copy_from_slice(&self.destination_node_id.to_be_bytes());
++        out[12..14].copy_from_slice(&self.source_node_id.to_be_bytes());
++        out
++    }
++
++    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
++        if bytes.len() < SECURE_DATA_HEADER_SIZE {
++            return None;
++        }
++        Some(Self {
++            protocol_size: u16::from_be_bytes([bytes[0], bytes[1]]),
++            securedata_size: u16::from_be_bytes([bytes[4], bytes[5]]),
++            is_management: bytes[6],
++            data_channel: bytes[7],
++            sequence_number: u16::from_be_bytes([bytes[8], bytes[9]]),
++            destination_node_id: u16::from_be_bytes([bytes[10], bytes[11]]),
++            source_node_id: u16::from_be_bytes([bytes[12], bytes[13]]),
++        })
++    }
++
++    pub fn actual_data_size(&self) -> Option<usize> {
++        (self.protocol_size as usize).checked_sub(SECURE_DATA_HEADER_SIZE)
++    }
++}
++
++/// Generates LLC + SecureDataHeader + payload (unencrypted, as in Azahar's GenerateDataPayload).
++pub fn generate_data_payload(data: &[u8], channel: u8, destination_node: u16, source_node: u16, sequence: u16) -> Vec<u8> {
++    let mut out = Vec::with_capacity(LLC_HEADER_SIZE + SECURE_DATA_HEADER_SIZE + data.len());
++    out.extend_from_slice(&llc_header(ETHER_TYPE_SECURE_DATA));
++    let header = SecureDataHeader::for_payload(data.len(), channel, destination_node, source_node, sequence, false);
++    out.extend_from_slice(&header.to_bytes());
++    out.extend_from_slice(data);
++    out
++}
++
++pub fn parse_secure_data_header(data: &[u8]) -> Option<SecureDataHeader> {
++    if data.len() < LLC_HEADER_SIZE + SECURE_DATA_HEADER_SIZE {
++        return None;
++    }
++    SecureDataHeader::from_bytes(&data[LLC_HEADER_SIZE..LLC_HEADER_SIZE + SECURE_DATA_HEADER_SIZE])
++}
++
++/// EAPoL NodeInfo wire layout: friend seed BE, 10 usernames BE, padding 4, node id BE, padding 6.
++pub fn eapol_node_info(node: &NodeInfo) -> [u8; EAPOL_NODE_INFO_SIZE] {
++    let mut out = [0u8; EAPOL_NODE_INFO_SIZE];
++    out[0..8].copy_from_slice(&node.friend_code_seed.to_be_bytes());
++    for (index, unit) in node.username.iter().enumerate() {
++        out[8 + index * 2..10 + index * 2].copy_from_slice(&unit.to_be_bytes());
++    }
++    out[0x1C..0x1E].copy_from_slice(&node.network_node_id.to_be_bytes());
++    out
++}
++
++pub fn node_info_from_eapol(raw: &[u8]) -> Option<NodeInfo> {
++    if raw.len() < EAPOL_NODE_INFO_SIZE {
++        return None;
++    }
++    let mut username = [0u16; 10];
++    for (index, unit) in username.iter_mut().enumerate() {
++        *unit = u16::from_be_bytes([raw[8 + index * 2], raw[9 + index * 2]]);
++    }
++    Some(NodeInfo {
++        friend_code_seed: u64::from_be_bytes(raw[0..8].try_into().unwrap()),
++        username,
++        network_node_id: u16::from_be_bytes([raw[0x1C], raw[0x1D]]),
++    })
++}
++
++pub fn eapol_start_frame(association_id: u16, connection_type: ConnectionType, node: &NodeInfo) -> Vec<u8> {
++    let mut out = vec![0u8; EAPOL_START_SIZE];
++    out[0..2].copy_from_slice(&EAPOL_START_MAGIC.to_be_bytes());
++    out[2..4].copy_from_slice(&association_id.to_be_bytes());
++    out[4..8].copy_from_slice(&(connection_type as u32).to_le_bytes());
++    out[8..8 + EAPOL_NODE_INFO_SIZE].copy_from_slice(&eapol_node_info(node));
++    out
++}
++
++pub fn parse_eapol_start(frame: &[u8]) -> Option<(u16, ConnectionType, NodeInfo)> {
++    if frame.len() != EAPOL_START_SIZE || u16::from_be_bytes([frame[0], frame[1]]) != EAPOL_START_MAGIC {
++        return None;
++    }
++    let association_id = u16::from_be_bytes([frame[2], frame[3]]);
++    let connection_type = match u32::from_le_bytes(frame[4..8].try_into().unwrap()) {
++        1 => ConnectionType::Client,
++        2 => ConnectionType::Spectator,
++        _ => return None,
++    };
++    let node = node_info_from_eapol(&frame[8..8 + EAPOL_NODE_INFO_SIZE])?;
++    Some((association_id, connection_type, node))
++}
++
++pub fn eapol_logoff_frame(assigned_node_id: u16, client_mac: MacAddress, nodes: &[NodeInfo], connected: u8, max: u8) -> Vec<u8> {
++    let mut out = vec![0u8; EAPOL_LOGOFF_SIZE];
++    out[0..2].copy_from_slice(&EAPOL_LOGOFF_MAGIC.to_be_bytes());
++    out[4..6].copy_from_slice(&assigned_node_id.to_be_bytes());
++    out[6..12].copy_from_slice(&client_mac);
++    out[18] = connected;
++    out[19] = max;
++    for (index, node) in nodes.iter().take(MAX_NODES).enumerate() {
++        let start = 24 + index * EAPOL_NODE_INFO_SIZE;
++        out[start..start + EAPOL_NODE_INFO_SIZE].copy_from_slice(&eapol_node_info(node));
++    }
++    out
++}
++
++pub fn parse_eapol_logoff(frame: &[u8]) -> Option<(u16, MacAddress, u8, u8, Vec<NodeInfo>)> {
++    if frame.len() != EAPOL_LOGOFF_SIZE || u16::from_be_bytes([frame[0], frame[1]]) != EAPOL_LOGOFF_MAGIC {
++        return None;
++    }
++    let assigned = u16::from_be_bytes([frame[4], frame[5]]);
++    let mut client = [0u8; 6];
++    client.copy_from_slice(&frame[6..12]);
++    let connected = frame[18];
++    let max = frame[19];
++    let mut nodes = Vec::new();
++    for index in 0..MAX_NODES {
++        let start = 24 + index * EAPOL_NODE_INFO_SIZE;
++        if let Some(node) = node_info_from_eapol(&frame[start..start + EAPOL_NODE_INFO_SIZE]) {
++            if node.network_node_id != 0 {
++                nodes.push(node);
++            }
++        }
++    }
++    Some((assigned, client, connected, max, nodes))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn node(id: u16) -> NodeInfo {
++        NodeInfo { friend_code_seed: 0x1122_3344_5566_7788, username: [b'Z' as u16, b'a' as u16, b'k' as u16, b'u' as u16, b'r' as u16, b'o' as u16, 0, 0, 0, 0], network_node_id: id }
++    }
++
++    #[test]
++    fn llc_and_secure_data_header_layout() {
++        assert_eq!(llc_header(ETHER_TYPE_SECURE_DATA), [0xAA, 0xAA, 0x03, 0, 0, 0, 0x87, 0x6D]);
++        let frame = generate_data_payload(b"abc", 0xF3, 0xFFFF, 2, 7);
++        assert_eq!(frame.len(), 8 + 14 + 3);
++        assert_eq!(&frame[..8], &llc_header(ETHER_TYPE_SECURE_DATA));
++        assert_eq!(u16::from_be_bytes([frame[8], frame[9]]), 17);
++        assert_eq!(u16::from_be_bytes([frame[12], frame[13]]), 13);
++        assert_eq!(frame[14], 0);
++        assert_eq!(frame[15], 0xF3);
++        assert_eq!(u16::from_be_bytes([frame[16], frame[17]]), 7);
++        assert_eq!(u16::from_be_bytes([frame[18], frame[19]]), 0xFFFF);
++        assert_eq!(u16::from_be_bytes([frame[20], frame[21]]), 2);
++        let header = parse_secure_data_header(&frame).unwrap();
++        assert_eq!(header.actual_data_size(), Some(3));
++    }
++
++    #[test]
++    fn eapol_start_and_logoff_round_trip() {
++        let start = eapol_start_frame(7, ConnectionType::Client, &node(2));
++        assert_eq!(start.len(), EAPOL_START_SIZE);
++        let (assoc, kind, parsed) = parse_eapol_start(&start).unwrap();
++        assert_eq!((assoc, kind), (7, ConnectionType::Client));
++        assert_eq!(parsed, node(2));
++
++        let logoff = eapol_logoff_frame(2, [2, 0x5A, 0x4B, 0, 0, 2], &[node(1), node(2)], 2, 4);
++        assert_eq!(logoff.len(), EAPOL_LOGOFF_SIZE);
++        let (assigned, client, connected, max, nodes) = parse_eapol_logoff(&logoff).unwrap();
++        assert_eq!(assigned, 2);
++        assert_eq!(client, [2, 0x5A, 0x4B, 0, 0, 2]);
++        assert_eq!((connected, max), (2, 4));
++        assert_eq!(nodes, vec![node(1), node(2)]);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/uds_azahar/identity.rs b/crates/zakuro-core/src/services/uds_azahar/identity.rs
+new file mode 100644
+index 0000000..8f2c71d
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/identity.rs
+@@ -0,0 +1,340 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar src/core/hle/service/nwm/nwm_uds.h (NetworkInfo, NodeInfo,
++// ConnectionStatus, NodeMap) and uds_common.h (ConnectionType).
++// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): Rust translation; byte layouts preserved.
++
++use std::collections::BTreeMap;
++
++use serde::{Deserialize, Serialize};
++
++use super::wire::MacAddress;
++
++pub const NETWORK_INFO_SIZE: usize = 0x108;
++pub const NODE_INFO_SIZE: usize = 0x28;
++pub const CONNECTION_STATUS_SIZE: usize = 0x30;
++pub const MAX_NODES: usize = 16;
++pub const APPLICATION_DATA_SIZE: usize = 0xC8;
++pub const BROADCAST_NODE_ID: u16 = 0xFFFF;
++pub const HOST_NODE_ID: u16 = 1;
++pub const NINTENDO_OUI: [u8; 3] = [0x00, 0x1F, 0x32];
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[repr(u8)]
++pub enum ConnectionType {
++    Client = 0x1,
++    Spectator = 0x2,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[repr(u32)]
++pub enum NetworkStatus {
++    NotConnected = 3,
++    ConnectedAsHost = 6,
++    Connecting = 7,
++    ConnectedAsClient = 9,
++    ConnectedAsSpectator = 10,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[repr(u32)]
++pub enum StatusChangeReason {
++    None = 0,
++    ConnectionEstablished = 1,
++    ConnectionLost = 4,
++}
++
++/// NetworkInfo is a raw 0x108-byte structure handed to/from the title; accessors preserve its layout.
++#[derive(Debug, Clone, Serialize, Deserialize)]
++pub struct NetworkInfo {
++    raw: Vec<u8>,
++}
++
++impl Default for NetworkInfo {
++    fn default() -> Self {
++        Self { raw: vec![0u8; NETWORK_INFO_SIZE] }
++    }
++}
++
++impl NetworkInfo {
++    pub fn from_raw(raw: &[u8]) -> Self {
++        let mut bytes = vec![0u8; NETWORK_INFO_SIZE];
++        let length = raw.len().min(NETWORK_INFO_SIZE);
++        bytes[..length].copy_from_slice(&raw[..length]);
++        Self { raw: bytes }
++    }
++
++    pub fn raw(&self) -> &[u8] {
++        &self.raw
++    }
++
++    pub fn raw_mut(&mut self) -> &mut [u8] {
++        &mut self.raw
++    }
++
++    pub fn host_mac(&self) -> MacAddress {
++        self.raw[0..6].try_into().unwrap()
++    }
++    pub fn set_host_mac(&mut self, mac: MacAddress) {
++        self.raw[0..6].copy_from_slice(&mac);
++    }
++    pub fn channel(&self) -> u8 {
++        self.raw[6]
++    }
++    pub fn set_channel(&mut self, channel: u8) {
++        self.raw[6] = channel;
++    }
++    pub fn oui(&self) -> [u8; 3] {
++        self.raw[0x0C..0x0F].try_into().unwrap()
++    }
++    pub fn set_oui(&mut self, oui: [u8; 3]) {
++        self.raw[0x0C..0x0F].copy_from_slice(&oui);
++    }
++    pub fn oui_type(&self) -> u8 {
++        self.raw[0x0F]
++    }
++    pub fn set_oui_type(&mut self, value: u8) {
++        self.raw[0x0F] = value;
++    }
++    pub fn wlan_comm_id(&self) -> u32 {
++        u32::from_be_bytes(self.raw[0x10..0x14].try_into().unwrap())
++    }
++    pub fn set_wlan_comm_id(&mut self, value: u32) {
++        self.raw[0x10..0x14].copy_from_slice(&value.to_be_bytes());
++    }
++    pub fn id(&self) -> u8 {
++        self.raw[0x14]
++    }
++    pub fn set_id(&mut self, value: u8) {
++        self.raw[0x14] = value;
++    }
++    pub fn attributes(&self) -> u16 {
++        u16::from_be_bytes(self.raw[0x16..0x18].try_into().unwrap())
++    }
++    pub fn network_id(&self) -> u32 {
++        u32::from_be_bytes(self.raw[0x18..0x1C].try_into().unwrap())
++    }
++    pub fn set_network_id(&mut self, value: u32) {
++        self.raw[0x18..0x1C].copy_from_slice(&value.to_be_bytes());
++    }
++    pub fn total_nodes(&self) -> u8 {
++        self.raw[0x1C]
++    }
++    pub fn set_total_nodes(&mut self, value: u8) {
++        self.raw[0x1C] = value;
++    }
++    pub fn max_nodes(&self) -> u8 {
++        self.raw[0x1D]
++    }
++    pub fn set_max_nodes(&mut self, value: u8) {
++        self.raw[0x1D] = value;
++    }
++    pub fn application_data_size(&self) -> usize {
++        (self.raw[0x3F] as usize).min(APPLICATION_DATA_SIZE)
++    }
++    pub fn application_data(&self) -> &[u8] {
++        &self.raw[0x40..0x40 + self.application_data_size()]
++    }
++    pub fn set_application_data(&mut self, data: &[u8]) {
++        let size = data.len().min(APPLICATION_DATA_SIZE);
++        self.raw[0x3F] = size as u8;
++        self.raw[0x40..0x40 + size].copy_from_slice(&data[..size]);
++    }
++    pub fn is_valid(&self) -> bool {
++        self.raw.len() == NETWORK_INFO_SIZE
++    }
++}
++
++/// NodeInfo: 40-byte title structure; little-endian fields as in NWM.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct NodeInfo {
++    pub friend_code_seed: u64,
++    pub username: [u16; 10],
++    pub network_node_id: u16,
++}
++
++impl Default for NodeInfo {
++    fn default() -> Self {
++        Self { friend_code_seed: 0, username: [0; 10], network_node_id: 0 }
++    }
++}
++
++impl NodeInfo {
++    pub fn from_raw(raw: &[u8]) -> Self {
++        let mut bytes = [0u8; NODE_INFO_SIZE];
++        let length = raw.len().min(NODE_INFO_SIZE);
++        bytes[..length].copy_from_slice(&raw[..length]);
++        let mut username = [0u16; 10];
++        for (index, unit) in username.iter_mut().enumerate() {
++            *unit = u16::from_le_bytes([bytes[8 + index * 2], bytes[9 + index * 2]]);
++        }
++        Self {
++            friend_code_seed: u64::from_le_bytes(bytes[0..8].try_into().unwrap()),
++            username,
++            network_node_id: u16::from_le_bytes([bytes[0x20], bytes[0x21]]),
++        }
++    }
++
++    pub fn to_raw(&self) -> Vec<u8> {
++        let mut bytes = vec![0u8; NODE_INFO_SIZE];
++        bytes[0..8].copy_from_slice(&self.friend_code_seed.to_le_bytes());
++        for (index, unit) in self.username.iter().enumerate() {
++            bytes[8 + index * 2..10 + index * 2].copy_from_slice(&unit.to_le_bytes());
++        }
++        bytes[0x20..0x22].copy_from_slice(&self.network_node_id.to_le_bytes());
++        bytes
++    }
++
++    pub fn name(&self) -> String {
++        self.username.iter().take_while(|&&unit| unit != 0).filter_map(|&unit| char::from_u32(unit as u32)).collect()
++    }
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++pub struct ConnectionStatus {
++    pub status: u32,
++    pub reason: u32,
++    pub node_id: u16,
++    pub changed: u16,
++    pub nodes: [u16; MAX_NODES],
++    pub total: u8,
++    pub max: u8,
++    pub bitmask: u16,
++}
++
++impl Default for ConnectionStatus {
++    fn default() -> Self {
++        Self { status: NetworkStatus::NotConnected as u32, reason: 0, node_id: 0, changed: 0, nodes: [0; MAX_NODES], total: 0, max: 0, bitmask: 0 }
++    }
++}
++
++impl ConnectionStatus {
++    pub fn to_bytes(&self) -> [u8; CONNECTION_STATUS_SIZE] {
++        let mut bytes = [0u8; CONNECTION_STATUS_SIZE];
++        bytes[0..4].copy_from_slice(&self.status.to_le_bytes());
++        bytes[4..8].copy_from_slice(&self.reason.to_le_bytes());
++        bytes[8..10].copy_from_slice(&self.node_id.to_le_bytes());
++        bytes[10..12].copy_from_slice(&self.changed.to_le_bytes());
++        for (index, node) in self.nodes.iter().enumerate() {
++            bytes[12 + index * 2..14 + index * 2].copy_from_slice(&node.to_le_bytes());
++        }
++        bytes[0x2C] = self.total;
++        bytes[0x2D] = self.max;
++        bytes[0x2E..0x30].copy_from_slice(&self.bitmask.to_le_bytes());
++        bytes
++    }
++
++    pub fn from_bytes(bytes: &[u8]) -> Self {
++        let mut raw = [0u8; CONNECTION_STATUS_SIZE];
++        let length = bytes.len().min(CONNECTION_STATUS_SIZE);
++        raw[..length].copy_from_slice(&bytes[..length]);
++        let mut nodes = [0u16; MAX_NODES];
++        for (index, node) in nodes.iter_mut().enumerate() {
++            *node = u16::from_le_bytes([raw[12 + index * 2], raw[13 + index * 2]]);
++        }
++        Self {
++            status: u32::from_le_bytes(raw[0..4].try_into().unwrap()),
++            reason: u32::from_le_bytes(raw[4..8].try_into().unwrap()),
++            node_id: u16::from_le_bytes([raw[8], raw[9]]),
++            changed: u16::from_le_bytes([raw[10], raw[11]]),
++            nodes,
++            total: raw[0x2C],
++            max: raw[0x2D],
++            bitmask: u16::from_le_bytes([raw[0x2E], raw[0x2F]]),
++        }
++    }
++
++    pub fn words(&self) -> [u32; 12] {
++        let bytes = self.to_bytes();
++        std::array::from_fn(|index| u32::from_le_bytes(bytes[index * 4..index * 4 + 4].try_into().unwrap()))
++    }
++}
++
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
++pub struct NodeMapEntry {
++    pub node_id: u16,
++    pub connected: bool,
++    pub spec: bool,
++}
++
++/// MAC -> node map; mirrors Azahar's NWM_UDS::node_map.
++#[derive(Debug, Clone, Default, Serialize, Deserialize)]
++pub struct NodeMap {
++    entries: BTreeMap<MacAddress, NodeMapEntry>,
++}
++
++impl NodeMap {
++    pub fn clear(&mut self) {
++        self.entries.clear();
++    }
++    pub fn insert(&mut self, mac: MacAddress, entry: NodeMapEntry) {
++        self.entries.insert(mac, entry);
++    }
++    pub fn remove(&mut self, mac: &MacAddress) {
++        self.entries.remove(mac);
++    }
++    pub fn get(&self, mac: &MacAddress) -> Option<&NodeMapEntry> {
++        self.entries.get(mac)
++    }
++    pub fn len(&self) -> usize {
++        self.entries.len()
++    }
++    pub fn is_empty(&self) -> bool {
++        self.entries.is_empty()
++    }
++    pub fn entries(&self) -> impl Iterator<Item = (&MacAddress, &NodeMapEntry)> {
++        self.entries.iter()
++    }
++    pub fn bitmask(&self) -> u16 {
++        self.entries.values().filter(|entry| entry.connected && !entry.spec).fold(0u16, |mask, entry| {
++            if (1..=MAX_NODES as u16).contains(&entry.node_id) { mask | (1 << (entry.node_id - 1)) } else { mask }
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn layout_sizes_and_status_round_trip() {
++        assert_eq!(NetworkInfo::default().raw().len(), NETWORK_INFO_SIZE);
++        assert_eq!(NodeInfo::default().to_raw().len(), NODE_INFO_SIZE);
++        let status = ConnectionStatus { status: 6, reason: 1, node_id: 1, changed: 1, nodes: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], total: 1, max: 4, bitmask: 1 };
++        assert_eq!(status.to_bytes().len(), CONNECTION_STATUS_SIZE);
++        assert_eq!(ConnectionStatus::from_bytes(&status.to_bytes()), status);
++        assert_eq!(status.words()[0], 6);
++        assert_eq!(status.words()[1], 1);
++    }
++
++    #[test]
++    fn node_and_network_info_fields() {
++        let mut node = NodeInfo::default();
++        node.friend_code_seed = 0x1122_3344_5566_7788;
++        node.username[0] = b'Z' as u16;
++        node.network_node_id = 2;
++        let parsed = NodeInfo::from_raw(&node.to_raw());
++        assert_eq!(parsed, node);
++        assert_eq!(parsed.name(), "Z");
++
++        let mut network = NetworkInfo::default();
++        network.set_host_mac([2, 0x5A, 0x4B, 0, 0, 1]);
++        network.set_channel(11);
++        network.set_network_id(0x1122_3344);
++        network.set_application_data(&[1, 2, 3]);
++        assert_eq!(network.host_mac(), [2, 0x5A, 0x4B, 0, 0, 1]);
++        assert_eq!(network.channel(), 11);
++        assert_eq!(network.application_data(), &[1, 2, 3]);
++    }
++
++    #[test]
++    fn node_map_tracks_nodes() {
++        let mut map = NodeMap::default();
++        map.insert([2, 0x5A, 0x4B, 0, 0, 1], NodeMapEntry { node_id: 1, connected: true, spec: false });
++        map.insert([2, 0x5A, 0x4B, 0, 0, 2], NodeMapEntry { node_id: 2, connected: true, spec: false });
++        assert_eq!(map.bitmask(), 0b11);
++        assert_eq!(map.len(), 2);
++        map.remove(&[2, 0x5A, 0x4B, 0, 0, 1]);
++        assert_eq!(map.bitmask(), 0b10);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/uds_azahar/mod.rs b/crates/zakuro-core/src/services/uds_azahar/mod.rs
+new file mode 100644
+index 0000000..af33c19
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/mod.rs
+@@ -0,0 +1,15 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++//! Azahar-derived NWM_UDS port (GPL-3.0-or-later).
++//!
++//! Source: Azahar Emulator (https://github.com/azahar-emu/azahar), GPL-3.0-or-later.
++//! Original files: src/network/room_member.h (WifiPacket), src/core/hle/service/nwm/nwm_uds.{h,cpp},
++//! uds_beacon.{h,cpp}, uds_data.{h,cpp}, uds_common.h.
++//! Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
++//! Modifications for 3ds2apple (2026-12-14): Rust translation; room Link is the
++//! WifiPacket transport; independent tests. See NOTICE/THIRD_PARTY_LICENSES.md.
++
++pub mod beacon;
++pub mod data;
++pub mod identity;
++pub mod transport;
++pub mod wire;
+diff --git a/crates/zakuro-core/src/services/uds_azahar/transport.rs b/crates/zakuro-core/src/services/uds_azahar/transport.rs
+new file mode 100644
+index 0000000..4ff81f9
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/transport.rs
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar NWM_UDS SendPacket/WifiPacket room transport semantics.
++// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): room Link is the WifiPacket transport.
++
++use crate::room::Link;
++use crate::System;
++
++use super::wire::{MacAddress, WifiPacket, BROADCAST_MAC};
++
++/// The console's own MAC: the open room's MAC, otherwise the configured console MAC.
++pub fn local_mac(system: &System) -> MacAddress {
++    system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()).unwrap_or(system.config.mac)
++}
++
++/// Sends a WifiPacket to the room (broadcast or a destination MAC), filling the transmitter.
++pub fn send_packet(system: &System, packet: &mut WifiPacket) {
++    let mac = local_mac(system);
++    packet.transmitter = mac;
++    let Some(room) = &system.room else { return };
++    if !room.open() {
++        return;
++    }
++    match postcard::to_allocvec(packet) {
++        Ok(body) => room.send(packet.destination, body),
++        Err(error) => log::warn!("uds_azahar: could not encode WifiPacket: {error}"),
++    }
++}
++
++/// Receives all WifiPackets currently queued by the room.
++pub fn receive_packets(system: &System) -> Vec<WifiPacket> {
++    let Some(room) = &system.room else { return Vec::new() };
++    let mut packets = Vec::new();
++    for (_from, body) in room.receive() {
++        match postcard::from_bytes::<WifiPacket>(&body) {
++            Ok(packet) => packets.push(packet),
++            Err(error) => log::debug!("uds_azahar: unreadable WifiPacket: {error}"),
++        }
++    }
++    packets
++}
++
++/// Tests use a direct Link pair without a full System room attach helper.
++pub fn send_room(room: &Link, packet: &mut WifiPacket, mac: MacAddress) {
++    packet.transmitter = mac;
++    if let Ok(body) = postcard::to_allocvec(packet) {
++        room.send(packet.destination, body);
++    }
++}
++
++pub fn receive_room(room: &Link) -> Vec<WifiPacket> {
++    for _ in 0..20 {
++        let packets: Vec<WifiPacket> = room
++            .receive()
++            .into_iter()
++            .filter_map(|(_, body)| postcard::from_bytes::<WifiPacket>(&body).ok())
++            .collect();
++        if !packets.is_empty() {
++            return packets;
++        }
++        std::thread::sleep(std::time::Duration::from_millis(2));
++    }
++    Vec::new()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::services::uds_azahar::wire::PacketType;
++
++    #[test]
++    fn room_transport_round_trip() {
++        let (first, second) = Link::pair();
++        let mac_a = first.mac();
++        let mac_b = second.mac();
++        let mut packet = WifiPacket::broadcast(PacketType::Data, vec![9, 8, 7], mac_a, 11);
++        send_room(&first, &mut packet, mac_a);
++        let received = receive_room(&second);
++        assert_eq!(received.len(), 1);
++        assert_eq!(received[0].data, vec![9, 8, 7]);
++        assert_eq!(received[0].transmitter, mac_a);
++        assert_eq!(received[0].destination, BROADCAST_MAC);
++        assert_ne!(mac_a, mac_b);
++    }
++
++    #[test]
++    fn unicast_goes_to_the_target_only() {
++        let (first, second) = Link::pair();
++        let (third, fourth) = Link::pair();
++        let mac_a = first.mac();
++        let mac_b = second.mac();
++        let mut packet = WifiPacket::new(PacketType::Data, vec![1], mac_a, mac_b, 11);
++        send_room(&first, &mut packet, mac_a);
++        assert_eq!(receive_room(&second).len(), 1);
++        assert!(receive_room(&third).is_empty());
++        drop(fourth);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/uds_azahar/wire.rs b/crates/zakuro-core/src/services/uds_azahar/wire.rs
+new file mode 100644
+index 0000000..4811fcd
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/wire.rs
+@@ -0,0 +1,58 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Ported from Azahar src/network/room_member.h (Network::WifiPacket).
++// Copyright 2017-2024 Citra Emulator Project / Azahar Emulator Project.
++// Modifications for 3ds2apple (2026-12-14): Rust translation over the room Link transport.
++
++use serde::{Deserialize, Serialize};
++
++pub type MacAddress = [u8; 6];
++pub const BROADCAST_MAC: MacAddress = [0xFF; 6];
++
++/// Acts as our own 802.11 header over the room transport.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[repr(u8)]
++pub enum PacketType {
++    Beacon = 0,
++    Data = 1,
++    Authentication = 2,
++    AssociationResponse = 3,
++    Deauthentication = 4,
++    NodeMap = 5,
++}
++
++#[derive(Debug, Clone, Serialize, Deserialize)]
++pub struct WifiPacket {
++    pub kind: PacketType,
++    /// Raw 802.11 frame data (starting at the management frame header for management frames).
++    pub data: Vec<u8>,
++    pub transmitter: MacAddress,
++    pub destination: MacAddress,
++    pub channel: u8,
++}
++
++impl WifiPacket {
++    pub fn new(kind: PacketType, data: Vec<u8>, transmitter: MacAddress, destination: MacAddress, channel: u8) -> Self {
++        Self { kind, data, transmitter, destination, channel }
++    }
++
++    pub fn broadcast(kind: PacketType, data: Vec<u8>, transmitter: MacAddress, channel: u8) -> Self {
++        Self::new(kind, data, transmitter, BROADCAST_MAC, channel)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn wifi_packet_round_trip() {
++        let packet = WifiPacket::broadcast(PacketType::Beacon, vec![1, 2, 3], [2, 0x5A, 0x4B, 0, 0, 1], 11);
++        let bytes = postcard::to_allocvec(&packet).unwrap();
++        let back: WifiPacket = postcard::from_bytes(&bytes).unwrap();
++        assert_eq!(back.kind, PacketType::Beacon);
++        assert_eq!(back.data, vec![1, 2, 3]);
++        assert_eq!(back.transmitter, [2, 0x5A, 0x4B, 0, 0, 1]);
++        assert_eq!(back.destination, BROADCAST_MAC);
++        assert_eq!(back.channel, 11);
++    }
++}
