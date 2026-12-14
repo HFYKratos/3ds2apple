@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3ds2apple — 在 iPhone 与 iPad 上原生运行你自有的 Nintendo 3DS 游戏</title>
-<meta name="description" content="3ds2apple 把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接跑在 iPhone 与 iPad 上：图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器，Apache-2.0，当前版本 0.6.0。">
-<meta name="keywords" content="3ds2apple, iPhone 运行 3DS, iPad 运行 3DS, 3DS 原生移植, AOT 重编译, ARM64, Metal, MoltenVK, 无 JIT, iOS 16, 开源, Apache-2.0, 自备游戏">
+<meta name="description" content="3ds2apple 把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接跑在 iPhone 与 iPad 上：图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器，0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0），当前版本 0.6.0。">
+<meta name="keywords" content="3ds2apple, iPhone 运行 3DS, iPad 运行 3DS, 3DS 原生移植, AOT 重编译, ARM64, Metal, MoltenVK, 无 JIT, iOS 16, 开源, GPL-3.0-or-later, 自备游戏">
 <meta name="author" content="HFYKratos">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#06080c">
@@ -20,7 +20,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="3ds2apple">
 <meta property="og:title" content="3ds2apple — 自有 3DS 游戏，原生运行在 iPhone 与 iPad">
-<meta property="og:description" content="把你自有的 Nintendo 3DS 游戏重编译为原生 ARM64，经 MoltenVK 走 Metal：没有 CPU JIT，也没有解释器兜底。自备游戏，v0.6.0，Apache-2.0。">
+<meta property="og:description" content="把你自有的 Nintendo 3DS 游戏重编译为原生 ARM64，经 MoltenVK 走 Metal：没有 CPU JIT，也没有解释器兜底。自备游戏，v0.6.0（Apache-2.0）；0.6.1 起为 GPL-3.0-or-later。">
 <meta property="og:url" content="https://hfykratos.github.io/3ds2apple/zh/">
 <meta property="og:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -29,7 +29,7 @@
 <meta property="og:image:alt" content="3ds2apple：深色网格背景上的 iPhone 画面与 Windows、macOS、Linux 启动器。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3ds2apple — 在 iPhone 与 iPad 上原生运行自有 3DS 游戏">
-<meta name="twitter:description" content="AOT ARM64 重编译，经 MoltenVK 走 Metal，没有 CPU JIT。自备游戏。版本 0.6.0，Apache-2.0。">
+<meta name="twitter:description" content="AOT ARM64 重编译，经 MoltenVK 走 Metal，没有 CPU JIT。自备游戏。版本 0.6.0（Apache-2.0）；0.6.1 起为 GPL-3.0-or-later。">
 <meta name="twitter:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <script type="application/ld+json">
 {
@@ -43,7 +43,7 @@
   "downloadUrl": "https://github.com/HFYKratos/3ds2apple/releases",
   "softwareVersion": "0.6.0",
   "datePublished": "2026-12-07",
-  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "author": { "@type": "Organization", "name": "3ds2apple contributors", "url": "https://github.com/HFYKratos/3ds2apple" }
@@ -101,7 +101,7 @@
             下载 Linux 版 <span class="meta">205.9 MB · tar.gz</span>
           </a>
         </div>
-        <p class="cta-note">v0.6.0 · 发布于 2026-12-07 · Apache-2.0 · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a> · <a href="#download">文件大小与 SHA-256</a></p>
+        <p class="cta-note">v0.6.0 · 发布于 2026-12-07 · Apache-2.0（0.6.1 起为 GPL-3.0-or-later） · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a> · <a href="#download">文件大小与 SHA-256</a></p>
         <ul class="hero-facts">
           <li>iOS 16 及以上</li>
           <li>Windows 10/11</li>
@@ -124,7 +124,7 @@
       <div class="section-head">
         <p class="eyebrow">下载 · v0.6.0</p>
         <h2>三个平台包，发布在 GitHub Releases。</h2>
-        <p>Windows/macOS 的 zip 在根目录带 <code>LICENSE</code>、<code>NOTICE</code> 与 <code>THIRD_PARTY.md</code>，Linux 的 tar 则把同样三份文本放在启动器目录内；Release 从不附带游戏数据。</p>
+        <p>0.6.0 的 Windows/macOS zip 在根目录带 <code>LICENSE</code>（0.6.0 及以前为 Apache-2.0）、<code>NOTICE</code> 与 <code>THIRD_PARTY.md</code>，Linux 的 tar 把同样三份文本放在启动器目录内。从 0.6.1 起，每个包还带 <code>THIRD_PARTY_LICENSES.md</code> 与 <code>licenses/Apache-2.0.txt</code>，且 <code>LICENSE</code> 为 GPL-3.0-or-later 文本；Release 从不附带游戏数据。</p>
       </div>
       <div class="dl-grid">
         <article class="dl-card">
@@ -635,7 +635,7 @@ sha256sum 3ds2apple-0.6.0-linux-x86_64.tar.gz</code></pre>
           <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2f9bff"/><rect x="12" y="15" width="40" height="23" rx="5" fill="#eaf7ff" opacity=".96"/><path d="M16 44h32l4 8H12z" fill="#efe2ff" opacity=".92"/></svg>
           <span>3ds2apple</span>
         </a>
-        <p>把你自有的 Nintendo 3DS 游戏原生运行在 iPhone 与 iPad 上。Windows、macOS 与 Linux 启动器，Apache-2.0，不附带 ROM。</p>
+        <p>把你自有的 Nintendo 3DS 游戏原生运行在 iPhone 与 iPad 上。Windows、macOS 与 Linux 启动器，0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0），不附带 ROM。</p>
       </div>
       <div class="footer-col">
         <h4>产品</h4>
@@ -659,16 +659,18 @@ sha256sum 3ds2apple-0.6.0-linux-x86_64.tar.gz</code></pre>
       <div class="footer-col">
         <h4>法律</h4>
         <ul>
-          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/LICENSE" rel="noopener">许可证（Apache-2.0）</a></li>
+          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/LICENSE" rel="noopener">许可证（GPL-3.0-or-later；0.6.0 及以前为 Apache-2.0）</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a></li>
+          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">GPLv3 合规与 Azahar/Citra 来源声明</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY.md" rel="noopener">第三方许可证</a></li>
+          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/licenses/Apache-2.0.txt" rel="noopener">Apache-2.0 许可证文本</a></li>
           <li><a href="../assets/CREDITS.md">媒体素材来源</a></li>
         </ul>
       </div>
     </div>
     <div class="legal">
       <p><strong>3ds2apple 是独立的开源项目。</strong>与 Nintendo 无任何隶属、背书或赞助关系。Nintendo 3DS 是 Nintendo Co., Ltd. 的商标。本项目不附带任何 Nintendo ROM、解密密钥、BIOS、系统文件、字体、游戏资源或游戏画面截图。请只使用你合法拥有并自行导出的游戏；本项目不提供 ROM 下载或盗版支持。</p>
-      <p>本项目以 Apache License 2.0 授权。第三方组件与许可证见 THIRD_PARTY.md 与 NOTICE。本站是纯静态 HTML/CSS 页面：没有 Cookie、没有统计、没有追踪、没有 CDN，也不发起任何外部请求。引用文字可按 CC BY 4.0 使用；截图与 App 图标为项目自有的合成素材。</p>
+      <p>本项目自 0.6.1 起以 GPL-3.0-or-later 授权；0.6.0 及以前版本为 Apache-2.0（文本保留在 licenses/Apache-2.0.txt）。第三方组件、GPLv3 合规与 Azahar/Citra 来源记录见 THIRD_PARTY_LICENSES.md、THIRD_PARTY.md 与 NOTICE。本站是纯静态 HTML/CSS 页面：没有 Cookie、没有统计、没有追踪、没有 CDN，也不发起任何外部请求。引用文字可按 CC BY 4.0 使用；截图与 App 图标为项目自有的合成素材。</p>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · 维护者 HFYKratos</span>

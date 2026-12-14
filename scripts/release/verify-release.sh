@@ -3,11 +3,13 @@
 #
 # Release policy (CONTRIBUTING.md#release-policy): a release carries exactly three
 # assets, 3ds2apple-<ver>-windows-x64.zip, 3ds2apple-<ver>-macos-universal.zip and
-# 3ds2apple-<ver>-linux-x86_64.tar.gz. The zips carry their platform launcher
-# plus the repository licence texts LICENSE, NOTICE and THIRD_PARTY.md at the ZIP
-# root, byte-identical to the repository files. The Linux tar.gz carries the
-# launcher, the ROM-free shell template, plumesign/devpush, the same licence
-# texts and the local-AOT toolchain inside one top-level launcher directory. The
+# 3ds2apple-<ver>-linux-x86_64.tar.gz. From 0.6.1 the zips carry their platform
+# launcher plus the repository licence texts LICENSE, NOTICE, THIRD_PARTY.md and
+# THIRD_PARTY_LICENSES.md and the historical Apache-2.0 text at
+# licenses/Apache-2.0.txt at the ZIP root, byte-identical to the repository
+# files. The Linux tar.gz carries the launcher, the ROM-free shell template,
+# plumesign/devpush, the same licence texts and the local-AOT toolchain inside
+# one top-level launcher directory. The
 # texts ship inside the packages and are never separate Release assets, and
 # GitHub shows each asset's SHA-256 digest on the Release page.
 #
@@ -18,16 +20,19 @@
 #
 # Checks (each result is printed as [PASS]/[FAIL]/[SKIP]):
 #   windows zip   exactly 3ds2apple-launcher.exe + LICENSE + NOTICE +
-#                 THIRD_PARTY.md at the ZIP root, nothing else
+#                 THIRD_PARTY.md + THIRD_PARTY_LICENSES.md +
+#                 licenses/Apache-2.0.txt at the ZIP root, nothing else
 #   macOS zip     exactly 3ds2apple-launcher.app + LICENSE + NOTICE +
-#                 THIRD_PARTY.md at the top level; the .app keeps
+#                 THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/ at the top
+#                 level (licenses/ holds only Apache-2.0.txt); the .app keeps
 #                 Contents/Info.plist and Contents/MacOS/*, and the Info.plist
 #                 version/bundle id match the expected release
 #   linux tar     one top-level directory 3ds2apple-launcher-linux-x64/ whose
 #                 first-level subdirectories are only Shell/, Bin/, ThirdParty/,
 #                 tools/ and licenses/; the launcher executable at the package
-#                 root, LICENSE/NOTICE/THIRD_PARTY.md both there and under
-#                 licenses/ (byte-identical to the repository files), the
+#                 root, LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md
+#                 both there and under licenses/, and licenses/Apache-2.0.txt
+#                 (byte-identical to the repository files), the
 #                 DistributionLayout.LinuxExpectedRelativePaths payload
 #                 (Shell/manifest.json, Shell/3ds2apple-shell.ipa,
 #                 ThirdParty/Impactor/*, Bin/3ds2apple-pack, Bin/devpush) and the
@@ -82,13 +87,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-# Every shipped package must carry these three repository files (the zips at
+# Every shipped package must carry these four repository files (the zips at
 # the ZIP root, the Linux tar at the launcher folder root and under licenses/).
-LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md)
+LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md)
+# Historical Apache-2.0 licence text: repo path and package path are the same
+# (zips at licenses/Apache-2.0.txt; Linux tar at licenses/Apache-2.0.txt).
+PACKAGE_EXTRA_LICENSES=("licenses/Apache-2.0.txt")
 # Exact entry sets (no directories, nothing else).
 WINDOWS_EXE="3ds2apple-launcher.exe"
-WINDOWS_ENTRIES=("$WINDOWS_EXE" LICENSE NOTICE THIRD_PARTY.md)
-MACOS_TOP_LEVEL=(3ds2apple-launcher.app LICENSE NOTICE THIRD_PARTY.md)
+WINDOWS_ENTRIES=("$WINDOWS_EXE" LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md licenses/Apache-2.0.txt)
+MACOS_TOP_LEVEL=(3ds2apple-launcher.app LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md licenses)
 # Linux tar layout. The contract is the payload the Linux launcher itself
 # enforces (DistributionLayout.LinuxExpectedRelativePaths) plus the local-AOT
 # toolchain staged by launcher/linux/build-linux.sh --local-aot.
@@ -96,7 +104,7 @@ LINUX_TOP_DIR="3ds2apple-launcher-linux-x64"
 LINUX_ALLOWED_DIRS=(Shell Bin ThirdParty tools licenses)
 LINUX_REQUIRED=(
   "3ds2apple-launcher"
-  LICENSE NOTICE THIRD_PARTY.md
+  LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md
   "Shell/manifest.json"
   "Shell/3ds2apple-shell.ipa"
   "ThirdParty/Impactor/plumesign-linux-x86_64"
@@ -116,6 +124,8 @@ LINUX_REQUIRED=(
   "licenses/LICENSE"
   "licenses/NOTICE"
   "licenses/THIRD_PARTY.md"
+  "licenses/THIRD_PARTY_LICENSES.md"
+  "licenses/Apache-2.0.txt"
 )
 LINUX_SHELL_IPA="Shell/3ds2apple-shell.ipa"
 LINUX_SHELL_IPA_FILE="3ds2apple-shell.ipa"
@@ -160,10 +170,11 @@ Options:
                       launcher version line.
   -h, --help          Show this help and exit.
 
-The zips must carry LICENSE, NOTICE and THIRD_PARTY.md at their root and the
-Linux tar at the launcher folder root and under licenses/, all identical to the
-repository files. Exit codes: 0 all requested checks passed, 1 a check failed,
-2 usage/tooling error.
+The zips must carry LICENSE, NOTICE, THIRD_PARTY.md and THIRD_PARTY_LICENSES.md
+plus licenses/Apache-2.0.txt at their root, and the Linux tar at the launcher
+folder root and under licenses/ (plus licenses/Apache-2.0.txt), all identical to
+the repository files. Exit codes: 0 all requested checks passed, 1 a check
+failed, 2 usage/tooling error.
 EOF
 }
 
@@ -234,13 +245,33 @@ check_forbidden_payloads() {
   [ "$hits" -eq 0 ] && pass "$label: no ROM/key/IPA/GamePack payloads"
 }
 
-# The three licence texts must be present at the archive root and byte-identical
-# to the repository files ($ROOT/<name>); entries is the already-listed zip.
+# The four repository licence texts must be present at the archive root and
+# byte-identical to the repository files ($ROOT/<name>); entries is the
+# already-listed zip.
 check_license_texts() {
   local zip="$1" label="$2" entries="$3" text zip_hash repo_hash
   for text in "${LICENSE_TEXTS[@]}"; do
     if ! grep -Fxq "$text" <<< "$entries"; then
       fail "$label: missing licence text $text at the archive root"
+      continue
+    fi
+    zip_hash="$(zip_text_hash "$zip" "$text")"
+    repo_hash="$(hash_file "$ROOT/$text")"
+    if [ "$zip_hash" = "$repo_hash" ]; then
+      pass "$label: $text is byte-identical to the repository file (sha256 $zip_hash)"
+    else
+      fail "$label: $text sha256 $zip_hash differs from the repository file ($repo_hash)"
+    fi
+  done
+}
+
+# Extra licence files that live at a sub-path (licenses/Apache-2.0.txt) must be
+# present and byte-identical to the repository file at the same relative path.
+check_extra_license_files() {
+  local zip="$1" label="$2" entries="$3" text zip_hash repo_hash
+  for text in "${PACKAGE_EXTRA_LICENSES[@]}"; do
+    if ! grep -Fxq "$text" <<< "$entries"; then
+      fail "$label: missing licence file $text"
       continue
     fi
     zip_hash="$(zip_text_hash "$zip" "$text")"
@@ -365,11 +396,12 @@ check_windows_zip() {
   expected="$(printf '%s\n' "${WINDOWS_ENTRIES[@]}" | LC_ALL=C sort)"
   actual="$(printf '%s\n' "$entries" | LC_ALL=C sort)"
   if [ "$actual" = "$expected" ]; then
-    pass "windows zip: entries are exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md"
+    pass "windows zip: entries are exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt"
   else
-    fail "windows zip: expected exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md at the ZIP root, found: $(printf '%s' "$actual" | tr '\n' ' ')"
+    fail "windows zip: expected exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt at the ZIP root, found: $(printf '%s' "$actual" | tr '\n' ' ')"
   fi
   check_license_texts "$zip" "windows zip" "$entries"
+  check_extra_license_files "$zip" "windows zip" "$entries"
   pass "windows zip: $(file_bytes "$zip") bytes, sha256 $(hash_file "$zip")"
   check_windows_exe_version "$zip" "$expected_version"
 }
@@ -389,9 +421,15 @@ check_macos_zip() {
   roots="$(printf '%s\n' "$entries" | cut -d/ -f1 | LC_ALL=C sort -u)"
   expected="$(printf '%s\n' "${MACOS_TOP_LEVEL[@]}" | LC_ALL=C sort)"
   if [ "$roots" = "$expected" ]; then
-    pass "macOS zip: top level is exactly 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md"
+    pass "macOS zip: top level is exactly 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/"
   else
-    fail "macOS zip: expected exactly 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md at the top level, found: $(printf '%s' "$roots" | tr '\n' ' ')"
+    fail "macOS zip: expected exactly 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/ at the top level, found: $(printf '%s' "$roots" | tr '\n' ' ')"
+  fi
+  licenses_entries="$(printf '%s\n' "$entries" | grep '^licenses/' || true)"
+  if [ "$licenses_entries" = "licenses/Apache-2.0.txt" ]; then
+    pass "macOS zip: licenses/ holds only the historical Apache-2.0 licence text"
+  else
+    fail "macOS zip: licenses/ must hold only licenses/Apache-2.0.txt, found: $(printf '%s' "$licenses_entries" | tr '\n' ' ')"
   fi
   if grep -Fxq "3ds2apple-launcher.app/Contents/Info.plist" <<< "$entries"; then
     # 0.6: the macOS launcher has no C# ProductName seam; its packaging identity
@@ -423,6 +461,7 @@ check_macos_zip() {
     fail "macOS zip: the .app has no Contents/MacOS executable"
   fi
   check_license_texts "$zip" "macOS zip" "$entries"
+  check_extra_license_files "$zip" "macOS zip" "$entries"
   pass "macOS zip: $(file_bytes "$zip") bytes, sha256 $(hash_file "$zip")"
 }
 
@@ -455,7 +494,7 @@ sep = args.index("--")
 allowed_dirs = set(args[4:sep])
 required = args[sep + 1:]
 top = "3ds2apple-launcher-linux-x64"
-license_texts = ["LICENSE", "NOTICE", "THIRD_PARTY.md"]
+license_texts = ["LICENSE", "NOTICE", "THIRD_PARTY.md", "THIRD_PARTY_LICENSES.md"]
 shell_ipa = "Shell/3ds2apple-shell.ipa"
 shell_ipa_file = "3ds2apple-shell.ipa"
 forbidden_exts = (".3ds", ".cci", ".cia", ".cxi", ".3dsx", ".nsp", ".xci", ".keys")
@@ -607,6 +646,22 @@ def check_license_group(prefix, label):
 
 check_license_group("", "package root")
 check_license_group("licenses/", "licenses/")
+
+# Historical Apache-2.0 licence text lives only under licenses/.
+extra_license = "licenses/Apache-2.0.txt"
+if extra_license in files:
+    repo_path = os.path.join(repo_root, "licenses", "Apache-2.0.txt")
+    if not os.path.isfile(repo_path):
+        emit("FAIL", "repository licence file missing: " + repo_path)
+    else:
+        repo_digest, _ = file_hash(repo_path)
+        got = hash_member(extra_license)
+        if got is None:
+            emit("FAIL", extra_license + " is not a readable regular file")
+        elif got[0] != repo_digest:
+            emit("FAIL", extra_license + " sha256 " + got[0] + " differs from the repository file (" + repo_digest + ")")
+        else:
+            emit("PASS", "licenses/: Apache-2.0.txt is byte-identical to the repository file (sha256 " + repo_digest + ")")
 
 manifest_member = files.get("Shell/manifest.json")
 ipa_member = files.get(shell_ipa)
@@ -822,7 +877,8 @@ PY
 
 # release-dir mode: exactly the three canonical assets, same <ver>, nothing else.
 # The licence texts travel inside the packages, so a separate LICENSE/NOTICE/
-# THIRD_PARTY.md (or SHA256SUMS.txt) in the release directory is an extra asset.
+# THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt (or
+# SHA256SUMS.txt) in the release directory is an extra asset.
 check_release_dir() {
   local dir="$1" f base w_name="" m_name="" l_name="" ver="" count=0 extra=0
   for f in "$dir"/*; do
@@ -1024,7 +1080,7 @@ main() {
   if [ -n "$linux_tar" ]; then
     require_python3
   fi
-  for text in "${LICENSE_TEXTS[@]}"; do
+  for text in "${LICENSE_TEXTS[@]}" "${PACKAGE_EXTRA_LICENSES[@]}"; do
     [ -f "$ROOT/$text" ] || die "repository licence text missing: $ROOT/$text (run from the repository checkout)"
   done
   info "verify-release: read-only check, no artifact is modified; licence texts are compared with $ROOT"

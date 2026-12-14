@@ -49,6 +49,8 @@ public sealed class UpdateInstallerTests
             Add("LICENSE", license);
             Add("NOTICE", "NOTICE-TEXT");
             Add("THIRD_PARTY.md", "THIRD-PARTY-TEXT");
+            Add("THIRD_PARTY_LICENSES.md", "THIRD-PARTY-LICENSES-TEXT");
+            Add("licenses/Apache-2.0.txt", "APACHE-2.0-TEXT");
         }
         return stream.ToArray();
     }
@@ -60,6 +62,8 @@ public sealed class UpdateInstallerTests
         files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "LICENSE"), "OLD-LICENSE");
         files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "NOTICE"), "OLD-NOTICE");
         files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "THIRD_PARTY.md"), "OLD-THIRD-PARTY");
+        files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "THIRD_PARTY_LICENSES.md"), "OLD-THIRD-PARTY-LICENSES");
+        files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "licenses", "Apache-2.0.txt"), "OLD-APACHE-2.0");
         return files;
     }
 
@@ -256,10 +260,12 @@ public sealed class UpdateInstallerTests
         try
         {
             Directory.CreateDirectory(install);
-            foreach (var text in new[] { "LICENSE", "NOTICE", "THIRD_PARTY.md" })
+            foreach (var text in new[] { "LICENSE", "NOTICE", "THIRD_PARTY.md", "THIRD_PARTY_LICENSES.md" })
             {
                 File.WriteAllText(Path.Combine(install, text), "old-" + text);
             }
+            Directory.CreateDirectory(Path.Combine(install, "licenses"));
+            File.WriteAllText(Path.Combine(install, "licenses", "Apache-2.0.txt"), "old-apache");
             File.WriteAllText(Path.Combine(install, LinuxExecutable), "#!/bin/sh\necho old-version\n");
             SetExecutable(Path.Combine(install, LinuxExecutable));
 
@@ -270,6 +276,8 @@ public sealed class UpdateInstallerTests
                 ["LICENSE"] = ("new-LICENSE", false),
                 ["NOTICE"] = ("new-NOTICE", false),
                 ["THIRD_PARTY.md"] = ("new-THIRD-PARTY", false),
+                ["THIRD_PARTY_LICENSES.md"] = ("new-THIRD-PARTY-LICENSES", false),
+                ["licenses/Apache-2.0.txt"] = ("new-apache", false),
             });
             var packageBytes = File.ReadAllBytes(packagePath);
             var metadata = new UpdatePackageMetadata

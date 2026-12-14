@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # vm-build.sh - build the macOS launcher (Release, universal), run its
 # self-checks, render the localized non-game UI screenshots and assemble the
-# user-facing ZIP (3ds2apple-launcher.app + LICENSE/NOTICE/THIRD_PARTY.md at the
+# user-facing ZIP (3ds2apple-launcher.app + LICENSE/NOTICE/THIRD_PARTY.md/
+# THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt at the
 # ZIP root) under the project's own out/launchers/ directory (gitignored), per
 # launcher/macos/README.md.
 #
@@ -34,7 +35,8 @@ BUILD_NUMBER="$(sed -n 's/^        CURRENT_PROJECT_VERSION: "\(.*\)"/\1/p' proje
 [ -n "$BUILD_NUMBER" ] || BUILD_NUMBER="1"
 OUT_DIR="$ROOT/out/launchers"
 PACKAGE_NAME="3ds2apple-launcher-${PACKAGE_VERSION}-macos-app"
-LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md)
+LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md)
+EXTRA_LICENSE_FILES=(licenses/Apache-2.0.txt)
 STATUS=0
 
 echo "== xcodegen =="
@@ -160,7 +162,7 @@ echo "screenshot count: $SHOT_COUNT"
 
 echo "== package (ZIP = .app + repository licence texts under out/launchers) =="
 mkdir -p "$OUT_DIR"
-for text in "${LICENSE_TEXTS[@]}"; do
+for text in "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}"; do
   if [ ! -f "$ROOT/$text" ]; then
     echo "REPOSITORY LICENCE TEXT MISSING: $ROOT/$text"; exit 1
   fi
@@ -170,12 +172,12 @@ mkdir -p /tmp/zl-macos-package
 ditto "$APP" "/tmp/zl-macos-package/3ds2apple-launcher.app"
 rm -f "$OUT_DIR/$PACKAGE_NAME.zip"
 # ditto keeps the .app bundle structure byte-for-byte (symlinks, resource forks,
-# extended attributes); the three repository licence texts are then appended at
+# extended attributes); the repository licence texts (four + licenses/Apache-2.0.txt) are then appended at
 # the ZIP root. Both shipped packages carry them inside the archive and the
 # GitHub Release carries three platform packages (the texts are never separate
 # uploads), matching CONTRIBUTING.md#release-policy.
 ditto -c -k --sequesterRsrc --keepParent "/tmp/zl-macos-package/3ds2apple-launcher.app" "$OUT_DIR/$PACKAGE_NAME.zip"
-(cd "$ROOT" && zip -q "$OUT_DIR/$PACKAGE_NAME.zip" "${LICENSE_TEXTS[@]}")
+(cd "$ROOT" && zip -q "$OUT_DIR/$PACKAGE_NAME.zip" "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}")
 shasum -a 256 "$OUT_DIR/$PACKAGE_NAME.zip" | tee "$OUT_DIR/$PACKAGE_NAME.zip.sha256"
 ZIP_SIZE="$(stat -f%z "$OUT_DIR/$PACKAGE_NAME.zip")"
 echo "zip: $OUT_DIR/$PACKAGE_NAME.zip ($ZIP_SIZE bytes)"
@@ -185,16 +187,16 @@ unzip -t "$OUT_DIR/$PACKAGE_NAME.zip" | tail -2
 unzip -l "$OUT_DIR/$PACKAGE_NAME.zip" > /tmp/zl-package-list.txt
 echo "zip entries: $(tail -1 /tmp/zl-package-list.txt)"
 ZIP_ENTRIES="$(unzip -Z1 "$OUT_DIR/$PACKAGE_NAME.zip")"
-EXPECTED_ROOTS="$(printf '%s\n' "3ds2apple-launcher.app" "${LICENSE_TEXTS[@]}" | LC_ALL=C sort)"
+EXPECTED_ROOTS="$(printf '%s\n' "3ds2apple-launcher.app" "${LICENSE_TEXTS[@]}" "licenses" | LC_ALL=C sort)"
 ACTUAL_ROOTS="$(printf '%s\n' "$ZIP_ENTRIES" | cut -d/ -f1 | LC_ALL=C sort -u)"
 if [ "$ACTUAL_ROOTS" != "$EXPECTED_ROOTS" ]; then
-  echo "PACKAGE TOP-LEVEL ENTRIES MISMATCH (expected 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md)"
+  echo "PACKAGE TOP-LEVEL ENTRIES MISMATCH (expected 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/)"
   printf '%s\n' "$ACTUAL_ROOTS"
   STATUS=1
 else
-  echo "package top level: 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md"
+  echo "package top level: 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/"
 fi
-for text in "${LICENSE_TEXTS[@]}"; do
+for text in "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}"; do
   if ! grep -Fxq "$text" <<< "$ZIP_ENTRIES"; then
     echo "PACKAGE LICENCE TEXT MISSING: $text"; STATUS=1; continue
   fi

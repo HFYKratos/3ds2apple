@@ -21,7 +21,10 @@ public sealed record UpdateArchiveValidation(bool Ok, IReadOnlyList<string> Miss
 /// </summary>
 public static class UpdateArchive
 {
-    public static readonly IReadOnlyList<string> RequiredFiles = new[] { "LICENSE", "NOTICE", "THIRD_PARTY.md" };
+    public static readonly IReadOnlyList<string> RequiredFiles = new[]
+    {
+        "LICENSE", "NOTICE", "THIRD_PARTY.md", "THIRD_PARTY_LICENSES.md", "licenses/Apache-2.0.txt",
+    };
 
     /// <summary>Remove an old staging folder, extract <paramref name="packagePath"/> into it and validate it.</summary>
     public static UpdateArchiveValidation Extract(
@@ -71,8 +74,9 @@ public static class UpdateArchive
     public static UpdateArchiveValidation Validate(IUpdateFileSystem files, string root, string platform, string executableName)
     {
         _ = platform;
-        // Both release packages carry LICENSE, NOTICE and THIRD_PARTY.md at their root
-        // (release policy; the build scripts copy the repository texts there).
+        // Both release packages carry LICENSE, NOTICE, THIRD_PARTY.md,
+        // THIRD_PARTY_LICENSES.md and licenses/Apache-2.0.txt in their tree (release
+        // policy; the build scripts copy the repository texts there).
         var required = new List<string>(RequiredFiles);
         var missing = required.Where(relative => !files.FileExists(Path.Combine(root, relative))).ToList();
         if (!files.FileExists(Path.Combine(root, executableName)))

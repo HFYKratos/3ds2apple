@@ -234,8 +234,9 @@ means the specialized half did not engage there; say so in the report.
 ### Performance contract (licence boundary and measurement)
 
 - any3ds is **GPL-2.0** and is read as an architecture reference only — no code
-  or text is copied. GPL projects are `reference only`; see
-  [THIRD_PARTY.md](../THIRD_PARTY.md).
+  or text is copied. Since 0.6.1 the Azahar/Citra NWM_UDS layer is translated
+  under GPL-3.0-or-later (see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md));
+  other GPL projects remain reference only. See [THIRD_PARTY.md](../THIRD_PARTY.md).
 - Numbers that need an iPhone/iPad are marked `needs device`; host numbers are
   never presented as device results. The shipping device path is AOT + Metal via
   `MVK_CONFIG_`-driven MoltenVK, with the `AOT%` badge and `zk_perf` counters as
@@ -320,7 +321,7 @@ Large generated files can exhaust memory on an 8 GB build VM:
 | `tests/desktop-aot-selfcheck.sh` | Desktop pipeline: synthetic ROM import, fake build, schema-v2 catalogue, preview IPA and script safety checks (no Xcode/ROM needed) |
 | `tests/perf-selfcheck.sh` | Performance contract: this file's performance section, diagnostics badge, AOT flags, MoltenVK hook |
 | `tests/triage-selfcheck.sh` | Crash-triage host checks: parses the historical title-side FS fatal, asserts FS/HLE primary plus the ROM/user-data differential, checks the archive is text-only with no ROM/picture entries, and runs the privacy redaction fixture (paths/UDID/MAC/IP/email/tokens/ROM names) |
-| `tests/release-selfcheck.sh` | Release gate: synthetic Windows/macOS zips and a synthetic Linux `tar.gz` prove `verify-release.sh` accepts the complete three-platform contract and rejects missing/altered licence texts, extra files, ROM payloads, Linux layout/shell-manifest/local-AOT violations, a stale Linux launcher version (the v0.3.0 tar reported `0.2.2-beta6`) and non-whitelisted IPAs; also drives `assemble-release.sh` (dry-run, three canonical assets, idempotent re-run, `--force`) (offline, python3 zip/tar, mktemp only) |
+| `tests/release-selfcheck.sh` | Release gate: synthetic Windows/macOS zips and a synthetic Linux `tar.gz` prove `verify-release.sh` accepts the complete three-platform contract (LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/ licenses/Apache-2.0.txt) and rejects missing/altered licence texts, extra files, ROM payloads, Linux layout/shell-manifest/local-AOT violations, a stale Linux launcher version (the v0.3.0 tar reported `0.2.2-beta6`) and non-whitelisted IPAs; also drives `assemble-release.sh` (dry-run, three canonical assets, idempotent re-run, `--force`) (offline, python3 zip/tar, mktemp only) |
 
 ## Release
 

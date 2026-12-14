@@ -188,7 +188,8 @@ Mac; it needs no ROM, phone, Apple ID or network. The committed
 build-options card, so those UI changes still need a screenshot refresh (tracked
 separately). The ZIP is written to
 **out/launchers/3ds2apple-launcher-<version>-macos-app.zip** (gitignored) and
-contains the `.app` plus `LICENSE`, `NOTICE` and `THIRD_PARTY.md` at the ZIP root,
+contains the `.app` plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
+`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt` at the ZIP root,
 byte-identical to the repository files (enforced by
 `scripts/release/verify-release.sh`); the licence texts ship inside the package
 and are never separate Release assets. Regenerate the icon with
@@ -706,8 +707,11 @@ the root [README.md](../../README.md).
 
 ## Licensing / attribution
 
-Apache-2.0, same as the repository. The launcher contains no third-party code.
-The S2Arm-study checkout (Apache-2.0) was read as an architectural reference only;
-no source was copied. Signing is done by Apple's Xcode tooling with the user's own
-Apple ID; the official Impactor is never bundled by this app. The app icon reuses
-the project's own iOS shell icon.
+GPL-3.0-or-later from 0.6.1, same as the repository (0.6.0 and earlier releases
+were Apache-2.0; see [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md)).
+The macOS launcher contains no third-party code. The S2Arm-study checkout
+(Apache-2.0) was read as an architectural reference only; no source was copied.
+The Azahar/Citra NWM_UDS port lives in the iOS runtime, not in this launcher.
+Signing is done by Apple's Xcode tooling with the user's own Apple ID; the official
+Impactor is never bundled by this app. The app icon reuses the project's own iOS
+shell icon.

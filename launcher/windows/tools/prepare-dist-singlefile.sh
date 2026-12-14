@@ -3,10 +3,12 @@
 #
 # The exe embeds the ROM-free shell template, the pinned official Impactor/plumesign,
 # the Bin/ tool CLIs, 3dsrecomp.exe + Darwin stubs/shim (Windows local build) and
-# LICENSE/NOTICE/THIRD_PARTY. On first run it extracts them to
+# LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt.
+# On first run it extracts them to
 # %LOCALAPPDATA%\3ds2apple\distribution\<version>. The user-facing ZIP contains
 # 3ds2apple-launcher.exe plus the repository licence texts (LICENSE, NOTICE,
-# THIRD_PARTY.md) at the ZIP root, byte-identical to the repository files. Those
+# THIRD_PARTY.md, THIRD_PARTY_LICENSES.md, licenses/Apache-2.0.txt) at the ZIP
+# root, byte-identical to the repository files. Those
 # texts ship inside both platform packages; they are never separate Release
 # assets (see CONTRIBUTING.md#release-policy). The clean-run-win folder still
 # holds only the exe, so the clean-folder --self-test semantics are unchanged.
@@ -283,12 +285,14 @@ dotnet publish "$WINDOWS_ROOT/src/Launcher.Desktop/ThreeDsTwoApple.Launcher.Desk
 find "$PUBLISH_DIR" -mindepth 1 -maxdepth 1 ! -name "$EXE_NAME" -exec rm -rf {} +
 
 # 5. ZIP = the exe + the repository licence texts at the ZIP root. Both shipped
-#    packages carry LICENSE/NOTICE/THIRD_PARTY.md inside the archive (the GitHub
-#    Release carries three platform packages; the texts are never separate uploads),
-#    and each text inside the archive must be byte-identical to the repository
-#    file. scripts/release/verify-release.sh enforces the same rules.
-LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md)
-for text in "${LICENSE_TEXTS[@]}"; do
+#    packages carry LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md and
+#    licenses/Apache-2.0.txt inside the archive (the GitHub Release carries three
+#    platform packages; the texts are never separate uploads), and each text
+#    inside the archive must be byte-identical to the repository file.
+#    scripts/release/verify-release.sh enforces the same rules.
+LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md)
+EXTRA_LICENSE_FILES=(licenses/Apache-2.0.txt)
+for text in "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}"; do
   if [ ! -f "$REPO_ROOT/$text" ]; then
     echo "error: repository licence text is missing: $REPO_ROOT/$text" >&2
     exit 2
@@ -296,17 +300,19 @@ for text in "${LICENSE_TEXTS[@]}"; do
 done
 rm -f "$ZIP_PATH"
 (cd "$PUBLISH_DIR" && zip -j -q "$ZIP_PATH" "$EXE_NAME")
-(cd "$REPO_ROOT" && zip -q -j "$ZIP_PATH" "${LICENSE_TEXTS[@]}")
-# Positive/negative gate: the archive is exactly the exe + the three texts (no
-# directories, nothing else) and the texts match the repository bytes.
+# No -j for the repository texts: flat names stay at the ZIP root and
+# licenses/Apache-2.0.txt keeps its licenses/ path inside the archive.
+(cd "$REPO_ROOT" && zip -q "$ZIP_PATH" "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}")
+# Positive/negative gate: the archive is exactly the exe + four texts +
+# licenses/Apache-2.0.txt and every file matches the repository bytes.
 ZIP_ENTRIES="$(unzip -Z1 "$ZIP_PATH" | LC_ALL=C sort)"
-EXPECTED_ENTRIES="$(printf '%s\n' "$EXE_NAME" "${LICENSE_TEXTS[@]}" | LC_ALL=C sort)"
+EXPECTED_ENTRIES="$(printf '%s\n' "$EXE_NAME" "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}" | LC_ALL=C sort)"
 if [ "$ZIP_ENTRIES" != "$EXPECTED_ENTRIES" ]; then
-  echo "error: unexpected entries in $ZIP_PATH (expected $EXE_NAME + LICENSE + NOTICE + THIRD_PARTY.md):" >&2
+  echo "error: unexpected entries in $ZIP_PATH (expected $EXE_NAME + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt):" >&2
   printf '%s\n' "$ZIP_ENTRIES" >&2
   exit 1
 fi
-for text in "${LICENSE_TEXTS[@]}"; do
+for text in "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}"; do
   ZIP_TEXT_SHA="$(unzip -p "$ZIP_PATH" "$text" | sha256sum | cut -d' ' -f1)"
   REPO_TEXT_SHA="$(sha256sum "$REPO_ROOT/$text" | cut -d' ' -f1)"
   if [ "$ZIP_TEXT_SHA" != "$REPO_TEXT_SHA" ]; then
@@ -314,7 +320,7 @@ for text in "${LICENSE_TEXTS[@]}"; do
     exit 1
   fi
 done
-echo "[single] zip entries: $EXE_NAME + LICENSE + NOTICE + THIRD_PARTY.md (licence texts byte-identical to the repository)"
+echo "[single] zip entries: $EXE_NAME + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt (licence texts byte-identical to the repository)"
 echo "[single] zip: $ZIP_PATH"
 unzip -l "$ZIP_PATH"
 sha256sum "$ZIP_PATH" "$PUBLISH_DIR/$EXE_NAME" | tee "$OUTPUT_ROOT/SHA256SUMS-single.txt"

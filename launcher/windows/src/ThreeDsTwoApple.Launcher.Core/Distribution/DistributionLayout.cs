@@ -120,6 +120,8 @@ public static class DistributionLayout
         "licenses/LICENSE",
         "licenses/NOTICE",
         "licenses/THIRD_PARTY.md",
+        "licenses/THIRD_PARTY_LICENSES.md",
+        "licenses/Apache-2.0.txt",
         "licenses/3dsrecomp-NOTE.txt",
     };
 
@@ -188,6 +190,8 @@ public static class DistributionLayout
         "licenses/LICENSE",
         "licenses/NOTICE",
         "licenses/THIRD_PARTY.md",
+        "licenses/THIRD_PARTY_LICENSES.md",
+        "licenses/Apache-2.0.txt",
     };
 
     /// <summary>True when a directory looks like a multi-file launcher distribution.</summary>

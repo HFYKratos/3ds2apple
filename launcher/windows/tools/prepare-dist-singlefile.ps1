@@ -5,13 +5,15 @@
 .DESCRIPTION
   The exe embeds the ROM-free shell template, the pinned official Impactor/plumesign, the Bin/
   tool CLIs, 3dsrecomp.exe + the hand-written Darwin stubs/shim (Windows local build) and
-  LICENSE/NOTICE/THIRD_PARTY. On first run it extracts them to
+  LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt. On first
+  run it extracts them to
   <exe-dir>\3ds2apple-data\distribution\<version> when that folder is writable, and falls
   back to %LOCALAPPDATA%\3ds2apple\distribution\<version> for a read-only launcher folder
   (the workspace follows the same portable/LocalAppData rule). The user-facing ZIP contains
-  3ds2apple-launcher.exe plus the repository licence texts (LICENSE, NOTICE, THIRD_PARTY.md)
-  at the ZIP root, byte-identical to the repository files; those texts ship inside both
-  platform packages and are never separate Release assets (see CONTRIBUTING.md#release-policy).
+  3ds2apple-launcher.exe plus the repository licence texts (LICENSE, NOTICE, THIRD_PARTY.md,
+  THIRD_PARTY_LICENSES.md, licenses/Apache-2.0.txt) at the ZIP root, byte-identical to the
+  repository files; those texts ship inside both platform packages and are never separate
+  Release assets (see CONTRIBUTING.md#release-policy).
   The clean-run-win folder still holds only the exe.
 
   The official LLVM 23.1.7 toolchain is staged under Bin/llvm when present
@@ -203,9 +205,11 @@ Get-ChildItem -LiteralPath $publishDir -Force | Where-Object { $_.Name -ne $exeN
 
 # 5. ZIP = the exe + the repository licence texts at the ZIP root. The PowerShell
 #    twin of the WSL script must produce the same archive contract that
-#    scripts/release/verify-release.sh enforces on the published asset.
-$licenseTexts = @('LICENSE', 'NOTICE', 'THIRD_PARTY.md')
-foreach ($text in $licenseTexts) {
+#    scripts/release/verify-release.sh enforces on the published asset: four
+#    texts plus licenses/Apache-2.0.txt.
+$licenseTexts = @('LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_LICENSES.md')
+$extraLicenseFiles = @('licenses/Apache-2.0.txt')
+foreach ($text in $licenseTexts + $extraLicenseFiles) {
     $source = Join-Path $repoRoot $text
     if (-not (Test-Path -LiteralPath $source)) {
         Write-Error "repository licence text is missing: $source"
@@ -213,21 +217,31 @@ foreach ($text in $licenseTexts) {
     }
 }
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -Force -LiteralPath $zipPath }
-$zipInputs = @(Join-Path $publishDir $exeName) + @($licenseTexts | ForEach-Object { Join-Path $repoRoot $_ })
-Compress-Archive -LiteralPath $zipInputs -DestinationPath $zipPath -CompressionLevel Optimal
+# Stage the exact archive tree so nested licenses/Apache-2.0.txt keeps its path
+# inside the ZIP (Compress-Archive flattens -LiteralPath inputs).
+$zipStage = Join-Path $Output 'zip-stage-win'
+if (Test-Path -LiteralPath $zipStage) { Remove-Item -Recurse -Force -LiteralPath $zipStage }
+New-Item -ItemType Directory -Force -Path (Join-Path $zipStage 'licenses') | Out-Null
+Copy-Item -LiteralPath (Join-Path $publishDir $exeName) -Destination $zipStage
+foreach ($text in $licenseTexts) {
+    Copy-Item -LiteralPath (Join-Path $repoRoot $text) -Destination $zipStage
+}
+Copy-Item -LiteralPath (Join-Path $repoRoot 'licenses/Apache-2.0.txt') -Destination (Join-Path $zipStage 'licenses/Apache-2.0.txt')
+Compress-Archive -Path (Join-Path $zipStage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+Remove-Item -Recurse -Force -LiteralPath $zipStage
 
-# Positive/negative gate: exactly the exe + the three texts at the ZIP root, and
-# the texts inside the archive are byte-identical to the repository files.
+# Positive/negative gate: exactly the exe + four texts + licenses/Apache-2.0.txt,
+# and every file inside the archive is byte-identical to the repository file.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipArchive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
-    $actualEntries = @($zipArchive.Entries | ForEach-Object { $_.FullName } | Sort-Object)
-    $expectedEntries = @(@($exeName) + $licenseTexts | Sort-Object)
+    $actualEntries = @($zipArchive.Entries | ForEach-Object { $_.FullName } | Where-Object { $_ -notmatch '[/\\]$' } | Sort-Object)
+    $expectedEntries = @(@($exeName) + $licenseTexts + $extraLicenseFiles | Sort-Object)
     if (Compare-Object -ReferenceObject $expectedEntries -DifferenceObject $actualEntries) {
         Write-Error "unexpected ZIP entries in ${zipPath}: $($actualEntries -join ', ')"
         exit 1
     }
-    foreach ($text in $licenseTexts) {
+    foreach ($text in $licenseTexts + $extraLicenseFiles) {
         $entry = $zipArchive.GetEntry($text)
         $entryStream = $entry.Open()
         try {
@@ -244,7 +258,7 @@ try {
 } finally {
     $zipArchive.Dispose()
 }
-Write-Host "[single] zip entries: $exeName + LICENSE + NOTICE + THIRD_PARTY.md (licence texts byte-identical to the repository)"
+Write-Host "[single] zip entries: $exeName + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt (licence texts byte-identical to the repository)"
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
 Write-Host "[single] zip: $zipPath ($hash)"
 

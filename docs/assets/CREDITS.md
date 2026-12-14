@@ -57,8 +57,11 @@ entries or an empty library, never a real game.
 ## Licence and press use
 
 The app icon and these composite images are (c) 2026 3ds2apple contributors and covered by the
-repository's Apache-2.0 licence. Press and reviewers may reuse them unmodified with credit to
-"3ds2apple (HFYKratos)" and must not imply endorsement by the project or by Nintendo.
+repository's licence: GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier: Apache-2.0; text at
+`licenses/Apache-2.0.txt`). The current `docs/press/media-kit.zip` is the v0.6.0 media kit
+(Apache-2.0-era); the 0.6.1 media kit will be updated under GPL-3.0-or-later. Press and reviewers may
+reuse them unmodified with credit to "3ds2apple (HFYKratos)" and must not imply endorsement by the
+project or by Nintendo.
 
 ## Not included
 

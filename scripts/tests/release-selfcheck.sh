@@ -6,8 +6,8 @@
 # scripts/release/assemble-release.sh accept exactly the shipped three-platform
 # contract and reject every deviation:
 #   PASS  complete Windows/macOS zips: launcher + LICENSE + NOTICE +
-#         THIRD_PARTY.md at the root, with the three texts byte-identical to the
-#         repository files
+#         THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt at
+#         the root, with the texts byte-identical to the repository files
 #   FAIL  a missing licence text, a licence text with a different digest, an
 #         extra file in the archive and a ROM payload (.cci) in either zip
 #   PASS  a Windows zip whose exe embeds the expected release version (the
@@ -19,7 +19,8 @@
 #   FAIL  a win-selftest.sh log with a failure, or a missing log file
 #   PASS  a complete Linux tar.gz: single top-level launcher directory, every
 #         required payload/local-AOT file, repository-identical licence texts
-#         both at the folder root and under licenses/, a shell manifest that
+#         both at the folder root and under licenses/ plus
+#         licenses/Apache-2.0.txt, a shell manifest that
 #         matches the shell template IPA's bytes and sha256, a launcher binary
 #         whose embedded single-file deps.json key matches the expected release
 #         version, and PINS-local-aot.json whose recompiler sha256 matches
@@ -62,7 +63,8 @@ ASSEMBLE="$ROOT/scripts/release/assemble-release.sh"
 VERSION="0.1.0"
 WINDOWS_EXE="3ds2apple-launcher.exe"
 MAC_APP="3ds2apple-launcher.app"
-LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md)
+LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md)
+EXTRA_LICENSE_FILES=(licenses/Apache-2.0.txt)
 LINUX_TOP_DIR="3ds2apple-launcher-linux-x64"
 
 CHECKS=0
@@ -101,7 +103,7 @@ file_bytes() { wc -c < "$1" | tr -d ' '; }
 
 [ -f "$VERIFY" ] || { echo "error: verifier not found: $VERIFY" >&2; exit 2; }
 [ -f "$ASSEMBLE" ] || { echo "error: assembler not found: $ASSEMBLE" >&2; exit 2; }
-for text in "${LICENSE_TEXTS[@]}"; do
+for text in "${LICENSE_TEXTS[@]}" "${EXTRA_LICENSE_FILES[@]}"; do
   [ -f "$ROOT/$text" ] || { echo "error: repository licence text missing: $ROOT/$text" >&2; exit 2; }
 done
 
@@ -273,6 +275,14 @@ make_windows_zip() {
     if [ "$text" = "$tamper" ]; then printf '\n[tampered by release-selfcheck]\n' >> "$stage/$text"; fi
     names+=("$text")
   done
+  mkdir -p "$stage/licenses"
+  local extra_text
+  for extra_text in "${EXTRA_LICENSE_FILES[@]}"; do
+    [ "$extra_text" = "$missing" ] && continue
+    cp "$ROOT/$extra_text" "$stage/$extra_text"
+    if [ "$extra_text" = "$tamper" ]; then printf '\n[tampered by release-selfcheck]\n' >> "$stage/$extra_text"; fi
+    names+=("$extra_text")
+  done
   if [ -n "$extra" ]; then printf 'unexpected file\n' > "$stage/$extra"; names+=("$extra"); fi
   if [ -n "$rom" ]; then printf 'not a real ROM\n' > "$stage/$rom"; names+=("$rom"); fi
   py_zip "$zip" "$stage" "${names[@]}"
@@ -314,6 +324,14 @@ EOF
     if [ "$text" = "$tamper" ]; then printf '\n[tampered by release-selfcheck]\n' >> "$stage/$text"; fi
     names+=("$text")
   done
+  mkdir -p "$stage/licenses"
+  local extra_text
+  for extra_text in "${EXTRA_LICENSE_FILES[@]}"; do
+    [ "$extra_text" = "$missing" ] && continue
+    cp "$ROOT/$extra_text" "$stage/$extra_text"
+    if [ "$extra_text" = "$tamper" ]; then printf '\n[tampered by release-selfcheck]\n' >> "$stage/$extra_text"; fi
+    names+=("$extra_text")
+  done
   if [ -n "$extra" ]; then printf 'unexpected file\n' > "$stage/$extra"; names+=("$extra"); fi
   if [ -n "$rom" ]; then printf 'not a real ROM\n' > "$stage/$rom"; names+=("$rom"); fi
   py_zip "$zip" "$stage" "${names[@]}"
@@ -351,9 +369,12 @@ make_linux_stage() {
   cp "$ROOT/LICENSE" "$root/LICENSE"
   cp "$ROOT/NOTICE" "$root/NOTICE"
   cp "$ROOT/THIRD_PARTY.md" "$root/THIRD_PARTY.md"
+  cp "$ROOT/THIRD_PARTY_LICENSES.md" "$root/THIRD_PARTY_LICENSES.md"
   cp "$ROOT/LICENSE" "$root/licenses/LICENSE"
   cp "$ROOT/NOTICE" "$root/licenses/NOTICE"
   cp "$ROOT/THIRD_PARTY.md" "$root/licenses/THIRD_PARTY.md"
+  cp "$ROOT/THIRD_PARTY_LICENSES.md" "$root/licenses/THIRD_PARTY_LICENSES.md"
+  cp "$ROOT/licenses/Apache-2.0.txt" "$root/licenses/Apache-2.0.txt"
   printf 'synthetic ROM-free shell template IPA for release-selfcheck\n' > "$root/Shell/3ds2apple-shell.ipa"
   ipa_sha="$(hash_file "$root/Shell/3ds2apple-shell.ipa")"
   ipa_bytes="$(file_bytes "$root/Shell/3ds2apple-shell.ipa")"
@@ -448,6 +469,14 @@ W_BAD="$CASE_DIR/windows-bad-digest.zip"
 make_windows_zip "$W_BAD" "" THIRD_PARTY.md
 run_verify_case "windows altered THIRD_PARTY.md -> FAIL" fail "differs from the repository file" --windows-zip "$W_BAD"
 
+W_MISSING_NEW="$CASE_DIR/windows-missing-third-party-licenses.zip"
+make_windows_zip "$W_MISSING_NEW" THIRD_PARTY_LICENSES.md
+run_verify_case "windows missing THIRD_PARTY_LICENSES.md -> FAIL" fail "missing licence text THIRD_PARTY_LICENSES.md" --windows-zip "$W_MISSING_NEW"
+
+W_MISSING_APACHE="$CASE_DIR/windows-missing-apache.zip"
+make_windows_zip "$W_MISSING_APACHE" "licenses/Apache-2.0.txt"
+run_verify_case "windows missing licenses/Apache-2.0.txt -> FAIL" fail "missing licence file licenses/Apache-2.0.txt" --windows-zip "$W_MISSING_APACHE"
+
 W_EXTRA="$CASE_DIR/windows-extra-file.zip"
 make_windows_zip "$W_EXTRA" "" "" EXTRA.txt
 run_verify_case "windows extra file -> FAIL" fail "expected exactly 3ds2apple-launcher.exe" --windows-zip "$W_EXTRA"
@@ -490,6 +519,14 @@ M_BAD="$CASE_DIR/macos-bad-digest.zip"
 make_macos_zip "$M_BAD" "" NOTICE
 run_verify_case "macOS altered NOTICE -> FAIL" fail "differs from the repository file" --macos-zip "$M_BAD"
 
+M_MISSING_NEW="$CASE_DIR/macos-missing-third-party-licenses.zip"
+make_macos_zip "$M_MISSING_NEW" THIRD_PARTY_LICENSES.md
+run_verify_case "macOS missing THIRD_PARTY_LICENSES.md -> FAIL" fail "missing licence text THIRD_PARTY_LICENSES.md" --macos-zip "$M_MISSING_NEW"
+
+M_MISSING_APACHE="$CASE_DIR/macos-missing-apache.zip"
+make_macos_zip "$M_MISSING_APACHE" "licenses/Apache-2.0.txt"
+run_verify_case "macOS missing licenses/Apache-2.0.txt -> FAIL" fail "missing licence file licenses/Apache-2.0.txt" --macos-zip "$M_MISSING_APACHE"
+
 M_EXTRA="$CASE_DIR/macos-extra-root.zip"
 make_macos_zip "$M_EXTRA" "" "" UNEXPECTED.txt
 run_verify_case "macOS extra top-level file -> FAIL" fail "expected exactly 3ds2apple-launcher.app" --macos-zip "$M_EXTRA"
@@ -502,7 +539,7 @@ echo
 echo "[4/7] Linux tar.gz: complete package passes and matches the shell manifest"
 L_COMPLETE="$CASE_DIR/3ds2apple-0.1.0-linux-x86_64.tar.gz"
 make_linux_tar "$L_COMPLETE"
-run_verify_case "linux tar complete -> PASS" pass "all 23 required payload files are present" --linux-tar "$L_COMPLETE"
+run_verify_case "linux tar complete -> PASS" pass "all 26 required payload files are present" --linux-tar "$L_COMPLETE"
 run_verify_case "linux tar complete with the expected release version -> PASS" pass "shell manifest version is the release version 0.1.0" \
   --linux-tar "$L_COMPLETE" --expect-package-version 0.1.0
 run_verify_case "linux launcher embeds the expected version -> PASS" pass "the launcher binary embeds launcher version 0.1.0" \
@@ -549,6 +586,24 @@ rm -f "$L_STAGE/$LINUX_TOP_DIR/licenses/THIRD_PARTY.md"
 py_tar "$CASE_DIR/linux-missing-licenses-third-party.tar.gz" "$L_STAGE"
 run_verify_case "linux missing licenses/THIRD_PARTY.md -> FAIL" fail "missing required file: licenses/THIRD_PARTY.md" \
   --linux-tar "$CASE_DIR/linux-missing-licenses-third-party.tar.gz"
+
+L_STAGE="$(new_linux_stage linux-missing-licenses-third-party-licenses)"
+rm -f "$L_STAGE/$LINUX_TOP_DIR/licenses/THIRD_PARTY_LICENSES.md"
+py_tar "$CASE_DIR/linux-missing-licenses-third-party-licenses.tar.gz" "$L_STAGE"
+run_verify_case "linux missing licenses/THIRD_PARTY_LICENSES.md -> FAIL" fail "missing required file: licenses/THIRD_PARTY_LICENSES.md" \
+  --linux-tar "$CASE_DIR/linux-missing-licenses-third-party-licenses.tar.gz"
+
+L_STAGE="$(new_linux_stage linux-missing-apache-license)"
+rm -f "$L_STAGE/$LINUX_TOP_DIR/licenses/Apache-2.0.txt"
+py_tar "$CASE_DIR/linux-missing-apache-license.tar.gz" "$L_STAGE"
+run_verify_case "linux missing licenses/Apache-2.0.txt -> FAIL" fail "missing required file: licenses/Apache-2.0.txt" \
+  --linux-tar "$CASE_DIR/linux-missing-apache-license.tar.gz"
+
+L_STAGE="$(new_linux_stage linux-tampered-apache-license)"
+printf '\n[tampered by release-selfcheck]\n' >> "$L_STAGE/$LINUX_TOP_DIR/licenses/Apache-2.0.txt"
+py_tar "$CASE_DIR/linux-tampered-apache-license.tar.gz" "$L_STAGE"
+run_verify_case "linux tampered licenses/Apache-2.0.txt -> FAIL" fail "licenses/Apache-2.0.txt sha256 .* differs from the repository file" \
+  --linux-tar "$CASE_DIR/linux-tampered-apache-license.tar.gz"
 
 L_STAGE="$(new_linux_stage linux-missing-shell-manifest)"
 rm -f "$L_STAGE/$LINUX_TOP_DIR/Shell/manifest.json"

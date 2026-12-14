@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스: Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="라이선스: GPL-3.0-or-later"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-brightgreen" alt="최신 릴리스: v0.6.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
@@ -44,7 +44,7 @@
 </p>
 
 > [!NOTE]
-> 3ds2apple은 무료 오픈 소스 소프트웨어(Apache-2.0)입니다. 런처와 iOS 앱에는 게임, 키, BIOS가 포함되지 않습니다. 직접 소유하고 직접 덤프한 복호화 ROM으로 자신의 게임 라이브러리를 구축하세요.
+> 3ds2apple은 무료 오픈 소스 소프트웨어입니다(0.6.1부터 GPL-3.0-or-later, 0.6.0과 그 이전은 Apache-2.0). 런처와 iOS 앱에는 게임, 키, BIOS가 포함되지 않습니다. 직접 소유하고 직접 덤프한 복호화 ROM으로 자신의 게임 라이브러리를 구축하세요.
 
 ## 30초 요약
 
@@ -377,7 +377,7 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 | **이슈** | <https://github.com/HFYKratos/3ds2apple/issues> |
 | **Discussions** | <https://github.com/HFYKratos/3ds2apple/discussions> |
 | **기여** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **라이선스** | [Apache-2.0](LICENSE) |
+| **라이선스** | [GPL-3.0-or-later](LICENSE) (0.6.0과 그 이전: Apache-2.0) |
 
 ## 지원 플랫폼
 
@@ -409,7 +409,7 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 ### Linux 런처
 
-1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest)에서 `3ds2apple-<version>-linux-x86_64.tar.gz`를 내려받아 쓰기 가능한 폴더에 압축을 풉니다. 패키지는 자체 완결형(런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux/devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.7), 라이선스 문서 3종)이며 X11 또는 Wayland가 있는 x86_64 Linux 데스크톱이 필요합니다.
+1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest)에서 `3ds2apple-<version>-linux-x86_64.tar.gz`를 내려받아 쓰기 가능한 폴더에 압축을 풉니다. 패키지는 자체 완결형(런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux/devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.7), 라이선스 문서: LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md, (0.6.1부터) licenses/Apache-2.0.txt)이며 X11 또는 Wayland가 있는 x86_64 Linux 데스크톱이 필요합니다.
 2. `usbmuxd`를 설치·실행하고 iPhone/iPad를 USB로 연결해 잠금 해제 후 '신뢰'를 탭합니다. 런처는 내장 `devpush`로 기기에 접속합니다(읽기 전용 `usbmuxd` 소켓은 `THREEDS2APPLE_USBMUXD_SOCKET`로 재정의 가능).
 3. 직접 덤프한 복호화 ROM을 **가져오기**하고 로컬에서 GamePack을 빌드합니다——내장 3dsrecomp + LLVM/LLD 23.1.7 툴체인이 Linux에서 동작합니다. Windows/macOS에서 빌드한 **빌드 완료 패키지**(`.32a`)를 가져와 그 GamePack과 빌드 캐시를 재사용할 수도 있습니다.
 4. **설정 → Sign in with plumesign**을 열고 표시되는 터미널에서 Apple ID로 로그인합니다(비밀번호와 2FA는 그 터미널과 plumesign 자체 저장소에만 남고 런처는 보거나 기록하지 않습니다). 게임을 선택해 **배포**를 누르면 런처가 GamePack을 컴파일하고 ROM 없는 IPA를 구성하며 내장 plumesign으로 서명·덮어 설치한 뒤 `devpush`로 게임 데이터를 푸시합니다.
@@ -427,11 +427,11 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 공개 빌드는 [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases)에만 게시됩니다. 각 릴리스는 세 가지 플랫폼 패키지를 제공합니다.
 
-- `3ds2apple-<version>-windows-x64.zip` — Windows 10/11 런처: 자체 완결형 `3ds2apple-launcher.exe`와 `LICENSE`, `NOTICE`, `THIRD_PARTY.md`.
-- `3ds2apple-<version>-macos-universal.zip` — macOS 13+ 런처: `3ds2apple-launcher.app`(Intel + Apple 실리콘)와 세 라이선스 문서.
-- `3ds2apple-<version>-linux-x86_64.tar.gz` — Linux x86_64 런처: 자체 완결형 런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux, devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.7), 런처 폴더 안의 세 라이선스 문서.
+- `3ds2apple-<version>-windows-x64.zip` — Windows 10/11 런처: 자체 완결형 `3ds2apple-launcher.exe`와 `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, 그리고(0.6.1부터) `THIRD_PARTY_LICENSES.md`와 `licenses/Apache-2.0.txt`.
+- `3ds2apple-<version>-macos-universal.zip` — macOS 13+ 런처: `3ds2apple-launcher.app`(Intel + Apple 실리콘)와 `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, 그리고(0.6.1부터) `THIRD_PARTY_LICENSES.md`와 `licenses/Apache-2.0.txt`.
+- `3ds2apple-<version>-linux-x86_64.tar.gz` — Linux x86_64 런처: 자체 완결형 런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux, devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.7), 런처 폴더 안과 `licenses/` 아래의 라이선스 문서(0.6.1부터 `THIRD_PARTY_LICENSES.md`와 `licenses/Apache-2.0.txt` 포함).
 
-0.1.1부터 Windows/macOS zip은 루트에, Linux tar는 런처 폴더 안에 이 세 라이선스 문서를 저장소의 사본과 바이트 단위로 동일하게 포함하므로 다운로드한 패키지가 자체 완결적입니다. 이들은 별도 릴리스 자산으로 게시되지 않으며, [THIRD_PARTY.md](THIRD_PARTY.md)에 나열된 GPL 프로젝트는 계속 읽기 전용 참조입니다. GPL 코드나 텍스트는 패키징되지 않습니다. 0.1.0 패키지는 이보다 앞선 것으로 저장소 사본에 의존합니다. ROM이 없는 셸 템플릿은 모든 런처에 내장되어 있으며 별도 다운로드가 아닙니다. GitHub는 모든 릴리스 자산의 SHA-256 다이제스트를 표시하며, 게임 데이터는 절대 첨부되지 않습니다.
+0.1.1부터 Windows/macOS zip은 루트에, Linux tar는 런처 폴더 안에 라이선스 문서를 저장소의 사본과 바이트 단위로 동일하게 포함하므로 다운로드한 패키지가 자체 완결적입니다. 이들은 별도 릴리스 자산으로 게시되지 않습니다. 0.6.1부터 각 패키지는 `THIRD_PARTY_LICENSES.md`와 `licenses/Apache-2.0.txt`도 포함하며, `LICENSE`는 GPL-3.0-or-later 텍스트입니다. 0.6.1부터 NWM_UDS 계층은 Azahar/Citra 코드를 GPL-3.0-or-later로 번역한 것이며, 저작권·수정 기록은 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 있고, 완전한 대응 소스는 해당 릴리스 태그의 이 저장소입니다. 0.1.0 패키지는 이보다 앞선 것으로 저장소 사본에 의존합니다. ROM이 없는 셸 템플릿은 모든 런처에 내장되어 있으며 별도 다운로드가 아닙니다. GitHub는 모든 릴리스 자산의 SHA-256 다이제스트를 표시하며, 게임 데이터는 절대 첨부되지 않습니다.
 
 ## 소스에서 빌드
 
@@ -496,7 +496,7 @@ builder/           3ds2apple-pack: ROM 가져오기, SMDH 메타데이터, 패�
 tools/devpush/     기기 브리지: usbmuxd/house_arrest/AFC 푸시, 설치 검증
 tools/winbuild/    Apple SDK가 필요 없는 LLVM/LLD GamePack 크로스 빌드 도구
 scripts/           빌드, 패키징, 릴리스, 자체 점검 스크립트
-licenses/          타사 라이선스 텍스트(Impactor MIT, apple-codesign MPL-2.0)
+licenses/          타사 라이선스 텍스트(Impactor MIT, apple-codesign MPL-2.0)와 과거 Apache-2.0 텍스트
 ```
 
 ## 솔직한 한계
@@ -538,15 +538,15 @@ Mac과 iPhone/iPad가 있는 테스터를 특히 환영합니다. [macOS 실제 
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 기여 규칙, 문제 보고, 릴리스 정책.
 - [이슈 템플릿](.github/ISSUE_TEMPLATE) — 호환성 보고와 macOS 실제 기기 승인 체크리스트.
-- [LICENSE](LICENSE) — Apache-2.0.
-- [THIRD_PARTY.md](THIRD_PARTY.md)와 [NOTICE](NOTICE) — 타사 컴포넌트와 법적 고지.
+- [LICENSE](LICENSE) — GPL-3.0-or-later(0.6.1부터). 0.6.0과 그 이전은 Apache-2.0이며 텍스트는 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)에 보존되어 있습니다.
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), [THIRD_PARTY.md](THIRD_PARTY.md)와 [NOTICE](NOTICE) — GPLv3 컴플라이언스 기록, 타사 컴포넌트와 법적 고지.
 
 ## 감사의 글
 
-3ds2apple은 오픈 소스 작업 위에 서 있습니다. **Zakuro**(MIT, HLE 런타임과 PICA200 렌더러), **3dsrecomp**(MIT, 정적 리컴파일러), **MoltenVK**(Apache-2.0, Metal 위의 Vulkan), **Impactor**(MIT)와 **apple-codesign**(MPL-2.0, Windows에서의 서명), **pocket-native**(MIT, iOS 네이티브 이식 참고), 그리고 LLVM 프로젝트의 컴파일 툴체인에 감사합니다. 실제 기기에서 빌드를 테스트해 준 모든 분께도 감사합니다.
+3ds2apple은 오픈 소스 작업 위에 서 있습니다. **Zakuro**(MIT, HLE 런타임과 PICA200 렌더러), **3dsrecomp**(MIT, 정적 리컴파일러), **MoltenVK**(Apache-2.0, Metal 위의 Vulkan), **Impactor**(MIT)와 **apple-codesign**(MPL-2.0, Windows에서의 서명), **pocket-native**(MIT, iOS 네이티브 이식 참고), **Azahar Emulator**(GPL-3.0-or-later)와 **Citra Emulator Project**(0.6.1부터 해당 NWM_UDS 구현을 번역), 그리고 LLVM 프로젝트의 컴파일 툴체인에 감사합니다. 실제 기기에서 빌드를 테스트해 준 모든 분께도 감사합니다.
 
 ## 라이선스와 법적 고지
 
-3ds2apple은 **Apache-2.0**으로 라이선스됩니다([LICENSE](LICENSE) 참고). Nintendo ROM, 복호화 키, BIOS, 시스템 파일, 게임 에셋, 게임플레이 스크린샷을 포함하지 않으며 ROM 다운로드나 불법 복제 지원도 제공하지 않습니다. 법적으로 소유하고 직접 덤프한 게임만 사용하세요. 3ds2apple은 Nintendo 또는 Apple과 제휴하거나 후원·승인받지 않았습니다.
+3ds2apple은 0.6.1부터 **GPL-3.0-or-later**로 라이선스됩니다([LICENSE](LICENSE) 참고). **0.6.0과 그 이전은 Apache-2.0**이며, 원래 라이선스는 불변 태그와 릴리스 자산에 남아 있고 Apache-2.0 텍스트는 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)에 보존되어 있습니다. Nintendo ROM, 복호화 키, BIOS, 시스템 파일, 게임 에셋, 게임플레이 스크린샷을 포함하지 않으며 ROM 다운로드나 불법 복제 지원도 제공하지 않습니다. 법적으로 소유하고 직접 덤프한 게임만 사용하세요. 3ds2apple은 Nintendo 또는 Apple과 제휴하거나 후원·승인받지 않았습니다.
 
-타사 컴포넌트와 라이선스는 [THIRD_PARTY.md](THIRD_PARTY.md)와 [NOTICE](NOTICE)에 나열되어 있습니다. Windows 런처는 공식 Impactor v2.7.3 + plumesign 릴리스 파일을 수정 없이 포함하며(MIT. 내장된 apple-codesign 0.29.0은 MPL-2.0) 라이선스 텍스트를 [licenses/impactor](licenses/impactor)에 보관합니다. macOS 런처는 대신 Xcode로 서명하고 Impactor를 포함하지 않습니다. iOS 셸 템플릿과 macOS 런처는 수정되지 않은 MoltenVK 1.4.2 프레임워크(Apache-2.0)를 내장합니다. GPL 프로젝트는 아키텍처 참고용으로만 읽으며 GPL 코드나 텍스트를 이 저장소에 복사하거나 패키지에 포함하지 않습니다.
+타사 컴포넌트와 라이선스는 [THIRD_PARTY.md](THIRD_PARTY.md), [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), [NOTICE](NOTICE)에 나열되어 있습니다. Windows 런처는 공식 Impactor v2.7.3 + plumesign 릴리스 파일을 수정 없이 포함하며(MIT. 내장된 apple-codesign 0.29.0은 MPL-2.0) 라이선스 텍스트를 [licenses/impactor](licenses/impactor)에 보관합니다. macOS 런처는 대신 Xcode로 서명하고 Impactor를 포함하지 않습니다. iOS 셸 템플릿과 macOS 런처는 수정되지 않은 MoltenVK 1.4.2 프레임워크(Apache-2.0)를 내장하며, 그 라이선스 텍스트는 모든 릴리스 패키지에 포함됩니다. 0.6.1부터 NWM_UDS 계층은 Azahar/Citra 코드를 GPL-3.0-or-later로 번역하며, 저작권·수정·대응 소스 기록은 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 있습니다.

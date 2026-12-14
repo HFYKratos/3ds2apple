@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License: GPL-3.0-or-later"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-brightgreen" alt="Latest release: v0.6.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub downloads"></a>
@@ -41,7 +41,7 @@
 </p>
 
 > [!NOTE]
-> 3ds2apple is free and open source (Apache-2.0). The launchers and the iOS app ship no games, keys or BIOS: you build your own library from decrypted ROMs that you own and dump yourself.
+> 3ds2apple is free and open source (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). The launchers and the iOS app ship no games, keys or BIOS: you build your own library from decrypted ROMs that you own and dump yourself.
 
 ## 30-second explainer
 
@@ -374,7 +374,7 @@ Yes, if you dumped and decrypted the tag yourself. The in-game menu's **Amiibo**
 | **Issues** | <https://github.com/HFYKratos/3ds2apple/issues> |
 | **Discussions** | <https://github.com/HFYKratos/3ds2apple/discussions> |
 | **Contributing** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **License** | [Apache-2.0](LICENSE) |
+| **License** | [GPL-3.0-or-later](LICENSE) (0.6.0 and earlier: Apache-2.0) |
 
 ## Platform support
 
@@ -406,7 +406,7 @@ Yes, if you dumped and decrypted the tag yourself. The in-game menu's **Amiibo**
 
 ### Linux launcher
 
-1. Download `3ds2apple-<version>-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) and extract it into a writable folder. The package is self-contained (launcher, pinned ROM-free shell template, bundled plumesign-linux/devpush, the local AOT toolchain — 3dsrecomp + clang/LLD 23.1.7 — and the three licence texts); it needs an x86_64 Linux desktop with X11 or Wayland.
+1. Download `3ds2apple-<version>-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) and extract it into a writable folder. The package is self-contained (launcher, pinned ROM-free shell template, bundled plumesign-linux/devpush, the local AOT toolchain — 3dsrecomp + clang/LLD 23.1.7 — and the licence texts: LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md and licenses/Apache-2.0.txt from 0.6.1); it needs an x86_64 Linux desktop with X11 or Wayland.
 2. Install and start `usbmuxd`, connect the iPhone/iPad by USB, unlock it and tap Trust. The launcher reaches the device through its bundled `devpush` build (the read-only `usbmuxd` socket can be overridden with `THREEDS2APPLE_USBMUXD_SOCKET`).
 3. **Import** your own decrypted ROM and build its GamePack locally — the bundled 3dsrecomp + LLVM/LLD 23.1.7 toolchain runs on Linux. Alternatively import a **Finished build package** (`.32a`) built on Windows/macOS; a matching package's GamePack and build cache are reused without recompiling.
 4. Open **Settings → Sign in with plumesign** and sign in to your Apple ID in the terminal it opens (password and 2FA stay in that terminal and in plumesign's own store; the launcher never sees or logs them). Select the game and press **Deploy**: the launcher compiles the GamePack, composes a ROM-free IPA, signs and overwrite-installs it with the bundled plumesign, then pushes the game data through `devpush`.
@@ -424,11 +424,11 @@ Yes, if you dumped and decrypted the tag yourself. The in-game menu's **Amiibo**
 
 Public builds are published on [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases). Each release carries three platform packages:
 
-- `3ds2apple-<version>-windows-x64.zip` — Windows 10/11 launcher: the self-contained `3ds2apple-launcher.exe` plus `LICENSE`, `NOTICE` and `THIRD_PARTY.md`.
-- `3ds2apple-<version>-macos-universal.zip` — macOS 13+ launcher: `3ds2apple-launcher.app` (Intel + Apple silicon) plus `LICENSE`, `NOTICE` and `THIRD_PARTY.md`.
-- `3ds2apple-<version>-linux-x86_64.tar.gz` — Linux x86_64 launcher: the self-contained launcher, the pinned ROM-free shell template, the bundled plumesign-linux and devpush builds, the local AOT toolchain (3dsrecomp + clang/LLD 23.1.7) and the three licence texts inside the launcher folder.
+- `3ds2apple-<version>-windows-x64.zip` — Windows 10/11 launcher: the self-contained `3ds2apple-launcher.exe` plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md` and (from 0.6.1) `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`.
+- `3ds2apple-<version>-macos-universal.zip` — macOS 13+ launcher: `3ds2apple-launcher.app` (Intel + Apple silicon) plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md` and (from 0.6.1) `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`.
+- `3ds2apple-<version>-linux-x86_64.tar.gz` — Linux x86_64 launcher: the self-contained launcher, the pinned ROM-free shell template, the bundled plumesign-linux and devpush builds, the local AOT toolchain (3dsrecomp + clang/LLD 23.1.7) and the licence texts inside the launcher folder and under `licenses/` (from 0.6.1 also `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`).
 
-From 0.1.1 on the Windows/macOS zips carry those three license texts at their root and the Linux tar carries them inside the launcher folder, byte-identical to the copies in this repository, so a downloaded package is self-contained. They are not published as separate release assets, and the GPL projects listed in [THIRD_PARTY.md](THIRD_PARTY.md) remain read-only references — no GPL code or text is packaged. The 0.1.0 packages predate this and rely on the repository copies. The ROM-free shell template is embedded in all launchers and is not a separate download. GitHub shows the SHA-256 digest of every release asset; no game data is ever attached.
+From 0.1.1 on the Windows/macOS zips carry the licence texts at their root and the Linux tar carries them inside the launcher folder, byte-identical to the copies in this repository, so a downloaded package is self-contained. From 0.6.1 on, every package also carries `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`, and `LICENSE` is the GPL-3.0-or-later text. They are not published as separate release assets. From 0.6.1 the NWM_UDS layer is a GPL-3.0-or-later translation of Azahar/Citra code, with attribution and modification notices in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); the complete corresponding source is this repository at the matching release tag. The 0.1.0 packages predate this and rely on the repository copies. The ROM-free shell template is embedded in all launchers and is not a separate download. GitHub shows the SHA-256 digest of every release asset; no game data is ever attached.
 
 ## Build from source
 
@@ -493,7 +493,7 @@ builder/           3ds2apple-pack: ROM import, SMDH metadata, packages, GameCata
 tools/devpush/     device bridge: usbmuxd/house_arrest/AFC push, install verification
 tools/winbuild/    Apple-SDK-free LLVM/LLD GamePack cross-build tooling
 scripts/           build, package, release and self-check scripts
-licenses/          third-party license texts (Impactor MIT, apple-codesign MPL-2.0)
+licenses/          third-party license texts (Impactor MIT, apple-codesign MPL-2.0) and the historical Apache-2.0 text
 ```
 
 ## Honest boundaries
@@ -535,15 +535,15 @@ Testers with a Mac and an iPhone/iPad are especially useful: the [macOS acceptan
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contribution rules, issue reports and the release policy.
 - [Issue templates](.github/ISSUE_TEMPLATE) — compatibility reports and the macOS real-device acceptance checklist.
-- [LICENSE](LICENSE) — Apache-2.0.
-- [THIRD_PARTY.md](THIRD_PARTY.md) and [NOTICE](NOTICE) — third-party components and legal notices.
+- [LICENSE](LICENSE) — GPL-3.0-or-later (0.6.1 and later); 0.6.0 and earlier were Apache-2.0, text preserved at [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), [THIRD_PARTY.md](THIRD_PARTY.md) and [NOTICE](NOTICE) — GPLv3 compliance record, third-party components and legal notices.
 
 ## Thanks
 
-3ds2apple stands on open-source work: **Zakuro** (MIT) for the HLE runtime and PICA200 renderer, **3dsrecomp** (MIT) for the static recompiler, **MoltenVK** (Apache-2.0) for Vulkan on Metal, **Impactor** (MIT) and **apple-codesign** (MPL-2.0) for signing from Windows, **pocket-native** (MIT) for the iOS native-port reference, and the LLVM project for the compile toolchain. Thanks also to everyone testing builds on real hardware.
+3ds2apple stands on open-source work: **Zakuro** (MIT) for the HLE runtime and PICA200 renderer, **3dsrecomp** (MIT) for the static recompiler, **MoltenVK** (Apache-2.0) for Vulkan on Metal, **Impactor** (MIT) and **apple-codesign** (MPL-2.0) for signing from Windows, **pocket-native** (MIT) for the iOS native-port reference, the **Azahar Emulator** (GPL-3.0-or-later) and **Citra Emulator Project** for the NWM_UDS implementation translated from 0.6.1, and the LLVM project for the compile toolchain. Thanks also to everyone testing builds on real hardware.
 
 ## License and legal
 
-3ds2apple is licensed under **Apache-2.0** (see [LICENSE](LICENSE)). It ships no Nintendo ROMs, decryption keys, BIOS, system files, game assets or gameplay screenshots, and provides no ROM download or piracy support. Only use games that you legally own and dump yourself. 3ds2apple is not affiliated with, sponsored or endorsed by Nintendo or Apple.
+3ds2apple is licensed under **GPL-3.0-or-later** from 0.6.1 (see [LICENSE](LICENSE)). Releases **0.6.0 and earlier were Apache-2.0**: their original licence stays in the immutable tags and release assets, and the Apache-2.0 text is preserved at [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt). 3ds2apple ships no Nintendo ROMs, decryption keys, BIOS, system files, game assets or gameplay screenshots, and provides no ROM download or piracy support. Only use games that you legally own and dump yourself. 3ds2apple is not affiliated with, sponsored or endorsed by Nintendo or Apple.
 
-Third-party components and licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md) and [NOTICE](NOTICE). The Windows launcher bundles the official Impactor v2.7.3 + plumesign release files unmodified (MIT; the embedded apple-codesign 0.29.0 is MPL-2.0) and keeps the license texts in [licenses/impactor](licenses/impactor); the macOS launcher signs through Xcode instead and does not bundle Impactor. The iOS shell template and the macOS launcher embed the unmodified MoltenVK 1.4.2 framework (Apache-2.0). GPL projects are read as architecture references only — no GPL code or text is copied into this repository or packaged with it.
+Third-party components and licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md), [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and [NOTICE](NOTICE). The Windows launcher bundles the official Impactor v2.7.3 + plumesign release files unmodified (MIT; the embedded apple-codesign 0.29.0 is MPL-2.0) and keeps the license texts in [licenses/impactor](licenses/impactor); the macOS launcher signs through Xcode instead and does not bundle Impactor. The iOS shell template and the macOS launcher embed the unmodified MoltenVK 1.4.2 framework (Apache-2.0), whose licence text ships in every package. From 0.6.1, the NWM_UDS layer translates Azahar/Citra code under GPL-3.0-or-later with the copyright, modification and corresponding-source record in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

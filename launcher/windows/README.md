@@ -625,12 +625,14 @@ shell template IPA + manifest, and writes SHA256SUMS.
 ## Single-file one-exe distribution (task-28)
 
 The shipped Windows package is a ZIP containing `3ds2apple-launcher.exe`
-(self-contained .NET single-file) plus `LICENSE`, `NOTICE` and `THIRD_PARTY.md` at
-the ZIP root, byte-identical to the repository files and enforced by
+(self-contained .NET single-file) plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
+`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt` at the ZIP root,
+byte-identical to the repository files and enforced by
 `scripts/release/verify-release.sh`. Release builds embed the
 ROM-free shell IPA + manifest, the pinned official Impactor/plumesign + licence texts,
 `Bin/3ds2apple-pack.exe`, `Bin/devpush.exe` and
-LICENSE/NOTICE/THIRD_PARTY as resources; on first run they are extracted to
+LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt as
+resources; on first run they are extracted to
 `%LOCALAPPDATA%\3ds2apple\distribution\<version>\` and every tool/service resolves from
 there. `THREEDS2APPLE_DIST` and the multi-file layout still work for development.
 
@@ -638,7 +640,7 @@ there. `THREEDS2APPLE_DIST` and the multi-file layout still work for development
     # and Bin/*.exe first (see shell/README.md, tools/fetch-impactor.sh)
     launcher/windows/tools/prepare-dist-singlefile.sh    # output defaults to out/launchers/
     # Windows twin: powershell -ExecutionPolicy Bypass -File tools/prepare-dist-singlefile.ps1
-    unzip -l dist/3ds2apple-windows-single-<version>.zip   # exe + LICENSE + NOTICE + THIRD_PARTY.md
+    unzip -l dist/3ds2apple-windows-single-<version>.zip   # exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt
     # clean-folder check: copy only the exe into an empty folder and run --self-test
 
 Staged payload inputs are git-ignored (`Bin/`, `shell/*.ipa`, `shell/manifest.json`,

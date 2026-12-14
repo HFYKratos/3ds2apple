@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="许可证：GPL-3.0-or-later"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-brightgreen" alt="最新版本：v0.6.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
@@ -41,7 +41,7 @@
 </p>
 
 > [!NOTE]
-> 3ds2apple 是免费开源软件（Apache-2.0）。启动器与 iOS App 不附带任何游戏、密钥或 BIOS：请用你合法拥有并自行导出的已解密 ROM 构建自己的游戏库。
+> 3ds2apple 是免费开源软件（0.6.1 起为 GPL-3.0-or-later；0.6.0 及以前为 Apache-2.0）。启动器与 iOS App 不附带任何游戏、密钥或 BIOS：请用你合法拥有并自行导出的已解密 ROM 构建自己的游戏库。
 
 ## 30 秒说明
 
@@ -375,7 +375,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 | **问题反馈** | <https://github.com/HFYKratos/3ds2apple/issues> |
 | **讨论** | <https://github.com/HFYKratos/3ds2apple/discussions> |
 | **参与贡献** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **许可证** | [Apache-2.0](LICENSE) |
+| **许可证** | [GPL-3.0-or-later](LICENSE)（0.6.0 及以前：Apache-2.0） |
 
 ## 平台支持
 
@@ -407,7 +407,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### Linux 启动器
 
-1. 从 [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) 下载 `3ds2apple-<version>-linux-x86_64.tar.gz`，解压到可写目录。包是自包含的（启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux/devpush、本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7）与三份许可证文本），需要带 X11 或 Wayland 的 x86_64 Linux 桌面。
+1. 从 [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) 下载 `3ds2apple-<version>-linux-x86_64.tar.gz`，解压到可写目录。包是自包含的（启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux/devpush、本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7）与许可证文本：LICENSE、NOTICE、THIRD_PARTY.md、THIRD_PARTY_LICENSES.md 及（0.6.1 起）licenses/Apache-2.0.txt），需要带 X11 或 Wayland 的 x86_64 Linux 桌面。
 2. 安装并启动 `usbmuxd`，用 USB 连接 iPhone/iPad，解锁并点「信任」。启动器通过内置的 `devpush` 访问设备（只读的 `usbmuxd` socket 可用 `THREEDS2APPLE_USBMUXD_SOCKET` 覆盖）。
 3. **导入**你自有的已解密 ROM 并在本地构建 GamePack——载荷内置的 3dsrecomp + LLVM/LLD 23.1.7 工具链可在 Linux 上直接编译。也可导入在 Windows/macOS 上构建的**已完成构建包**（`.32a`）：匹配包的 GamePack 与构建缓存会被直接复用，不会重新编译。
 4. 打开 **设置 → Sign in with plumesign**，在它打开的终端里登录你的 Apple ID（密码与 2FA 只留在该终端和 plumesign 自己的存储中，启动器不会看到也不会记录）。选中游戏并点 **部署**：启动器编译 GamePack、合成不含 ROM 的 IPA，用内置 plumesign 签名并覆盖安装，再通过 `devpush` 推送游戏数据。
@@ -425,11 +425,11 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 公开发布只走 [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases)。每次发布提供三个平台包：
 
-- `3ds2apple-<version>-windows-x64.zip` —— Windows 10/11 启动器：自包含的 `3ds2apple-launcher.exe`，外加 `LICENSE`、`NOTICE` 和 `THIRD_PARTY.md`。
-- `3ds2apple-<version>-macos-universal.zip` —— macOS 13+ 启动器：`3ds2apple-launcher.app`（Intel + Apple 芯片），外加 `LICENSE`、`NOTICE` 和 `THIRD_PARTY.md`。
-- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 启动器：自包含启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux、devpush 与本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7），以及放在启动器目录内的三份许可证文本。
+- `3ds2apple-<version>-windows-x64.zip` —— Windows 10/11 启动器：自包含的 `3ds2apple-launcher.exe`，外加 `LICENSE`、`NOTICE`、`THIRD_PARTY.md`，以及（0.6.1 起）`THIRD_PARTY_LICENSES.md` 与 `licenses/Apache-2.0.txt`。
+- `3ds2apple-<version>-macos-universal.zip` —— macOS 13+ 启动器：`3ds2apple-launcher.app`（Intel + Apple 芯片），外加 `LICENSE`、`NOTICE`、`THIRD_PARTY.md`，以及（0.6.1 起）`THIRD_PARTY_LICENSES.md` 与 `licenses/Apache-2.0.txt`。
+- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 启动器：自包含启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux、devpush 与本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7），以及放在启动器目录内与 `licenses/` 下的许可证文本（0.6.1 起另含 `THIRD_PARTY_LICENSES.md` 与 `licenses/Apache-2.0.txt`）。
 
-从 0.1.1 起，Windows/macOS 的 zip 在根级带有这三份许可文本，Linux tar 则放在启动器目录内，均与仓库根文件逐字节一致，下载的包因此自包含；它们不作为单独的 Release 资产发布。[THIRD_PARTY.md](THIRD_PARTY.md) 里列出的 GPL 项目仍然只是只读参考——不打包任何 GPL 代码或文本。0.1.0 的包早于此项，依赖仓库内的副本。不含 ROM 的壳模板已内嵌在所有启动器中，无需单独下载。GitHub 会显示每个发布资产的 SHA-256 digest；发布中不含任何游戏数据。
+从 0.1.1 起，Windows/macOS 的 zip 在根级带有许可文本，Linux tar 则放在启动器目录内，均与仓库根文件逐字节一致，下载的包因此自包含；它们不作为单独的 Release 资产发布。从 0.6.1 起，每个包还带有 `THIRD_PARTY_LICENSES.md` 与 `licenses/Apache-2.0.txt`，且 `LICENSE` 为 GPL-3.0-or-later 文本。从 0.6.1 起，NWM_UDS 层是 Azahar/Citra 代码的 GPL-3.0-or-later 翻译，版权与修改说明见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)；完整对应源码即本仓库对应发布 tag。0.1.0 的包早于此项，依赖仓库内的副本。不含 ROM 的壳模板已内嵌在所有启动器中，无需单独下载。GitHub 会显示每个发布资产的 SHA-256 digest；发布中不含任何游戏数据。
 
 ## 从源码构建
 
@@ -494,7 +494,7 @@ builder/           3ds2apple-pack：ROM 导入、SMDH 元数据、包与 GameCat
 tools/devpush/     设备桥：usbmuxd/house_arrest/AFC 推送、安装校验
 tools/winbuild/    不依赖 Apple SDK 的 LLVM/LLD GamePack 交叉构建工具
 scripts/           构建、打包、发布与自检脚本
-licenses/          第三方许可文本（Impactor MIT、apple-codesign MPL-2.0）
+licenses/          第三方许可文本（Impactor MIT、apple-codesign MPL-2.0）与历史 Apache-2.0 文本
 ```
 
 ## 实话实说的边界
@@ -534,15 +534,15 @@ devpush get --bundle-id com.kratos.3ds2apple --remote Documents/Diagnostics/<时
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) —— 贡献规则、问题反馈与发布规范。
 - [问题模板](.github/ISSUE_TEMPLATE) —— 兼容性报告与 macOS 真机验收清单。
-- [LICENSE](LICENSE) —— Apache-2.0。
-- [THIRD_PARTY.md](THIRD_PARTY.md) 与 [NOTICE](NOTICE) —— 第三方组件与法律声明。
+- [LICENSE](LICENSE) —— GPL-3.0-or-later（0.6.1 及以后）；0.6.0 及以前为 Apache-2.0，文本保留在 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)。
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)、[THIRD_PARTY.md](THIRD_PARTY.md) 与 [NOTICE](NOTICE) —— GPLv3 合规记录、第三方组件与法律声明。
 
 ## 致谢
 
-3ds2apple 建立在开源工作之上：**Zakuro**（MIT，HLE 运行时与 PICA200 渲染器）、**3dsrecomp**（MIT，静态重编译器）、**MoltenVK**（Apache-2.0，Vulkan on Metal）、**Impactor**（MIT）与 **apple-codesign**（MPL-2.0，Windows 签名）、**pocket-native**（MIT，iOS 原生移植参考），以及 LLVM 项目的编译工具链。也感谢所有在真机上测试构建的人。
+3ds2apple 建立在开源工作之上：**Zakuro**（MIT，HLE 运行时与 PICA200 渲染器）、**3dsrecomp**（MIT，静态重编译器）、**MoltenVK**（Apache-2.0，Vulkan on Metal）、**Impactor**（MIT）与 **apple-codesign**（MPL-2.0，Windows 签名）、**pocket-native**（MIT，iOS 原生移植参考）、**Azahar Emulator**（GPL-3.0-or-later）与 **Citra Emulator Project**（0.6.1 起翻译其 NWM_UDS 实现），以及 LLVM 项目的编译工具链。也感谢所有在真机上测试构建的人。
 
 ## 许可证与法律
 
-3ds2apple 使用 **Apache-2.0** 许可（见 [LICENSE](LICENSE)）。它不含任何 Nintendo ROM、解密密钥、BIOS、系统文件、游戏资源或游戏画面截图，也不提供 ROM 下载或盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo、Apple 均无关联、未获赞助或背书。
+3ds2apple 自 0.6.1 起使用 **GPL-3.0-or-later** 许可（见 [LICENSE](LICENSE)）；**0.6.0 及以前为 Apache-2.0**，原始许可证保留在不可变的 tag 与发布资产中，Apache-2.0 文本也保存在 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)。它不含任何 Nintendo ROM、解密密钥、BIOS、系统文件、游戏资源或游戏画面截图，也不提供 ROM 下载或盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo、Apple 均无关联、未获赞助或背书。
 
-第三方组件及许可见 [THIRD_PARTY.md](THIRD_PARTY.md) 与 [NOTICE](NOTICE)。Windows 启动器原样内置官方 Impactor v2.7.3 + plumesign 发布文件（MIT；其中内嵌的 apple-codesign 0.29.0 为 MPL-2.0），许可文本保存在 [licenses/impactor](licenses/impactor)；macOS 启动器改用 Xcode 签名，不内置 Impactor。iOS 壳模板与 macOS 启动器内嵌未修改的 MoltenVK 1.4.2 框架（Apache-2.0）。GPL 项目仅作为架构参考阅读，不复制其代码或文本，也不会随包分发。
+第三方组件及许可见 [THIRD_PARTY.md](THIRD_PARTY.md)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 与 [NOTICE](NOTICE)。Windows 启动器原样内置官方 Impactor v2.7.3 + plumesign 发布文件（MIT；其中内嵌的 apple-codesign 0.29.0 为 MPL-2.0），许可文本保存在 [licenses/impactor](licenses/impactor)；macOS 启动器改用 Xcode 签名，不内置 Impactor。iOS 壳模板与 macOS 启动器内嵌未修改的 MoltenVK 1.4.2 框架（Apache-2.0），其许可文本随每个发布包分发。自 0.6.1 起，NWM_UDS 层在 GPL-3.0-or-later 下翻译 Azahar/Citra 代码，版权、修改与对应源码记录见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

@@ -30,9 +30,15 @@ Nintendo 3DS games; the most useful contributions are:
 3. **Keep the pipeline AOT.** The iOS build must not depend on a CPU JIT.
    Zakuro's small interpreter fallback is expected; adding a JIT is out of
    scope.
-4. **Licenses.** This repository is Apache-2.0. Zakuro and 3dsrecomp are MIT;
-   keep their notices. Do not paste GPL code (Azahar, Citra, TriAevum) into this
-   repository.
+4. **Licences.** From 0.6.1 this repository is GPL-3.0-or-later (0.6.0 and
+   earlier releases were Apache-2.0; see `LICENSE`, `THIRD_PARTY_LICENSES.md` and
+   `licenses/Apache-2.0.txt`). Zakuro and 3dsrecomp are MIT; keep their notices.
+   Azahar/Citra code (GPL-3.0-or-later) may be translated or ported only with
+   the upstream copyright notice, `SPDX-License-Identifier: GPL-3.0-or-later`, a
+   dated modification notice in each file and an entry in
+   `THIRD_PARTY_LICENSES.md`. Do not paste code whose licence is incompatible
+   with GPLv3; other GPL projects (for example TriAevum) remain references only
+   unless the same attribution and corresponding-source rules are followed.
 5. **Generated code is game-derived.** Never commit the C produced by
    3dsrecomp, compiled archives, IPAs or extracted game assets. Build outputs
    belong in `build/`, `IPA/` or `third_party/`, which are ignored.
@@ -55,7 +61,8 @@ Do not upload the ROM, generated C code or a signed IPA.
 ## Pull requests
 
 By contributing, you agree that your contribution is licensed under
-Apache-2.0. Keep changes focused and update the relevant public documentation:
+GPL-3.0-or-later (contributions to 0.6.0 and earlier releases remain under
+Apache-2.0). Keep changes focused and update the relevant public documentation:
 the root README for user-facing behavior and the component README for developer
 details.
 
@@ -66,6 +73,20 @@ Never name a commercial game in release notes, the README, issue templates or an
 Public releases are GitHub Releases on
 <https://github.com/HFYKratos/3ds2apple/releases>. The policy is intentionally
 minimal: users download one package, and GitHub provides the asset digests.
+
+**GPLv3 source and licence obligations (0.6.1+).** Every release asset must be
+built from the tagged commit of this public repository (or from sources published
+at the same tag). The git tag plus the GitHub-generated source archive is the
+corresponding source for GPL-3.0-or-later; build instructions live in this file,
+`scripts/README.md`, `ios/app/README.md` and the launcher READMEs, and no private
+components or signing credentials are required. The tag must stay pushed and
+public, and a release must never ship a binary whose source exists only locally.
+Before tagging, release engineering rebuilds the packages with the license-text
+contract in `THIRD_PARTY_LICENSES.md` §4 (root `LICENSE`=GPL-3.0-or-later,
+`NOTICE`, `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`, `licenses/Apache-2.0.txt`)
+and runs `scripts/tests/release-selfcheck.sh` and `scripts/release/verify-release.sh`.
+Azahar/Citra-derived files keep their copyright/SPDX/modification notices and are
+listed in `THIRD_PARTY_LICENSES.md`; update that file for every new ported layer.
 
 ### Repository page branding
 
@@ -81,22 +102,25 @@ Attach only the three platform packages produced by the release build:
 
 | Asset | Content |
 |---|---|
-| `3ds2apple-<version>-windows-x64.zip` | Windows 10/11 launcher; one self-contained executable plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md` at the ZIP root |
-| `3ds2apple-<version>-macos-universal.zip` | macOS 13+ launcher (`.app`, Intel + Apple silicon) plus the same three licence texts at the ZIP root |
-| `3ds2apple-<version>-linux-x86_64.tar.gz` | Linux x86_64 GUI launcher, the pinned ROM-free shell template, the bundled plumesign-linux/devpush builds and the three licence texts inside the launcher folder |
+| `3ds2apple-<version>-windows-x64.zip` | Windows 10/11 launcher; one self-contained executable plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt` at the ZIP root |
+| `3ds2apple-<version>-macos-universal.zip` | macOS 13+ launcher (`.app`, Intel + Apple silicon) plus the same four licence texts and `licenses/Apache-2.0.txt` at the ZIP root |
+| `3ds2apple-<version>-linux-x86_64.tar.gz` | Linux x86_64 GUI launcher, the pinned ROM-free shell template, the bundled plumesign-linux/devpush builds and the four licence texts inside the launcher folder and under `licenses/`, plus `licenses/Apache-2.0.txt` |
 
-**Licence texts ship inside the packages, never as separate assets.** The
-Windows/macOS zips carry `LICENSE`, `NOTICE` and `THIRD_PARTY.md` at their root
-and the Linux tar carries them inside the launcher folder, byte-identical to the
-repository files; `verify-release.sh` enforces this and
+**Licence texts ship inside the packages, never as separate assets.** From
+0.6.1 the Windows/macOS zips carry `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
+`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt` at their root, and the Linux tar
+carries the four texts at the launcher folder root and under `licenses/` plus
+`licenses/Apache-2.0.txt`, byte-identical to the repository files (0.1.1–0.6.0 packages
+carried `LICENSE`, `NOTICE` and `THIRD_PARTY.md` only, with the Apache-2.0
+`LICENSE`); `verify-release.sh` enforces this and
 `scripts/tests/release-selfcheck.sh` proves the gate offline with synthetic
 zips. **Never attach as separate Release assets:** `LICENSE`, `NOTICE`,
-`THIRD_PARTY.md`, a `SHA256SUMS.txt`, the ROM-free shell IPA template, per-game
-IPAs, GamePacks/dylibs, generated C, ROMs, keys/BIOS, credentials or
-certificates, or screenshots containing game art. The shell template is
-embedded in the launchers; the licence texts also remain in the repository (and
-inside the Windows launcher payload); each asset's SHA-256 digest is visible on
-the GitHub Release assets page (and can be computed locally).
+`THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`, `licenses/Apache-2.0.txt`, a `SHA256SUMS.txt`, the
+ROM-free shell IPA template, per-game IPAs, GamePacks/dylibs, generated C, ROMs,
+keys/BIOS, credentials or certificates, or screenshots containing game art. The
+shell template is embedded in the launchers; the licence texts also remain in the
+repository (and inside the Windows launcher payload); each asset's SHA-256 digest
+is visible on the GitHub Release assets page (and can be computed locally).
 
 ### Release body: fixed bilingual format
 
@@ -169,10 +193,11 @@ launcher builds need the .NET 10 SDK installed there.
    `launcher/linux/build-linux.sh --payload --local-aot --tar` (payload, local
    AOT toolchain and `PINS-local-aot.json` included). The verifier requires the
    release directory to hold exactly the three canonical packages; the zips must
-   carry `LICENSE`, `NOTICE` and `THIRD_PARTY.md` at the ZIP root with
-   SHA-256 digests equal to the repository files, and the Linux tar must hold one
-   top-level launcher folder with the launcher, the same licence texts at the
-   folder root and under `licenses/`, the shell template (whose
+   carry `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md` and
+   `licenses/Apache-2.0.txt` at the ZIP root with SHA-256 digests equal to the
+   repository files, and the Linux tar must hold one top-level launcher folder
+   with the launcher, the four licence texts at the folder root and under
+   `licenses/`, `licenses/Apache-2.0.txt`, the shell template (whose
    `Shell/manifest.json` version/bytes/sha256 are cross-checked), and
    `PINS-local-aot.json` whose recompiler SHA-256 matches `Bin/3dsrecomp` and
    whose LLVM version matches the pinned 23.1.7.

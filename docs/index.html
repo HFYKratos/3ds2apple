@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3ds2apple — run your own Nintendo 3DS games natively on iPhone &amp; iPad</title>
-<meta name="description" content="3ds2apple recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad: Metal through MoltenVK, no CPU JIT, no interpreter fallback. Windows, macOS and Linux launchers, Apache-2.0, version 0.6.0.">
-<meta name="keywords" content="3ds2apple, Nintendo 3DS on iPhone, Nintendo 3DS on iPad, 3DS native port, AOT recompilation, ARM64, Metal, MoltenVK, no JIT, iOS 16, homebrew, Apache-2.0, bring your own games">
+<meta name="description" content="3ds2apple recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad: Metal through MoltenVK, no CPU JIT, no interpreter fallback. Windows, macOS and Linux launchers, GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0), version 0.6.0.">
+<meta name="keywords" content="3ds2apple, Nintendo 3DS on iPhone, Nintendo 3DS on iPad, 3DS native port, AOT recompilation, ARM64, Metal, MoltenVK, no JIT, iOS 16, homebrew, GPL-3.0-or-later, bring your own games">
 <meta name="author" content="HFYKratos">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#06080c">
@@ -20,7 +20,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="3ds2apple">
 <meta property="og:title" content="3ds2apple — your own 3DS games, native on iPhone &amp; iPad">
-<meta property="og:description" content="AOT-compiled ARM64 Nintendo 3DS games on iPhone and iPad: Metal via MoltenVK, no CPU JIT, no interpreter fallback. Bring your own legally owned, dumped games. v0.6.0, Apache-2.0.">
+<meta property="og:description" content="AOT-compiled ARM64 Nintendo 3DS games on iPhone and iPad: Metal via MoltenVK, no CPU JIT, no interpreter fallback. Bring your own legally owned, dumped games. v0.6.0 (Apache-2.0); GPL-3.0-or-later from 0.6.1.">
 <meta property="og:url" content="https://hfykratos.github.io/3ds2apple/">
 <meta property="og:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -29,7 +29,7 @@
 <meta property="og:image:alt" content="3ds2apple: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3ds2apple — native 3DS games on iPhone &amp; iPad">
-<meta name="twitter:description" content="AOT ARM64 recompilation, Metal via MoltenVK, no CPU JIT. Bring your own games. Version 0.6.0, Apache-2.0.">
+<meta name="twitter:description" content="AOT ARM64 recompilation, Metal via MoltenVK, no CPU JIT. Bring your own games. Version 0.6.0 (Apache-2.0); GPL-3.0-or-later from 0.6.1.">
 <meta name="twitter:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta name="twitter:image:alt" content="3ds2apple: your own Nintendo 3DS games, native on iPhone and iPad.">
 <script type="application/ld+json">
@@ -44,7 +44,7 @@
   "downloadUrl": "https://github.com/HFYKratos/3ds2apple/releases",
   "softwareVersion": "0.6.0",
   "datePublished": "2026-12-07",
-  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "author": { "@type": "Organization", "name": "3ds2apple contributors", "url": "https://github.com/HFYKratos/3ds2apple" }
@@ -102,7 +102,7 @@
             Download for Linux <span class="meta">205.9 MB · tar.gz</span>
           </a>
         </div>
-        <p class="cta-note">v0.6.0 · released 2026-12-07 · Apache-2.0 · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">all releases</a> · <a href="#download">file sizes &amp; SHA-256</a></p>
+        <p class="cta-note">v0.6.0 · released 2026-12-07 · Apache-2.0 (GPL-3.0-or-later from 0.6.1) · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">all releases</a> · <a href="#download">file sizes &amp; SHA-256</a></p>
         <ul class="hero-facts">
           <li>iOS 16 and later</li>
           <li>Windows 10/11</li>
@@ -125,7 +125,7 @@
       <div class="section-head">
         <p class="eyebrow">Download · v0.6.0</p>
         <h2>Three platform packages, published on GitHub Releases.</h2>
-        <p>The Windows and macOS zips carry <code>LICENSE</code>, <code>NOTICE</code> and <code>THIRD_PARTY.md</code> at their root; the Linux tar carries the same texts inside the launcher folder. No game data is ever attached to a release.</p>
+        <p>The 0.6.0 Windows and macOS zips carry <code>LICENSE</code> (Apache-2.0 for 0.6.0 and earlier), <code>NOTICE</code> and <code>THIRD_PARTY.md</code> at their root; the Linux tar carries the same texts inside the launcher folder. From 0.6.1 every package also carries <code>THIRD_PARTY_LICENSES.md</code> and <code>licenses/Apache-2.0.txt</code>, and <code>LICENSE</code> is the GPL-3.0-or-later text. No game data is ever attached to a release.</p>
       </div>
       <div class="dl-grid">
         <article class="dl-card">
@@ -636,7 +636,7 @@ sha256sum 3ds2apple-0.6.0-linux-x86_64.tar.gz</code></pre>
           <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2f9bff"/><rect x="12" y="15" width="40" height="23" rx="5" fill="#eaf7ff" opacity=".96"/><path d="M16 44h32l4 8H12z" fill="#efe2ff" opacity=".92"/></svg>
           <span>3ds2apple</span>
         </a>
-        <p>Your own Nintendo 3DS games, native on iPhone and iPad. Launchers for Windows, macOS and Linux, Apache-2.0, no ROMs included.</p>
+        <p>Your own Nintendo 3DS games, native on iPhone and iPad. Launchers for Windows, macOS and Linux, GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0), no ROMs included.</p>
       </div>
       <div class="footer-col">
         <h4>Product</h4>
@@ -660,16 +660,18 @@ sha256sum 3ds2apple-0.6.0-linux-x86_64.tar.gz</code></pre>
       <div class="footer-col">
         <h4>Legal</h4>
         <ul>
-          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/LICENSE" rel="noopener">License (Apache-2.0)</a></li>
+          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/LICENSE" rel="noopener">License (GPL-3.0-or-later; 0.6.0 and earlier Apache-2.0)</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a></li>
+          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">GPL compliance &amp; Azahar/Citra attribution</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY.md" rel="noopener">Third-party licenses</a></li>
+          <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/licenses/Apache-2.0.txt" rel="noopener">Apache-2.0 license text</a></li>
           <li><a href="assets/CREDITS.md">Media credits</a></li>
         </ul>
       </div>
     </div>
     <div class="legal">
       <p><strong>3ds2apple is an independent, open-source project.</strong> It is not affiliated with, endorsed by, or sponsored by Nintendo. Nintendo 3DS is a trademark of Nintendo Co., Ltd. No Nintendo ROMs, decryption keys, BIOS, system files, fonts, game assets or gameplay screenshots are included or provided. Only use games that you legally own and dump yourself; this project offers no ROM downloads or piracy support.</p>
-      <p>Licensed under the Apache License 2.0. Third-party components and licences are listed in THIRD_PARTY.md and NOTICE. This site is a static set of HTML/CSS pages: no cookies, no analytics, no trackers, no CDN and no external requests. Text licensed CC BY 4.0 where you need to quote it; screenshots and the app icon are project-owned synthetic media.</p>
+      <p>Licensed under GPL-3.0-or-later from 0.6.1; releases 0.6.0 and earlier were Apache-2.0 (text preserved at licenses/Apache-2.0.txt). Third-party components, GPLv3 compliance and Azahar/Citra attribution are recorded in THIRD_PARTY_LICENSES.md, THIRD_PARTY.md and NOTICE. This site is a static set of HTML/CSS pages: no cookies, no analytics, no trackers, no CDN and no external requests. Text licensed CC BY 4.0 where you need to quote it; screenshots and the app icon are project-owned synthetic media.</p>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · maintained by HFYKratos</span>

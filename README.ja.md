@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="ライセンス: GPL-3.0-or-later"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-brightgreen" alt="最新リリース: v0.6.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
@@ -44,7 +44,7 @@
 </p>
 
 > [!NOTE]
-> 3ds2apple は無料のオープンソースソフトウェア（Apache-2.0）です。ランチャーと iOS アプリにはゲーム、キー、BIOS は一切含まれません。自分で所有し自分で吸い出した復号済み ROM から、自分のゲームライブラリを構築してください。
+> 3ds2apple は無料のオープンソースソフトウェア（0.6.1 以降は GPL-3.0-or-later、0.6.0 以前は Apache-2.0）です。ランチャーと iOS アプリにはゲーム、キー、BIOS は一切含まれません。自分で所有し自分で吸い出した復号済み ROM から、自分のゲームライブラリを構築してください。
 
 ## 30秒でわかる3ds2apple
 
@@ -377,7 +377,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 | **Issues** | <https://github.com/HFYKratos/3ds2apple/issues> |
 | **Discussions** | <https://github.com/HFYKratos/3ds2apple/discussions> |
 | **コントリビュート** | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| **ライセンス** | [Apache-2.0](LICENSE) |
+| **ライセンス** | [GPL-3.0-or-later](LICENSE)（0.6.0 以前：Apache-2.0） |
 
 ## 対応プラットフォーム
 
@@ -409,7 +409,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 ### Linux ランチャー
 
-1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) から `3ds2apple-<version>-linux-x86_64.tar.gz` をダウンロードし、書き込み可能なフォルダーに展開します。パッケージは自己完結（ランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux/devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.7）、3 つのライセンス文）で、X11 または Wayland のある x86_64 Linux デスクトップが必要です。
+1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) から `3ds2apple-<version>-linux-x86_64.tar.gz` をダウンロードし、書き込み可能なフォルダーに展開します。パッケージは自己完結（ランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux/devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.7）、ライセンス文: LICENSE、NOTICE、THIRD_PARTY.md、THIRD_PARTY_LICENSES.md、（0.6.1 以降）licenses/Apache-2.0.txt）で、X11 または Wayland のある x86_64 Linux デスクトップが必要です。
 2. `usbmuxd` をインストールして起動し、iPhone/iPad を USB で接続してロック解除し「信頼」をタップします。ランチャーは同梱の `devpush` 経由でデバイスに接続します（読み取り専用の `usbmuxd` ソケットは `THREEDS2APPLE_USBMUXD_SOCKET` で上書き可能）。
 3. 自分で吸い出した復号済み ROM を **インポート** してローカルで GamePack をビルドします——同梱の 3dsrecomp + LLVM/LLD 23.1.7 ツールチェーンが Linux 上で動作します。Windows/macOS でビルドした**完成済みビルドパッケージ**（`.32a`）をインポートし、その GamePack とビルドキャッシュを再利用することもできます。
 4. **設定 → Sign in with plumesign** を開き、表示される端末で Apple ID にサインインします（パスワードと 2FA はその端末と plumesign 自身のストアにのみ残り、ランチャーは見ることもログに残すこともありません）。ゲームを選んで **デプロイ** を押すと、ランチャーが GamePack をコンパイルし、ROM なし IPA を構成し、同梱の plumesign で署名・上書きインストールしてから、`devpush` でゲームデータをプッシュします。
@@ -427,11 +427,11 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 公開ビルドは [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases) で公開されます。各リリースは 3 つのプラットフォームパッケージを提供します：
 
-- `3ds2apple-<version>-windows-x64.zip` —— Windows 10/11 ランチャー：自己完結の `3ds2apple-launcher.exe` と `LICENSE`、`NOTICE`、`THIRD_PARTY.md`。
-- `3ds2apple-<version>-macos-universal.zip` —— macOS 13+ ランチャー：`3ds2apple-launcher.app`（Intel + Apple シリコン）と同じ 3 つのライセンス文。
-- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 ランチャー：自己完結のランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux、devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.7）、ランチャーフォルダー内の 3 つのライセンス文。
+- `3ds2apple-<version>-windows-x64.zip` —— Windows 10/11 ランチャー：自己完結の `3ds2apple-launcher.exe` と `LICENSE`、`NOTICE`、`THIRD_PARTY.md`、さらに（0.6.1 以降）`THIRD_PARTY_LICENSES.md` と `licenses/Apache-2.0.txt`。
+- `3ds2apple-<version>-macos-universal.zip` —— macOS 13+ ランチャー：`3ds2apple-launcher.app`（Intel + Apple シリコン）と `LICENSE`、`NOTICE`、`THIRD_PARTY.md`、さらに（0.6.1 以降）`THIRD_PARTY_LICENSES.md` と `licenses/Apache-2.0.txt`。
+- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 ランチャー：自己完結のランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux、devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.7）、ランチャーフォルダー内と `licenses/` 下のライセンス文（0.6.1 以降は `THIRD_PARTY_LICENSES.md` と `licenses/Apache-2.0.txt` も）。
 
-0.1.1 以降、Windows/macOS の zip にはこれらのライセンス文書がルートに、Linux の tar にはランチャーフォルダー内に、リポジトリ内のコピーとバイト単位で一致する形で含まれるため、ダウンロードしたパッケージは自己完結しています。これらは個別のリリースアセットとしては公開されず、[THIRD_PARTY.md](THIRD_PARTY.md) に記載された GPL プロジェクトは読み取り専用の参照のままで、GPL のコードや文書は一切パッケージされません。0.1.0 のパッケージはこれより前のもので、リポジトリ内のコピーに依存します。ROM を含まないシェルテンプレートはすべてのランチャーに埋め込まれており、個別のダウンロードにはなりません。GitHub は各リリースアセットの SHA-256 ダイジェストを表示します。ゲームデータが添付されることはありません。
+0.1.1 以降、Windows/macOS の zip にはライセンス文書がルートに、Linux の tar にはランチャーフォルダー内に、リポジトリ内のコピーとバイト単位で一致する形で含まれるため、ダウンロードしたパッケージは自己完結しています。これらは個別のリリースアセットとしては公開されません。0.6.1 以降、各パッケージは `THIRD_PARTY_LICENSES.md` と `licenses/Apache-2.0.txt` も含み、`LICENSE` は GPL-3.0-or-later の文書です。0.6.1 以降、NWM_UDS レイヤーは Azahar/Citra のコードを GPL-3.0-or-later で翻訳したもので、著作権・改変の記録は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあり、完全な対応ソースは対応するリリースタグのこのリポジトリです。0.1.0 のパッケージはこれより前のもので、リポジトリ内のコピーに依存します。ROM を含まないシェルテンプレートはすべてのランチャーに埋め込まれており、個別のダウンロードにはなりません。GitHub は各リリースアセットの SHA-256 ダイジェストを表示します。ゲームデータが添付されることはありません。
 
 ## ソースからビルド
 
@@ -496,7 +496,7 @@ builder/           3ds2apple-pack：ROM インポート、SMDH メタデータ�
 tools/devpush/     デバイスブリッジ：usbmuxd/house_arrest/AFC プッシュ、インストール検証
 tools/winbuild/    Apple SDK 不要の LLVM/LLD GamePack クロスビルドツール
 scripts/           ビルド、パッケージ、リリース、セルフチェックのスクリプト
-licenses/          サードパーティのライセンス文書（Impactor MIT、apple-codesign MPL-2.0）
+licenses/          サードパーティのライセンス文書（Impactor MIT、apple-codesign MPL-2.0）と過去の Apache-2.0 文書
 ```
 
 ## 正直な限界
@@ -538,15 +538,15 @@ Mac と iPhone/iPad を持つテスターは特に歓迎します。[macOS 実�
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) —— コントリビューションのルール、問題報告、リリースポリシー。
 - [Issue テンプレート](.github/ISSUE_TEMPLATE) —— 互換性レポートと macOS 実機受け入れチェックリスト。
-- [LICENSE](LICENSE) —— Apache-2.0。
-- [THIRD_PARTY.md](THIRD_PARTY.md) と [NOTICE](NOTICE) —— サードパーティコンポーネントと法的通知。
+- [LICENSE](LICENSE) —— GPL-3.0-or-later（0.6.1 以降）。0.6.0 以前は Apache-2.0 で、文書は [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) に保存しています。
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)、[THIRD_PARTY.md](THIRD_PARTY.md) と [NOTICE](NOTICE) —— GPLv3 コンプライアンス記録、サードパーティコンポーネント、法的通知。
 
 ## 謝辞
 
-3ds2apple はオープンソースの成果の上に立っています。**Zakuro**（MIT、HLE ランタイムと PICA200 レンダラー）、**3dsrecomp**（MIT、静的リコンパイラー）、**MoltenVK**（Apache-2.0、Metal 上の Vulkan）、**Impactor**（MIT）と **apple-codesign**（MPL-2.0、Windows からの署名）、**pocket-native**（MIT、iOS ネイティブ移植の参考）、そして LLVM プロジェクトのコンパイルツールチェーンに感謝します。実機でビルドをテストしてくれたすべての人にも感謝します。
+3ds2apple はオープンソースの成果の上に立っています。**Zakuro**（MIT、HLE ランタイムと PICA200 レンダラー）、**3dsrecomp**（MIT、静的リコンパイラー）、**MoltenVK**（Apache-2.0、Metal 上の Vulkan）、**Impactor**（MIT）と **apple-codesign**（MPL-2.0、Windows からの署名）、**pocket-native**（MIT、iOS ネイティブ移植の参考）、**Azahar Emulator**（GPL-3.0-or-later）と **Citra Emulator Project**（0.6.1 以降その NWM_UDS 実装を翻訳）、そして LLVM プロジェクトのコンパイルツールチェーンに感謝します。実機でビルドをテストしてくれたすべての人にも感謝します。
 
 ## ライセンスと法的情報
 
-3ds2apple は **Apache-2.0** でライセンスされています（[LICENSE](LICENSE) を参照）。Nintendo の ROM、復号キー、BIOS、システムファイル、ゲームアセット、ゲームプレイのスクリーンショットは同梱せず、ROM のダウンロードや海賊版の支援も提供しません。合法的に所有し自分で吸い出したゲームのみを使用してください。3ds2apple は Nintendo や Apple と提携しておらず、スポンサーや承認も受けていません。
+3ds2apple は 0.6.1 以降 **GPL-3.0-or-later** でライセンスされています（[LICENSE](LICENSE) を参照）。**0.6.0 以前は Apache-2.0** で、元のライセンスは不変のタグとリリースアセットに残り、Apache-2.0 の文書は [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) に保存しています。Nintendo の ROM、復号キー、BIOS、システムファイル、ゲームアセット、ゲームプレイのスクリーンショットは同梱せず、ROM のダウンロードや海賊版の支援も提供しません。合法的に所有し自分で吸い出したゲームのみを使用してください。3ds2apple は Nintendo や Apple と提携しておらず、スポンサーや承認も受けていません。
 
-サードパーティのコンポーネントとライセンスは [THIRD_PARTY.md](THIRD_PARTY.md) と [NOTICE](NOTICE) に記載されています。Windows ランチャーは公式 Impactor v2.7.3 + plumesign のリリースファイルを未改変で同梱し（MIT。埋め込まれた apple-codesign 0.29.0 は MPL-2.0）、ライセンス文書を [licenses/impactor](licenses/impactor) に保持しています。macOS ランチャーは代わりに Xcode で署名し、Impactor を同梱しません。iOS シェルテンプレートと macOS ランチャーは未改変の MoltenVK 1.4.2 フレームワーク（Apache-2.0）を埋め込んでいます。GPL プロジェクトはアーキテクチャの参考として読むだけで、GPL のコードや文書をこのリポジトリへコピーしたり、パッケージに含めたりすることはありません。
+サードパーティのコンポーネントとライセンスは [THIRD_PARTY.md](THIRD_PARTY.md)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)、[NOTICE](NOTICE) に記載されています。Windows ランチャーは公式 Impactor v2.7.3 + plumesign のリリースファイルを未改変で同梱し（MIT。埋め込まれた apple-codesign 0.29.0 は MPL-2.0）、ライセンス文書を [licenses/impactor](licenses/impactor) に保持しています。macOS ランチャーは代わりに Xcode で署名し、Impactor を同梱しません。iOS シェルテンプレートと macOS ランチャーは未改変の MoltenVK 1.4.2 フレームワーク（Apache-2.0）を埋め込んでおり、そのライセンス文書はすべてのリリースパッケージに含まれます。0.6.1 以降、NWM_UDS レイヤーは Azahar/Citra のコードを GPL-3.0-or-later で翻訳しており、著作権・改変・対応ソースの記録は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。

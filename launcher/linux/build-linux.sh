@@ -14,7 +14,7 @@
 #   ThirdParty/Impactor/           verified official plumesign-linux-x86_64 + PINS/licences
 #   Bin/3ds2apple-pack             Linux pack CLI (builder/pack)
 #   Bin/devpush                    Linux device bridge (tools/devpush)
-#   licenses/                      LICENSE, NOTICE, THIRD_PARTY.md
+#   licenses/                      LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md, Apache-2.0.txt
 # With --local-aot it also stages the Linux local-AOT toolchain used by the
 # launcher's Deploy/Build button (3dsrecomp + LLVM clang/llvm-ar/ld64.lld subset +
 # Darwin stubs/shim/include). --skip-publish reuses an already-published $OUTPUT
@@ -236,7 +236,7 @@ echo "[linux] launcher version: $EXPECTED_LAUNCHER_VERSION (stale-publish guard)
 # runtime dependency of the self-contained launcher and must not ship.
 find "$OUTPUT" -maxdepth 1 -name '*.pdb' -delete 2>/dev/null || true
 
-for text in LICENSE NOTICE THIRD_PARTY.md; do
+for text in LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md; do
   if [ ! -f "$REPO/$text" ]; then
     echo "error: $text is missing from the repository root." >&2
     exit 2
@@ -307,7 +307,8 @@ if [ "$MAKE_PAYLOAD" = "1" ]; then
      "$REPO/launcher/linux/vendor/LICENSE-apple-codesign-MPL-2.0.txt" \
      "$REPO/launcher/linux/vendor/README-source-and-licenses.txt" \
      "$OUTPUT/ThirdParty/Impactor/"
-  cp "$REPO/LICENSE" "$REPO/NOTICE" "$REPO/THIRD_PARTY.md" "$OUTPUT/licenses/"
+  cp "$REPO/LICENSE" "$REPO/NOTICE" "$REPO/THIRD_PARTY.md" "$REPO/THIRD_PARTY_LICENSES.md" "$OUTPUT/licenses/"
+  cp "$REPO/licenses/Apache-2.0.txt" "$OUTPUT/licenses/Apache-2.0.txt"
   chmod +x "$OUTPUT/3ds2apple-launcher" "$OUTPUT/Bin/3ds2apple-pack" "$OUTPUT/Bin/devpush" \
            "$OUTPUT/ThirdParty/Impactor/plumesign-linux-x86_64"
   # Stale guard: the staged bytes must be the validated source, and the staged
@@ -421,17 +422,21 @@ if [ "$MAKE_LOCAL_AOT" = "1" ]; then
   echo "[linux] local AOT: 3dsrecomp + $LLVM_VERSION + Darwin stubs/shim/include"
 fi
 
-# Cheap guard: the three repository licence texts in licenses/ must still be the
+# Cheap guard: the four repository licence texts (+ licenses/Apache-2.0.txt) in licenses/ must still be the
 # repository files after every staging step (payload + optional local-AOT
 # toolchain licences), so a future basename collision fails the build instead of
 # shipping a wrong license text. Only checked when the payload staged them.
 if [ "$MAKE_PAYLOAD" = "1" ]; then
-  for text in LICENSE NOTICE THIRD_PARTY.md; do
+  for text in LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md; do
     if ! cmp -s "$REPO/$text" "$OUTPUT/licenses/$text"; then
       echo "error: licenses/$text no longer matches the repository $text (a toolchain licence overwrote it)" >&2
       exit 2
     fi
   done
+  if ! cmp -s "$REPO/licenses/Apache-2.0.txt" "$OUTPUT/licenses/Apache-2.0.txt"; then
+    echo "error: licenses/Apache-2.0.txt no longer matches the repository copy" >&2
+    exit 2
+  fi
 fi
 
 BIN="$OUTPUT/3ds2apple-launcher"

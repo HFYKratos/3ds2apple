@@ -94,7 +94,9 @@ public static class UpdateSelfCheck
         files.WriteAllText(Path.Combine(installRoot, executableName), "old launcher bytes");
         foreach (var text in UpdateArchive.RequiredFiles)
         {
-            files.WriteAllText(Path.Combine(installRoot, text), "old-" + text);
+            var destination = Path.Combine(installRoot, text);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            files.WriteAllText(destination, "old-" + text);
         }
         var packagePath = Path.Combine(stagingRoot, "package.zip");
         WriteFixtureZip(packagePath, platform, executableName);
