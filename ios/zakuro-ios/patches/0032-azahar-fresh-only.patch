@@ -1,0 +1,241 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index c73e8a7..b7f6259 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1303,14 +1303,16 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+             beacons.push_back(Beacon { mac: from, channel: packet.channel, frame: packet.data.clone() });
+         }
+     }
+-    // The title may click Join on an old hall while B recreates its host: keep
+-    // the Authentication frame until BeginHosting, then replay it (Azahar host
+-    // itself only accepts clients while ConnectedAsHost).
++    // Azahar host only accepts Authentication while ConnectedAsHost. An early
++    // frame from a guest that clicked the previous hall is stale: drop it (do not
++    // replay at BeginHosting) so a fresh join can match the new hall's appdata.
+     if packet.kind == AzPacketType::Authentication
+         && az_auth_seq(&packet.data) == Some(AzAuthSeq::Seq1)
+         && system.services.uds.status.status != HOST
+     {
+-        queue_pending_auth(system, from, packet);
++        if trace_enabled() {
++            eprintln!("[uds-trace] air auth dropped from={} reason=host-not-up-stale", mac_text(&from));
++        }
+         return;
+     }
+     if packet.kind == AzPacketType::Data && packet.data.len() >= 8 {
+@@ -1375,20 +1377,10 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     };
+     sync_shared_page_mac(system);
+     let max = network[0x1D].clamp(2, MAX_NODES as u8);
+-    // Strict overlap: the guest clicked Join on the previous hall whose network
+-    // appdata is still in its Connect buffer. If an early Authentication frame is
+-    // waiting, recreate the host with the previous host's appdata so both sides
+-    // agree (host1/host2 appdata otherwise differ on every BeginHosting).
+-    let previous_appdata = system.services.uds.last_host_appdata.clone();
+-    let reuse_appdata = !system.services.uds.pending_air.is_empty() && !previous_appdata.is_empty() && network.len() == NETWORK_SIZE;
+-    if reuse_appdata {
+-        let size = previous_appdata.len().min(APPLICATION_DATA);
+-        network[0x3F] = size as u8;
+-        network[0x40..0x40 + size].copy_from_slice(&previous_appdata[..size]);
+-        if trace_enabled() {
+-            eprintln!("[uds-trace] host appdata reuse len={size} from=previous-host");
+-        }
+-    }
++    // 0032: never reuse the previous hall's appdata. A guest that clicked the old
++    // hall (stale appdata) is not accepted; fresh joins use this hall's own appdata.
++    let reuse_appdata = false;
++    let previous_appdata: Vec<u8> = Vec::new();
+     network[0..6].copy_from_slice(&mac);
+     if network[6] == 0 {
+         network[6] = DEFAULT_CHANNEL;
+@@ -1450,20 +1442,8 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+         eprintln!("[uds-trace] auth stage=hosting network=0x{:08X} node_map=0x{:04X}", uds.network_id(), uds.node_map.bitmask());
+     }
+     log::debug!("uds: hosting network {network_id:08X} for up to {max}");
+-    // Early Authentication frames (strict overlap: guest joined an old hall while
+-    // the host recreated) are replayed now that the host is ConnectedAsHost.
+-    let now = system.cpu.cycles;
+-    let wait = nanos_to_ticks(JOIN_NANOS);
+-    let pending: Vec<(Mac, AzWifiPacket)> = system.services.uds.pending_air.drain(..).filter(|(_, _, at)| now.saturating_sub(*at) <= wait).map(|(from, packet, _)| (from, packet)).collect();
+-    for (from, packet) in pending {
+-        handle_air(system, from, packet);
+-    }
+-    // If the replay already completed a guest (total>1), handle_air signaled host-ready.
+-    if system.services.uds.azahar.status.total > 1 && system.services.uds.defer_host_ready {
+-        system.services.uds.defer_host_ready = false;
+-        signal_status(system);
+-        signal_status(system);
+-    }
++    // 0032: early Authentication frames are stale and dropped; only guests that
++    // authenticate after BeginHosting are accepted. Host game starts on READY.
+     0
+ }
+ 
+@@ -2363,81 +2343,67 @@ mod tests {
+         assert_eq!(client.services.uds.status.status, NOT_CONNECTED);
+     }
+ 
+-    /// a guest that asked (Authentication SEQ1) while the title was not hosting is replayed at host begin
++    /// fresh join: guest authenticates after BeginHosting; host game starts only after READY
+     #[test]
+-    fn join_before_hosting_is_replayed() {
++    fn fresh_join_after_host_begin_connects_without_stale_appdata() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+         initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut client, &client_buffer, 'C');
+-
++        let host_mac = host.room.as_ref().unwrap().mac();
+         let mut network = vec![0u8; NETWORK_SIZE];
+-        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
+-        network[0x14] = 7;
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
+-        let host_mac = host.room.as_ref().unwrap().mac();
+-        network[0..6].copy_from_slice(&host_mac);
+-
+-        // the guest asks before the host has put its network up: its Auth SEQ1 is queued
+-        client.memory.write_bytes(0x0800_0000, &network);
+-        client.memory.write_bytes(0x0800_0200, b"password");
+-        let passphrase = Descriptor::static_buffer(8, 0);
+-        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+-        settle(&mut [&mut host, &mut client]);
+-        assert_eq!(host.services.uds.status.status, NOT_CONNECTED);
+-        assert_eq!(host.services.uds.pending_air.len(), 1);
+-        assert_eq!(client.services.uds.status.status, CONNECTING);
+-
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        assert!(host.services.uds.defer_host_ready);
++        assert_eq!(host.services.uds.status_events, 0);
++
++        // fresh guest clicks the current hall after BeginHosting
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+         settle(&mut [&mut host, &mut client]);
++        assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.status.total, 2);
+-        assert!(host.services.uds.peers.iter().any(|peer| peer.node_id == 2 && peer.mac == client.room.as_ref().unwrap().mac()));
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
++        assert!(!host.services.uds.stale_host_appdata);
+     }
+ 
+-    /// an Authentication that arrives while UDS is uninitialized survives Initialize and replays at host begin
++    /// 0032: an Authentication that arrived before BeginHosting is stale (old hall) and dropped
+     #[test]
+-    fn join_before_initialize_is_replayed_after_initialize() {
++    fn early_auth_before_host_begin_is_dropped() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut client, &client_buffer, 'C');
+-
++        let host_mac = host.room.as_ref().unwrap().mac();
+         let mut network = vec![0u8; NETWORK_SIZE];
+-        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
+-        network[0x14] = 7;
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
+-        let host_mac = host.room.as_ref().unwrap().mac();
+         network[0..6].copy_from_slice(&host_mac);
+-
+         client.memory.write_bytes(0x0800_0000, &network);
+         client.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+         settle(&mut [&mut host, &mut client]);
+-        assert!(!host.services.uds.initialized);
+-        assert_eq!(host.services.uds.pending_air.len(), 1);
+ 
+-        // Initialize must not drop an early Authentication frame
+-        initialize(&mut host, &host_buffer, 'H');
+-        assert_eq!(host.services.uds.pending_air.len(), 1);
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+-        let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.status.status, HOST);
+-        assert_eq!(host.services.uds.status.total, 2);
++        assert_eq!(host.services.uds.status.total, 1, "early stale Auth not accepted");
++        assert!(host.services.uds.defer_host_ready, "host stays deferred without fresh guest");
++        assert_eq!(host.services.uds.status_events, 0);
+         assert_eq!(host.services.uds.pending_air.len(), 0);
+-        assert_eq!(client.services.uds.status.status, CLIENT);
+     }
+ 
+     /// the independent secure envelope must round-trip and reject tampering
+@@ -2697,65 +2663,6 @@ mod tests {
+         assert_eq!(&data, b"early");
+     }
+ 
+-    /// strict overlap: pending guest keeps host#2 on host#1 appdata and defers host-ready until EAPoL
+-    #[test]
+-    fn strict_overlap_keeps_host_appdata_and_defers_host_ready() {
+-        let (first, second) = Link::pair();
+-        let (mut host, host_buffer) = console(first);
+-        let (mut client, client_buffer) = console(second);
+-        initialize(&mut host, &host_buffer, 'H');
+-        initialize(&mut client, &client_buffer, 'C');
+-        let host_mac = host.room.as_ref().unwrap().mac();
+-        let mut network = vec![0u8; NETWORK_SIZE];
+-        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+-        network[0x1D] = 4;
+-        let passphrase = Descriptor::static_buffer(8, 0);
+-
+-        // host#1 with appdata 0xAA
+-        let mut hall1 = network.clone();
+-        hall1[0x3F] = 200;
+-        hall1[0x40..0x40 + 200].fill(0xAA);
+-        host.memory.write_bytes(0x0800_0000, &hall1);
+-        host.memory.write_bytes(0x0800_0200, b"password");
+-        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        assert_eq!(host.services.uds.last_host_appdata, vec![0xAA; 200]);
+-        // host#1 closes
+-        assert_eq!(request(&mut host, &host_buffer, &[0x0008_0000]), 0);
+-
+-        // guest clicked Join on hall#1, then B recreates host#2 with fresh appdata 0xBB
+-        let mut hall2 = network.clone();
+-        hall2[0x3F] = 200;
+-        hall2[0x40..0x40 + 200].fill(0xBB);
+-        let mut hall1_guest = hall1.clone();
+-        hall1_guest[0..6].copy_from_slice(&host_mac);
+-        client.memory.write_bytes(0x0800_0000, &hall1_guest);
+-        client.memory.write_bytes(0x0800_0200, b"password");
+-        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+-        settle(&mut [&mut host, &mut client]);
+-        assert!(!host.services.uds.pending_air.is_empty());
+-
+-        host.memory.write_bytes(0x0800_0000, &hall2);
+-        host.memory.write_bytes(0x0800_0200, b"password");
+-        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        // host#2 uses hall#1 appdata; host-ready is deferred until the guest reaches EAPoL
+-        assert_eq!(&host.services.uds.network[0x40..0x40 + 200], &vec![0xAA; 200][..]);
+-        assert!(host.services.uds.defer_host_ready, "host-ready deferred for early guest");
+-        // a late SetApplicationData from host#2 must not break the stale-hall match
+-        host.memory.write_bytes(0x0800_0800, &vec![0xBB; 200]);
+-        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0080, 200, 0, 0, 0, Descriptor::static_buffer(200, 0), 0x0800_0800]), 0);
+-        assert_eq!(&host.services.uds.network[0x40..0x40 + 200], &vec![0xAA; 200][..]);
+-        settle(&mut [&mut host, &mut client]);
+-        assert!(!host.services.uds.defer_host_ready, "host-ready after guest EAPoL");
+-        assert_eq!(host.services.uds.status.status, HOST);
+-        assert_eq!(host.services.uds.status.total, 2);
+-        assert_eq!(client.services.uds.status.status, CLIENT);
+-        assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
+-        let status = host.services.uds.status.words();
+-        assert_eq!(status[0], HOST);
+-        assert_eq!(status[2] & 0xFFFF, 1, "host node id");
+-        assert_eq!(status[11] >> 16, 0b11);
+-    }
+-
+     /// BeginHosting must signal a host-ready status event even when no guest is present
+     #[test]
+     fn host_begin_signals_host_ready_even_alone() {
