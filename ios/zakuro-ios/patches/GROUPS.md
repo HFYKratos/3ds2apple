@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：22 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed + 0022 host-only friend seed）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：23 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed + 0022 host-only friend seed + 0023 console id）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -38,6 +38,7 @@
 | 20 | 0020-uds-eapol-association.patch | 新增（无原始 patch） | task-89 0018b 第二段：独立 EAPoL Start(0x201)/Logoff(0x202) 帧（0x30/0x298，EAPoLNodeInfo BE）；Wireless EapolStart/EapolLogoff/NodeMap；join 发 Start、host Welcome 后发 Logoff+NodeMap，guest 记录 association_id/node_map_generation；EAPOL 帧/握手单测 | gpu |
 | 21 | 0021-uds-friend-code-seed.patch | 新增（无原始 patch） | task-89 0021：Initialize 时把 NodeInfo friend_code_seed 按 room MAC 派生（Azahar spoof 语义；A/B 克隆 profile 不再同 seed）；trace friend seed old/new + initialize node；friend_code_seed_is_unique_per_room_mac 单测；验证重复 friend seed 假设 | gpu |
 | 22 | 0022-uds-host-only-friend-seed.patch | 新增（无原始 patch） | task-89 0022：仅 host 在 BeginHosting 时按 room MAC 派生 friend_code_seed；guest 保留 title seed，使 guest 自身 NodeInfo 与本地一致、同时 A/B seed 仍不同；trace host friend seed；测试更新 | gpu |
+| 23 | 0023-uds-console-id.patch | 新增（无原始 patch） | task-89 0023：cfg 0x00090000 在 console_id=默认占位值 0x5A4B… 时按 room MAC（否则配置 MAC）派生唯一 console id（本地 wireless/friend code seed 来源）；撤销 0021/0022 HLE friend seed spoof，使游戏本地 NodeInfo 与 UDS 广告一致；cfg 单测 + UDS tests | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -77,6 +78,8 @@
 
 0022 是 0021 真机后的修正：0021 使 guest 发出 52/112/52 并在收到 host 初包后自行 Leave，怀疑 guest 自身 NodeInfo 被 spoof 后与游戏本地副本不一致；0022 只在 host Begin 派生 seed，guest 保留本地 seed，既保持 A/B seed 不同，又让 guest 自身 NodeInfo 与本地一致。
 
+0023 是根因修复：0022 仍 Leave，说明问题在 console ID/friend code seed 源头——iOS settings 默认固定 0x5A4B000000000001，CFG 0x00090000 给两台设备同一 console id，游戏本地 NodeInfo 与 48 应用包都是旧 seed。0023 在 cfg 0x00090000 按 room MAC 派生唯一 console id，并撤销 HLE spoof，使游戏本地、UDS NodeInfo、host 48 应用包一致。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
@@ -94,4 +97,5 @@
 - clean 14e5786 + 20 个 group patch（严格顺序，含 0020 EAPOL/NodeMap）：T1_20=e4932495972ec180b0f469da2a77b93ddc326112。
 - clean 14e5786 + 21 个 group patch（严格顺序，含 0021 friend-code seed）：T1_21=d81293c95bf415c2dd9459f0bf2215371ffb852f。
 - clean 14e5786 + 22 个 group patch（严格顺序，含 0022 host-only friend seed）：T1_22=4ec863da2ac780523cc3648f976beda2faf526a7。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；T1_22 与 T1_21 的差异仅为 0022 host-only friend seed；UDS tests 25/25 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 23 个 group patch（严格顺序，含 0023 console id）：T1_23=7c0d1e4f67c0016c04f3ea57c2053437c0f98808。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；T1_22 与 T1_21 的差异仅为 0022 host-only friend seed；T1_23 与 T1_22 的差异仅为 0023 console id；UDS tests 24/24 + cfg tests 3/3 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
