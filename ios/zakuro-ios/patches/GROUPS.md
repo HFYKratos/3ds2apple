@@ -2,7 +2,7 @@
 
 > 维护者：gpu；最后更新：2026-12-14。
 > 合并前 Zakuro base：14e5786904727f8438600741e6b74b65be5e9f42（40 个原 patch）。
-> 合并后：20 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
+> 合并后：21 个 group patch（历史 9 个原始 group + 0010 UDS trace + 0011 UDS host lifecycle + 0012 UDS secure/node + 0013 UDS auth/beacon + 0014 payload trace + 0015 pending data + 0016 fresh session + 0017 beacon D2c + 0018 host-ready signal + 0019 LLC/SecureData+trace7 + 0020 EAPOL/NodeMap + 0021 friend-code seed）；原始 40 patch 全部覆盖；T0/T1 见 verification-0.5.5/patch-consolidation/tree-hash.txt 与下方验收记录。
 
 ## 规则
 
@@ -36,6 +36,7 @@
 | 18 | 0018-uds-host-ready-signal.patch | 新增（无原始 patch） | task-89 0018a：BeginHosting 回复后补发 host-ready status 事件（even peers=1），trace host ready event/state/peers/events/node_map；host_begin_signals_host_ready_even_alone 单测；验证 host-alone 0.22s 自毁假设 | gpu |
 | 19 | 0019-uds-eapol-llc-trace7.patch | 新增（无原始 patch） | task-89 0018b 第一段：Azahar 对齐 LLC 8B（SNAP+0x876D）/SecureDataHeader 14B（protocol/securedata size BE、management、channel、seq/node id BE）+CCMP；trace v7 NodeInfo friend/name/id、appdata、decrypt node list；secure_llc_and_header_layout_contract 单测 | gpu |
 | 20 | 0020-uds-eapol-association.patch | 新增（无原始 patch） | task-89 0018b 第二段：独立 EAPoL Start(0x201)/Logoff(0x202) 帧（0x30/0x298，EAPoLNodeInfo BE）；Wireless EapolStart/EapolLogoff/NodeMap；join 发 Start、host Welcome 后发 Logoff+NodeMap，guest 记录 association_id/node_map_generation；EAPOL 帧/握手单测 | gpu |
+| 21 | 0021-uds-friend-code-seed.patch | 新增（无原始 patch） | task-89 0021：Initialize 时把 NodeInfo friend_code_seed 按 room MAC 派生（Azahar spoof 语义；A/B 克隆 profile 不再同 seed）；trace friend seed old/new + initialize node；friend_code_seed_is_unique_per_room_mac 单测；验证重复 friend seed 假设 | gpu |
 
 ## 原始 40 patch 到 group 的完整映射
 
@@ -71,6 +72,8 @@
 
 0020 是 0018b 第二段：独立 EAPoL Start/Logoff 帧模块（magic0x201/0x202、EAPoL NodeInfo BE、0x30/0x298）；Join 后发 EAPOL Start，host Welcome 后发 EAPOL Logoff + NodeMap，guest 记录 association_id/node_map_generation；不改游戏可见 status/payload。
 
+0021 是 friend-code 种子候选修复：0019 trace 显示 A/B 的 NodeInfo 均为 friend=0x5A4B000000000001/name=Zakuro（克隆 profile）；0021 在 Initialize 时按 room MAC 派生 friend_code_seed（Azahar spoof 语义），使 A/B 种子唯一；同时验证 host-alone 是否与此相关。
+
 ## 验收记录
 
 - clean 14e5786 + 原 40 patch：T0=d2f8df161ddbb30b774e3a0943857b0d81ae59d8。
@@ -86,4 +89,5 @@
 - clean 14e5786 + 18 个 group patch（严格顺序，含 0018 host-ready signal）：T1_18=9aacbd66347fc8a4696bd6b946ea714d3668d2b2。
 - clean 14e5786 + 19 个 group patch（严格顺序，含 0019 LLC/SecureData+trace7）：T1_19=241316cbc62789d87647327f28c95ea90d420783。
 - clean 14e5786 + 20 个 group patch（严格顺序，含 0020 EAPOL/NodeMap）：T1_20=e4932495972ec180b0f469da2a77b93ddc326112。
-- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；UDS tests 24/24 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
+- clean 14e5786 + 21 个 group patch（严格顺序，含 0021 friend-code seed）：T1_21=d81293c95bf415c2dd9459f0bf2215371ffb852f。
+- 40/40 原始覆盖；10/10 strict apply 通过；11/11 strict apply 通过（0011 需在 0010 v4 之后）；T1_10 与 T1_9 的差异仅为 0010-uds-trace v4（不改行为）；T1_11 与 T1_10 的差异仅为 0011-uds-host-lifecycle；T1_12 与 T1_11 的差异仅为 0012-uds-secure-node（D2a AES-CCMP）；T1_13 与 T1_12 的差异仅为 0013（D2b1 identity + D2b2 auth/phase/events/NodeMap）；T1_14 与 T1_13 的差异仅为 0014 payload trace v6（仅诊断）；T1_15 与 T1_14 的差异仅为 0015 pending data（0015b room-level）；T1_16 与 T1_15 的差异仅为 0016 fresh session；T1_17 与 T1_16 的差异仅为 0017 beacon D2c；T1_18 与 T1_17 的差异仅为 0018 host-ready signal；T1_19 与 T1_18 的差异仅为 0019 LLC/SecureData+trace7；T1_20 与 T1_19 的差异仅为 0020 EAPOL/NodeMap；T1_21 与 T1_20 的差异仅为 0021 friend-code seed；UDS tests 25/25 PASS；详见 verification-0.6.1/local-play/real-game/uds-trace/ 与 full-uds 证据。
