@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
-index e3d9395..abe1a4c 100644
+index e3d9395..56716f4 100644
 --- a/crates/zakuro-core/src/services/uds.rs
 +++ b/crates/zakuro-core/src/services/uds.rs
 @@ -190,6 +190,17 @@ struct Beacon {
@@ -157,7 +157,7 @@ index e3d9395..abe1a4c 100644
          }
          Wireless::Welcome { node_id, network, peers } => {
              let uds = &mut system.services.uds;
-@@ -1476,6 +1524,81 @@ mod tests {
+@@ -1476,6 +1524,116 @@ mod tests {
          assert_eq!(client.services.uds.status.status, NOT_CONNECTED);
      }
  
@@ -233,6 +233,41 @@ index e3d9395..abe1a4c 100644
 +        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
 +        assert_eq!(host.services.uds.status.status, HOST);
 +        assert_eq!(host.services.uds.status.total, 2);
++        assert_eq!(host.services.uds.pending_joins.len(), 0);
++    }
++
++    /// a stale/wrong-passphrase early ask must not add a peer
++    #[test]
++    fn wrong_passphrase_pending_join_is_refused() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        initialize(&mut client, &client_buffer, 'C');
++
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
++        network[0x14] = 7;
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++
++        let host_mac = host.room.as_ref().unwrap().mac();
++        let join = Wireless::Join {
++            network_id: 0x1122_3344,
++            spectator: false,
++            passphrase: b"wrongpass".to_vec(),
++            node: client.services.uds.node.clone(),
++        };
++        send(&mut client, host_mac, &join);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(host.services.uds.pending_joins.len(), 1);
++
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        assert_eq!(host.services.uds.status.status, HOST);
++        assert_eq!(host.services.uds.status.total, 1);
 +        assert_eq!(host.services.uds.pending_joins.len(), 0);
 +    }
 +
