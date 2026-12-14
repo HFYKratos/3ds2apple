@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
-index 34dab5d..a3df1c0 100644
+index 34dab5d..e3d9395 100644
 --- a/crates/zakuro-core/src/services/uds.rs
 +++ b/crates/zakuro-core/src/services/uds.rs
 @@ -4,6 +4,8 @@
@@ -11,7 +11,7 @@ index 34dab5d..a3df1c0 100644
  
  use serde::{Deserialize, Serialize};
  use sha1::{Digest, Sha1};
-@@ -226,7 +228,199 @@ impl UdsState {
+@@ -226,7 +228,273 @@ impl UdsState {
      }
  }
  
@@ -137,9 +137,10 @@ index 34dab5d..a3df1c0 100644
 +        uds.network_id()
 +    );
 +    if command == 0x000B {
++        // CommandBuffer::reply: index 0 header, index 1 success/result, index 2.. values.
 +        let mut words = [0u32; 12];
 +        for (index, word) in words.iter_mut().enumerate() {
-+            *word = buffer.get(&mut system.memory, 1 + index as u32);
++            *word = buffer.get(&mut system.memory, 2 + index as u32);
 +        }
 +        let raw: Vec<String> = words.iter().map(|word| format!("{word:08X}")).collect();
 +        eprintln!(
@@ -197,6 +198,79 @@ index 34dab5d..a3df1c0 100644
 +        uds.network_id()
 +    );
 +}
++
++fn trace_hex(bytes: &[u8]) -> String {
++    bytes.iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join("")
++}
++
++fn trace_host_info(network: &[u8]) {
++    if !trace_enabled() || network.len() < 0x40 {
++        return;
++    }
++    let host_mac: Mac = network[0..6].try_into().unwrap_or([0; 6]);
++    let wlan_comm_id = u32::from_be_bytes(network[0x10..0x14].try_into().unwrap_or([0; 4]));
++    let network_id = u32::from_be_bytes(network[0x18..0x1C].try_into().unwrap_or([0; 4]));
++    let attributes = u16::from_be_bytes([network[0x16], network[0x17]]);
++    eprintln!(
++        "[uds-trace] host info host_mac={} oui={:02X}:{:02X}:{:02X} oui_type={} channel={} wlan_comm_id=0x{wlan_comm_id:08X} id={} attributes=0x{attributes:04X} network_id=0x{network_id:08X} total={} max={} appdata_size={}",
++        mac_text(&host_mac),
++        network[0x0C],
++        network[0x0D],
++        network[0x0E],
++        network[0x0F],
++        network[6],
++        network[0x14],
++        network[0x1C],
++        network[0x1D],
++        network[0x3F]
++    );
++}
++
++fn trace_beacon_fields(network: &[u8], peers: &[Peer], frame: &[u8]) {
++    if !trace_enabled() || frame.len() < 12 {
++        return;
++    }
++    let timestamp = u64::from_le_bytes(frame[0..8].try_into().unwrap_or([0; 8]));
++    let interval = u16::from_le_bytes([frame[8], frame[9]]);
++    let capabilities = u16::from_le_bytes([frame[10], frame[11]]);
++    let mut tags = String::new();
++    let mut ssid = String::new();
++    let mut hash = String::new();
++    let mut position = 12usize;
++    while position + 2 <= frame.len() {
++        let tag = frame[position];
++        let length = frame[position + 1] as usize;
++        if position + 2 + length > frame.len() {
++            tags.push_str(&format!("{tag:02X}:bad "));
++            break;
++        }
++        tags.push_str(&format!("{tag:02X}:{length} "));
++        if tag == 0 {
++            ssid = trace_hex(&frame[position + 2..position + 2 + length]);
++        }
++        if tag == 0xDD && length >= 4 && &frame[position + 2..position + 5] == NINTENDO_OUI.as_slice() {
++            let kind = frame[position + 5];
++            if kind == 21 {
++                let info = position + 6;
++                if info + 0x1F + 0x14 <= frame.len() {
++                    hash = trace_hex(&frame[info + 0x1F..info + 0x1F + 8]);
++                }
++            }
++        }
++        position += 2 + length;
++    }
++    eprintln!(
++        "[uds-trace] beacon header timestamp={timestamp} interval={interval} capabilities=0x{capabilities:04X} frame_bytes={} ssid_len={} ssid={} tags={} network_info_hash_prefix={} network=0x{:08X} channel={} peers={}",
++        frame.len(),
++        ssid.len() / 2,
++        ssid,
++        tags.trim_end(),
++        hash,
++        network.get(0x18..0x1C).map_or(0, |bytes| u32::from_be_bytes(bytes.try_into().unwrap())),
++        network.get(6).copied().unwrap_or(0),
++        peers.len()
++    );
++}
 +// ---- end ZK_UDS_TRACE ------------------------------------------------------
 +
  pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
@@ -211,14 +285,14 @@ index 34dab5d..a3df1c0 100644
      // w/o a room wireless is off, like the offline answer has it, unless a title already started on it in one
      if !system.services.uds.initialized && system.room.as_ref().is_none_or(|room| !room.open()) {
          return false;
-@@ -270,6 +464,18 @@ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bo
+@@ -270,6 +538,18 @@ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bo
                  reply_result(system, buffer, command, result(WRONG_STATUS, Summary::InvalidState, Level::Status));
                  return true;
              }
 +            if trace_enabled() {
 +                let uds = &system.services.uds;
 +                eprintln!(
-+                    "[uds-trace] host destroy requested cmd=0x0008 state={} node={} peers={} binds={} beacons={} network=0x{:08X}",
++                    "[uds-trace] host destroy requested reason=game-command-0x0008 state={} node={} peers={} binds={} beacons={} network=0x{:08X}",
 +                    uds.status.status,
 +                    uds.status.node_id,
 +                    uds.peers.len(),
@@ -230,7 +304,7 @@ index 34dab5d..a3df1c0 100644
              leave(system);
              reply_result(system, buffer, command, 0);
          }
-@@ -521,6 +727,21 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
+@@ -521,6 +801,21 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
  }
  
  fn signal_status(system: &mut System) {
@@ -252,7 +326,7 @@ index 34dab5d..a3df1c0 100644
      if let Some(event) = system.services.uds.status_event {
          system.kernel.signal_event(event);
      }
-@@ -529,7 +750,10 @@ fn signal_status(system: &mut System) {
+@@ -529,7 +824,10 @@ fn signal_status(system: &mut System) {
  fn send(system: &System, to: Mac, message: &Wireless) {
      let Some(room) = &system.room else { return };
      match postcard::to_allocvec(message) {
@@ -264,24 +338,25 @@ index 34dab5d..a3df1c0 100644
          Err(error) => log::warn!("uds: could not write {message:?}, {error}"),
      }
  }
-@@ -582,6 +806,16 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+@@ -582,6 +880,17 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
      let peers = uds.peers.clone();
      uds.status.take_peers(&peers);
      uds.next_beacon = Some(tick);
 +    if trace_enabled() {
 +        eprintln!(
-+            "[uds-trace] host begin network=0x{:08X} channel={} max={} passphrase_len={} peers={} room_open=true",
++            "[uds-trace] host begin reason=game-0x001d network=0x{:08X} channel={} max={} passphrase_len={} peers={} room_open=true",
 +            uds.network_id(),
 +            uds.network.get(6).copied().unwrap_or(0),
 +            max,
 +            uds.passphrase.len(),
 +            uds.peers.len()
 +        );
++        trace_host_info(&uds.network);
 +    }
      log::debug!("uds: hosting network {:08X} for up to {max}", uds.network_id());
      signal_status(system);
      0
-@@ -835,6 +1069,7 @@ fn mac_text(mac: &Mac) -> String {
+@@ -835,6 +1144,7 @@ fn mac_text(mac: &Mac) -> String {
  pub fn tick(system: &mut System) {
      let Some(room) = system.room.clone() else { return };
      for (from, body) in room.receive() {
@@ -289,13 +364,14 @@ index 34dab5d..a3df1c0 100644
          match postcard::from_bytes::<Wireless>(&body) {
              Ok(message) if message.download_play() => crate::services::dlp::take(system, from, message),
              Ok(message) if system.services.uds.initialized => take(system, from, message),
-@@ -855,7 +1090,18 @@ pub fn tick(system: &mut System) {
+@@ -855,7 +1165,19 @@ pub fn tick(system: &mut System) {
      if let Some(at) = uds.next_beacon.filter(|&at| at <= now) {
          let period = nanos_to_ticks(BEACON_NANOS);
          uds.next_beacon = Some(at + period * ((now - at) / period + 1));
 -        let message = Wireless::Beacon { channel: uds.network[6], frame: beacon(&uds.network, &uds.peers) };
 +        let channel = uds.network[6];
 +        let frame = beacon(&uds.network, &uds.peers);
++        trace_beacon_fields(&uds.network, &uds.peers, &frame);
 +        if trace_enabled() {
 +            eprintln!(
 +                "[uds-trace] tick beacon tx channel={channel} frame_bytes={} peers={} beacons={} network=0x{:08X} next_beacon_at={now}",
@@ -309,7 +385,7 @@ index 34dab5d..a3df1c0 100644
          send(system, BROADCAST, &message);
      }
      if system.services.uds.joining.as_ref().is_some_and(|joining| joining.until <= now) {
-@@ -866,6 +1112,7 @@ pub fn tick(system: &mut System) {
+@@ -866,6 +1188,7 @@ pub fn tick(system: &mut System) {
  
  /// what a console sent this one
  fn take(system: &mut System, from: Mac, message: Wireless) {
