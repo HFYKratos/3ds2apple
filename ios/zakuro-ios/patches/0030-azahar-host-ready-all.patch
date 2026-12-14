@@ -1,0 +1,113 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 86b3952..6294c08 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -58,6 +58,8 @@ const NINTENDO_OUI: [u8; 3] = [0x00, 0x1F, 0x32];
+ const FIRST_TAG_DATA: usize = 0xFA;
+ 
+ // the results the console gives
++/// How long a host may wait for its first guest before the host-ready event fires anyway.
++const HOST_READY_GRACE_NANOS: u64 = 30_000_000_000;
+ const TOO_LARGE: u32 = 1001;
+ const NOT_AUTHORIZED: u32 = 1002;
+ const OUT_OF_MEMORY: u32 = 1011;
+@@ -600,6 +602,11 @@ fn trace_payload(kind: &str, bytes: &[u8]) {
+     }
+     let prefix: Vec<String> = bytes.iter().take(16).map(|byte| format!("{byte:02X}")).collect();
+     eprintln!("[uds-trace] {kind} len={} hash=0x{hash:016X} prefix={}", bytes.len(), prefix.join(""));
++    // Private diagnostic only: full game payload hex for protocol analysis (never public evidence).
++    if std::env::var("ZK_UDS_DUMP").map(|value| value == "1" || value.eq_ignore_ascii_case("true")).unwrap_or(false) && bytes.len() <= 0x400 {
++        let full: Vec<String> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
++        eprintln!("[uds-dump] {kind} len={} hex={}", bytes.len(), full.join(""));
++    }
+ }
+ 
+ fn trace_host_info(network: &[u8]) {
+@@ -726,37 +733,10 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let size = word(system, 1).min(0xFF) as usize;
+             let pointer = word(system, 5);
+             let passphrase = read(system, pointer, size);
+-            let had_pending = !system.services.uds.pending_air.is_empty();
+             let code = host(system, network, passphrase);
+             reply_result(system, buffer, command, code);
+-            if code == 0 {
+-                let total = system.services.uds.azahar.status.total;
+-                let defer = had_pending && total <= 1;
+-                if defer {
+-                    // Strict overlap: the early guest is replaying; let its EAPoL/assoc
+-                    // finish first so the host game's first GetConnectionStatus already
+-                    // shows the guest (as with the pending-Join path), and doesn't close
+-                    // the room at its ~0.2s alone timeout.
+-                    let now = system.cpu.cycles;
+-                    let uds = &mut system.services.uds;
+-                    uds.defer_host_ready = true;
+-                    uds.host_defer_until = now + nanos_to_ticks(2_000_000_000);
+-                    if trace_enabled() {
+-                        eprintln!("[uds-trace] host ready deferred pending_guest peers={} until={}", uds.peers.len(), uds.host_defer_until);
+-                    }
+-                } else {
+-                    // host-ready signal after BeginHosting returns, even with no guest yet;
+-                    // otherwise the title can treat a lone host as failed and Destroy in ~0.2s
+-                    let uds = &system.services.uds;
+-                    if trace_enabled() {
+-                        eprintln!(
+-                            "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X}",
+-                            uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
+-                        );
+-                    }
+-                    signal_status(system);
+-                }
+-            }
++            // host() defers the host-ready event until the first guest EAPoL (or grace timeout);
++            // host-alone therefore stays in the deferred state (see HOST_READY_GRACE_NANOS).
+         }
+         // DestroyNetwork
+         0x0008 => {
+@@ -1407,6 +1387,14 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.link_phase = LinkPhase::Hosting;
+     uds.next_beacon = Some(tick);
+     uds.stale_host_appdata = reuse_appdata;
++    // Defer the host-ready/status signal until the first guest reaches EAPoL
++    // (or the grace timeout): the host game then starts with peers=2, so it
++    // does not arm its ~0.2s alone-close timer before the guest's app handshake.
++    uds.defer_host_ready = true;
++    uds.host_defer_until = tick + nanos_to_ticks(HOST_READY_GRACE_NANOS);
++    if trace_enabled() {
++        eprintln!("[uds-trace] host ready deferred pending_guest peers={} until={}", uds.peers.len(), uds.host_defer_until);
++    }
+     if !reuse_appdata {
+         let size = uds.network.get(0x3F).copied().unwrap_or(0).min(APPLICATION_DATA as u8) as usize;
+         uds.last_host_appdata = uds.network.get(0x40..0x40 + size).unwrap_or(&[]).to_vec();
+@@ -1443,7 +1431,12 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     for (from, packet) in pending {
+         handle_air(system, from, packet);
+     }
+-    signal_status(system);
++    // If the replay already completed a guest (total>1), handle_air signaled host-ready.
++    if system.services.uds.azahar.status.total > 1 && system.services.uds.defer_host_ready {
++        system.services.uds.defer_host_ready = false;
++        signal_status(system);
++        signal_status(system);
++    }
+     0
+ }
+ 
+@@ -1815,6 +1808,7 @@ pub fn tick(system: &mut System) {
+             eprintln!("[uds-trace] host ready signal reason=defer-timeout");
+         }
+         signal_status(system);
++        signal_status(system);
+     }
+ }
+ 
+@@ -2750,7 +2744,9 @@ mod tests {
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.peers.len(), 1);
+-        assert!(host.services.uds.status_events >= 2, "host-ready event after BeginHosting");
++        // 0030: host-ready is deferred until a guest EAPoL (or the grace timeout), so host-alone stays pending.
++        assert!(host.services.uds.defer_host_ready, "host-ready deferred until guest/grace");
++        assert_eq!(host.services.uds.status_events, 0, "no early status event while alone");
+         drop(second);
+     }
+ 
