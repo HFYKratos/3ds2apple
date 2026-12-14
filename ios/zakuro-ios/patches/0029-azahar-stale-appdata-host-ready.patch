@@ -1,0 +1,231 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 76a75a4..86b3952 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -340,6 +340,13 @@ pub struct UdsState {
+     azahar: AzSession,
+     /// early Authentication frames queued until the host puts its network up
+     pending_air: VecDeque<(Mac, AzWifiPacket, u64)>,
++    /// appdata of the last hosted network (pinned across a host recreate for stale-hall guests)
++    last_host_appdata: Vec<u8>,
++    /// true while the current host network uses the previous host's appdata
++    stale_host_appdata: bool,
++    /// delay the host-ready event until an early guest reaches EAPoL/connected
++    defer_host_ready: bool,
++    host_defer_until: u64,
+ }
+ 
+ impl UdsState {
+@@ -719,19 +726,36 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let size = word(system, 1).min(0xFF) as usize;
+             let pointer = word(system, 5);
+             let passphrase = read(system, pointer, size);
++            let had_pending = !system.services.uds.pending_air.is_empty();
+             let code = host(system, network, passphrase);
+             reply_result(system, buffer, command, code);
+             if code == 0 {
+-                // host-ready signal after BeginHosting returns, even with no guest yet;
+-                // otherwise the title can treat a lone host as failed and Destroy in ~0.2s
+-                let uds = &system.services.uds;
+-                if trace_enabled() {
+-                    eprintln!(
+-                        "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X}",
+-                        uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
+-                    );
++                let total = system.services.uds.azahar.status.total;
++                let defer = had_pending && total <= 1;
++                if defer {
++                    // Strict overlap: the early guest is replaying; let its EAPoL/assoc
++                    // finish first so the host game's first GetConnectionStatus already
++                    // shows the guest (as with the pending-Join path), and doesn't close
++                    // the room at its ~0.2s alone timeout.
++                    let now = system.cpu.cycles;
++                    let uds = &mut system.services.uds;
++                    uds.defer_host_ready = true;
++                    uds.host_defer_until = now + nanos_to_ticks(2_000_000_000);
++                    if trace_enabled() {
++                        eprintln!("[uds-trace] host ready deferred pending_guest peers={} until={}", uds.peers.len(), uds.host_defer_until);
++                    }
++                } else {
++                    // host-ready signal after BeginHosting returns, even with no guest yet;
++                    // otherwise the title can treat a lone host as failed and Destroy in ~0.2s
++                    let uds = &system.services.uds;
++                    if trace_enabled() {
++                        eprintln!(
++                            "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X}",
++                            uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
++                        );
++                    }
++                    signal_status(system);
+                 }
+-                signal_status(system);
+             }
+         }
+         // DestroyNetwork
+@@ -856,9 +880,19 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let data = read(system, pointer, size);
+             let uds = &mut system.services.uds;
+             if uds.network.len() == NETWORK_SIZE {
+-                uds.network[0x3F] = size as u8;
+-                uds.network[0x40..0x40 + size].copy_from_slice(&data);
+-                uds.azahar.network.set_application_data(&data);
++                if uds.status.status == HOST && uds.stale_host_appdata {
++                    // keep the previous hall's appdata for the stale-hall guest; host game reads it back via GetApplicationData
++                    if trace_enabled() {
++                        eprintln!("[uds-trace] set appdata ignored reason=stale-host-reuse");
++                    }
++                } else {
++                    uds.network[0x3F] = size as u8;
++                    uds.network[0x40..0x40 + size].copy_from_slice(&data);
++                    uds.azahar.network.set_application_data(&data);
++                    if uds.status.status == HOST {
++                        uds.last_host_appdata = data.clone();
++                    }
++                }
+             }
+             reply_result(system, buffer, command, 0);
+         }
+@@ -1279,6 +1313,20 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     } else if events.status {
+         sync_azahar(system);
+         signal_status(system);
++        let ready = system.services.uds.status.status == HOST
++            && system.services.uds.defer_host_ready
++            && system.services.uds.azahar.status.total > 1;
++        if ready {
++            system.services.uds.defer_host_ready = false;
++            if trace_enabled() {
++                let uds = &system.services.uds;
++                eprintln!(
++                    "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X} reason=guest-eapol",
++                    uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
++                );
++            }
++            signal_status(system);
++        }
+     }
+ }
+ 
+@@ -1320,6 +1368,20 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     };
+     sync_shared_page_mac(system);
+     let max = network[0x1D].clamp(2, MAX_NODES as u8);
++    // Strict overlap: the guest clicked Join on the previous hall whose network
++    // appdata is still in its Connect buffer. If an early Authentication frame is
++    // waiting, recreate the host with the previous host's appdata so both sides
++    // agree (host1/host2 appdata otherwise differ on every BeginHosting).
++    let previous_appdata = system.services.uds.last_host_appdata.clone();
++    let reuse_appdata = !system.services.uds.pending_air.is_empty() && !previous_appdata.is_empty() && network.len() == NETWORK_SIZE;
++    if reuse_appdata {
++        let size = previous_appdata.len().min(APPLICATION_DATA);
++        network[0x3F] = size as u8;
++        network[0x40..0x40 + size].copy_from_slice(&previous_appdata[..size]);
++        if trace_enabled() {
++            eprintln!("[uds-trace] host appdata reuse len={size} from=previous-host");
++        }
++    }
+     network[0..6].copy_from_slice(&mac);
+     if network[6] == 0 {
+         network[6] = DEFAULT_CHANNEL;
+@@ -1344,6 +1406,11 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
+     uds.link_phase = LinkPhase::Hosting;
+     uds.next_beacon = Some(tick);
++    uds.stale_host_appdata = reuse_appdata;
++    if !reuse_appdata {
++        let size = uds.network.get(0x3F).copied().unwrap_or(0).min(APPLICATION_DATA as u8) as usize;
++        uds.last_host_appdata = uds.network.get(0x40..0x40 + size).unwrap_or(&[]).to_vec();
++    }
+     let network_id = uds.network_id();
+     let az_network = AzNetworkInfo::from_raw(&uds.network);
+     let az_packets = uds.azahar.begin_hosting(az_network);
+@@ -1464,6 +1531,9 @@ fn end(system: &mut System, status: u32, reason: u32) {
+     uds.next_beacon = None;
+     uds.passphrase.clear();
+     uds.node_map.clear();
++    uds.defer_host_ready = false;
++    uds.host_defer_until = 0;
++    uds.stale_host_appdata = false;
+     uds.azahar.end();
+     uds.link_phase = LinkPhase::Disconnected;
+     for bind in &mut uds.binds {
+@@ -1739,6 +1809,13 @@ pub fn tick(system: &mut System) {
+     }
+     let wait = nanos_to_ticks(JOIN_NANOS);
+     system.services.uds.pending_air.retain(|(_, _, at)| now.saturating_sub(*at) <= wait);
++    if system.services.uds.defer_host_ready && now >= system.services.uds.host_defer_until {
++        system.services.uds.defer_host_ready = false;
++        if trace_enabled() {
++            eprintln!("[uds-trace] host ready signal reason=defer-timeout");
++        }
++        signal_status(system);
++    }
+ }
+ 
+ /// what a console sent this one
+@@ -2599,6 +2676,65 @@ mod tests {
+         assert_eq!(&data, b"early");
+     }
+ 
++    /// strict overlap: pending guest keeps host#2 on host#1 appdata and defers host-ready until EAPoL
++    #[test]
++    fn strict_overlap_keeps_host_appdata_and_defers_host_ready() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        initialize(&mut client, &client_buffer, 'C');
++        let host_mac = host.room.as_ref().unwrap().mac();
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        let passphrase = Descriptor::static_buffer(8, 0);
++
++        // host#1 with appdata 0xAA
++        let mut hall1 = network.clone();
++        hall1[0x3F] = 200;
++        hall1[0x40..0x40 + 200].fill(0xAA);
++        host.memory.write_bytes(0x0800_0000, &hall1);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        assert_eq!(host.services.uds.last_host_appdata, vec![0xAA; 200]);
++        // host#1 closes
++        assert_eq!(request(&mut host, &host_buffer, &[0x0008_0000]), 0);
++
++        // guest clicked Join on hall#1, then B recreates host#2 with fresh appdata 0xBB
++        let mut hall2 = network.clone();
++        hall2[0x3F] = 200;
++        hall2[0x40..0x40 + 200].fill(0xBB);
++        let mut hall1_guest = hall1.clone();
++        hall1_guest[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &hall1_guest);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
++        settle(&mut [&mut host, &mut client]);
++        assert!(!host.services.uds.pending_air.is_empty());
++
++        host.memory.write_bytes(0x0800_0000, &hall2);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        // host#2 uses hall#1 appdata; host-ready is deferred until the guest reaches EAPoL
++        assert_eq!(&host.services.uds.network[0x40..0x40 + 200], &vec![0xAA; 200][..]);
++        assert!(host.services.uds.defer_host_ready, "host-ready deferred for early guest");
++        // a late SetApplicationData from host#2 must not break the stale-hall match
++        host.memory.write_bytes(0x0800_0800, &vec![0xBB; 200]);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0080, 200, 0, 0, 0, Descriptor::static_buffer(200, 0), 0x0800_0800]), 0);
++        assert_eq!(&host.services.uds.network[0x40..0x40 + 200], &vec![0xAA; 200][..]);
++        settle(&mut [&mut host, &mut client]);
++        assert!(!host.services.uds.defer_host_ready, "host-ready after guest EAPoL");
++        assert_eq!(host.services.uds.status.status, HOST);
++        assert_eq!(host.services.uds.status.total, 2);
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
++        let status = host.services.uds.status.words();
++        assert_eq!(status[0], HOST);
++        assert_eq!(status[2] & 0xFFFF, 1, "host node id");
++        assert_eq!(status[11] >> 16, 0b11);
++    }
++
+     /// BeginHosting must signal a host-ready status event even when no guest is present
+     #[test]
+     fn host_begin_signals_host_ready_even_alone() {
