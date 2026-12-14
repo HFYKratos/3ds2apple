@@ -1,0 +1,169 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index b7f6259..f64c7c2 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -342,7 +342,9 @@ pub struct UdsState {
+     azahar: AzSession,
+     /// early Authentication frames queued until the host puts its network up
+     pending_air: VecDeque<(Mac, AzWifiPacket, u64)>,
+-    /// appdata of the last hosted network (pinned across a host recreate for stale-hall guests)
++    /// host game has called SetApplicationData at least once for the current hall
++    network_ready: bool,
++    /// appdata of the last hosted network (kept for diagnostics)
+     last_host_appdata: Vec<u8>,
+     /// true while the current host network uses the previous host's appdata
+     stale_host_appdata: bool,
+@@ -871,6 +873,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                     uds.azahar.network.set_application_data(&data);
+                     if uds.status.status == HOST {
+                         uds.last_host_appdata = data.clone();
++                        if !uds.network_ready {
++                            uds.network_ready = true;
++                            let packet = uds.azahar.beacon_packet();
++                            let channel = packet.channel;
++                            let frame_len = packet.data.len();
++                            uds.next_beacon = Some(system.cpu.cycles);
++                            drop(uds);
++                            send_air(system, packet);
++                            if trace_enabled() {
++                                eprintln!("[uds-trace] host network ready appdata_len={size} beacon_len={frame_len} channel={channel}");
++                            }
++                        }
+                     }
+                 }
+             }
+@@ -1308,10 +1322,10 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     // replay at BeginHosting) so a fresh join can match the new hall's appdata.
+     if packet.kind == AzPacketType::Authentication
+         && az_auth_seq(&packet.data) == Some(AzAuthSeq::Seq1)
+-        && system.services.uds.status.status != HOST
++        && (system.services.uds.status.status != HOST || !system.services.uds.network_ready)
+     {
+         if trace_enabled() {
+-            eprintln!("[uds-trace] air auth dropped from={} reason=host-not-up-stale", mac_text(&from));
++            eprintln!("[uds-trace] air auth dropped from={} reason=host-appdata-not-ready", mac_text(&from));
+         }
+         return;
+     }
+@@ -1365,6 +1379,7 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     uds.status_events = 0;
+     uds.association_id = 0;
+     uds.node_map_generation = 0;
++    uds.network_ready = false;
+     let az_node = AzNodeInfo::from_raw(&uds.node);
+     uds.azahar.initialize(az_node);
+     event
+@@ -1406,6 +1421,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.link_phase = LinkPhase::Hosting;
+     uds.next_beacon = Some(tick);
+     uds.stale_host_appdata = reuse_appdata;
++    uds.network_ready = !uds.last_host_appdata.is_empty() && false; // 0033: wait for SetApplicationData
+     // Defer the host-ready/status signal until the first guest reaches EAPoL
+     // (or the grace timeout): the host game then starts with peers=2, so it
+     // does not arm its ~0.2s alone-close timer before the guest's app handshake.
+@@ -1421,9 +1437,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     let network_id = uds.network_id();
+     let az_network = AzNetworkInfo::from_raw(&uds.network);
+     let az_packets = uds.azahar.begin_hosting(az_network);
+-    for packet in az_packets {
+-        send_air(system, packet);
+-    }
++    let _ = az_packets; // 0033: first beacon is sent only after SetApplicationData
+     sync_azahar(system);
+     if trace_enabled() {
+         let uds = &system.services.uds;
+@@ -1532,6 +1546,7 @@ fn end(system: &mut System, status: u32, reason: u32) {
+     uds.passphrase.clear();
+     uds.node_map.clear();
+     uds.defer_host_ready = false;
++    uds.network_ready = false;
+     uds.host_defer_until = 0;
+     uds.stale_host_appdata = false;
+     uds.azahar.end();
+@@ -1785,7 +1800,7 @@ pub fn tick(system: &mut System) {
+     }
+     let now = system.cpu.cycles;
+     let uds = &mut system.services.uds;
+-    if let Some(at) = uds.next_beacon.filter(|&at| at <= now) {
++    if let Some(at) = uds.next_beacon.filter(|&at| at <= now && uds.network_ready) {
+         let period = nanos_to_ticks(BEACON_NANOS);
+         uds.next_beacon = Some(at + period * ((now - at) / period + 1));
+         let channel = uds.network[6];
+@@ -2213,6 +2228,13 @@ mod tests {
+         buffer.get(&mut system.memory, 1)
+     }
+ 
++    /// host game sets its appdata after BeginHosting (0033 barrier)
++    fn host_set_appdata(system: &mut System, buffer: &CommandBuffer, _fill: u8) {
++        // size 0 keeps the old 0x34-byte network tag expectations in the layout contract tests;
++        // it still makes the 0033 host appdata barrier ready.
++        assert_eq!(request(system, buffer, &[0x0010_0000, 0, 0, 0x0800_0800, 0, 0, 0]), 0);
++    }
++
+     /// lets what was sent arrive and the consoles take it
+     fn settle(consoles: &mut [&mut System]) {
+         for _ in 0..20 {
+@@ -2252,6 +2274,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert_eq!(host.services.uds.status.status, HOST);
+ 
+         // a beacon goes out and a scan finds it
+@@ -2359,6 +2382,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert!(host.services.uds.defer_host_ready);
+         assert_eq!(host.services.uds.status_events, 0);
+ 
+@@ -2398,6 +2422,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.status.total, 1, "early stale Auth not accepted");
+@@ -2568,6 +2593,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         let uds = &host.services.uds;
+         assert_eq!(&uds.network[0..6], &room_mac);
+         assert_eq!(&uds.network[0x0C..0x0F], &NINTENDO_OUI);
+@@ -2594,6 +2620,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+         network[0..6].copy_from_slice(&host.room.as_ref().unwrap().mac());
+         client.memory.write_bytes(0x0800_0000, &network);
+@@ -2633,6 +2660,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+ 
+         // guest binds and connects first; host Data then arrives while it is CONNECTING
+         assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
+@@ -2676,6 +2704,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.peers.len(), 1);
+         // 0030: host-ready is deferred until a guest EAPoL (or the grace timeout), so host-alone stays pending.
+@@ -2699,6 +2728,7 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
+ 
+         // stale host data while the guest has never initialized; it survives Initialize/shutdown...
+         host.memory.write_bytes(0x0800_0800, b"stale");
