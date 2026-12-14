@@ -16,7 +16,7 @@
 - [x] LLVM/LLD 23.1.7 + 3dsrecomp d143f2c；AOT A/B 通过
 - [x] 全量 14 GamePack 重建（20 ROM 文件覆盖，4 update-aware，DLC 不建 AOT）
 - [x] Avalonia 12.2.1；SkiaSharp 3.119.4（4.x 推迟 0.6）
-- [x] 40 patches → 9 个逻辑 groups；T0==T1；GROUPS.md
+- [x] 40 patches → 10 个逻辑 groups（0010 UDS trace，2026-12-14）；T0_9==T1_9，T1_10 仅 +trace；GROUPS.md
 - [x] 0.5.5 shell 7,904,862 / 242ef2b3…；5-game QA PASS；三资产 367,220,039 B
 - [x] tag v0.5.5 + GitHub Release + 三资产；Pages/media-kit 0.5.5
 - [x] 0.5.4 旧资产/证据/tmp/worktree 清理；agent 手册更新

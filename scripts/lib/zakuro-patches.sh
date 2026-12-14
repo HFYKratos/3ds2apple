@@ -18,6 +18,7 @@
 #   0007-amiibo-nfc.patch                 amiibo/NFC live tag, decrypted dump, identity-only, decrypted-only (old 0031, 0033, 0037, 0038)
 #   0008-shared-font-home.patch          shared font path/CJK/user block, home symbol glyph (old 0034-0036, 0039)
 #   0009-runtime-kbr.patch                render-scale reload + AddressArbiter waiter cleanup (old 0040-0041)
+#   0010-uds-trace.patch                  diag-only NWM_UDS command trace behind ZK_UDS_TRACE=1 (2026-12-14)
 #
 # Application is idempotent: a patch already in the tree is reported and
 # skipped, so re-running a build script is safe even when the checkout was
