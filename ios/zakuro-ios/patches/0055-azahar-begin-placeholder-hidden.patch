@@ -1,0 +1,94 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index f75f66d..0b973e1 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -843,6 +843,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+         // GetNodeInformation(node)
+         0x000D => {
+             let node_id = word(system, 1) as u16;
++            let hide_placeholder = system.services.uds.status.status == HOST
++                && !system.services.uds.real_guest
++                && node_id == 2
++                && system.services.uds.peers.iter().any(|peer| peer.node_id == 2 && peer.mac == PLACEHOLDER_MAC);
++            if hide_placeholder {
++                if trace_enabled() {
++                    eprintln!("[uds-trace] GetNodeInformation id=2 placeholder hidden (not joined)");
++                }
++                let empty = [0u32; 10];
++                buffer.reply(&mut system.memory, command, &empty);
++                return true;
++            }
+             match system.services.uds.peers.iter().find(|peer| peer.node_id == node_id) {
+                 Some(peer) => {
+                     let node = node_bytes(peer);
+@@ -1371,11 +1383,12 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if packet.kind == AzPacketType::Authentication
+         && az_auth_seq(&packet.data) == Some(AzAuthSeq::Seq1)
+         && system.services.uds.status.status == HOST
+-        && system.services.uds.azahar.status.total == 1
++        && (system.services.uds.azahar.map.get(&PLACEHOLDER_MAC).is_some()
++            || system.services.uds.azahar.status.total == 1)
+         && !system.services.uds.azahar.map.get(&from).is_some()
+     {
+-        // 0053: no placeholder; real Auth writes node2 with the guest's real NodeInfo/MAC.
+-        // No status yet; the single guest-joined status is sent at guest READY (below).
++        // 0055A: replace hidden placeholder with real guest node2; no status until READY.
++        remove_placeholder(system);
+         system.services.uds.real_guest = true;
+         let mut node = if packet.data.len() >= 6 + 0x28 {
+             AzNodeInfo::from_raw(&packet.data[6..6 + 0x28])
+@@ -1566,14 +1579,29 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     for packet in az_packets {
+         send_air(system, packet);
+     }
+-    // 0053: no placeholder guest exposed at BeginHosting and no Begin status; the host
+-    // game waits for guest READY (then starts with peers=2 real A), as in 0047. This lets
+-    // SetApplicationData/0x88B6/40/112 join run after the guest is present.
++    // 0055A: placeholder peers=2 at Begin starts host game/SetApplicationData and emits
++    // the first post-Set beacon so A scans post-Set appdata; GetNodeInformation(id=2)
++    // hides the placeholder until real A Auth/guest-joined, so host does not cache a fake
++    // guest and can run the 40/112 join path for real A.
++    {
++        let session = &mut system.services.uds.azahar;
++        session.map.insert(PLACEHOLDER_MAC, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: true, spec: false });
++        if session.nodes.len() < 2 { session.nodes.resize(2, AzNodeInfo::default()); }
++        let ph = placeholder_node(&system.services.uds.node);
++        session.nodes[1] = ph;
++        session.status.bitmask |= 0b10;
++        session.status.changed |= 0b10;
++        session.status.total = 2;
++        session.status.nodes[1] = 2;
++        session.network.set_total_nodes(2);
++    }
+     sync_azahar(system);
+     system.services.uds.defer_host_ready = true;
++    signal_status(system);
+     if trace_enabled() {
+         let uds = &system.services.uds;
+-        eprintln!("[uds-trace] host begin waiting_guest_ready (no placeholder, no begin status)");
++        eprintln!("[uds-trace] warmup host status peers={} placeholder={} reason=host-begin node_map=0x{:04X}",
++            uds.peers.len(), mac_text(&PLACEHOLDER_MAC), uds.node_map.bitmask());
+         eprintln!(
+             "[uds-trace] host begin reason=game-0x001d network=0x{:08X} channel={} max={} passphrase_len={} peers={} room_open=true",
+             uds.network_id(),
+@@ -2637,7 +2665,7 @@ mod tests {
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert!(host.services.uds.defer_host_ready);
+-        assert_eq!(host.services.uds.status_events, 0, "0053: host waits for guest READY");
++        assert_eq!(host.services.uds.status_events, 1, "0055A: Begin warm-up status");
+ 
+         // fresh guest clicks the current hall after BeginHosting
+         network[0..6].copy_from_slice(&host_mac);
+@@ -2960,9 +2988,9 @@ mod tests {
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert_eq!(host.services.uds.status.status, HOST);
+-        assert_eq!(host.services.uds.peers.len(), 1, "0053: no placeholder at Begin");
++        assert_eq!(host.services.uds.peers.len(), 2, "0055A: placeholder keeps host alive");
+         assert!(host.services.uds.defer_host_ready, "host-ready deferred until guest READY");
+-        assert_eq!(host.services.uds.status_events, 0, "0053: no Begin status");
++        assert_eq!(host.services.uds.status_events, 1, "0055A: Begin warm-up status");
+         drop(second);
+     }
+ 
