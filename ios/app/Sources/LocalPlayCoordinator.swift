@@ -271,9 +271,11 @@ final class LocalPlayCoordinator: ObservableObject {
             permission = .unknown
         }
         cancelPermissionProbe()
-        if isAutoActive {
-            // Keep the relay/discovery alive for a live automatic room so the
-            // ! marker and late joiners still work; only the UI polling pauses.
+        if isAutoActive || status?.state == .hosting {
+            // Keep the relay/discovery alive for a live room so the ! marker
+            // and late joiners still work (auto room, or a manually opened
+            // host room that now publishes a Bonjour candidate, task-115);
+            // only the UI polling pauses.
             stopElectionPolling()
         } else {
             discoveryEngine?.stop()
@@ -285,10 +287,14 @@ final class LocalPlayCoordinator: ObservableObject {
 
     // MARK: - Queries the page uses
 
-    /// The nickname default: the console user name from Settings -> System,
-    /// else "player" (Lead decision Q5).
+    /// The nickname default: the console user name from Settings -> System
+    /// (else "player") plus a short per-device suffix (task-115: A/B both
+    /// defaulted to "Zakuro" and collided with RefusedNickname).
     var defaultNickname: String {
-        LocalPlayNickname.defaultNickname(consoleUsername: AppSettings.shared.username)
+        LocalPlayNickname.deviceScopedDefault(
+            consoleUsername: AppSettings.shared.username,
+            deviceID: LocalPlayDeviceIdentity.currentDeviceID()
+        )
     }
 
     var roomNameDefault: String { LocalPlayProtocol.defaultRoomName }
@@ -521,6 +527,9 @@ final class LocalPlayCoordinator: ObservableObject {
             confirmPermissionFromRoomSuccess()
         }
         updateAutoFlow(with: newStatus)
+        if !isAutoActive {
+            syncManualHostCandidateIfNeeded()
+        }
         handleDuplicateNicknameIfNeeded(newStatus)
     }
 
@@ -1059,6 +1068,63 @@ final class LocalPlayCoordinator: ObservableObject {
         refreshNearbyRooms()
         if permission == .granted, autoPhase == .off {
             autoPhase = .browsing
+        }
+        // A manually opened host room also publishes a Bonjour candidate so it
+        // appears in other devices' Nearby rooms (task-115).
+        if !isAutoActive {
+            syncManualHostCandidateIfNeeded()
+        }
+    }
+
+    /// Publishes the manually hosted room (zk_room_host path) as a host=1
+    /// Bonjour candidate so other devices can discover and join it, and clears
+    /// it when the manual room ends. Uses the room's real port and active "!"
+    /// marker (members >= 1). No relay is started for the manual path: the
+    /// candidate only advertises the existing host room.
+    private func syncManualHostCandidateIfNeeded() {
+        guard !isAutoActive, permission == .granted || discoveryEngine != nil else {
+            return
+        }
+        let hostingManually = status?.state == .hosting && status?.role == .host
+        guard hostingManually, let roomPort = status?.roomPort else {
+            if let engine = discoveryEngine, engine.ownCandidate != nil {
+                engine.clearOwnCandidate()
+            }
+            return
+        }
+        ensureDiscoveryBrowsing()
+        guard let engine = discoveryEngine else { return }
+        if localIPv4Addresses.isEmpty {
+            refreshLocalAddresses()
+        }
+        guard !localIPv4Addresses.isEmpty else { return }
+        let roomName = hostRequest?.roomName ?? status?.room?.name ?? LocalPlayProtocol.defaultRoomName
+        let password = hostRequest?.password ?? ""
+        let passwordRequired = status?.room?.requiresPassword ?? !password.isEmpty
+        let fingerprint = passwordRequired
+            ? LocalPlayPasswordFingerprint.fingerprint(room: roomName, password: password)
+            : nil
+        let nickname = hostRequest?.nickname ?? defaultNickname
+        let deviceID = discoveryDeviceID
+        let active = (status?.members.count ?? 0) >= 1
+        let candidate = LocalPlayCandidate(
+            name: LocalPlayElection.fullServiceName(deviceID: deviceID, isActive: active),
+            deviceID: deviceID,
+            nickname: nickname,
+            roomName: roomName,
+            passwordRequired: passwordRequired,
+            passwordFingerprint: fingerprint,
+            isHostCandidate: true,
+            port: roomPort,
+            addresses: localIPv4Addresses,
+            isSelf: true,
+            isActive: active,
+            state: "connected"
+        )
+        engine.setPermissionGranted(permission == .granted)
+        if engine.ownCandidate != candidate {
+            AppLog.log("[3ds2apple] local play: publishing the manually opened room as a host candidate (port %ld)", Int(roomPort))
+            engine.updateOwnCandidate(candidate)
         }
     }
 

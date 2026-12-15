@@ -1478,3 +1478,25 @@ func runSessionPolicyTests() {
                      "no status yet")
     }
 }
+
+// MARK: - Device-scoped default nickname (task-115)
+
+func runDeviceScopedNicknameTests() {
+    tests.test("the default nickname carries a per-device suffix") {
+        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: nil, deviceID: "1a2b3c4d"),
+                          "player-3C4D")
+        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "fbfa0f04"),
+                          "Zakuro-0F04")
+        tests.expect(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "fbfa0f04")
+                     != LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "1a2b3c4d"),
+                     "two devices with the same console user name no longer collide")
+        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "bad"),
+                          "Zakuro")
+        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro-0F04", deviceID: "fbfa0f04"),
+                          "Zakuro-0F04")
+        let long = String(repeating: "A", count: 70)
+        let scoped = LocalPlayNickname.deviceScopedDefault(consoleUsername: long, deviceID: "fbfa0f04")
+        tests.expect(scoped.utf8.count <= 64, "stays within the 64-byte TXT limit")
+        tests.expect(scoped.hasSuffix("-0F04"), "keeps the device suffix")
+    }
+}

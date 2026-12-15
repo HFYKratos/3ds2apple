@@ -610,6 +610,35 @@ enum LocalPlayNickname {
         normalized(consoleUsername ?? "") ?? LocalPlayProtocol.fallbackNickname
     }
 
+    /// Default nickname that is unique per install (task-115): the console
+    /// user name (or "player") plus a short suffix derived from the persistent
+    /// device id, e.g. "Zakuro-0F04". Two devices with the same console user
+    /// name previously both defaulted to "Zakuro" and collided with
+    /// RefusedNickname; the suffix removes that collision without a visible
+    /// retry. The 4-hex suffix is upper-case like the duplicate-disambiguation
+    /// suffix and the result stays within the 64-byte TXT limit.
+    static func deviceScopedDefault(consoleUsername: String?, deviceID: String) -> String {
+        let base = defaultNickname(consoleUsername: consoleUsername)
+        guard LocalPlayElection.isValidDeviceID(deviceID) else { return base }
+        let suffix = String(deviceID.suffix(4)).uppercased()
+        if base.hasSuffix("-" + suffix) { return base }
+        let candidate = base + "-" + suffix
+        guard candidate.utf8.count > LocalPlayProtocol.discoveryNicknameMaximumBytes else {
+            return candidate
+        }
+        let suffixBytes = ("-" + suffix).utf8.count
+        let maxBase = max(1, LocalPlayProtocol.discoveryNicknameMaximumBytes - suffixBytes)
+        var trimmed = ""
+        var bytes = 0
+        for scalar in base.unicodeScalars {
+            let width = String(scalar).utf8.count
+            guard bytes + width <= maxBase else { break }
+            trimmed.unicodeScalars.append(scalar)
+            bytes += width
+        }
+        return (trimmed.isEmpty ? LocalPlayProtocol.fallbackNickname : trimmed) + "-" + suffix
+    }
+
     /// Adds the automatic duplicate-disambiguation suffix ("player-A1B2").
     /// The suffix is 4 upper-case hex digits; tests pass one explicitly.
     static func suffixed(_ nickname: String, suffix: String? = nil) -> String {
