@@ -1,0 +1,85 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index c43aecf..b4804cb 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1269,11 +1269,7 @@ fn sync_azahar(system: &mut System) {
+     uds.network = session.network.raw().to_vec();
+     uds.host = if host == [0; 6] { None } else { Some(host) };
+     uds.peers = peers.clone();
+-    if status.status == HOST && !guest_52_seen && peers.len() > 1 {
+-        uds.node_map = NodeMap::from_peers(&peers[..1]);
+-    } else {
+-        uds.node_map = NodeMap::from_peers(&peers);
+-    }
++    uds.node_map = NodeMap::from_peers(&peers);
+     uds.association_id = session.association_id;
+     uds.node_map_generation = session.node_map_generation;
+     uds.status = Status {
+@@ -1292,11 +1288,6 @@ fn sync_azahar(system: &mut System) {
+         CONNECTING => LinkPhase::Authenticating,
+         _ => LinkPhase::Disconnected,
+     };
+-    if uds.status.status == HOST && !uds.guest_52_seen {
+-        uds.status.bitmask &= !0b10;
+-        if uds.status.total > 1 { uds.status.total = 1; }
+-        uds.status.nodes[1] = 0;
+-    }
+     uds.azahar = session;
+ }
+ 
+@@ -1409,6 +1400,13 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+                 eprintln!("[uds-trace] guest READY: node2 hidden (node_map 0x0001) until first guest 52");
+             }
+             signal_status(system);
++            if !system.services.uds.guest_52_seen {
++                // 0067: keep host-visible node_map 0x1 for READY 176 (count=1), while
++                // total/bitmask stay 2/0x3 so host game does not exit as alone.
++                let uds = &mut system.services.uds;
++                let host_peer = uds.peers[0].clone();
++                uds.node_map = NodeMap::from_peers(&[host_peer]);
++            }
+         }
+         return;
+     }
+@@ -2752,11 +2750,11 @@ mod tests {
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client.services.uds.status.node_id, 2);
+         assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 succeeded");
+-        // 0066: node2 hidden until first guest 52.
+-        assert_eq!(host.services.uds.status.total, 1);
++        // 0067: total stays 2 for host keep-alive; node_map host-only until first 52.
++        assert_eq!(host.services.uds.status.total, 2);
+         let status = host.services.uds.status.words();
+         assert_eq!(status[0], HOST);
+-        assert_eq!(status[11] >> 16, 0b01, "only host node before first 52");
++        assert_eq!(status[11] >> 16, 0b11, "total/bitmask stay 2/3 for keep-alive; node_map is host-only separately");
+ 
+         // both bind channel 1 and send to each other
+         for (system, buffer) in [(&mut host, &host_buffer), (&mut client, &client_buffer)] {
+@@ -2813,7 +2811,7 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
+         assert_eq!(host.services.uds.status.status, HOST);
+-        assert_eq!(host.services.uds.status.total, 1, "0066: node2 hidden before first 52");
++        assert_eq!(host.services.uds.status.total, 2, "0067: total 2 for keep-alive");
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
+         assert!(!host.services.uds.stale_host_appdata);
+@@ -2845,7 +2843,7 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(client.services.uds.status.status, CLIENT, "early Auth replayed and guest connected");
+-        assert_eq!(host.services.uds.status.total, 1, "0066: node2 hidden before first 52");
++        assert_eq!(host.services.uds.status.total, 2, "0067: total 2 for keep-alive");
+         assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
+         assert_eq!(host.services.uds.pending_air.len(), 0);
+     }
+@@ -3050,7 +3048,7 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+         assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
+-        assert_eq!(host.services.uds.node_map.bitmask(), 0b01, "0066: host sees host-only before first 52");
++        assert_eq!(host.services.uds.node_map.bitmask(), 0b01, "0067: node_map host-only before first 52");
+         assert_eq!(client.services.uds.node_map.bitmask(), 0b11);
+         assert!(!host.services.uds.guest_52_seen, "0066: first guest 52 not seen yet");
+         // 0038: warm-up first status only; later host status signals suppressed.
