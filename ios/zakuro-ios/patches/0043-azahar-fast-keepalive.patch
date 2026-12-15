@@ -1,0 +1,92 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index befefef..d3863db 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -346,6 +346,8 @@ pub struct UdsState {
+     network_ready: bool,
+     /// guest: game-memory pointer of the network buffer passed to ConnectNetwork2 (for post-Set appdata writeback)
+     guest_network_pointer: u32,
++    /// guest: last 52B keepalive emitted by the game (template for 0043 fast keepalive)
++    last_guest_52: Vec<u8>,
+     /// appdata of the last hosted network (kept for diagnostics)
+     last_host_appdata: Vec<u8>,
+     /// true while the current host network uses the previous host's appdata
+@@ -1390,7 +1392,13 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if packet.kind == AzPacketType::Data && packet.data.len() >= 8 {
+         let ether_type = u16::from_be_bytes([packet.data[6], packet.data[7]]);
+         if ether_type == 0x876D {
+-            if let Some((header, _)) = secure_decode(&packet.data) {
++            if let Some((header, game_payload)) = secure_decode(&packet.data) {
++                if system.services.uds.status.status == CLIENT
++                    && game_payload.len() == 176
++                    && system.services.uds.host == Some(from)
++                {
++                    fast_guest_keepalive(system, from, packet.channel);
++                }
+                 let network_id = system.services.uds.network_id();
+                 deliver_data_frame(system, from, network_id, packet.channel, header.source, header.destination, packet.data.clone());
+             } else if trace_enabled() {
+@@ -1734,6 +1742,9 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+     let game_payload = read(system, pointer, size as usize);
+     trace_payload("game tx", &game_payload);
+     let uds = &mut system.services.uds;
++    if uds.status.status == CLIENT && game_payload.len() == 52 {
++        uds.last_guest_52 = game_payload.clone();
++    }
+     let sequence = uds.secure_sequence;
+     uds.secure_sequence = uds.secure_sequence.wrapping_add(1);
+     let header = SecureDataHeader { source, destination, channel, sequence, management: false };
+@@ -2046,6 +2057,38 @@ fn flush_pending_data(system: &mut System) {
+     }
+ }
+ 
++/// 0043: answer a host 176 immediately with a fresh guest 52 keepalive, before the game
++/// pulls the 176; the game's own 52 still follows. Keeps the host's ~51ms response window.
++fn fast_keepalive_payload(template: &[u8]) -> Option<(Vec<u8>, u32)> {
++    if template.len() != 52 {
++        return None;
++    }
++    let mut payload = template.to_vec();
++    let seq = u32::from_be_bytes(payload[8..12].try_into().unwrap());
++    payload[8..12].copy_from_slice(&seq.wrapping_add(4).to_be_bytes());
++    Some((payload, seq))
++}
++
++fn fast_guest_keepalive(system: &mut System, host_mac: Mac, channel: u8) {
++    let uds = &mut system.services.uds;
++    if uds.status.status != CLIENT || uds.last_guest_52.len() != 52 {
++        return;
++    }
++    let Some((payload, seq)) = fast_keepalive_payload(&uds.last_guest_52) else { return; };
++    let source = uds.status.node_id;
++    let sequence = uds.secure_sequence;
++    uds.secure_sequence = uds.secure_sequence.wrapping_add(1);
++    let header = SecureDataHeader { source, destination: HOST_NODE, channel, sequence, management: false };
++    let frame = secure_encode(header, &payload);
++    let packet = AzWifiPacket::new(AzPacketType::Data, frame, [0; 6], host_mac, channel);
++    let old_seq = seq;
++    drop(uds);
++    send_air(system, packet);
++    if trace_enabled() {
++        eprintln!("[uds-trace] guest fast keepalive seq=0x{old_seq:08X}->0x{:08X} channel={channel}", old_seq.wrapping_add(4));
++    }
++}
++
+ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel: u8, node: u16, to: u16, payload: Vec<u8>) {
+         if trace_enabled() {
+             let uds = &system.services.uds;
+@@ -2897,4 +2940,14 @@ mod tests {
+         words.extend([0x400, 0, 0]);
+         assert_eq!(request(&mut system, &buffer, &words), zakuro_common::result::errors::UDS_WIRELESS_OFF.0);
+     }
++
++    #[test]
++    fn fast_keepalive_increments_sequence() {
++        let mut t = vec![0u8; 52];
++        t[8..12].copy_from_slice(&0x0000_6318u32.to_be_bytes());
++        let (p, old) = fast_keepalive_payload(&t).unwrap();
++        assert_eq!(old, 0x6318);
++        assert_eq!(u32::from_be_bytes(p[8..12].try_into().unwrap()), 0x631C);
++        assert!(fast_keepalive_payload(&[0u8; 51]).is_none());
++    }
+ }
