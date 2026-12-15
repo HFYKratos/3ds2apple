@@ -835,6 +835,15 @@ struct LayoutSettingsPage: View {
                 )
                 .accessibilityIdentifier("settings-small-screen-position")
 
+                SettingsChoiceRow(
+                    title: "iPhone Duo layout",
+                    description: "On iPhone Duo, place the screens and controls around the fold. Off keeps the standard layout.",
+                    choices: DuoLayoutMode.allCases,
+                    selection: persistedBinding(settings, \.duoLayout),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-duo-layout")
+
                 SettingsNavigationRow(
                     title: "Landscape custom layout",
                     description: "Place both screens by percentage.",

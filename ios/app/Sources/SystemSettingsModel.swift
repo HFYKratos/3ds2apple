@@ -674,6 +674,28 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - iPhone Duo layout
+
+/// The iPhone Duo layout switch (Settings -> Layout and the in-game menu).
+/// Auto lays the two screens and the controls out around the fold on the Duo's
+/// inner display (DuoLayoutEngine.swift); Off keeps the stock layout exactly.
+/// Stored as `UI.duoLayout`.
+enum DuoLayoutMode: String, CaseIterable, Identifiable {
+    case auto
+    case off
+
+    var id: String { rawValue }
+
+    static let shippedDefault: DuoLayoutMode = .auto
+
+    var title: String {
+        switch self {
+        case .auto: return L10n.tr("Auto")
+        case .off: return L10n.tr("Off")
+        }
+    }
+}
+
 // MARK: - Camera
 
 /// Where the emulated cameras' picture comes from (0.5.0 final): a blank frame,

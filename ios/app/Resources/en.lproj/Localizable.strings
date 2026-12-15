@@ -976,6 +976,7 @@
 "Top screen" = "Top screen";
 "Bottom screen" = "Bottom screen";
 "Screen layout and screen rotation are controlled by the active skin." = "Screen layout and screen rotation are controlled by the active skin.";
+"Screen layout and screen rotation are controlled by the iPhone Duo layout." = "Screen layout and screen rotation are controlled by the iPhone Duo layout.";
 "Screen layout and screen rotation are controlled by the skin “%@”." = "Screen layout and screen rotation are controlled by the skin “%@”.";
 
 "Skin preview" = "Skin preview";
@@ -1095,6 +1096,8 @@
 "Bottom right (default)" = "Bottom right (default)";
 "Middle left" = "Middle left";
 "Small screen position" = "Small screen position";
+"iPhone Duo layout" = "iPhone Duo layout";
+"On iPhone Duo, place the screens and controls around the fold. Off keeps the standard layout." = "On iPhone Duo, place the screens and controls around the fold. Off keeps the standard layout.";
 "Where the small screen sits in the Large screen layout." = "Where the small screen sits in the Large screen layout.";
 "How the two screens are arranged when the device is portrait." = "How the two screens are arranged when the device is portrait.";
 "How the two screens are arranged in landscape." = "How the two screens are arranged in landscape.";

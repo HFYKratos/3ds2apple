@@ -492,6 +492,16 @@ struct InGameMenuView: View {
                     // picture (see the 0.3.4 M1-1 verification steps).
                     .accessibilityIdentifier("menu-skin-screen-lock")
             }
+            // iPhone Duo layout (Auto/Off): its own group so a skin's screen
+            // lock above never disables it; the same stored value as
+            // Settings -> Layout.
+            rowGroup {
+                toggleRow(L10n.tr("iPhone Duo layout"),
+                          systemImage: "rectangle.split.1x2",
+                          tint: tintIndigo,
+                          identifier: "menu-duo-layout",
+                          isOn: duoLayoutBinding)
+            }
             // DLC (0.4.1): only a game the launcher pushed DLC for grows this
             // page; a game without DLC keeps exactly the pre-0.4.1 menu.
             if game?.hasDLC == true {
@@ -861,6 +871,17 @@ struct InGameMenuView: View {
                         ? nil
                         : settings.controllerButtonMap
                 }
+            }
+        )
+    }
+
+    /// The iPhone Duo layout switch: on = Auto, off = Off (stock layout).
+    private var duoLayoutBinding: Binding<Bool> {
+        Binding(
+            get: { settings.duoLayout == .auto },
+            set: { newValue in
+                settings.duoLayout = newValue ? .auto : .off
+                settings.persist()
             }
         )
     }

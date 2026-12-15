@@ -887,6 +887,13 @@ final class AppSettings: ObservableObject {
 
     /// Where the small lower screen sits in the landscape "Large screen" layout.
     @Published var smallScreenPosition: SmallScreenPosition
+    /// iPhone Duo layout: Auto (default) or Off (stock layout exactly).
+    @Published var duoLayout: DuoLayoutMode
+    /// The user hid the virtual controls while the Duo layout was active. Kept
+    /// in memory for the app's lifetime (not persisted, also across games) and
+    /// cleared when the controls are shown again. Without it a selected skin's
+    /// auto-hidden controls come back as the Duo controls on the inner display.
+    var duoControlsHiddenByUser = false
 
     // MARK: Camera (0.5.0-beta1)
 
@@ -1391,6 +1398,9 @@ final class AppSettings: ObservableObject {
         smallScreenPosition = SmallScreenPosition(
             rawValue: defaults.string(forKey: Keys.smallScreenPosition) ?? ""
         ) ?? .shippedDefault
+        duoLayout = DuoLayoutMode(
+            rawValue: defaults.string(forKey: Keys.duoLayout) ?? ""
+        ) ?? .shippedDefault
 
         // Camera (0.5.1): the real CAMU slots show AR titles reading the outer
         // cameras, so the default is inner blank + both outer slots live front;
@@ -1535,6 +1545,7 @@ final class AppSettings: ObservableObject {
         defaults.set(textureSampling.rawValue, forKey: Keys.textureSampling)
         defaults.set(disableRightEye, forKey: Keys.disableRightEye)
         defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
+        defaults.set(duoLayout.rawValue, forKey: Keys.duoLayout)
         if let data = try? JSONEncoder().encode(cameraSettings) {
             defaults.set(data, forKey: Keys.cameraSettings)
         } else {
@@ -1609,6 +1620,10 @@ final class AppSettings: ObservableObject {
     /// instead (see `usesReadbackPresentation(isLandscape:)`).
     func effectiveScreenLayout(isLandscape: Bool) -> ScreenLayout {
         let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
+        if isDuoLayoutActive(for: orientation) {
+            // The iPhone Duo engine supplies both rectangles (custom viewports).
+            return .custom
+        }
         if isSkinArtworkActive(for: orientation) {
             // The skin supplies both screen rectangles; the custom presenter (and
             // the readback fallback) place the pictures there.
@@ -1715,6 +1730,9 @@ final class AppSettings: ObservableObject {
     /// hole to show the picture through, so that skin keeps the user's screen
     /// layout and only supplies the control geometry (design 6.7).
     func isSkinArtworkActive(for orientation: ControlLayoutOrientation) -> Bool {
+        // A skin never overrides the iPhone Duo layout (skins have no Duo
+        // variants).
+        guard !isDuoLayoutActive(for: orientation) else { return false }
         guard isSkinActive(for: orientation),
               let identifier = storedSkinIdentifier(for: orientation) else { return false }
         return ControllerSkins.shared.hasScreenLayout(identifier: identifier,
@@ -1735,6 +1753,12 @@ final class AppSettings: ObservableObject {
     /// direction has no skin artwork the user's stored custom layout is returned.
     func effectiveCustomScreenPlacement(for orientation: ControlLayoutOrientation,
                                         stage: CGSize) -> CustomScreenPlacement {
+        // The iPhone Duo engine wins while the setting is Auto and
+        // the engine is active for this stage; its rectangles are already the
+        // exact 5:3 / 4:3 pictures, normalised to the stage.
+        if let duo = duoLayoutResult(for: orientation, stage: stage) {
+            return CustomScreenPlacement(duoLayout: duo, stage: stage)
+        }
         // 0.5.0-beta1: the landscape Large screen preset uses the custom viewport
         // path to place the small lower screen at the chosen place. The custom
         // rectangles still drive the hand-placed Custom layout below.
@@ -1751,6 +1775,45 @@ final class AppSettings: ObservableObject {
             return placement
         }
         return customScreenLayout.placement(for: orientation)
+    }
+
+    // MARK: - iPhone Duo layout
+
+    /// The iPhone Duo layout for a direction and picture stage, or nil when the
+    /// stock layout applies (setting Off, outer display in landscape, or no
+    /// division on a window that is not inner-display sized and no closed hinge).
+    func duoLayoutResult(for orientation: ControlLayoutOrientation,
+                         stage: CGSize) -> DuoLayoutResult? {
+        guard duoLayout == .auto,
+              let metrics = DuoFoldCoordinator.shared.metrics else { return nil }
+        return DuoFoldCoordinator.shared.layout(mode: duoLayout,
+                                                stage: stage,
+                                                safeArea: metrics.insets(for: orientation).duoInsets,
+                                                controlsVisible: duoControlsVisible(for: orientation),
+                                                swapScreens: swapScreens)
+    }
+
+    /// The controls the Duo layout plans for. A selected skin is suppressed
+    /// under Duo, so controls hidden only for that skin are planned (and
+    /// shown) as the Duo controls.
+    func duoControlsVisible(for orientation: ControlLayoutOrientation) -> Bool {
+        DuoSessionGuard.controlsVisible(
+            showTouchControls: showTouchControls,
+            duoActive: true,
+            skinSelected: storedSkinIdentifier(for: orientation) != nil,
+            hiddenByUserUnderDuo: duoControlsHiddenByUser
+        )
+    }
+
+    /// Whether the Duo layout drives this direction right now (the window
+    /// stage GameView's presentationStage reports, from the metrics the fold
+    /// probe cached during its last layout pass; never a UIKit lookup here,
+    /// because this runs inside SwiftUI and UIKit callbacks).
+    func isDuoLayoutActive(for orientation: ControlLayoutOrientation) -> Bool {
+        guard duoLayout == .auto,
+              let metrics = DuoFoldCoordinator.shared.metrics else { return false }
+        return duoLayoutResult(for: orientation,
+                               stage: metrics.stagePointSize(for: orientation)) != nil
     }
 
     /// The presentation values a skin forces while its artwork is shown: the
@@ -2199,6 +2262,8 @@ final class AppSettings: ObservableObject {
         static let disableRightEye = "UI.disableRightEye"
         // 0.5.0-beta1 layout / in-game menu / camera / debug.
         static let smallScreenPosition = "UI.smallScreenPosition"
+        /// iPhone Duo layout (auto/off).
+        static let duoLayout = "UI.duoLayout"
         static let cameraSettings = "UI.cameraSettings"
         /// 0.5.1 Amiibo page: the last loaded dump name in Documents/Amiibo.
         static let amiiboFileName = "UI.amiiboFileName"
