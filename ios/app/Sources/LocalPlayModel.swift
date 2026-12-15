@@ -482,6 +482,27 @@ enum LocalPlayHostElectionPolicy {
     }
 }
 
+/// Foreground/session recovery rule (task-114): when the app comes back from
+/// the background, a previous Local Play room, relay or auto flow must not be
+/// restored as if the user had just joined. The coordinator closes it instead
+/// (zk_room_leave -> zk_relay_stop -> discovery stop) and shows a notice, so the
+/// page starts in an operable state with Start Local Play enabled.
+enum LocalPlaySessionPolicy {
+    static func shouldClosePreviousRoom(isAutoActive: Bool,
+                                        relayRunning: Bool,
+                                        sessionActive: Bool,
+                                        state: LocalPlayState?) -> Bool {
+        if isAutoActive || relayRunning || sessionActive { return true }
+        guard let state else { return false }
+        switch state {
+        case .roomLost, .failed, .joining, .hosting, .connected:
+            return true
+        case .off:
+            return false
+        }
+    }
+}
+
 /// Convenience relay queries used by the page and the auto flow.
 extension LocalPlayStatus {
     /// The candidate relay listening port, nil when the relay is not up.

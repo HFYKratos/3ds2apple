@@ -1496,3 +1496,7 @@
 "This device" = "本机";
 "This device is the relay" = "本机是房间中继";
 "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot." = "正在等待房主出现。请确认两台设备在同一 Wi-Fi 或热点上。";
+/* 0.6.1 task-114：回前台房间恢复 / 当前房间横幅文案。 */
+"Current room" = "当前房间";
+"The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room." = "App 离开前台后，之前的本地联机房间已关闭。请重新开始，或加入附近的房间。";
+"You are already in a room. Leave it before starting a new one." = "你已在房间中。请先离开当前房间再重新开始。";

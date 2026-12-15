@@ -1494,3 +1494,7 @@
 "This device" = "This device";
 "This device is the relay" = "This device is the relay";
 "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot." = "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot.";
+/* 0.6.1 task-114: foreground room recovery / current-room banner copy. */
+"Current room" = "Current room";
+"The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room." = "The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room.";
+"You are already in a room. Leave it before starting a new one." = "You are already in a room. Leave it before starting a new one.";

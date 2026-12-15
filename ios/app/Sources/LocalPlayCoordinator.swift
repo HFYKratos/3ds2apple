@@ -212,6 +212,8 @@ final class LocalPlayCoordinator: ObservableObject {
     @Published private(set) var autoMessage: String?
     @Published private(set) var needsPurposeExplanation = !UserDefaults.standard.bool(forKey: LocalPlayCoordinator.purposeKey)
     @Published private(set) var isAutoActive = false
+    /// Shown after a background return closed a previous room (task-114).
+    @Published private(set) var launchNotice: String?
 
     private static let purposeKey = "localPlay.discoveryPurposeAcknowledged"
     private static let electionPollInterval: TimeInterval = 0.5
@@ -227,6 +229,9 @@ final class LocalPlayCoordinator: ObservableObject {
     private var autoPassword = ""
     private var autoNickname = ""
     private var autoStartedAt: Date?
+    /// True between didEnterBackground and the next foreground return, so the
+    /// old in-memory room/relay is closed instead of restored (task-114).
+    private var wasInBackground = false
 
     private init() {}
 
@@ -236,6 +241,10 @@ final class LocalPlayCoordinator: ObservableObject {
     /// network permission and start polling. Safe to call repeatedly.
     func start() {
         isActive = true
+        if wasInBackground {
+            wasInBackground = false
+            closeLocalPlayAfterBackground()
+        }
         refreshLocalAddresses()
         refresh()
         startPolling()
@@ -417,6 +426,8 @@ final class LocalPlayCoordinator: ObservableObject {
         AppLog.log("[3ds2apple] local play: leaving the room")
         stopElectionPolling()
         settleTracker.unfreeze()
+        launchNotice = nil
+        wasInBackground = false
         isAutoActive = false
         autoPhase = .off
         autoElectionTarget = nil
@@ -771,10 +782,19 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Whether Start Local Play is allowed right now (no manual session and no
     /// relay is already running; the UI disables the button otherwise).
     var canStartAuto: Bool {
-        guard !isAutoActive else { return false }
         if status?.isSessionActive == true { return false }
-        if relayStatus?.running == true { return false }
+        // A live auto flow owns the relay/session. A roomLost/failed stale auto
+        // flow may be replaced by a fresh Start (cleared in startAutoHost/Guest),
+        // so Start is never stuck disabled just because an old run ended.
+        if isAutoActive, autoPhase != .roomLost { return false }
+        if relayStatus?.running == true, autoPhase != .roomLost { return false }
         return true
+    }
+
+    /// Whether the page should show the prominent Current room banner/Leave
+    /// control (automatic room/relay, manual session or a remembered notice).
+    var hasActiveLocalPlay: Bool {
+        isAutoActive || relayStatus?.running == true || status?.isSessionActive == true
     }
 
     /// One line describing the automatic flow for the This device section.
@@ -821,6 +841,8 @@ final class LocalPlayCoordinator: ObservableObject {
             clientError = ClientError(kind: .internalError, detail: "leave the current room or relay first")
             return
         }
+        closeStaleSessionBeforeNewStart()
+        launchNotice = nil
         autoHostIntent = true
         autoDidSuffixNickname = false
         autoRoomName = LocalPlayRoomName.normalized(roomName)
@@ -873,6 +895,8 @@ final class LocalPlayCoordinator: ObservableObject {
             autoMessage = LocalPlayDiscoveryCopy.wrongRoomPassword
             return
         }
+        closeStaleSessionBeforeNewStart()
+        launchNotice = nil
         autoHostIntent = false
         autoDidSuffixNickname = false
         autoRoomName = room.roomName
@@ -924,18 +948,29 @@ final class LocalPlayCoordinator: ObservableObject {
         }
     }
 
-    /// App background: Bonjour stops; relay/session stay in memory (design 4.6).
+    /// App background: Bonjour stops and polling pauses. The in-memory room is
+    /// NOT restored on the next foreground return (task-114): the foreground
+    /// handler closes it and shows a notice instead.
     func appDidEnterBackground() {
         AppLog.log("[3ds2apple] local play: app went to the background; stopping Bonjour")
+        wasInBackground = true
         stopElectionPolling()
         stopPolling()
         discoveryEngine?.enterBackground()
     }
 
-    /// App foreground: probe permission, restart Bonjour/discovery and polling.
+    /// App foreground: close any previous room/relay/auto flow left in memory
+    /// (task-114: no silent restore of the old joined/connected state), then
+    /// probe permission, restart Bonjour/discovery and polling. Runs even when
+    /// the Local Play page is not visible, so opening the page later starts in
+    /// an operable state with Start Local Play enabled.
     func appWillEnterForeground() {
-        guard isActive else { return }
         AppLog.log("[3ds2apple] local play: app returned to the foreground")
+        if wasInBackground {
+            wasInBackground = false
+            closeLocalPlayAfterBackground()
+        }
+        guard isActive else { return }
         probePermission(force: false)
         startPolling()
         refresh()
@@ -947,6 +982,73 @@ final class LocalPlayCoordinator: ObservableObject {
         if isAutoActive, autoPhase == .electing {
             beginElectionPolling()
         }
+    }
+
+    /// Task-114: a room/relay/auto flow remembered across an app background
+    /// must not reappear as "already in a room". Close it in the clean order
+    /// (session leave -> relay stop -> discovery stop), reset all local state
+    /// and leave a visible notice; Start Local Play becomes enabled again.
+    private func closeLocalPlayAfterBackground() {
+        let previousState = status?.state
+        let hadLocalPlay = LocalPlaySessionPolicy.shouldClosePreviousRoom(
+            isAutoActive: isAutoActive,
+            relayRunning: relayStatus?.running == true,
+            sessionActive: status?.isSessionActive == true,
+            state: previousState
+        )
+        guard hadLocalPlay else { return }
+        AppLog.log("[3ds2apple] local play: closing the previous room after returning from the background (task-114)")
+        stopElectionPolling()
+        settleTracker.unfreeze()
+        LocalPlayRuntime.leave()
+        LocalPlayRuntime.stopRelay()
+        discoveryEngine?.stop()
+        discoveryEngine = nil
+        isAutoActive = false
+        autoPhase = .off
+        autoDidSuffixNickname = false
+        autoElectionTarget = nil
+        autoMessage = nil
+        relayPortFallback = nil
+        autoStartedAt = nil
+        selectedRoomID = nil
+        nearbyRooms = []
+        relayStatus = nil
+        hostRequest = nil
+        joinRequest = nil
+        clientError = nil
+        didAutoSuffixNickname = false
+        portFallback = nil
+        launchNotice = LocalPlayDiscoveryCopy.roomClosedAfterBackground
+        refresh()
+    }
+
+    /// A stale auto flow (roomLost/failed/relay-only) or a failed manual
+    /// session may be replaced by a fresh Start: close it first so the runtime
+    /// relay/session slots are free (canStartAuto allows this case).
+    private func closeStaleSessionBeforeNewStart() {
+        let hasStale = isAutoActive || relayStatus?.running == true || status?.isFailed == true
+        guard hasStale else { return }
+        AppLog.log("[3ds2apple] local play: clearing a stale room/auto session before a new Start")
+        stopElectionPolling()
+        settleTracker.unfreeze()
+        LocalPlayRuntime.leave()
+        LocalPlayRuntime.stopRelay()
+        discoveryEngine?.clearOwnCandidate()
+        isAutoActive = false
+        autoPhase = .off
+        autoDidSuffixNickname = false
+        autoElectionTarget = nil
+        autoMessage = nil
+        relayStatus = nil
+        relayPortFallback = nil
+        autoStartedAt = nil
+        selectedRoomID = nil
+        hostRequest = nil
+        joinRequest = nil
+        clientError = nil
+        didAutoSuffixNickname = false
+        refresh()
     }
 
     // MARK: - Automatic flow internals

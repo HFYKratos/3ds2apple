@@ -392,4 +392,12 @@ enum LocalPlayDiscoveryCopy {
     static func activeRoomBadge(_ active: Bool) -> String? {
         active ? L10n.tr("Active") : nil
     }
+    // task-114: foreground recovery / prominent Current room banner.
+    static var currentRoomTitle: String { L10n.tr("Current room") }
+    static var roomClosedAfterBackground: String {
+        L10n.tr("The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room.")
+    }
+    static var alreadyInRoomHint: String {
+        L10n.tr("You are already in a room. Leave it before starting a new one.")
+    }
 }

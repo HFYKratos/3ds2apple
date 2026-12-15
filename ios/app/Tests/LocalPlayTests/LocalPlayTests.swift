@@ -1433,3 +1433,48 @@ func runDiscoveryPublishChurnTests() {
         tests.expectEqual(transport.publishedSpecs.count, 2, "the new state is stable")
     }
 }
+
+// MARK: - Foreground session recovery (task-114)
+
+func runSessionPolicyTests() {
+    tests.test("a previous room/relay/auto flow is closed on foreground return") {
+        tests.expect(LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: true,
+                                                                  relayRunning: false,
+                                                                  sessionActive: false,
+                                                                  state: .hosting),
+                     "auto flow is closed")
+        tests.expect(LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: false,
+                                                                  relayRunning: true,
+                                                                  sessionActive: false,
+                                                                  state: .off),
+                     "relay-only leftover is closed")
+        tests.expect(LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: false,
+                                                                  relayRunning: false,
+                                                                  sessionActive: true,
+                                                                  state: .connected),
+                     "manual session is closed")
+        tests.expect(LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: false,
+                                                                  relayRunning: false,
+                                                                  sessionActive: false,
+                                                                  state: .roomLost),
+                     "roomLost leftover is closed")
+        tests.expect(LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: false,
+                                                                  relayRunning: false,
+                                                                  sessionActive: false,
+                                                                  state: .failed),
+                     "failed leftover is closed")
+    }
+
+    tests.test("a clean page with no room/relay/auto flow does not show the close notice") {
+        tests.expect(!LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: false,
+                                                                   relayRunning: false,
+                                                                   sessionActive: false,
+                                                                   state: .off),
+                     "off")
+        tests.expect(!LocalPlaySessionPolicy.shouldClosePreviousRoom(isAutoActive: false,
+                                                                   relayRunning: false,
+                                                                   sessionActive: false,
+                                                                   state: nil),
+                     "no status yet")
+    }
+}

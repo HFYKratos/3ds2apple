@@ -24,6 +24,7 @@ struct LocalPlayTestsMain {
         runRelayModelTests()
         runHostElectionLifecycleTests()
         runDiscoveryPublishChurnTests()
+        runSessionPolicyTests()
         runProtocolConstantTests()
         exit(tests.finish())
     }

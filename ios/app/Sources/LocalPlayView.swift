@@ -56,6 +56,9 @@ struct LocalPlayView: View {
                 purposeSection
             } else {
                 permissionSection
+                if coordinator.hasActiveLocalPlay || coordinator.launchNotice != nil {
+                    currentRoomNoticeSection
+                }
                 nearbyRoomsSection
                 startLocalPlaySection
                 autoStatusSection
@@ -120,6 +123,40 @@ struct LocalPlayView: View {
             .accessibilityIdentifier("local-play-purpose-continue")
         } header: {
             Text(LocalPlayDiscoveryCopy.purposeTitle)
+        }
+    }
+
+    // MARK: - Current room (task-114: always visible, no scrolling to Leave)
+
+    /// Prominent, top-of-page room state and Leave control. Background returns
+    /// close a previous room (launchNotice); an intentional live room (e.g.
+    /// manual host/join or page re-entry) is visible here with an immediate
+    /// Leave button, so Start Local Play no longer looks stuck.
+    private var currentRoomNoticeSection: some View {
+        Section {
+            if let notice = coordinator.launchNotice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("local-play-launch-notice")
+            }
+            if coordinator.hasActiveLocalPlay {
+                SettingsInfoRow(title: "Status", value: coordinator.autoRelayRoleText ?? statusText)
+                    .accessibilityIdentifier("local-play-current-room-status")
+                if let room = coordinator.status?.room?.name, !room.isEmpty {
+                    SettingsInfoRow(title: "Room", value: room)
+                        .accessibilityIdentifier("local-play-current-room-name")
+                }
+                Button(leaveButtonTitle, role: .destructive) {
+                    coordinator.leave()
+                    validationMessage = nil
+                    selectedRoom = nil
+                }
+                .accessibilityIdentifier("local-play-current-room-leave")
+            }
+        } header: {
+            Text(LocalPlayDiscoveryCopy.currentRoomTitle)
         }
     }
 
@@ -212,13 +249,21 @@ struct LocalPlayView: View {
                                           password: autoPassword,
                                           nickname: nickname)
             }
-            .disabled(!coordinator.canStartAuto || autoInteractionBlocked)
+            // task-114: only an actually live room blocks Start. A stale
+            // roomLost/failed auto flow is cleared inside startAutoHost, and
+            // the top Current room banner offers Leave for a live manual room.
+            .disabled(!coordinator.canStartAuto)
             .accessibilityIdentifier("local-play-auto-start")
         } header: {
             Text(LocalPlayDiscoveryCopy.startLocalPlay)
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(LocalPlayDiscoveryCopy.startHint)
+                if !coordinator.canStartAuto {
+                    Text(LocalPlayDiscoveryCopy.alreadyInRoomHint)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("local-play-auto-start-blocked")
+                }
                 if let fallback = coordinator.relayPortFallback, fallback.isFallback {
                     Text(LocalPlayDiscoveryCopy.relayPortFallback(requested: fallback.requested,
                                                                   actual: fallback.actual))
