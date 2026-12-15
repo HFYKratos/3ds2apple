@@ -1,0 +1,139 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index e326bd4..c43aecf 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -334,6 +334,8 @@ pub struct UdsState {
+     status_events: u64,
+     /// host data received before CLIENT or before a matching Bind
+     pending_data: VecDeque<PendingData>,
++    /// 0066: first guest 52 accepted -> expose node2
++    guest_52_seen: bool,
+     /// EAPoL association id assigned by the host
+     association_id: u16,
+     /// incremented on each NodeMap/association refresh
+@@ -843,6 +845,13 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+         // GetNodeInformation(node)
+         0x000D => {
+             let node_id = word(system, 1) as u16;
++            if node_id == 2 && system.services.uds.status.status == HOST && !system.services.uds.guest_52_seen {
++                if trace_enabled() {
++                    eprintln!("[uds-trace] GetNodeInformation id=2 hidden before first guest 52");
++                }
++                reply_result(system, buffer, command, result(NOT_FOUND, Summary::WrongArgument, Level::Usage));
++                return true;
++            }
+             match system.services.uds.peers.iter().find(|peer| peer.node_id == node_id) {
+                 Some(peer) => {
+                     let node = node_bytes(peer);
+@@ -1255,11 +1264,16 @@ fn sync_azahar(system: &mut System) {
+             Peer { node_id, mac, node: node.to_raw() }
+         })
+         .collect();
++    let guest_52_seen = system.services.uds.guest_52_seen;
+     let uds = &mut system.services.uds;
+     uds.network = session.network.raw().to_vec();
+     uds.host = if host == [0; 6] { None } else { Some(host) };
+     uds.peers = peers.clone();
+-    uds.node_map = NodeMap::from_peers(&peers);
++    if status.status == HOST && !guest_52_seen && peers.len() > 1 {
++        uds.node_map = NodeMap::from_peers(&peers[..1]);
++    } else {
++        uds.node_map = NodeMap::from_peers(&peers);
++    }
+     uds.association_id = session.association_id;
+     uds.node_map_generation = session.node_map_generation;
+     uds.status = Status {
+@@ -1278,6 +1292,11 @@ fn sync_azahar(system: &mut System) {
+         CONNECTING => LinkPhase::Authenticating,
+         _ => LinkPhase::Disconnected,
+     };
++    if uds.status.status == HOST && !uds.guest_52_seen {
++        uds.status.bitmask &= !0b10;
++        if uds.status.total > 1 { uds.status.total = 1; }
++        uds.status.nodes[1] = 0;
++    }
+     uds.azahar = session;
+ }
+ 
+@@ -1385,11 +1404,9 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+                     uds.peers.len(), uds.node_map.bitmask()
+                 );
+             }
+-            // 0065: keep node_map host-only 0x1 through the first READY 176 so its peer
+-            // count is 1 (0054 timing) and A's first 52 counter stays 1; node2 is marked
+-            // connected/changed only when the guest's first 52 actually arrives.
++            // 0066: node2 hidden (node_map 0x1/total1/GetNodeInfo NOT_FOUND) until first guest 52.
+             if trace_enabled() {
+-                eprintln!("[uds-trace] guest READY: node_map kept 0x0001 for first 176; node2 switch deferred to first guest 52");
++                eprintln!("[uds-trace] guest READY: node2 hidden (node_map 0x0001) until first guest 52");
+             }
+             signal_status(system);
+         }
+@@ -1479,19 +1496,19 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+                 // 0065: switch node2 connected/node_map 0x1->0x3 on the first guest 52.
+                 if system.services.uds.status.status == HOST
+                     && system.services.uds.real_guest
+-                    && system.services.uds.node_map.bitmask() == 0x0001
++                    && !system.services.uds.guest_52_seen
+                     && game_payload.len() == 52
+                 {
+                     {
+                         let uds = &mut system.services.uds;
++                        uds.guest_52_seen = true;
+                         uds.azahar.map.insert(from, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: true, spec: false });
+                         uds.azahar.status.bitmask |= 0b10;
+                         uds.azahar.status.changed |= 0b10;
+                         uds.azahar.status.total = 2;
+-                        let peers = uds.peers.clone();
+-                        uds.node_map = NodeMap::from_peers(&peers);
+-                        uds.status.bitmask |= 0b10;
+-                        uds.status.changed |= 0b10;
++                        sync_azahar(system);
++                        system.services.uds.status.bitmask |= 0b10;
++                        system.services.uds.status.changed |= 0b10;
+                     }
+                     if trace_enabled() {
+                         eprintln!("[uds-trace] first guest 52: node_map 0x0001->0x0003 changed=0x0002 (same node2 identity)");
+@@ -2735,10 +2752,11 @@ mod tests {
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client.services.uds.status.node_id, 2);
+         assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 succeeded");
+-        assert_eq!(host.services.uds.status.total, 2);
++        // 0066: node2 hidden until first guest 52.
++        assert_eq!(host.services.uds.status.total, 1);
+         let status = host.services.uds.status.words();
+         assert_eq!(status[0], HOST);
+-        assert_eq!(status[11] >> 16, 0b11, "nodes 1 and 2");
++        assert_eq!(status[11] >> 16, 0b01, "only host node before first 52");
+ 
+         // both bind channel 1 and send to each other
+         for (system, buffer) in [(&mut host, &host_buffer), (&mut client, &client_buffer)] {
+@@ -2795,7 +2813,7 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
+         assert_eq!(host.services.uds.status.status, HOST);
+-        assert_eq!(host.services.uds.status.total, 2);
++        assert_eq!(host.services.uds.status.total, 1, "0066: node2 hidden before first 52");
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
+         assert!(!host.services.uds.stale_host_appdata);
+@@ -2827,7 +2845,7 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(client.services.uds.status.status, CLIENT, "early Auth replayed and guest connected");
+-        assert_eq!(host.services.uds.status.total, 2);
++        assert_eq!(host.services.uds.status.total, 1, "0066: node2 hidden before first 52");
+         assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
+         assert_eq!(host.services.uds.pending_air.len(), 0);
+     }
+@@ -3032,8 +3050,9 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+         assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
+-        assert_eq!(host.services.uds.node_map.bitmask(), 0b11);
++        assert_eq!(host.services.uds.node_map.bitmask(), 0b01, "0066: host sees host-only before first 52");
+         assert_eq!(client.services.uds.node_map.bitmask(), 0b11);
++        assert!(!host.services.uds.guest_52_seen, "0066: first guest 52 not seen yet");
+         // 0038: warm-up first status only; later host status signals suppressed.
+         assert!(host.services.uds.status_events >= 1);
+         // Azahar guest completes on EAPoL Logoff: one completion event (connect) is enough here
