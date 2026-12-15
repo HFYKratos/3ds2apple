@@ -1,0 +1,24 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 2d0dc48..3d73dbb 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1767,7 +1767,18 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+     let network_id = uds.network_id();
+     let source = uds.status.node_id;
+     let destination = if broadcast { BROADCAST_NODE } else { to };
+-    let game_payload = read(system, pointer, size as usize);
++    let mut game_payload = read(system, pointer, size as usize);
++    // 0049: Azahar ground truth (P3/P4) guest 52/112 have zero node-related fields at
++    // offsets 20..24 (52) / 20..28 (112); our guest included its own node/1 there and the
++    // host closed with 48 right after the first 52. Normalize only those fields; the
++    // later guest node id (0A1340B2/8A758456) and all other bytes stay untouched.
++    if system.services.uds.status.status == CLIENT {
++        if game_payload.len() == 52 {
++            game_payload[20..24].fill(0);
++        } else if game_payload.len() == 112 {
++            game_payload[20..28].fill(0);
++        }
++    }
+     trace_payload("game tx", &game_payload);
+     let uds = &mut system.services.uds;
+     if uds.status.status == CLIENT && game_payload.len() == 52 {
