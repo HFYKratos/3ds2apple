@@ -1,0 +1,28 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 0ea2f20..0ec759f 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1311,17 +1311,17 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if is_ready_frame(&packet) {
+         if system.services.uds.status.status == HOST && system.services.uds.defer_host_ready {
+             system.services.uds.defer_host_ready = false;
++            // 0037: the warm-up first status already started the host game (peers=2, ~8s
++            // wait). A second connection_status_event at READY made the host game close
++            // immediately (48 + Destroy 3ms later); suppress it and let A's app handshake
++            // complete inside the already-running warm-up window.
+             if trace_enabled() {
+                 let uds = &system.services.uds;
+                 eprintln!(
+-                    "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X} reason=guest-ready",
+-                    uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
++                    "[uds-trace] host ready suppressed reason=warmup-running peers={} events={} node_map=0x{:04X}",
++                    uds.peers.len(), uds.status_events, uds.node_map.bitmask()
+                 );
+             }
+-            signal_status(system);
+-            if trace_enabled() {
+-                eprintln!("[uds-trace] host ready second signal (warmup first already sent)");
+-            }
+         }
+         return;
+     }
