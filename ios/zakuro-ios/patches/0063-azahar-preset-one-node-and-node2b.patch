@@ -1,0 +1,26 @@
+diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
+index 1f61ee3..4ada171 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/session.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
+@@ -141,16 +141,12 @@ impl Session {
+         WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
+     }
+ 
+-    /// 0060: pre-Set beacon keeps the 200B appdata slot (size preserved) but clears its
+-    /// content, so A can list/join the hall (0059 deleting the slot made beacon 169 and A
+-    /// reported no halls); empty slot content should make A first 52 counter=1 like 0054.
++    /// 0063: pre-Set beacon keeps Begin appdata (non-empty, so A lists) but advertises
++    /// only the host node (1-node), so A first 52 counter=1. Internal placeholder node2
++    /// stays for keep-alive; READY flush switches to the normal real-node beacon.
+     pub fn beacon_packet_pre_set(&self) -> WifiPacket {
+-        let mut network = NetworkInfo::from_raw(self.network.raw());
+-        let size = network.application_data_size();
+-        for byte in &mut network.raw_mut()[0x40..0x40 + size] {
+-            *byte = 0;
+-        }
+-        let frame = super::beacon::beacon_frame(&network, &self.nodes);
++        let nodes = if self.nodes.len() > 1 { &self.nodes[..1] } else { &self.nodes[..] };
++        let frame = super::beacon::beacon_frame(&self.network, nodes);
+         WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
+     }
+ 
