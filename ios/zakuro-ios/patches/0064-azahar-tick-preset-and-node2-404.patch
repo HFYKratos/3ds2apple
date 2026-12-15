@@ -1,0 +1,45 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 6312a18..509342e 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1133,6 +1133,12 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
+     let mut node = peer.node.clone();
+     node.resize(NODE_SIZE, 0);
+     node[0x20..0x22].copy_from_slice(&peer.node_id.to_le_bytes());
++    // 0064/0062b: normalize node2 friend high node-id bits to 2 on every GetNodeInfo path
++    // (matches Begin placeholder; A may be node3/node4).
++    if peer.node_id == 2 && node.len() >= 8 {
++        let low = u64::from_le_bytes(node[0..8].try_into().unwrap()) & 0xFFFF_FFFF;
++        node[0..8].copy_from_slice(&((2u64 << 40) | low).to_le_bytes());
++    }
+     node
+ }
+ 
+@@ -2101,9 +2107,9 @@ pub fn tick(system: &mut System) {
+         let period = nanos_to_ticks(BEACON_NANOS);
+         uds.next_beacon = Some(at + period * ((now - at) / period + 1));
+         let channel = uds.network[6];
+-        // 0061: pre-Set beacon uses BeginHostingNetwork appdata (not zeroed, not Set);
+-        // Set appdata is only saved and applied at READY flush.
+-        let packet = uds.azahar.beacon_packet();
++        // 0064/0063: pre-Set beacon uses Begin appdata but only host node (1-node) until
++        // READY flush (network_ready) switches to the normal real-node beacon.
++        let packet = if uds.network_ready { uds.azahar.beacon_packet() } else { uds.azahar.beacon_packet_pre_set() };
+         let frame = packet.data.clone();
+         trace_beacon_fields(&uds.network, &uds.peers, &frame);
+         if trace_enabled() {
+@@ -3193,4 +3199,14 @@ mod tests {
+         assert_eq!(p.network_node_id, 2);
+         assert_eq!(p.name(), "Zakuro");
+     }
++
++    #[test]
++    fn node_bytes_normalizes_node2_friend_high_bits() {
++        let mut raw = vec![0u8; 0x28];
++        raw[0..8].copy_from_slice(&0x0000_0400_004B_5A03u64.to_le_bytes());
++        let peer = Peer { node_id: 2, mac: [2, 0x5A, 0x4B, 0, 0, 4], node: raw };
++        let out = node_bytes(&peer);
++        assert_eq!(u64::from_le_bytes(out[0..8].try_into().unwrap()), 0x0000_0200_004B_5A03);
++        assert_eq!(u16::from_le_bytes([out[0x20], out[0x21]]), 2);
++    }
+ }
