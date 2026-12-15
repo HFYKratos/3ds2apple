@@ -1,0 +1,36 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index d8446e0..7f69cb0 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1330,15 +1330,17 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if is_ready_frame(&packet) {
+         if system.services.uds.status.status == HOST && system.services.uds.defer_host_ready {
+             system.services.uds.defer_host_ready = false;
+-            // 0048: the first/only warm-up status was already sent at BeginHosting;
+-            // READY just clears defer. No second status (0037/0038).
++            // 0051: guest-joined is signaled once at guest READY, after A connect success and
++            // association/EAPoL complete. Signaling at Auth (0050) made host EjectClient 17ms
++            // later; no signal (0048) left host with the placeholder identity and 48.
+             if trace_enabled() {
+                 let uds = &system.services.uds;
+                 eprintln!(
+-                    "[uds-trace] host ready suppressed reason=warmup-running peers={} node_map=0x{:04X}",
++                    "[uds-trace] host ready guest-joined status peers={} node_map=0x{:04X} reason=guest-ready",
+                     uds.peers.len(), uds.node_map.bitmask()
+                 );
+             }
++            signal_status(system);
+         }
+         return;
+     }
+@@ -1394,9 +1396,8 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         session.network.set_total_nodes(2);
+         sync_azahar(system);
+         system.services.uds.defer_host_ready = true;
+-        signal_status(system);
+         if trace_enabled() {
+-            eprintln!("[uds-trace] auth node2 guest-joined real_guest={} status=guest-joined", mac_text(&from));
++            eprintln!("[uds-trace] auth node2 guest-joined real_guest={} waiting_ready_for_status", mac_text(&from));
+         }
+     }
+     if packet.kind == AzPacketType::Data && packet.data.len() >= 8 {
