@@ -1,0 +1,22 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index cb7d27d..f75f66d 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1763,11 +1763,12 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+     let source = uds.status.node_id;
+     let destination = if broadcast { BROADCAST_NODE } else { to };
+     let mut game_payload = read(system, pointer, size as usize);
+-    // 0049: Azahar ground truth (P3/P4) guest 52/112 have zero node-related fields at
+-    // offsets 20..24 (52) / 20..28 (112); our guest included its own node/1 there and the
+-    // host closed with 48 right after the first 52. Normalize only those fields; the
+-    // later guest node id (0A1340B2/8A758456) and all other bytes stay untouched.
+-    if system.services.uds.status.status == CLIENT {
++    // 0054: normalization disabled. 0053 showed that clearing 52[20..24] / 112[20..28]
++    // (the session field the guest echoes from host 176) made the host decline 40/112 and
++    // resend 176 -> 48. Restore the original 0047-style guest payloads; keep identity
++    // alignment, READY-start, fast disabled and pre-guest filtering from 0053.
++    const GUEST_FIELD_NORMALIZATION_ENABLED: bool = false;
++    if GUEST_FIELD_NORMALIZATION_ENABLED && system.services.uds.status.status == CLIENT {
+         if game_payload.len() == 52 {
+             game_payload[20..24].fill(0);
+         } else if game_payload.len() == 112 {
