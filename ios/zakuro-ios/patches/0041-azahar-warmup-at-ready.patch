@@ -1,0 +1,42 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 82946b1..a87a140 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1311,17 +1311,16 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if is_ready_frame(&packet) {
+         if system.services.uds.status.status == HOST && system.services.uds.defer_host_ready {
+             system.services.uds.defer_host_ready = false;
+-            // 0037: the warm-up first status already started the host game (peers=2, ~8s
+-            // wait). A second connection_status_event at READY made the host game close
+-            // immediately (48 + Destroy 3ms later); suppress it and let A's app handshake
+-            // complete inside the already-running warm-up window.
++            // 0041: first status now, at guest READY (CLIENT), so host game starts when A
++            // can answer its initial 176; no second status later (0037/0038).
+             if trace_enabled() {
+                 let uds = &system.services.uds;
+                 eprintln!(
+-                    "[uds-trace] host ready suppressed reason=warmup-running peers={} events={} node_map=0x{:04X}",
+-                    uds.peers.len(), uds.status_events, uds.node_map.bitmask()
++                    "[uds-trace] warmup host status peers={} real_guest=02:5A:4B:00:00:02 reason=guest-ready node_map=0x{:04X}",
++                    uds.peers.len(), uds.node_map.bitmask()
+                 );
+             }
++            signal_status(system);
+         }
+         return;
+     }
+@@ -1373,11 +1372,12 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         session.status.nodes[1] = 2;
+         session.network.set_total_nodes(2);
+         sync_azahar(system);
++        // 0041: warm up only when the guest is actually CLIENT/READY (below), so the host
++        // game's short guest-response timeout starts when A can already answer 176.
+         system.services.uds.defer_host_ready = true;
+         if trace_enabled() {
+-            eprintln!("[uds-trace] warmup host status peers=2 real_guest={} placeholder_identity=real", mac_text(&from));
++            eprintln!("[uds-trace] auth node2 captured real_guest={} waiting_guest_ready", mac_text(&from));
+         }
+-        signal_status(system);
+     }
+     if packet.kind == AzPacketType::Data && packet.data.len() >= 8 {
+         let ether_type = u16::from_be_bytes([packet.data[6], packet.data[7]]);
