@@ -1,0 +1,45 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index bfead03..4764558 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -2081,7 +2081,17 @@ fn fast_keepalive_payload(template: &[u8]) -> Option<(Vec<u8>, u32)> {
+     Some((payload, seq))
+ }
+ 
++/// 0047: HLE fast injections (fast keepalive 0043/0044 and fast 112 0045/0046) are disabled.
++/// The real game 36/52/112 packets are the only app data sent; helpers stay for re-enabling.
++const FAST_INJECTIONS_ENABLED: bool = false;
++
+ fn fast_guest_keepalive(system: &mut System, host_mac: Mac, channel: u8) {
++    if !FAST_INJECTIONS_ENABLED {
++        if trace_enabled() {
++            eprintln!("[uds-trace] guest fast keepalive disabled");
++        }
++        return;
++    }
+     let uds = &mut system.services.uds;
+     if uds.status.status != CLIENT || uds.last_guest_52.len() != 52 || uds.fast_keepalive_sent {
+         return;
+@@ -2105,6 +2115,12 @@ fn fast_guest_keepalive(system: &mut System, host_mac: Mac, channel: u8) {
+ /// 0045: replay the guest's cached 112 join once when the host's 40/112 arrives, before
+ /// the slow game pull; the game's own follow-up packets still go out normally.
+ fn fast_guest_112(system: &mut System, host_mac: Mac, channel: u8) {
++    if !FAST_INJECTIONS_ENABLED {
++        if trace_enabled() {
++            eprintln!("[uds-trace] guest fast 112 disabled");
++        }
++        return;
++    }
+     let uds = &mut system.services.uds;
+     if uds.status.status != CLIENT || uds.last_guest_112.len() != 112 || uds.fast_112_sent {
+         return;
+@@ -2987,4 +3003,9 @@ mod tests {
+         assert_eq!(u32::from_be_bytes(p[8..12].try_into().unwrap()), 0x631C);
+         assert!(fast_keepalive_payload(&[0u8; 51]).is_none());
+     }
++
++    #[test]
++    fn fast_injections_are_disabled_in_0047() {
++        assert!(!FAST_INJECTIONS_ENABLED, "0047 must send only real game packets");
++    }
+ }
