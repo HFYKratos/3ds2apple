@@ -1,0 +1,52 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 08e4ff4..a69c163 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1873,12 +1873,10 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+     // pre-guest 48 broadcasts. Once real guest Auth arrives, all host app traffic passes.
+     let drop_pre_guest = {
+         let uds = &mut system.services.uds;
+-        if uds.status.status == HOST && !uds.real_guest {
+-            if game_payload.len() == 176 {
+-                if uds.pre_guest_176_sent { true } else { uds.pre_guest_176_sent = true; false }
+-            } else {
+-                game_payload.len() == 48 && destination == BROADCAST_NODE
+-            }
++        if uds.status.status == HOST && uds.defer_host_ready {
++            // 0059: while guest is not READY/flushed, drop all pre-guest 176 (no pre-guest
++            // 176 reaches A) and pre-guest 48 broadcasts; post-READY 176 flows normally.
++            game_payload.len() == 176 || (game_payload.len() == 48 && destination == BROADCAST_NODE)
+         } else { false }
+     };
+     if drop_pre_guest {
+@@ -2080,7 +2078,7 @@ pub fn tick(system: &mut System) {
+         let period = nanos_to_ticks(BEACON_NANOS);
+         uds.next_beacon = Some(at + period * ((now - at) / period + 1));
+         let channel = uds.network[6];
+-        let packet = uds.azahar.beacon_packet();
++        let packet = if uds.network_ready { uds.azahar.beacon_packet() } else { uds.azahar.beacon_packet_pre_set() };
+         let frame = packet.data.clone();
+         trace_beacon_fields(&uds.network, &uds.peers, &frame);
+         if trace_enabled() {
+diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
+index bc0255a..55420de 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/session.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
+@@ -141,6 +141,17 @@ impl Session {
+         WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
+     }
+ 
++    /// 0059: pre-Set beacon without appdata (begin pre-Set hall appearance; 339B).
++    pub fn beacon_packet_pre_set(&self) -> WifiPacket {
++        let mut network = NetworkInfo::from_raw(self.network.raw());
++        network.raw_mut()[0x3F] = 0;
++        for byte in &mut network.raw_mut()[0x40..] {
++            *byte = 0;
++        }
++        let frame = super::beacon::beacon_frame(&network, &self.nodes);
++        WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
++    }
++
+     fn node_id_for_mac(&self, mac: MacAddress) -> Option<u16> {
+         self.map.get(&mac).map(|entry| entry.node_id)
+     }
