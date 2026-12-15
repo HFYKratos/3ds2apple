@@ -1,0 +1,17 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index b78fd2a..bfead03 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -1403,11 +1403,7 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+                     && system.services.uds.host == Some(from)
+                 {
+                     fast_guest_keepalive(system, from, packet.channel);
+-                }
+-                if system.services.uds.status.status == CLIENT
+-                    && (game_payload.len() == 40 || game_payload.len() == 112)
+-                    && system.services.uds.host == Some(from)
+-                {
++                    // 0046: the host's second 176 expects the guest's 112 follow-up; replay once if not already sent.
+                     fast_guest_112(system, from, packet.channel);
+                 }
+                 let network_id = system.services.uds.network_id();
