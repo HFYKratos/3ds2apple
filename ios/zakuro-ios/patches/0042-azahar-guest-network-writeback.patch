@@ -1,0 +1,55 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index a87a140..befefef 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -344,6 +344,8 @@ pub struct UdsState {
+     pending_air: VecDeque<(Mac, AzWifiPacket, u64)>,
+     /// host game has called SetApplicationData at least once for the current hall
+     network_ready: bool,
++    /// guest: game-memory pointer of the network buffer passed to ConnectNetwork2 (for post-Set appdata writeback)
++    guest_network_pointer: u32,
+     /// appdata of the last hosted network (kept for diagnostics)
+     last_host_appdata: Vec<u8>,
+     /// true while the current host network uses the previous host's appdata
+@@ -1027,7 +1029,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let network = read(system, pointer, NETWORK_SIZE);
+             let pointer = word(system, 6);
+             let passphrase = read(system, pointer, size);
+-            join(system, buffer, network, passphrase, spectator);
++            join(system, buffer, network, passphrase, spectator, pointer);
+         }
+         // DecryptBeaconData/GetNodeInformationList(network, tag 0, tag 1), the nodes a beacon lists
+         0x000E | 0x001F => {
+@@ -1303,8 +1305,14 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         let uds = &mut system.services.uds;
+         uds.network = network.clone();
+         uds.azahar.network = AzNetworkInfo::from_raw(&network);
++        let game_pointer = uds.guest_network_pointer;
++        if game_pointer != 0 {
++            // 0042: the guest game's ConnectNetwork2 buffer is the copy its app handshake
++            // reads; update it too so 0x88B6 actually changes the guest's appdata.
++            system.memory.write_bytes(game_pointer, &network);
++        }
+         if trace_enabled() {
+-            eprintln!("[uds-trace] guest appdata synced from={} len={}", mac_text(&from), network.len());
++            eprintln!("[uds-trace] guest appdata synced from={} len={} game_pointer=0x{game_pointer:08X}", mac_text(&from), network.len());
+         }
+         return;
+     }
+@@ -1563,7 +1571,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+ }
+ 
+ /// asks the host of a network to let the console in, the title waits till it answers or JOIN_NANOS go by
+-fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphrase: Vec<u8>, spectator: bool) {
++fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphrase: Vec<u8>, spectator: bool, network_pointer: u32) {
+     let host: Mac = network[0..6].try_into().unwrap();
+     let network_id = u32::from_be_bytes(network[0x18..0x1C].try_into().unwrap());
+     if trace_enabled() {
+@@ -1599,6 +1607,7 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+     uds.status.status = CONNECTING;
+     uds.link_phase = LinkPhase::Authenticating;
+     uds.joining = Some(Joining { thread, event, until: tick + wait, spectator });
++    uds.guest_network_pointer = network_pointer;
+     uds.passphrase = passphrase;
+     let az_network = AzNetworkInfo::from_raw(&network);
+     let conn_type = if spectator { AzConnectionType::Spectator } else { AzConnectionType::Client };
