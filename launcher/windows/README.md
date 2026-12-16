@@ -386,7 +386,7 @@ generator, missing cover fallback, template/pack/catalog failures).
 
 ## Stack
 
-- .NET 10 + **Avalonia 12.1.6** desktop UI (same stack family S2Arm's Windows
+- .NET 10 + **Avalonia 12.2.1** desktop UI (same stack family S2Arm's Windows
   launcher uses; our code is original — S2Arm is an Apache-2.0 reference only).
 - Projects: ThreeDsTwoApple.Launcher.Core (no UI: tool clients, contracts, batch
   Deploy pipeline + device-aware deploy planner + composed-IPA verifier, IPA composition,

@@ -524,8 +524,10 @@ by the loader, which falls back to software without crashing.
 | `raw-window-metal` / `raw-window-handle` / `cocoa` / `objc` | MIT OR Apache-2.0 (Zlib for raw-window-handle) | same; only linked for the A1 path |
 | Zakuro patch | MIT (upstream) | prefer sending it upstream as a PR; keep the local patch file until it lands |
 
-Do not copy GPL code from Azahar/Citra; GLSL/TEV semantics may be used as
-reference only.
+For the renderer, do not copy GPL code from Azahar/Citra; GLSL/TEV semantics may be
+used as reference only. (Separately, since 0.6.1 the GPL-3.0-or-later NWM_UDS
+local-wireless layer in `crates/zakuro-core/src/services/uds_azahar/` is
+translated/ported from Azahar/Citra; see `NOTICE` and `THIRD_PARTY_LICENSES.md`.)
 
 ## 5. Plan A
 

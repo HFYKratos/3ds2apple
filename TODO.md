@@ -41,7 +41,7 @@
 
 ## 0.6 P2 本地多人早期测试（研究/实验完成，完整实现留 0.7）
 
-- [x] 参考 Azahar/Citra 公开文档/架构（只读；不复制 GPL 代码/文本）：UDS/local wireless、HLE 服务边界、LAN/双设备拓扑
+- [x] 参考 Azahar/Citra 公开文档/架构（0.6 阶段只读、不复制 GPL 代码/文本；0.6.1 起项目转 GPL-3.0-or-later，NWM_UDS 已按 GPLv3 逐层移植，见 NOTICE/THIRD_PARTY_LICENSES）：UDS/local wireless、HLE 服务边界、LAN/双设备拓扑
 - [x] 可行性报告 + 最小双客户端/双设备测试方案；iOS 本地网络权限/多播限制
 - [x] 若可行，最小握手原型（不承诺 0.6 完整联机）
 
