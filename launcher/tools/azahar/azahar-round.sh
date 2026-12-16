@@ -103,7 +103,7 @@ Build options:
   --keep-vm              leave VM running after finish/failure (debug)
   --skip-sign            stop after unsigned IPA + pre-sign check (no plumesign)
   --dry-run / --plan     preflight + plan only; never boots VM, never signs
-  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<round>-work)
+  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<round>-ref if present, else -work)
   --no-t1-ref            skip T1 reference tree check
 
 Environment:
@@ -378,6 +378,12 @@ fi
 if [[ -z "$T1_FOUND" ]]; then
   T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "T1_$ROW[[:space:]]*=" | grep -oE '[0-9a-f]{40}' | head -1 || true)
 fi
+# Newer L4-2 rows (0016+): GROUPS states the boundary as
+# "T1_15 `...` -> **T1_16 `cf16...`**" (no '=' and no mapping-table hash
+# column). Match T1_<row> followed by a short separator run and a 40-hex hash.
+if [[ -z "$T1_FOUND" ]]; then
+  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[^0-9a-f]{0,24}[0-9a-f]{40}" | head -1 | grep -oE '[0-9a-f]{40}' | head -1 || true)
+fi
 AFTER_PREFIX=$(parse_patch_after_prefix "$PATCH_TEXT" || true)
 
 if [[ -n "$PATCH_SHA_OPT" && "$PATCH_SHA_OPT" != "$PATCH_SHA_FOUND" ]]; then die "--patch-sha $PATCH_SHA_OPT != computed $PATCH_SHA_FOUND"; fi
@@ -491,7 +497,12 @@ if [[ "$EXPECT_FILE" != "$TASK_DIR/expect.json" ]]; then cp "$EXPECT_FILE" "$TAS
 # ---- T1 reference check (gpu strict-apply work tree)
 T1_REF_STATUS="unavailable"
 if [[ "$NO_T1_REF" != 1 ]]; then
-  [[ -z "$T1_REF_DIR" ]] && T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-work"
+  if [[ -z "$T1_REF_DIR" ]]; then
+    # Prefer a pinned clean reference tree (<round>-ref); gpu's working tree
+    # (<round>-work) may already carry the next round's patch once work starts
+    # on 0017 while 0016 is still being built.
+    if [[ -d "/mnt/data/tmp/uds-$ROUND-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-ref"; else T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-work"; fi
+  fi
   if [[ -d "$T1_REF_DIR/.git" ]]; then
     REF_T1=$(compute_t1_ref "$T1_REF_DIR" 2>/dev/null || true)
     if [[ -z "$T1" && -n "$REF_T1" ]]; then
