@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "round": "0077",
+  "mode": "mhxx",
+  "base_commit": "96ea4ffa67e4b89266ee62e3e67c489724ead81a",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0077-azahar-real-c2-before-held-40-112.patch",
+    "sha256": "05a51fd1c956dd3b2f1678cd42478ad06b1afce699fb738ee3cf3be55a089aaa",
+    "lines": 384,
+    "total_groups": 77,
+    "t1": "81cbd9d4fc4069707b70899d3c5635fa6adc8acc"
+  },
+  "titles": [
+    "0004000000197100"
+  ],
+  "catalog_sha256": "fc3790c14f2c35bbfbd86d5926bef5f3e0ec6ca9d2be106fe8f9c1b0045cd462",
+  "source_5game_catalog_sha256": "790e432432e6dc95bc5269f8017378e3bbed14f1615bd4dcde7a3f2ce25bf400",
+  "markers": {
+    "new": {
+      "guest real network-ready 176 count=": ">=1",
+      "delivered after synthetic c2": ">=1",
+      "guest held join response pending count=": ">=1",
+      "guest held join response flushed after real c2 count=": ">=1",
+      "guest held join response waiting count=": ">=1",
+      "accelerate held join response flush": ">=1",
+      "no real network-ready 176": ">=1"
+    },
+    "retained": {
+      "guest first 176 rewritten c1->c2": 1,
+      "guest first 52 counter 2->1": 1,
+      "guest first network-ready 176 delivered count=": 1,
+      "guest withheld pre-Set 176 count=": 2,
+      "guest held join response flushed count=": 1,
+      "guest network-ready 176 count=": 1,
+      "guest host 40/112 held len=": 1,
+      "guest hold fallback held_176=": 1,
+      "guest duplicate 176 suppressed": 1,
+      "guest duplicate 52 suppressed": 2,
+      "guest ready sent host=": 1,
+      "guest pre-Set 176 held count=": 1,
+      "guest fast 112 disabled": 1,
+      "guest fast keepalive disabled": 1,
+      "host begin waiting_guest_ready": 1,
+      "host appdata deferred at READY": 1,
+      "host post-set flush beacon_len=": 1,
+      "drop pre-guest 176 for unconnected guest": 1,
+      "host 40 buffered until 112": 1,
+      "host 40 burst-before-112": 1,
+      "host ready guest-joined status": 1,
+      "reason=guest-ready": 1,
+      "auth node2 guest-joined": 1,
+      "real_guest=": 1,
+      "queued=": 1
+    },
+    "gone": {
+      "guest first pre-Set 176 delivered count=": 0,
+      "guest 176 hold fallback count=": 0,
+      "guest join deferred waiting host network-ready 176": 0,
+      "guest deferred pre-Set 176 withheld": 0,
+      "guest join deferred fallback timeout": 0,
+      "guest extra network-ready 176": 0,
+      "guest join deferred": 0,
+      "reason=network-176": 0,
+      "network-176": 0,
+      "network-176-already-seen": 0,
+      "reason={reason}": 0,
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0
+    },
+    "literals": {
+      "connect success node=": ">=1"
+    }
+  },
+  "ref_rounds": [
+    "0076",
+    "0075",
+    "0074",
+    "0073",
+    "0072"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  },
+  "require_ref": true,
+  "marker_notes": [
+    "`guest duplicate 52 suppressed` 在 0077 两处 trace 行（普通 + `(accelerate held join response flush)`）→ 二进制实际 2（不合并）；expect=2。",
+    "`guest withheld pre-Set 176 count=` 两处 trace 行 → 2。`guest held join response flushed count=` 仍存在=1（native c2 分支，非 gone；0076 时为 2）；split 路径用 `guest held join response flushed after real c2 count=`=1。",
+    "gpu 期望标记 `guest real network-ready 176 delivered after synthetic c2` 在二进制中因格式占位符被拆为两段：新增检查实际段 `guest real network-ready 176 count=` 与 `delivered after synthetic c2`（两者均 ≥1）；对应 trace 行 `[uds-trace] guest real network-ready 176 count={count} delivered after synthetic c2 (real token/f8); guest held join response pending count={held} flush_at={}`。",
+    "`guest held join response waiting count=` 在 rewritten 行；`guest held join response pending count=` 在 real-c2 行；`guest held join response flushed after real c2 count=` 在 split-flush 行；native c2 分支的 `guest held join response flushed count=` 仍保留 =1（不再=2）。",
+    "`no real network-ready 176` 为 fallback 新文案（原 `no network-ready 176`）；fallback 正常路径不应触发；`guest host 40/112 held len=` 正常路径应出现（40/112 在真实 c2 前 hold）。",
+    "`connect success node=` 仍 1（rustc 合并字面量）；A 日志 `game tx len=52` 原始 counter=2，B rx52 应 counter=1。"
+  ],
+  "qa_focus": [
+    "覆盖安装保留 A/B Documents；`ZK_UDS_TRACE=1 ZK_UDS_DUMP=1`；同 Wi-Fi/LP connected；A 解锁亮屏、B 自动锁定=永不；不锁机。",
+    "host-alone 不回归：B 单机建房 ~4s / beacon 339 / 无 pre-guest 176/48 / 无 Eject（host 侧未改）。",
+    "fast-fresh r7：A 即时 `connect success` → `guest first 176 rewritten c1->c2 ...; guest held join response waiting count=0` → `game rx len=176`（synthetic c2）→ A `game tx len=52`（raw counter=2）→ `guest first 52 counter 2->1`（B rx52 counter=1，~+20–30ms）→ tx112 → host 40/112 到达：`guest host 40/112 held len=40 held=1` / `len=112 held=2`（**不进 bind、不触发 game rx**）。",
+    "首个真实 c2（约首 176 后 +200ms）：`guest real network-ready 176 count=2 delivered after synthetic c2 ...; guest held join response pending count=2 flush_at=...` → `game rx len=176`（真实 c2，token≈8ef452ac、f8≈d987）→ 若 A 发第二 52：`guest duplicate 52 suppressed ... (accelerate held join response flush)` → `guest held join response flushed after real c2 count=2 trigger=second-52|delay` → 同 tick/紧邻 `game rx len=40`→`game rx len=112` → **期望 A `game tx len=40` + `game tx len=268`（非 36）**。",
+    "B：首 176→rx52(c1) 接受→40/112 burst→真实 c2（+~200ms）→ 之后应收到 A 40/268（非 36）→ 回 40/268，48 消失；c2 重发在 A 侧 `guest duplicate 176 suppressed`；无第二 52 到 B；A 进大厅/20s 观察（20s 保活属 task-5）。",
+    "异常/失败判据：若 A 仍 36，保留全量 trace/hex 并记录：(a) 真实 c2 是否被 A 接受（是否发第二 52、game rx 176 后是否有 40/268 迹象）；(b) host112 token `f48eac52` 是否仍与 A 所见 c2 token 不一致；(c) A 36 与 flush 的相对时序；`guest hold fallback held_176=` 仅无真实 c2 500ms 时出现。用户已定：本轮若仍失败，冻结 0075/0076/0077 为协议握手里程碑并收口。"
+  ]
+}
