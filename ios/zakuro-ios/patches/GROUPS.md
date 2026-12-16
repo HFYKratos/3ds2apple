@@ -2,8 +2,8 @@
 
 > 维护者：gpu；最后更新：2026-12-16。
 > 原合并前 Zakuro base：`14e5786904727f8438600741e6b74b65be5e9f42`（40 个原始 patch）；clean base tree `5ed9e349619744f5a3e1495273089427dd0b0d9a`。
-> **当前 15 个 group patch**：0001–0009 是原 40-patch 体系的功能合并组（**本次未改，sha256 逐一相同**）；**0010–0015 是 2026-12-16 二次合并**——旧 80-group 序列中的 0010–0080（71 个增量 patch）按连续区间 net diff 合并为 6 个功能大类，并按用户补充要求删除最终树中残留的 dead 实验代码（见“删除 vs 保留”）。
-> 旧 80-group 序列保留在 git 历史（main `c1fbe44`）及旧轮证据（`azahar-p1a/`、`azahar-p1b/`、`azahar-l4-1/`、`full-uds-*`）；本目录工作树只保留 15 个 `.patch`。**后续 L4-2 新 group 从 0016 开始（round 0016）**。
+> **当前 16 个 group patch**：0001–0009 是原 40-patch 体系的功能合并组（**本次未改，sha256 逐一相同**）；**0010–0015 是 2026-12-16 二次合并**——旧 80-group 序列中的 0010–0080（71 个增量 patch）按连续区间 net diff 合并为 6 个功能大类，并按用户补充要求删除最终树中残留的 dead 实验代码（见“删除 vs 保留”）。**0016 = L4-2a（2026-12-16 新增，wire 对齐 + golden）**；0017 = L4-2b（状态机/0x000F/去 0x88B6/Destroy/scan 回包，待做）。
+> 旧 80-group 序列保留在 git 历史（main `c1fbe44`）及旧轮证据（`azahar-p1a/`、`azahar-p1b/`、`azahar-l4-1/`、`full-uds-*`）；本目录工作树只保留 16 个 `.patch`。**L4-2 新 group 从 0016 开始（round 0016）**。
 
 ## 规则
 1. group patch 必须按编号顺序 apply；不得重排、拆分或跳过。
@@ -31,6 +31,7 @@
 | 13 | 0013-azahar-readiness-route.patch | 旧 0029–0068（40 组） | **Azahar 就绪/占位/路由迭代（net）**：host/guest ready、appdata barrier→visible appdata 0x88B6、early-auth replay、warmup/placeholder/real-auth identity、guest node2/peer、guest-network writeback、fast keepalive/112 实验（0043–0047，后 disabled）、Begin peers1/self-node、pre-Set beacon、first52/node2 隐藏/切换等；40 个实验多数互相撤销，net 只保留 S28→S68 最终状态；**dead cleanup：删 0054 的 `GUEST_FIELD_NORMALIZATION_ENABLED=false` 死分支** | gpu |
 | 14 | 0014-azahar-clean-route-p1a.patch | 旧 0069–0078（10 组） | **Azahar 干净握手链 + P1a（net）**：0069 host 40/112 burst、0070 postset first176 count1、0071 internal1-ready-node2-on-first52、0072 flush-before-signal、0073 guest-network-ready-176、0074 guest-176-delivery-hold、0075 early-52-c1-hold-40-112、0076 synthetic-first-c2-52-counter、0077 real-c2-before-held-40-112、0078 host-lifecycle parity（Begin 单次 host-ready/4 槽/429B/EAPoL→c2/native guest） | gpu |
 | 15 | 0015-frd-l4-1.patch | 旧 0079–0080（2 组） | **FRD + L4-1 + 收尾死代码清理**：0079 FRD 0x001C/静态 stub/未知成功；0080 L4-1 命令语义（0x0002/3/4/5/7/9/C/D/F/13/1A/表外/unknown、bind 事件）、FRD 全表（Login 500ms/FrdState/值/shape）、nwm::SOC 未知成功、删 defer/stale/placeholder/fast/旧 Wireless 变体/accept_join/uds_eapol.rs；**dead cleanup：删旧 custom-Join 遗留 `UdsState.passphrase` 字段/读写（host trace 用局部 `passphrase_len`，输出不变）与未构造的 `LinkPhase::{Associating,Eapol}` 变体** | gpu |
+| 16 | 0016-azahar-l4-2a-wire.patch | 新（L4-2a，2026-12-16） | **L4-2a wire 对齐 + golden pcap**：Auth 6B（去 40B NodeInfo）；EAPoL NodeInfo id@0x20；Logoff client_mac=0 + 空槽；BeaconData bitmask=0 + CTR u32_le；首 beacon Begin+102.4ms；去 node2 归一化（0058/0062/0064 行为移除，seed 原样保留）；Auth 重传/满员顺序；spectator NodeIDSpec=0；0x0011 size=0/过小 input shape；Scan 参数 trace；golden fixtures + 4 个逐字节测试（含完整 429B beacon/握手）。**不改状态机结构/数据面/CCMP**；0017 续 | gpu |
 
 ## 二次合并（0010–0015）映射与边界 T1
 
@@ -53,7 +54,17 @@
   * 旧 T1_79 `df90ce71…` = 新 0015 区间内部历史点（0079）；旧 0079 壳/IPA `a8f9299b…` 与 `azahar-p1b/`、`azahar-p1a/g1-0079`、`g2` 归档；
   * 旧 T1_80 `0b88047f…` → **新 T1_15 `11921f37…`**（仅 dead cleanup 差异）；**旧 0080 壳/IPA `70563ed6…`、`azahar-l4-1/`、`rounds/0080.json` 保留为 pre-cleanup 行为基线**；
   * 旧 80-group patch 与各旧轮 T1 完整留在 git 历史 `c1fbe44` 与旧证据，只读保留。
-- **后续**：L4-2 从 **0016** 开始（round 0016）；docs/NOTICE 发布前同步 15 组编号与映射。
+- **后续**：L4-2 从 **0016** 开始（round 0016）：0016 = L4-2a（wire/golden，本轮）；0017 = L4-2b（状态机收敛/0x000F/0x0010/scan 回包/Destroy/清理）。docs/NOTICE 发布前同步 16 组编号与映射。
+
+## L4-2a（0016，task-48，2026-12-16）
+
+- **范围**：golden pcap 审计发现 7 项真实 wire 偏差并修复（Auth 6B / EAPoL NodeInfo id@0x20 / Logoff client_mac=0+空槽 / BeaconData bitmask=0+CTR u32_le / 首 beacon Begin+102.4ms / 去 node2 归一化 / Auth 重传+满员顺序），另加 spectator NodeIDSpec=0、0x0011 size=0 shape、Scan 参数 trace；状态机结构、0x000F mapped-buffer/event、0x0010 去 0x88B6、Destroy node_info、scan 回包形状留 0017。
+- **与既有 group 的关系**：0015 基线保留可回退；本轮为**新的 L4-2 阶段**且需保留 0015 行为对照，故**新增 0016**，不改 0001–0015 内容（sha256 不变）。涉及旧实验的去留：**0058 self-node 注入、0062/0064 node2 归一化** 被 0016 移除（seed 原样保留，golden Logoff 证明 Azahar 不改写；W1b B=host/A=guest 若需 shim 在 0017 加最小 shim）；**0035 pending_air**（Auth 6B 排队/重放）、**0039–0042/0078 0x88B6/READY**、**0073–0077 fallback/hold/rewrite/flush** 仍保留（0017/L4-3 处理）。
+- **patch**：`0016-azahar-l4-2a-wire.patch`，795 行，sha256 `14cdfed0cf919900d7973a201aecc7c720d7d74f24b85c6aa005bf2cabef9fd0`；14 文件 +392/−119（`uds.rs`、`uds_azahar/{session,data,beacon}.rs`、`uds_beacon_crypto.rs` + 9 个 `testdata/` fixtures）。
+- **T1**：T1_15 `11921f37368d88614c86a2fea767b8f13c34c3b3` → **T1_16 `cf16c743ffad45fad83641335a3022e2287d2b98`**；clean base `5ed9e349…` + 0001..0016 strict **16/0/0**；reverse 0016..0001 → clean base、forward → T1_16（roundtrip PASS）。
+- **测试**：UDS **57/57**（+7：golden×4、spectator、auth 重传/满员、GetAppData edge）；full **236 pass + 1 既有 loader fixture**（与 0015 基线 229+1 相同）；`cargo check` 0；golden 4/4 含完整 429B beacon 逐字节（`UDS_GOLDEN_DIR`）。
+- **markers**：预期与 0015 完全一致（new 20/retained 36/gone 42/literals 1；core rlib 已验，launcher IPA 复验）；`host network ready appdata_len=` 改由 SetApplicationData 输出（语义=下一调度 beacon，非立即发）。
+- **证据**：`verification-0.6.1/local-play/real-game/uds-trace/azahar-l4-2/`（README/golden_extract.py/golden-fixtures/logs/patch/T1/sha256）。
 
 ## 删除 vs 保留（2026-12-16 审计，task-41）
 
@@ -70,7 +81,8 @@
 - **测试**：计数不变（UDS 30/services 15/Azahar 16/p1a 2/two_consoles 1/full 229+1）；仅 T1/uds blob 变化。
 
 ### C. 保留（理由；待后续阶段）
-- **0073–0077 fallback/hold/rewrite/synthetic/real-c2/flush、0069a host 40/112 burst、0070/0071/0078 pre-guest initial 176+`real_guest`、0035 early-auth `pending_air`、0039–0042/0078 0x88B6/READY/appdata、0058 self-node、0062/0064 node2 normalization**：仍是活跃/兜底路径且有单测依赖；可能影响 G1/G2，按用户/Lead 要求**保留**，L4-3 删除（0042/0073 写回、0074–0077 fallback 与其测试届时一起处理）。
+- **0073–0077 fallback/hold/rewrite/synthetic/real-c2/flush、0069a host 40/112 burst、0070/0071/0078 pre-guest initial 176+`real_guest`、0035 early-auth `pending_air`、0039–0042/0078 0x88B6/READY/appdata**：仍是活跃/兜底路径且有单测依赖；可能影响 G1/G2，按用户/Lead 要求**保留**到 0017/L4-3（0042/0073 写回、0074–0077 fallback 与其测试届时一起处理）。
+- **0058 self-node、0062/0064 node2 normalization**：**0016 已移除**（guest seed 原样保留；golden Logoff/GetNodeInfo 验证）；若 W1b（B=host/A=guest）因 guest 实际 node high-bits 被 host 游戏拒收，则在 0017 评估最小 shim（只在必要角色/数值下改 high bits）或回退 0015 基线。
 - **legacy `beacon()`/`node_bytes()`/`beacon_nodes`**：`beacon_nodes` 仍被 `DecryptBeaconData` 使用；`beacon()`/`node_bytes` 仅布局/契约单测引用；L4-2 统一 beacon 路径时处理。
 - **`link_phase`/`association_id`/`node_map_generation`/`status_events`**：旧内部 phase/NodeMap 状态与 trace/单测依赖；L4-2 单状态机收敛时处理。
 - **`secure_sequence` 与 CCMP**：当前数据面仍启用；按 Lead 决策保留到 L4-3 验证明文数据帧。

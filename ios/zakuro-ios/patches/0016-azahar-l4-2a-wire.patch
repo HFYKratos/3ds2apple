@@ -1,0 +1,795 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index c246296..5014bd7 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -844,7 +844,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             // Before Begin/Connect the table holds only the title's own node (id from Initialize).
+             match system.services.uds.azahar.nodes.iter().find(|node| node.network_node_id == node_id) {
+                 Some(found) => {
+-                    let node = normalized_node_bytes(node_id, &found.to_raw());
++                    let node = found.to_raw();
+                     trace_node_info("node info", &node);
+                     let words: Vec<u32> = node.chunks(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect();
+                     buffer.reply(&mut system.memory, command, &words);
+@@ -855,15 +855,24 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+         // StartScan(size, scan input, comm id, id8, event, buffer)
+         0x000F => {
+             let size = word(system, 1);
+-            let mac: Vec<u8> = [4, 5].iter().flat_map(|&i| word(system, i).to_le_bytes()).take(6).collect();
++            let mac: Mac = [4, 5].iter().flat_map(|&i| word(system, i).to_le_bytes()).take(6).collect::<Vec<u8>>().try_into().unwrap();
+             let pointer = word(system, 20);
+             if trace_enabled() {
+                 eprintln!(
+-                    "[uds-trace] scan requested out_size={} unk1=0x{:08X} unk2=0x{:08X} wlan_comm_id=0x{:08X} id={}",
+-                    size, word(system, 2), word(system, 3), word(system, 15), word(system, 16)
++                    "[uds-trace] scan requested out_size={} unk1=0x{:08X} unk2=0x{:08X} mac={} wlan_comm_id=0x{:08X} id={} w17=0x{:08X} w18=0x{:08X} mapped_desc=0x{:08X} mapped_ptr=0x{:08X}",
++                    size,
++                    word(system, 2),
++                    word(system, 3),
++                    mac_text(&mac),
++                    word(system, 15),
++                    word(system, 16),
++                    word(system, 17),
++                    word(system, 18),
++                    word(system, 19),
++                    pointer
+                 );
+             }
+-            scan(system, pointer, size, mac.try_into().unwrap());
++            scan(system, pointer, size, mac);
+             reply_result(system, buffer, command, 0);
+             // the radio listens a while b4 it answers
+             let tick = system.cpu.cycles;
+@@ -885,10 +894,10 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                 uds.azahar.network.set_application_data(&data);
+                 if uds.status.status == HOST {
+                     uds.last_host_appdata = data.clone();
+-                    // 0078 (P1a, Azahar parity): SetApplicationData applies immediately, also
+-                    // pre-guest: the next beacon (102.4ms) carries the new appdata and the full
+-                    // node-slot table. No deferral until guest READY (0061/0058 removed).
+-                    let first = !uds.network_ready;
++                    // 0016 (L4-2a): SetApplicationData only updates the network/appdata, as in
++                    // Azahar; the next scheduled beacon (Begin + 102.4ms, then every 102.4ms)
++                    // carries it. There is no immediate beacon here (golden pcap: first beacon
++                    // is scheduled, not sent by SetApplicationData).
+                     uds.network_ready = true;
+                     let guest_macs: Vec<Mac> = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
+                     let had_guests = !guest_macs.is_empty();
+@@ -896,19 +905,14 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                     let channel = uds.azahar.channel;
+                     let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
+                     frame.extend_from_slice(&uds.network);
+-                    let beacon = if first && !guest_macs.is_empty() { Some(uds.azahar.beacon_packet()) } else { None };
+-                    let beacon_len = beacon.as_ref().map_or(0, |b| b.data.len());
+                     drop(uds);
+-                    if let Some(beacon) = beacon {
+-                        send_air(system, beacon);
+-                    }
+                     for mac in guest_macs {
+                         send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
+                     }
+                     if trace_enabled() {
+-                        if beacon_len > 0 {
+-                            eprintln!("[uds-trace] host network ready appdata_len={size} beacon_len={beacon_len}");
+-                        }
++                        // Kept for the 0016 marker contract: SetApplicationData now feeds the
++                        // next scheduled beacon (Begin + 102.4ms) instead of sending one here.
++                        eprintln!("[uds-trace] host network ready appdata_len={size} guests={guest_count} beacon_next=scheduled");
+                         if had_guests {
+                             eprintln!("[uds-trace] host appdata synced len={size} guests={guest_count}");
+                         } else {
+@@ -924,8 +928,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let room = word(system, 1) as usize;
+             let uds = &system.services.uds;
+             let size = uds.network.get(0x3F).map_or(0, |&size| size as usize).min(APPLICATION_DATA);
+-            if room < size || size == 0 {
+-                buffer.reply(&mut system.memory, command, &[0]);
++            if room < size {
++                // Azahar GetApplicationData always MakeBuilder(2, 2); on a too-small input
++                // it pushes result + size 0 and returns without a static buffer.
++                buffer.set(&mut system.memory, 0, Header::new(command, 2, 2).0);
++                buffer.set(&mut system.memory, 1, 0);
++                buffer.set(&mut system.memory, 2, 0);
+                 return true;
+             }
+             let data = uds.network[0x40..0x40 + size].to_vec();
+@@ -1139,25 +1147,6 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
+     let mut node = peer.node.clone();
+     node.resize(NODE_SIZE, 0);
+     node[0x20..0x22].copy_from_slice(&peer.node_id.to_le_bytes());
+-    // 0064/0062b: normalize node2 friend high node-id bits to 2 on every GetNodeInfo path
+-    // (A may get node3/node4 in the room; L4-2 will validate removing this in both directions).
+-    if peer.node_id == 2 && node.len() >= 8 {
+-        let low = u64::from_le_bytes(node[0..8].try_into().unwrap()) & 0xFFFF_FFFF;
+-        node[0..8].copy_from_slice(&((2u64 << 40) | low).to_le_bytes());
+-    }
+-    node
+-}
+-
+-/// NodeInfo bytes for the slot table, keeping the 0062/0064 node2 friend-seed normalization
+-/// (L4-2 will validate removing it in both A=host/B=guest and B=host/A=guest directions).
+-fn normalized_node_bytes(node_id: u16, raw: &[u8]) -> Vec<u8> {
+-    let mut node = raw.to_vec();
+-    node.resize(NODE_SIZE, 0);
+-    node[0x20..0x22].copy_from_slice(&node_id.to_le_bytes());
+-    if node_id == 2 && node.len() >= 8 {
+-        let low = u64::from_le_bytes(node[0..8].try_into().unwrap()) & 0xFFFF_FFFF;
+-        node[0..8].copy_from_slice(&((2u64 << 40) | low).to_le_bytes());
+-    }
+     node
+ }
+ 
+@@ -1306,23 +1295,8 @@ fn finish_azahar_join(system: &mut System) {
+     if status != CLIENT && status != SPECTATOR {
+         return;
+     }
+-    // 0058: give the guest its own real node2 NodeInfo (GetNodeInformation id=2 was 0x0000).
+-    {
+-        let local = local_mac(system);
+-        let mut self_node = AzNodeInfo::from_raw(&system.services.uds.node);
+-        self_node.network_node_id = 2;
+-        self_node.friend_code_seed = (2u64 << 40) | (self_node.friend_code_seed & 0xFFFF_FFFF);
+-        let session = &mut system.services.uds.azahar;
+-        if session.nodes.len() < 2 {
+-            session.nodes.resize(2, AzNodeInfo::default());
+-        }
+-        session.nodes[1] = self_node;
+-        session.map.insert(local, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: true, spec: false });
+-        session.status.bitmask |= 0b10;
+-        session.status.total = session.status.total.max(2);
+-        session.status.nodes[1] = 2;
+-        session.network.set_total_nodes(session.status.total);
+-    }
++    // 0016 (L4-2a): the host's EAPoL Logoff already carries the guest's assigned NodeInfo
++    // (seed preserved, network_node_id=2); no 0058 self-node rewrite is needed.
+     sync_azahar(system);
+     let uds = &mut system.services.uds;
+     let Some(joining) = uds.joining.take() else { return };
+@@ -1594,7 +1568,9 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.association_id = HOST_NODE;
+     uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
+     uds.link_phase = LinkPhase::Hosting;
+-    uds.next_beacon = Some(tick);
++    // 0016 (L4-2a, Azahar parity): Begin schedules the first beacon 102.4ms later; there is
++    // no immediate beacon (golden host-alone: first 429B beacon ~98ms after c1).
++    uds.next_beacon = Some(tick + nanos_to_ticks(BEACON_NANOS));
+     uds.network_ready = false; // 0039: pre-Set beacon visible; post-Set beacon/0x88B6 when game Set runs
+     uds.pending_host_40 = None;
+     uds.real_guest = false;
+@@ -1704,12 +1680,9 @@ fn join(system: &mut System, buffer: &CommandBuffer, command: u16, network: Vec<
+     uds.guest_52_forwarded = 0;
+     let az_network = AzNetworkInfo::from_raw(&network);
+     let conn_type = if spectator { AzConnectionType::Spectator } else { AzConnectionType::Client };
+-    let mut az_packets = uds.azahar.connect(az_network, conn_type, host);
+-    for packet in &mut az_packets {
+-        if packet.kind == AzPacketType::Authentication && packet.data.len() == 6 {
+-            packet.data.extend_from_slice(&uds.azahar.current_node.to_raw());
+-        }
+-    }
++    // 0016 (L4-2a): Authentication is the 6-byte Azahar frame (OpenSystem/SEQ1/success);
++    // the guest's 40-byte NodeInfo travels only in EAPoL Start (golden dual pcap).
++    let az_packets = uds.azahar.connect(az_network, conn_type, host);
+     for packet in az_packets {
+         send_air(system, packet);
+     }
+@@ -2611,7 +2584,9 @@ mod tests {
+         host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert_eq!(host.services.uds.status.status, HOST);
+ 
+-        // a beacon goes out and a scan finds it
++        // 0016: the first beacon is scheduled at Begin + 102.4ms; advance to it and let the
++        // scan find it.
++        host.cpu.cycles += nanos_to_ticks(BEACON_NANOS) + 1;
+         settle(&mut [&mut host, &mut client]);
+         let mut scan = vec![0x000F_0404, 0x1000];
+         scan.extend([0u32; 13]);
+@@ -3172,7 +3147,7 @@ mod tests {
+         assert_eq!(request(&mut host, &host_buffer, &[0x000D_0040, 2]), 0);
+         let node2: Vec<u8> = (0..10).flat_map(|i| host_buffer.get(&mut host.memory, 2 + i).to_le_bytes()).collect();
+         assert_eq!(u16::from_le_bytes([node2[0x20], node2[0x21]]), 2);
+-        assert_eq!(u64::from_le_bytes(node2[0..8].try_into().unwrap()) >> 40, 2, "node2 friend high bits normalized");
++        assert_eq!(u64::from_le_bytes(node2[0..8].try_into().unwrap()), 0x1234_5678, "node2 seed preserved (no normalization)");
+         assert_eq!(u16::from_le_bytes([node2[8], node2[9]]), 'C' as u16);
+         let c2 = host_176(2);
+         host_send_176(&mut host, &host_buffer, 0x0800_0B00, &c2);
+@@ -3308,15 +3283,47 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn node_bytes_normalizes_node2_friend_high_bits() {
++    fn node_bytes_preserves_guest_seed_and_sets_slot_id() {
+         let mut raw = vec![0u8; 0x28];
+         raw[0..8].copy_from_slice(&0x0000_0400_004B_5A03u64.to_le_bytes());
+         let peer = Peer { node_id: 2, mac: [2, 0x5A, 0x4B, 0, 0, 4], node: raw };
+         let out = node_bytes(&peer);
+-        assert_eq!(u64::from_le_bytes(out[0..8].try_into().unwrap()), 0x0000_0200_004B_5A03);
++        assert_eq!(u64::from_le_bytes(out[0..8].try_into().unwrap()), 0x0000_0400_004B_5A03);
+         assert_eq!(u16::from_le_bytes([out[0x20], out[0x21]]), 2);
+     }
+ 
++    /// 0016 (L4-2a): Azahar's GetApplicationData replies MakeBuilder(2, 2) even when the
++    /// network has zero appdata (size word 0 + zero-length static buffer), matching the
++    /// input_size=0 path; a too-small input also returns normal=2/translate=2 with size 0.
++    #[test]
++    fn get_application_data_edge_shapes_match_azahar() {
++        let (first, _second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        initialize(&mut host, &host_buffer, 'H');
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++
++        assert_eq!(request(&mut host, &host_buffer, &[0x0011_0000, 0]), 0);
++        let header = host_buffer.header(&mut host.memory);
++        assert_eq!((header.normal_params(), header.translate_params()), (2, 2), "size=0 reply shape");
++        assert_eq!(host_buffer.get(&mut host.memory, 2), 0, "appdata size 0");
++        let desc = host_buffer.get(&mut host.memory, 3);
++        assert_eq!(desc & 0x3, 2, "static buffer descriptor");
++        assert_eq!((desc >> 14) & 0x3FFFF, 0, "zero-length static buffer");
++
++        let app = vec![0x5Au8; 200];
++        host.memory.write_bytes(0x0800_0900, &app);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0042, 200, Descriptor::static_buffer(200, 0), 0x0800_0900]), 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0011_0000, 100]), 0);
++        let header = host_buffer.header(&mut host.memory);
++        assert_eq!((header.normal_params(), header.translate_params()), (2, 2), "too-small input shape");
++        assert_eq!(host_buffer.get(&mut host.memory, 2), 0, "too-small input returns size 0");
++    }
++
+     /// 0077: the first host 176 (c1) is rewritten c1->c2 for the guest only (host wire stays c1);
+     /// the guest's first 52(c2) has only its counter rewritten to 1 for the host c1 window; the
+     /// host 40/112 are held until the host's REAL c2 (real token/f8), which is delivered to the
+diff --git a/crates/zakuro-core/src/services/uds_azahar/beacon.rs b/crates/zakuro-core/src/services/uds_azahar/beacon.rs
+index 457731e..fb3523f 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/beacon.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/beacon.rs
+@@ -77,13 +77,8 @@ pub fn network_info_tag(network: &NetworkInfo) -> Vec<u8> {
+ /// Serializes the connected nodes as BeaconData and encrypts it with MD5/AES-CTR.
+ pub fn encrypted_beacon_data(network: &NetworkInfo, nodes: &[NodeInfo]) -> Vec<u8> {
+     let mut buffer = vec![0u8; 0x12]; // BeaconData: md5[16] + bitmask BE(2)
+-    let mut bitmask = 0u16;
+-    for node in nodes {
+-        if (1..=0x10).contains(&node.network_node_id) {
+-            bitmask |= 1 << (node.network_node_id - 1);
+-        }
+-    }
+-    buffer[0x10..0x12].copy_from_slice(&bitmask.to_be_bytes());
++    // Azahar's GeneratedEncryptedData leaves BeaconData.bitmask zero (golden pcap: 0000).
++    buffer[0x10..0x12].copy_from_slice(&0u16.to_be_bytes());
+     for node in nodes {
+         let mut entry = vec![0u8; 0x1E];
+         entry[0..8].copy_from_slice(&node.friend_code_seed.to_be_bytes());
+@@ -240,4 +235,76 @@ mod tests {
+         assert_eq!(u16::from_le_bytes([parsed[1][0x20], parsed[1][0x21]]), 2);
+         assert_eq!(NodeInfo::from_raw(&parsed[0]), nodes[0]);
+     }
++
++    fn golden_hex(name: &str) -> Vec<u8> {
++        let text = match name {
++            "encrypted_tag" => include_str!("testdata/golden_encrypted_tag.hex"),
++            "host_node" => include_str!("testdata/golden_host_node.hex"),
++            "beacon_nodes" => include_str!("testdata/golden_beacon_nodes.hex"),
++            _ => panic!("unknown fixture {name}"),
++        };
++        let text = text.trim();
++        (0..text.len() / 2)
++            .map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).expect("hex"))
++            .collect()
++    }
++
++    fn golden_network() -> NetworkInfo {
++        let mut network = NetworkInfo::default();
++        network.set_host_mac([0x58, 0xbd, 0xa3, 0x82, 0xcf, 0x44]);
++        network.set_channel(11);
++        network.set_oui(NINTENDO_OUI);
++        network.set_oui_type(21);
++        network.set_wlan_comm_id(0x0019_7110);
++        network.set_id(0);
++        network.set_network_id(0);
++        network.set_total_nodes(1);
++        network.set_max_nodes(4);
++        network.set_application_data(&vec![0x5A; 200]);
++        network
++    }
++
++    fn golden_nodes() -> Vec<NodeInfo> {
++        let raw = golden_hex("beacon_nodes");
++        raw.chunks_exact(0x28).map(NodeInfo::from_raw).collect()
++    }
++
++    /// Golden BeaconData from Azahar 2127.1.1 host-alone pcap: CTR uses LE wlan/network ids,
++    /// bitmask is zero, node table has 4 slots with the host in slot 0 (encrypted tag = 144B).
++    #[test]
++    fn golden_beacon_ctr_bitmask_and_encrypted_tag_match_azahar_pcap() {
++        let network = golden_network();
++        assert_eq!(
++            crate::services::uds_beacon_crypto::beacon_ctr(network.raw()),
++            [0x58, 0xbd, 0xa3, 0x82, 0xcf, 0x44, 0x10, 0x71, 0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
++        );
++        let nodes = golden_nodes();
++        assert_eq!(nodes.len(), 4);
++        let tag = encrypted_data_tags(&network, &nodes);
++        assert_eq!(tag, golden_hex("encrypted_tag"));
++        let payload = tag[6..].to_vec();
++        assert_eq!(payload.len(), 138);
++        let mut plain = payload.clone();
++        crate::services::uds_beacon_crypto::open_beacon_data(network.raw(), &mut plain);
++        assert_eq!(&plain[0x10..0x12], &[0, 0], "golden bitmask is zero");
++        let decrypted = decrypt_beacon_data(&network, &payload);
++        assert_eq!(decrypted, vec![golden_hex("host_node")]);
++    }
++
++    /// Full golden beacon byte-for-byte (429B, includes the retail title's 200B appdata).
++    /// The appdata/full frame live only in evidence, so this runs when UDS_GOLDEN_DIR is set
++    /// (see verification-0.6.1/.../azahar-l4-2/golden-fixtures).
++    #[test]
++    fn golden_pcap_beacon_matches_when_fixtures_present() {
++        let Ok(dir) = std::env::var("UDS_GOLDEN_DIR") else { return; };
++        let read = |name: &str| {
++            let path = std::path::Path::new(&dir).join(name);
++            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));
++            let text = text.trim();
++            (0..text.len() / 2).map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).expect("hex")).collect::<Vec<u8>>()
++        };
++        let network = NetworkInfo::from_raw(&read("golden_network_raw.hex"));
++        let nodes: Vec<NodeInfo> = read("golden_beacon_nodes.hex").chunks_exact(0x28).map(NodeInfo::from_raw).collect();
++        assert_eq!(beacon_frame(&network, &nodes), read("golden_beacon.hex"), "full 429B golden beacon");
++    }
+ }
+diff --git a/crates/zakuro-core/src/services/uds_azahar/data.rs b/crates/zakuro-core/src/services/uds_azahar/data.rs
+index be2558a..0c11e8f 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/data.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/data.rs
+@@ -112,7 +112,9 @@ pub fn eapol_node_info(node: &NodeInfo) -> [u8; EAPOL_NODE_INFO_SIZE] {
+     for (index, unit) in node.username.iter().enumerate() {
+         out[8 + index * 2..10 + index * 2].copy_from_slice(&unit.to_be_bytes());
+     }
+-    out[0x1C..0x1E].copy_from_slice(&node.network_node_id.to_be_bytes());
++    // Azahar EAPoLNodeInfo (GPLv3): seed, 10 UTF-16 units, 4 padding bytes, then the
++    // big-endian node id at 0x20..0x22 and 6 padding bytes (0x28 total).
++    out[0x20..0x22].copy_from_slice(&node.network_node_id.to_be_bytes());
+     out
+ }
+ 
+@@ -127,7 +129,7 @@ pub fn node_info_from_eapol(raw: &[u8]) -> Option<NodeInfo> {
+     Some(NodeInfo {
+         friend_code_seed: u64::from_be_bytes(raw[0..8].try_into().unwrap()),
+         username,
+-        network_node_id: u16::from_be_bytes([raw[0x1C], raw[0x1D]]),
++        network_node_id: u16::from_be_bytes([raw[0x20], raw[0x21]]),
+     })
+ }
+ 
+@@ -161,14 +163,14 @@ pub fn parse_eapol_start(frame: &[u8]) -> Option<(u16, ConnectionType, NodeInfo)
+     Some((association_id, connection_type, node))
+ }
+ 
+-pub fn eapol_logoff_frame(assigned_node_id: u16, client_mac: MacAddress, nodes: &[NodeInfo], connected: u8, max: u8) -> Vec<u8> {
++pub fn eapol_logoff_frame(assigned_node_id: u16, _client_mac: MacAddress, nodes: &[NodeInfo], connected: u8, max: u8) -> Vec<u8> {
+     let mut out = Vec::with_capacity(EAPOL_LOGOFF_SIZE);
+     out.extend_from_slice(&llc_header(ETHER_TYPE_EAPOL));
+     out.extend_from_slice(&[0u8; EAPOL_LOGOFF_BODY_SIZE]);
+     let body = &mut out[LLC_HEADER_SIZE..];
+     body[0..2].copy_from_slice(&EAPOL_LOGOFF_MAGIC.to_be_bytes());
+     body[4..6].copy_from_slice(&assigned_node_id.to_be_bytes());
+-    body[6..12].copy_from_slice(&client_mac);
++    // Azahar leaves client_mac_address zeroed in GenerateEAPoLLogoffFrame.
+     body[18] = connected;
+     body[19] = max;
+     for (index, node) in nodes.iter().take(MAX_NODES).enumerate() {
+@@ -206,6 +208,7 @@ pub fn parse_eapol_logoff(frame: &[u8]) -> Option<(u16, MacAddress, u8, u8, Vec<
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::services::uds_azahar::connection::{association_response_frame, authentication_frame, AuthenticationSeq};
+ 
+     fn node(id: u16) -> NodeInfo {
+         NodeInfo { friend_code_seed: 0x1122_3344_5566_7788, username: [b'Z' as u16, b'a' as u16, b'k' as u16, b'u' as u16, b'r' as u16, b'o' as u16, 0, 0, 0, 0], network_node_id: id }
+@@ -240,8 +243,61 @@ mod tests {
+         assert_eq!(logoff.len(), EAPOL_LOGOFF_SIZE);
+         let (assigned, client, connected, max, nodes) = parse_eapol_logoff(&logoff).unwrap();
+         assert_eq!(assigned, 2);
+-        assert_eq!(client, [2, 0x5A, 0x4B, 0, 0, 2]);
++        assert_eq!(client, [0; 6], "Azahar leaves client_mac_address zeroed");
+         assert_eq!((connected, max), (2, 4));
+         assert_eq!(nodes, vec![node(1), node(2)]);
++        // The node id lives at 0x20..0x22 (after 4 padding bytes), not at 0x1C..0x1E.
++        let body = &logoff[LLC_HEADER_SIZE..];
++        assert_eq!(&body[24 + 0x1C..24 + 0x20], &[0, 0, 0, 0]);
++        assert_eq!(u16::from_be_bytes([body[24 + 0x20], body[24 + 0x21]]), 1);
++        assert_eq!(u16::from_be_bytes([body[24 + 40 + 0x20], body[24 + 40 + 0x21]]), 2);
++    }
++
++    fn fixture(name: &str) -> Vec<u8> {
++        let text = match name {
++            "auth_seq1" => include_str!("testdata/golden_auth_seq1.hex"),
++            "auth_seq2" => include_str!("testdata/golden_auth_seq2.hex"),
++            "assoc" => include_str!("testdata/golden_assoc.hex"),
++            "nodemap" => include_str!("testdata/golden_nodemap.hex"),
++            "eapol_start" => include_str!("testdata/golden_eapol_start.hex"),
++            "eapol_logoff" => include_str!("testdata/golden_eapol_logoff.hex"),
++            _ => panic!("unknown fixture {name}"),
++        };
++        let text = text.trim();
++        assert_eq!(text.len() % 2, 0);
++        (0..text.len() / 2)
++            .map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).expect("hex"))
++            .collect()
++    }
++
++    fn golden_node(seed: u64, name: &str, id: u16) -> NodeInfo {
++        let mut username = [0u16; 10];
++        for (index, byte) in name.bytes().take(10).enumerate() {
++            username[index] = byte as u16;
++        }
++        NodeInfo { friend_code_seed: seed, username, network_node_id: id }
++    }
++
++    /// Golden control frames captured from Azahar 2127.1.1 (host/guest pcaps):
++    /// Auth 6B (no NodeInfo!), AssociationResponse 16B, EAPoL Start 56B,
++    /// EAPoL Logoff 672B (zero client_mac, zero-padded node slots, id at 0x20).
++    #[test]
++    fn golden_control_frames_match_azahar_pcap() {
++        assert_eq!(authentication_frame(AuthenticationSeq::Seq1), fixture("auth_seq1"));
++        assert_eq!(authentication_frame(AuthenticationSeq::Seq2), fixture("auth_seq2"));
++        assert_eq!(association_response_frame(0, 1, 0), fixture("assoc"));
++
++        let host = golden_node(0xca39_0001_af36_5b47, "AZAHAR", 1);
++        let guest = golden_node(0xca3a_0001_af36_5b47, "B-NINI", 0);
++        let start = eapol_start_frame(1, ConnectionType::Client, &guest);
++        assert_eq!(start, fixture("eapol_start"));
++        assert_eq!(parse_eapol_start(&start).unwrap().2, guest);
++
++        let guest = golden_node(0xca3a_0001_af36_5b47, "B-NINI", 2);
++        let mut slots = vec![NodeInfo::default(); 4];
++        slots[0] = host;
++        slots[1] = guest;
++        let logoff = eapol_logoff_frame(2, [0; 6], &slots, 2, 4);
++        assert_eq!(logoff, fixture("eapol_logoff"));
+     }
+ }
+diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
+index 7fd439e..97d9eea 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/session.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
+@@ -111,10 +111,10 @@ impl Session {
+         self.conn_type = None;
+         self.association_id = 1;
+         self.node_map_generation = self.node_map_generation.wrapping_add(1);
+-        let mut packets = vec![self.beacon_packet()];
+-        // host advertises itself only after a client joins; no NodeMap entry for host (Azahar parity)
+-        let _ = &mut packets;
+-        packets
++        // Azahar schedules the first beacon 102.4ms after Begin (no immediate beacon); the
++        // UDS service owns that timer. The host advertises itself only after a client joins;
++        // there is no NodeMap entry for the host (golden pcap NodeMap count=1: guest only).
++        Vec::new()
+     }
+ 
+     /// Azahar StartConnectionSequence: status Connecting, send Authentication SEQ1 to server MAC.
+@@ -195,15 +195,16 @@ impl Session {
+                     if self.status.status != NetworkStatus::ConnectedAsHost as u32 {
+                         return (out, events);
+                     }
+-                    if self.map.get(&packet.transmitter).is_some_and(|entry| entry.connected) {
++                    // Azahar ignores Authentication when node_map already has the MAC (covers
++                    // both retransmissions and an already connected client) and checks the
++                    // map before the full-room check.
++                    if self.map.get(&packet.transmitter).is_some() {
+                         return (out, events);
+                     }
+                     if self.status.total >= self.status.max {
+                         return (out, events);
+                     }
+-                    if self.map.get(&packet.transmitter).is_none() {
+-                        self.map.insert(packet.transmitter, NodeMapEntry { node_id: 0, connected: false, spec: false });
+-                    }
++                    self.map.insert(packet.transmitter, NodeMapEntry { node_id: 0, connected: false, spec: false });
+                     out.push(WifiPacket::new(PacketType::Authentication, authentication_frame(AuthenticationSeq::Seq2), self.network.host_mac(), packet.transmitter, self.channel));
+                     out.push(WifiPacket::new(PacketType::AssociationResponse, association_response_frame(0, 1, self.network.network_id()), self.network.host_mac(), packet.transmitter, self.channel));
+                 }
+@@ -313,35 +314,33 @@ impl Session {
+         if entry.connected {
+             return;
+         }
+-        let reserved = (1..=MAX_NODES as u16).contains(&entry.node_id)
+-            && self.status.bitmask & (1 << (entry.node_id - 1)) != 0;
+-        let node_id = if reserved {
+-            entry.node_id
+-        } else {
+-            let Some(id) = self.next_available_node_id() else { return; };
+-            self.status.bitmask |= 1 << (id - 1);
+-            self.status.changed |= 1 << (id - 1);
+-            self.status.nodes[id as usize - 1] = id;
+-            self.status.total = self.status.total.saturating_add(1);
+-            id
++        // Azahar HandleEAPoLPacket: clients get the lowest free node id and a NodeMap
++        // broadcast; spectators are mapped to NodeIDSpec (0) without consuming a slot or
++        // changing total/bitmask/node_info; neither path rewrites the guest's friend seed.
++        let assigned_node_id = match conn_type {
++            ConnectionType::Client => {
++                let Some(node_id) = self.next_available_node_id() else { return; };
++                node.network_node_id = node_id;
++                self.status.bitmask |= 1 << (node_id - 1);
++                self.status.changed |= 1 << (node_id - 1);
++                self.status.nodes[node_id as usize - 1] = node_id;
++                self.status.total = self.status.total.saturating_add(1);
++                if self.nodes.len() < self.status.max as usize {
++                    self.nodes.resize(self.status.max as usize, NodeInfo::default());
++                }
++                self.nodes[node_id as usize - 1] = node.clone();
++                self.network.set_total_nodes(self.status.total);
++                self.map.insert(packet.transmitter, NodeMapEntry { node_id, connected: true, spec: false });
++                self.association_id = node_id;
++                out.push(self.broadcast_node_map());
++                node_id
++            }
++            ConnectionType::Spectator => {
++                self.map.insert(packet.transmitter, NodeMapEntry { node_id: 0, connected: true, spec: true });
++                node.network_node_id
++            }
+         };
+-        node.network_node_id = node_id;
+-        // 0078 (P1a): normalize the guest's node-id bits to the assigned node id (the guest may
+-        // still carry its room node id, e.g. node4); NodeMap/EAPoL Logoff/beacon/GetNodeInformation
+-        // then all present the same node2 identity to the host game.
+-        let low = node.friend_code_seed & 0xFFFF_FFFF;
+-        node.friend_code_seed = ((node_id as u64) << 40) | low;
+-        self.status.nodes[node_id as usize - 1] = node_id;
+-        if self.nodes.len() < self.status.max as usize {
+-            self.nodes.resize(self.status.max as usize, NodeInfo::default());
+-        }
+-        self.nodes[node_id as usize - 1] = node.clone();
+-        self.network.set_total_nodes(self.status.total);
+-        self.map.insert(packet.transmitter, NodeMapEntry { node_id, connected: true, spec: conn_type == ConnectionType::Spectator });
+-        self.association_id = node_id;
+-        out.push(self.broadcast_node_map());
+-        let all_nodes: Vec<NodeInfo> = self.nodes.iter().filter(|node| node.network_node_id != 0).cloned().collect();
+-        let logoff = eapol_logoff_frame(node_id, packet.transmitter, &all_nodes, self.status.total, self.status.max);
++        let logoff = eapol_logoff_frame(assigned_node_id, packet.transmitter, &self.nodes, self.status.total, self.status.max);
+         out.push(WifiPacket::broadcast(PacketType::Data, logoff, self.network.host_mac(), self.channel));
+         events.status = true;
+     }
+@@ -394,6 +393,30 @@ mod tests {
+         NodeInfo { friend_code_seed: seed, username: [b'Z' as u16, b'a' as u16, b'k' as u16, b'u' as u16, b'r' as u16, b'o' as u16, 0, 0, 0, 0], network_node_id: id }
+     }
+ 
++    fn named(id: u16, seed: u64, name: &str) -> NodeInfo {
++        let mut username = [0u16; 10];
++        for (index, byte) in name.bytes().take(10).enumerate() {
++            username[index] = byte as u16;
++        }
++        NodeInfo { friend_code_seed: seed, username, network_node_id: id }
++    }
++
++    fn golden(name: &str) -> Vec<u8> {
++        let text = match name {
++            "auth_seq1" => include_str!("testdata/golden_auth_seq1.hex"),
++            "auth_seq2" => include_str!("testdata/golden_auth_seq2.hex"),
++            "assoc" => include_str!("testdata/golden_assoc.hex"),
++            "nodemap" => include_str!("testdata/golden_nodemap.hex"),
++            "eapol_start" => include_str!("testdata/golden_eapol_start.hex"),
++            "eapol_logoff" => include_str!("testdata/golden_eapol_logoff.hex"),
++            _ => panic!("unknown fixture {name}"),
++        };
++        let text = text.trim();
++        (0..text.len() / 2)
++            .map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).expect("hex"))
++            .collect()
++    }
++
+     fn deliver(session: &mut Session, packets: Vec<WifiPacket>, sender: MacAddress, local: MacAddress) -> (Vec<WifiPacket>, SessionEvents) {
+         let mut out = Vec::new();
+         let mut events = SessionEvents::default();
+@@ -423,9 +446,8 @@ mod tests {
+         assert_eq!(session.status.changed, 1);
+         assert_eq!(session.nodes[0].network_node_id, 1);
+         assert_eq!(session.nodes.len(), 4, "0078: node slots resized to max_nodes at Begin");
+-        assert_eq!(packets.len(), 1);
+-        assert_eq!(packets[0].kind, PacketType::Beacon);
+-        assert_eq!(packets[0].data.len(), 429, "0078: full 4-slot beacon from Begin");
++        assert!(packets.is_empty(), "Azahar schedules the first beacon 102.4ms after Begin");
++        assert_eq!(session.beacon_packet().data.len(), 429, "full 4-slot beacon (429B once appdata applies)");
+         assert_eq!(session.next_available_node_id(), Some(2));
+     }
+ 
+@@ -484,4 +506,107 @@ mod tests {
+         assert_eq!(guest.nodes[1].network_node_id, 2);
+         let _ = connection::AUTH_FRAME_SIZE;
+     }
++
++    /// Golden Azahar 2127.1.1 handshake: Auth 6B -> SEQ2+Assoc -> EAPoL Start 56B ->
++    /// NodeMap count=1 guest only -> EAPoL Logoff 672B (zero client MAC, full slots, id at
++    /// 0x20). All frames come from the pcap fixtures and must match byte-for-byte.
++    #[test]
++    fn golden_handshake_frames_match_azahar_pcap() {
++        let host_mac = [0x58, 0xbd, 0xa3, 0x82, 0xcf, 0x44];
++        let guest_mac = [0x58, 0xbd, 0xa3, 0x82, 0xcf, 0x45];
++        let mut net = NetworkInfo::default();
++        net.set_host_mac(host_mac);
++        net.set_channel(11);
++        net.set_max_nodes(4);
++        let mut host = Session::default();
++        host.initialize(named(0, 0xca39_0001_af36_5b47, "AZAHAR"));
++        host.begin_hosting(net.clone());
++        let mut guest = Session::default();
++        guest.initialize(named(0, 0xca3a_0001_af36_5b47, "B-NINI"));
++
++        let auth = guest.connect(net, ConnectionType::Client, host_mac);
++        assert_eq!(auth.len(), 1);
++        assert_eq!(auth[0].data, golden("auth_seq1"), "guest Auth is the 6-byte Azahar frame");
++        let (resp, events) = deliver(&mut host, auth, guest_mac, host_mac);
++        assert!(!events.status, "Auth alone does not signal the host game");
++        assert_eq!(resp.len(), 2);
++        assert_eq!(resp[0].data, golden("auth_seq2"));
++        assert_eq!(resp[1].data, golden("assoc"));
++
++        let (guest_out, _) = deliver(&mut guest, resp, host_mac, guest_mac);
++        assert_eq!(guest_out.len(), 1);
++        assert_eq!(guest_out[0].data, golden("eapol_start"));
++
++        let (host_out, events) = deliver(&mut host, guest_out, guest_mac, host_mac);
++        assert!(events.status);
++        let nodemap = host_out.iter().find(|p| p.kind == PacketType::NodeMap).expect("NodeMap");
++        assert_eq!(nodemap.data, golden("nodemap"));
++        let logoff = host_out.iter().find(|p| p.kind == PacketType::Data).expect("Logoff");
++        assert_eq!(logoff.data, golden("eapol_logoff"));
++        assert_eq!(host.status.total, 2);
++        assert_eq!(host.status.bitmask, 0b0011);
++        assert_eq!(host.nodes[1].friend_code_seed, 0xca3a_0001_af36_5b47, "guest seed preserved (no node2 normalization)");
++        assert_eq!(host.nodes[1].name(), "B-NINI");
++    }
++
++    /// Azahar: Authentication retransmissions are ignored whenever the MAC is already in
++    /// node_map (pending or connected), and the map check precedes the full-room check.
++    #[test]
++    fn auth_retransmission_and_full_room_order_match_azahar() {
++        let host_mac = [2, 0x5A, 0x4B, 0, 0, 1];
++        let mut host = Session::default();
++        host.initialize(node(0, 0x1111));
++        host.begin_hosting(network(host_mac));
++        let mut guests = Vec::new();
++        for i in 0..3u8 {
++            let mac = [2, 0x5A, 0x4B, 0, 0, 2 + i];
++            let auth = WifiPacket::new(PacketType::Authentication, connection::authentication_frame(connection::AuthenticationSeq::Seq1), mac, host_mac, 11);
++            let (resp, _) = host.handle_packet(auth.clone());
++            assert_eq!(resp.len(), 2);
++            let (resp, _) = host.handle_packet(auth);
++            assert!(resp.is_empty(), "pending Auth retransmission is ignored");
++            guests.push(mac);
++        }
++        for (i, mac) in guests.iter().enumerate() {
++            let start = data::eapol_start_frame(1, ConnectionType::Client, &named(0, 0x1000 + i as u64, "G"));
++            let pkt = WifiPacket::new(PacketType::Data, start, *mac, host_mac, 11);
++            let (resp, events) = host.handle_packet(pkt);
++            assert!(events.status);
++            assert_eq!(resp.iter().filter(|p| p.kind == PacketType::NodeMap).count(), 1);
++        }
++        assert_eq!(host.status.total, 4, "host + 3 guests");
++        let again = WifiPacket::new(PacketType::Authentication, connection::authentication_frame(connection::AuthenticationSeq::Seq1), guests[0], host_mac, 11);
++        assert!(host.handle_packet(again).0.is_empty(), "connected Auth retransmission ignored");
++        let late_mac = [2, 0x5A, 0x4B, 0, 0, 9];
++        let late = WifiPacket::new(PacketType::Authentication, connection::authentication_frame(connection::AuthenticationSeq::Seq1), late_mac, host_mac, 11);
++        assert!(host.handle_packet(late).0.is_empty(), "full room refuses new Auth");
++        assert!(host.map.get(&late_mac).is_none());
++    }
++
++    /// Azahar spectator: NodeIDSpec=0, connected+spec in node_map, no node slot/total/bitmask
++    /// change, no NodeMap broadcast; Logoff carries assigned id 0 and only the host slot.
++    #[test]
++    fn spectator_uses_node_id_spec_zero_without_consuming_a_slot() {
++        let host_mac = [2, 0x5A, 0x4B, 0, 0, 1];
++        let spec_mac = [2, 0x5A, 0x4B, 0, 0, 7];
++        let mut host = Session::default();
++        host.initialize(node(0, 0x1111));
++        host.begin_hosting(network(host_mac));
++        let auth = WifiPacket::new(PacketType::Authentication, connection::authentication_frame(connection::AuthenticationSeq::Seq1), spec_mac, host_mac, 11);
++        let _ = host.handle_packet(auth);
++        let start = data::eapol_start_frame(1, ConnectionType::Spectator, &named(0, 0x2222, "Spec"));
++        let (host_out, events) = host.handle_packet(WifiPacket::new(PacketType::Data, start, spec_mac, host_mac, 11));
++        assert!(events.status);
++        assert!(host_out.iter().all(|p| p.kind != PacketType::NodeMap), "spectators are not in NodeMap");
++        let logoff = host_out.iter().find(|p| p.kind == PacketType::Data).expect("Logoff");
++        let (assigned, _client, connected, max, nodes) = data::parse_eapol_logoff(&logoff.data).unwrap();
++        assert_eq!((assigned, connected, max), (0, 1, 4));
++        assert_eq!(nodes.len(), 1);
++        assert_eq!(nodes[0].network_node_id, 1);
++        assert_eq!(host.status.total, 1);
++        assert_eq!(host.status.bitmask, 1);
++        assert_eq!(host.nodes[1].network_node_id, 0);
++        let entry = host.map.get(&spec_mac).copied().unwrap();
++        assert_eq!((entry.node_id, entry.connected, entry.spec), (0, true, true));
++    }
+ }
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_assoc.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_assoc.hex
+new file mode 100644
+index 0000000..246f27d
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_assoc.hex
+@@ -0,0 +1 @@
++3104000001c000083030303030303030
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_auth_seq1.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_auth_seq1.hex
+new file mode 100644
+index 0000000..bbb25e6
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_auth_seq1.hex
+@@ -0,0 +1 @@
++000001000000
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_auth_seq2.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_auth_seq2.hex
+new file mode 100644
+index 0000000..0acfd0e
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_auth_seq2.hex
+@@ -0,0 +1 @@
++000002000000
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_beacon_nodes.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_beacon_nodes.hex
+new file mode 100644
+index 0000000..94a6b2f
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_beacon_nodes.hex
+@@ -0,0 +1 @@
++475b36af010039ca41005a0041004800410052000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_eapol_logoff.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_eapol_logoff.hex
+new file mode 100644
+index 0000000..c9d84a5
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_eapol_logoff.hex
+@@ -0,0 +1 @@
++aaaa03000000888e020200000002000000000000000000000000020400000000ca390001af365b470041005a00410048004100520000000000000000000000000001000000000000ca3a0001af365b470042002d004e0049004e004900000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_eapol_start.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_eapol_start.hex
+new file mode 100644
+index 0000000..ae28f25
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_eapol_start.hex
+@@ -0,0 +1 @@
++aaaa03000000888e0201000101000000ca3a0001af365b470042002d004e0049004e00490000000000000000000000000000000000000000
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_encrypted_tag.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_encrypted_tag.hex
+new file mode 100644
+index 0000000..7443ff2
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_encrypted_tag.hex
+@@ -0,0 +1 @@
++dd8e001f32188269bd6805e9c2c2be1818742045d9fead9bebe970baf7054b95ca062643cae42740ff9e1424057abab04c601aa49fda7306469809a95b6fb80ea0f4df1b34bad9874fd27e04c160a6eec46e071d751ea1f9a926d0c534a4b76adcccf5dc4bd1b193a8ec798503bdc61e3152d59e465359b2dd55b324d19eb0e767cbb97cb1fd9e4e09d1f27de2f286bd
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_host_node.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_host_node.hex
+new file mode 100644
+index 0000000..9ce6436
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_host_node.hex
+@@ -0,0 +1 @@
++475b36af010039ca41005a0041004800410052000000000000000000000000000100000000000000
+diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_nodemap.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_nodemap.hex
+new file mode 100644
+index 0000000..1ee6e25
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_nodemap.hex
+@@ -0,0 +1 @@
++010000000000000058bda382cf450200
+diff --git a/crates/zakuro-core/src/services/uds_beacon_crypto.rs b/crates/zakuro-core/src/services/uds_beacon_crypto.rs
+index 4664d21..dfc93ca 100644
+--- a/crates/zakuro-core/src/services/uds_beacon_crypto.rs
++++ b/crates/zakuro-core/src/services/uds_beacon_crypto.rs
+@@ -85,10 +85,19 @@ pub fn ctr_crypt(key: &[u8; 16], counter: &[u8; 16], data: &mut [u8]) {
+ pub fn beacon_ctr(network: &[u8]) -> [u8; 16] {
+     let mut ctr = [0u8; 16];
+     if network.len() >= 0x1C {
++        // Azahar BeaconDataCryptoCTR (uds_beacon.h): host_mac (raw), u32_le wlan_comm_id,
++        // id, pad, u32_le network_id. NetworkInfo stores both ids big-endian; assigning
++        // them to the little-endian CTR fields writes the host-order value as LE bytes
++        // (golden pcap: wlan_comm_id 00 19 71 10 -> CTR 10 71 19 00).
+         ctr[0..6].copy_from_slice(&network[0..6]);
+-        ctr[6..10].copy_from_slice(&network[0x10..0x14]);
++        for index in 0..4 {
++            ctr[6 + index] = network[0x10 + 3 - index];
++        }
+         ctr[10] = network[0x14];
+-        ctr[12..16].copy_from_slice(&network[0x18..0x1C]);
++        ctr[11] = 0;
++        for index in 0..4 {
++            ctr[12 + index] = network[0x18 + 3 - index];
++        }
+     }
+     ctr
+ }
