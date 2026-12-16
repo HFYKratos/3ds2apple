@@ -1,0 +1,112 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 8be45bd..df7b7fb 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -338,6 +338,8 @@ pub struct UdsState {
+     pending_host_40: Option<(u16, u8, Vec<u8>)>,
+     /// 0070: first guest 52 received on host; before it, host 176 peer-count rewritten 2->1
+     guest_first_52_seen: bool,
++    /// 0071: guest NodeInfo saved at Auth; node2 inserted only on first guest 52
++    pending_guest_node: Option<Vec<u8>>,
+     /// EAPoL association id assigned by the host
+     association_id: u16,
+     /// incremented on each NodeMap/association refresh
+@@ -1403,19 +1405,10 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+                     eprintln!("[uds-trace] guest-joined node_map 0x0001->0x0003 changed=0x0002 (same node2 identity)");
+                 }
+             }
+-            {
+-                let uds = &mut system.services.uds;
+-                uds.azahar.map.insert(from, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: true, spec: false });
+-                uds.azahar.status.bitmask |= 0b10;
+-                uds.azahar.status.changed |= 0b10;
+-                uds.azahar.status.total = 2;
+-                let peers = uds.peers.clone();
+-                uds.node_map = NodeMap::from_peers(&peers);
+-                uds.status.bitmask |= 0b10;
+-                uds.status.changed |= 0b10;
+-                if trace_enabled() {
+-                    eprintln!("[uds-trace] guest-joined node_map 0x0001->0x0003 changed=0x0002 (same node2 identity)");
+-                }
++            // 0071: keep host internal 1 node at READY (node2 not inserted until first 52);
++            // READY 176 naturally count=1 while total/bitmask stay 2/0x3 for keep-alive.
++            if trace_enabled() {
++                eprintln!("[uds-trace] guest READY: host internal 1 node (node2 deferred to first guest 52)");
+             }
+             signal_status(system);
+             // 0061: now that real guest is joined, apply the deferred Set appdata and flush
+@@ -1490,27 +1483,28 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+             placeholder_node(&system.services.uds.node)
+         };
+         node.network_node_id = 2;
+-        // 0062: normalize high node-id bits of friend seed to node2 so Begin placeholder
+-        // (node2) and real guest (may be node3, e.g. 0x00000300004B5A03) present the same
+-        // node2 identity to host game; A's real room node id stays on air/room.
+         let low = node.friend_code_seed & 0xFFFF_FFFF;
+         node.friend_code_seed = (2u64 << 40) | low;
++        // 0071: save real guest NodeInfo; do not expose node2 at Auth/READY.
++        system.services.uds.pending_guest_node = Some(node.to_raw());
+         let session = &mut system.services.uds.azahar;
+         if session.nodes.len() < 2 { session.nodes.resize(2, AzNodeInfo::default()); }
+-        session.nodes[1] = node;
++        session.nodes[1] = AzNodeInfo::default();
++        // Reserve node2 for EAPoL (otherwise next id becomes 3/total3); peers still host-only.
+         session.map.insert(from, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: false, spec: false });
+-        // Keep node2 reserved for EAPoL node assignment (prevents node3/total3); host-visible
+-        // node_map is overridden to host-only below until READY guest-joined.
+-        session.status.bitmask |= 0b10;
++        // keep status total/bitmask 2/0x3 for keep-alive labels, node_map host-only
++        session.status.bitmask = 0b11;
+         session.status.changed |= 0b10;
+         session.status.total = 2;
+-        session.status.nodes[1] = 2;
++        session.status.nodes[1] = 0;
+         session.network.set_total_nodes(2);
+         sync_azahar(system);
+         {
+             let uds = &mut system.services.uds;
+             let host_peer = uds.peers[0].clone();
+             uds.node_map = NodeMap::from_peers(&[host_peer]);
++            uds.status.total = 2;
++            uds.status.bitmask |= 0b11;
+         }
+         system.services.uds.defer_host_ready = true;
+         if trace_enabled() {
+@@ -1530,8 +1524,28 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+                     fast_guest_112(system, from, packet.channel);
+                 }
+                 let network_id = system.services.uds.network_id();
+-                if system.services.uds.status.status == HOST && game_payload.len() == 52 {
++                if system.services.uds.status.status == HOST && game_payload.len() == 52 && !system.services.uds.guest_first_52_seen {
+                     system.services.uds.guest_first_52_seen = true;
++                    let raw = system.services.uds.pending_guest_node.clone().unwrap_or_default();
++                    let mut node = AzNodeInfo::from_raw(&raw);
++                    node.network_node_id = 2;
++                    let low = node.friend_code_seed & 0xFFFF_FFFF;
++                    node.friend_code_seed = (2u64 << 40) | low;
++                    let session = &mut system.services.uds.azahar;
++                    if session.nodes.len() < 2 { session.nodes.resize(2, AzNodeInfo::default()); }
++                    session.nodes[1] = node;
++                    session.map.insert(from, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: true, spec: false });
++                    session.status.bitmask |= 0b10;
++                    session.status.changed |= 0b10;
++                    session.status.total = 2;
++                    session.status.nodes[1] = 2;
++                    sync_azahar(system);
++                    system.services.uds.status.bitmask |= 0b10;
++                    system.services.uds.status.changed |= 0b10;
++                    if trace_enabled() {
++                        eprintln!("[uds-trace] first guest 52: node2 inserted node_map 0x0001->0x0003 changed=0x0002");
++                    }
++                    signal_status(system);
+                 }
+                 deliver_data_frame(system, from, network_id, packet.channel, header.source, header.destination, packet.data.clone());
+             } else if trace_enabled() {
+@@ -1672,6 +1686,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.network_ready = false; // 0039: pre-Set beacon visible; post-Set beacon/0x88B6 when game Set runs
+     uds.pending_host_40 = None;
+     uds.guest_first_52_seen = false;
++    uds.pending_guest_node = None;
+     // Defer the host-ready/status signal until the first guest reaches EAPoL
+     // (or the grace timeout): the host game then starts with peers=2, so it
+     // does not arm its ~0.2s alone-close timer before the guest's app handshake.
