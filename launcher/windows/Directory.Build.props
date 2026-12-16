@@ -12,6 +12,7 @@
     <Version>0.6.1</Version>
     <Company>3ds2apple</Company>
     <Product>3ds2apple launcher (Windows)</Product>
+    <Copyright>Copyright 2026 Kratos huang and the 3ds2apple contributors. GPL-3.0-or-later.</Copyright>
     <RepositoryUrl>https://github.com/kratos/3ds2apple</RepositoryUrl>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
     <NoWarn>$(NoWarn);CA1416</NoWarn>

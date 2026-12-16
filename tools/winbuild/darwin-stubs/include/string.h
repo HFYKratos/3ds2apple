@@ -1,7 +1,8 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * string.h - minimal C string declarations for the winbuild cross toolchain.
  *
- * Part of 3ds2apple (Apache-2.0). Hand-written from the ISO C standard; it is
+ * Part of 3ds2apple (GPL-3.0-or-later). Hand-written from the ISO C standard; it is
  * NOT copied from Apple's SDK (which must not be redistributed). The compiler
  * cross-compiles 3dsrecomp-generated C for arm64-apple-ios with -nostdinc and
  * this directory as the only system include path. Every function below is

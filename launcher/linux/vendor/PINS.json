@@ -51,7 +51,7 @@
     },
     "darwinStubs": {
       "component": "tools/winbuild/darwin-stubs + zakuro GamePack shim/include",
-      "license": "Apache-2.0 (same as this project)"
+      "license": "GPL-3.0-or-later (same as this project; 0.6.0 and earlier Apache-2.0)"
     },
     "stagedBy": "launcher/linux/build-linux.sh --payload --local-aot (writes payload PINS-local-aot.json with actual versions/sha256)"
   }

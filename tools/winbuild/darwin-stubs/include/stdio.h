@@ -1,6 +1,7 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * stdio.h - minimal C stdio declarations for the winbuild cross toolchain.
- * Part of 3ds2apple (Apache-2.0); hand-written from ISO C, not copied from
+ * Part of 3ds2apple (GPL-3.0-or-later); hand-written from ISO C, not copied from
  * Apple's SDK. FILE stays opaque: the GamePack ABI never passes it across a
  * dylib boundary except to libSystem's own functions, which are
  * dynamic_lookup imports, so the struct layout is irrelevant here.

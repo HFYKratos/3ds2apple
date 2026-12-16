@@ -709,7 +709,10 @@ the root [README.md](../../README.md).
 
 GPL-3.0-or-later from 0.6.1, same as the repository (0.6.0 and earlier releases
 were Apache-2.0; see [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md)).
-The macOS launcher contains no third-party code. The S2Arm-study checkout
+The launcher embeds the unmodified MoltenVK 1.4.2 framework (Apache-2.0) from the
+pinned shell template and runs local GamePack builds with 3dsrecomp (MIT) and the
+3ds2apple-pack CLI from this repository; apart from MoltenVK and Xcode's own
+tooling, no third-party code is compiled into the app. The S2Arm-study checkout
 (Apache-2.0) was read as an architectural reference only; no source was copied.
 The Azahar/Citra NWM_UDS port lives in the iOS runtime, not in this launcher.
 Signing is done by Apple's Xcode tooling with the user's own Apple ID; the official

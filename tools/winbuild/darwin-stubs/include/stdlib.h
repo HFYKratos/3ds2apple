@@ -1,6 +1,7 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * stdlib.h - minimal C stdlib declarations for the winbuild cross toolchain.
- * Part of 3ds2apple (Apache-2.0); hand-written from ISO C, not copied from
+ * Part of 3ds2apple (GPL-3.0-or-later); hand-written from ISO C, not copied from
  * Apple's SDK. All functions are dynamic_lookup imports resolved from
  * libSystem when the GamePack dylib is dlopen()ed.
  */

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # build-gamepack.sh - locally cross-build one 3dsrecomp GamePack Mach-O dylib
 # with open-source LLVM/Clang + LLD, on Linux/WSL/Windows (Git Bash), no macOS.
 #
-# Part of 3ds2apple (Apache-2.0).
+# Part of 3ds2apple. Copyright 2026 Kratos huang and the 3ds2apple contributors.
 #
 # This is the legal no-Apple-SDK path for the Windows/macOS launcher:
 #   * Clang (official LLVM release, Apache-2.0 WITH LLVM-exception) compiles

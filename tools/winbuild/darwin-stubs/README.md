@@ -1,6 +1,6 @@
 # darwin-stubs — minimal ISO C headers for the no-SDK GamePack cross-build
 
-Part of 3ds2apple (Apache-2.0).
+Part of 3ds2apple (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0).
 
 These headers let **upstream Clang cross-compile 3dsrecomp-generated C for iOS**
 without any Apple SDK, iPhoneOS `.sdk`, `.tbd` stub library or Apple header.

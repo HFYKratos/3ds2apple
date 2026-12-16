@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """check-gamepack.py - validate a locally cross-built 3ds2apple GamePack Mach-O dylib.
 
-Part of 3ds2apple (Apache-2.0). Pure Python 3 standard library: it does not
+Part of 3ds2apple. Copyright 2026 Kratos huang and the 3ds2apple contributors.
+Pure Python 3 standard library: it does not
 need Apple's tools (otool/codesign/lipo) or a macOS host, so the same check
 runs on Windows (bundled Python), Linux/WSL and macOS.  It parses the Mach-O
 header and load commands directly:
