@@ -53,7 +53,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 
 ## 前置条件
 
-- host：`git`、`python3`、`ssh/scp/socat`、`openssl`、`ss`、`tar`、`sha256sum`；`~/.ssh/3ds2apple_macos`；`launcher/linux/vendor/plumesign-linux-x86_64`。
+- host：`git`、`python3`、`ssh/scp/socat`、`openssl`、`ss`、`tar`、`sha256sum`；`~/.ssh/3ds2apple_macos`；`plumesign-linux-x86_64`（查找顺序：`AZAHAR_PLUMESIGN` 环境变量 → 当前 repo → 主仓；worktree 运行会自动回退主仓的 gitignored vendor 二进制，主仓路径由 `git --git-common-dir` 推导，可用 `AZAHAR_MAIN_REPO` 覆盖）。
 - VM（main 仓 `macOS/`，worktree 运行自动回退到主仓）：`macOS/scripts/boot-macos-tahoe.sh`、`~/task35/R`、`~/vm-build/zakuro-0029`、`~/task65-assets`（5-game GameCatalog/GamePacks/Covers）、`~/vm-build-assets/MoltenVK.framework`、xcodegen/rust/Xcode 26.6。
 - base commit 必须含该轮 patch + GROUPS row + T1（`--base-commit` 默认当前 `HEAD`）；gpu 的 strict 参考树（`/mnt/data/tmp/uds-<round>-work`）存在时自动 materialize 校验 T1；不存在则告警但仍强制 strict log + `uds.rs` after-blob 校验。
 - **不安装设备、不碰手机、不 tag/Release/上传**；默认结束/失败都会 shutdown VM 并写 `vm-shutdown.txt`（`--keep-vm` 可保留调试）。
@@ -96,7 +96,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 
 ## 回归/自测（2026-12-16，纯本地、未启动 VM）
 
-复跑：`launcher/tools/azahar/selftest.sh [--mhxx-fixture DIR --ref-ipa FILE]`。
+复跑：`launcher/tools/azahar/selftest.sh [--mhxx-fixture DIR --ref-ipa FILE]`。其中包含**临时 git worktree 的 PLUMESIGN 解析检查**（worktree 无 gitignored plumesign → 回退主仓；`AZAHAR_PLUMESIGN` 覆盖；非法覆盖被拒绝）；该检查运行的是 HEAD 里的工具，因此改完工具先 commit 再跑。
 
 - `verify_uds_ipa.py --round 0074 --no-write` / `--round 0073 --no-write`：复现既有证据 **VERIFY_OK True**（5-game 回归）。
 - 合成 MHXX-only 夹具（由 0074 unsigned 去掉其余 4 游戏 + 过滤 catalog，再 host plumesign 真签；证据 `/mnt/data/tmp/azahar-selftest/build-mhxx-azahar-9999/`，私有自测，不交付）：pre-sign + full 均 **VERIFY_OK True**；unsigned 186,022,334 B / signed 190,469,436 B；`render_evidence.py` 生成的 README/manifest 已核对。
@@ -107,6 +107,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 
 - 任何阶段失败：`ERROR: ...` + 当前 stage；除非 `--keep-vm`，EXIT trap 会 shutdown VM；已产生的失败证据保留在 evidence 目录（不交付）。
 - strict 失败/计数不符、patch sha/GROUPS/T1 不符、Info/plist/package/manifest 不符：VM stage 直接失败，不会产出 IPA，不会签名。
+- `plumesign missing/not executable` / `AZAHAR_PLUMESIGN is not executable`：检查 `AZAHAR_PLUMESIGN` 是否指向可执行文件，或主仓 `launcher/linux/vendor/plumesign-linux-x86_64` 是否存在（worktree 运行会自动回退主仓，无需手工复制）。
 - precheck 失败：不签名。签名后 verify 失败：不交付、`VERIFY_OK False`；用 `--keep-vm` 重跑时 VM 可复用。
 - 重跑同一轮：`--force` 会把旧 evidence 移到 `build-*-azahar-<round>.bak-<UTC>/`（不删除，供参考轮比对）。
 - 回退给 qa：此前各轮 signed 壳同级目录（`build-5game-azahar-0074/`、`build-mhxx-azahar-.../`）；A/B Documents 保留。

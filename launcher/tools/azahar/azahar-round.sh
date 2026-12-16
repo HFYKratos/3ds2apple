@@ -25,13 +25,32 @@ VM_STAGE_SH="$SCRIPT_DIR/vm-round-stage.sh"
 ROUNDS_DIR="$SCRIPT_DIR/rounds"
 EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace}"
 TMP_ROOT="${AZAHAR_TMP_ROOT:-/mnt/data/tmp}"
-PLUMESIGN="$REPO_ROOT/launcher/linux/vendor/plumesign-linux-x86_64"
 SSH_KEY="${AZAHAR_SSH_KEY:-$HOME/.ssh/3ds2apple_macos}"
 VM_HOST="${AZAHAR_VM_HOST:-kratoshuakrat@127.0.0.1}"
 VM_PORT="${AZAHAR_VM_PORT:-2222}"
-MAIN_REPO_ROOT="${AZAHAR_MAIN_REPO:-/home/kratos/project/3ds2apple}"
+# Main checkout root: explicit override, else derived from the git common dir
+# (so a worktree run can still find the gitignored VM scripts, vendor binaries, etc.).
+_COMMON_GIT_DIR="$(git -C "$REPO_ROOT" rev-parse --git-common-dir 2>/dev/null || true)"
+if [[ -n "$_COMMON_GIT_DIR" ]]; then
+  if [[ "$_COMMON_GIT_DIR" != /* ]]; then _COMMON_GIT_DIR="$REPO_ROOT/$_COMMON_GIT_DIR"; fi
+  _MAIN_FROM_GIT="$(cd "$(dirname "$_COMMON_GIT_DIR")" && pwd)"
+else
+  _MAIN_FROM_GIT="$REPO_ROOT"
+fi
+MAIN_REPO_ROOT="${AZAHAR_MAIN_REPO:-$_MAIN_FROM_GIT}"
 VM_ROOT="$REPO_ROOT"
 if [[ ! -d "$VM_ROOT/macOS" && -d "$MAIN_REPO_ROOT/macOS" ]]; then VM_ROOT="$MAIN_REPO_ROOT"; fi
+# plumesign resolution: explicit AZAHAR_PLUMESIGN > current repo > main repo.
+# The Linux binary is gitignored, so a worktree only has it via the main checkout.
+if [[ -n "${AZAHAR_PLUMESIGN:-}" ]]; then
+  PLUMESIGN="$AZAHAR_PLUMESIGN"
+else
+  PLUMESIGN=""
+  for _ps_cand in "$REPO_ROOT/launcher/linux/vendor/plumesign-linux-x86_64" "$MAIN_REPO_ROOT/launcher/linux/vendor/plumesign-linux-x86_64"; do
+    if [[ -x "$_ps_cand" ]]; then PLUMESIGN="$_ps_cand"; break; fi
+  done
+  if [[ -z "$PLUMESIGN" ]]; then PLUMESIGN="$REPO_ROOT/launcher/linux/vendor/plumesign-linux-x86_64"; fi
+fi
 BOOT_SCRIPT="$VM_ROOT/macOS/scripts/boot-macos-tahoe.sh"
 MONITOR_SOCK="$VM_ROOT/macOS/state/monitor.sock"
 SERIAL_LOG="$VM_ROOT/macOS/logs/serial-tahoe-run.log"
@@ -79,6 +98,12 @@ Build options:
   --dry-run / --plan     preflight + plan only; never boots VM, never signs
   --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<round>-work)
   --no-t1-ref            skip T1 reference tree check
+
+Environment:
+  AZAHAR_PLUMESIGN      explicit plumesign binary (checked when signing/planning)
+  AZAHAR_MAIN_REPO      main checkout override (default: derived from the git common dir)
+  When run from a git worktree, VM scripts and the gitignored vendor plumesign
+  fall back to the main checkout automatically.
 
 Typical round (one command):
   launcher/tools/azahar/azahar-round.sh build --round 0075 --t1 <sha> \
@@ -478,8 +503,11 @@ fi
 for t in ssh scp socat python3 tar git openssl ss; do command -v "$t" >/dev/null 2>&1 || die "missing host tool: $t"; done
 [[ -r "$SSH_KEY" ]] || die "VM SSH key not readable: $SSH_KEY"
 [[ -f "$BOOT_SCRIPT" ]] || die "VM boot script missing: $BOOT_SCRIPT"
+if [[ -n "${AZAHAR_PLUMESIGN:-}" && "$SKIP_SIGN" != 1 && ! -x "$PLUMESIGN" ]]; then
+  die "AZAHAR_PLUMESIGN is not executable: $PLUMESIGN"
+fi
 if [[ "$SKIP_SIGN" != 1 && "$DRY_RUN" != 1 ]]; then
-  [[ -x "$PLUMESIGN" ]] || die "plumesign missing/not executable: $PLUMESIGN"
+  [[ -x "$PLUMESIGN" ]] || die "plumesign missing/not executable: $PLUMESIGN (set AZAHAR_PLUMESIGN or stage the main-repo vendor binary)"
 fi
 for f in "$VERIFY_PY" "$VM_STAGE_SH"; do [[ -f "$f" ]] || die "missing tool: $f"; done
 
@@ -490,6 +518,9 @@ say "round=$ROUND mode=$MODE base=$BASE patch=$PATCH_REL"
 say "patch_sha=$PATCH_SHA total_groups=$TOTAL t1=${T1:-unknown} after_prefix=${AFTER_PREFIX:-none}"
 say "titles=$TITLES ($TITLE_COUNT pack(s)) evidence=$EVID_DIR task=$TASK_DIR"
 say "T1 reference: $T1_REF_STATUS"
+say "vm_root=$VM_ROOT main_repo=$MAIN_REPO_ROOT"
+if [[ -x "$PLUMESIGN" ]]; then _ps_state="executable"; else _ps_state="missing"; fi
+say "plumesign=$PLUMESIGN ($_ps_state)"
 say "VM state: qemu=$QEMU_NOW ssh=$SSH_NOW"
 if [[ "$DRY_RUN" == 1 ]]; then
   say "PLAN_OK (dry-run: VM untouched, nothing signed)"

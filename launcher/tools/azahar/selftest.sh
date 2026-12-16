@@ -5,9 +5,14 @@
 #   1. bash/python syntax
 #   2. generic verifier reproduces VERIFY_OK True on existing 0073/0074 evidence
 #   3. plan (preflight/T1) for 0074 does not touch the VM
-#   4. optional synthetic MHXX-only fixture (--mhxx-fixture DIR --ref-ipa FILE):
+#   4. PLUMESIGN resolution from a temporary git worktree (main-repo fallback,
+#      explicit AZAHAR_PLUMESIGN override, invalid override rejected)
+#   5. optional synthetic MHXX-only fixture (--mhxx-fixture DIR --ref-ipa FILE):
 #      pre-sign + full verify (unsigned assets/catalog/strings/GPL + signed nested checks)
-#   5. negative test: an impossible marker must make the verifier fail
+#   6. negative test: an impossible marker must make the verifier fail
+#
+# Note: the worktree check runs the tools from a detached worktree at HEAD, so
+# commit your changes before running selftest. No VM/device/signing is touched.
 #
 # Usage: selftest.sh [--skip-0073] [--skip-0074] [--skip-plan] \
 #          [--mhxx-fixture DIR --ref-ipa FILE]
@@ -22,7 +27,7 @@ while [[ $# -gt 0 ]]; do
     --skip-plan) SKIP_PLAN=1; shift ;;
     --mhxx-fixture) MHXX_DIR="$2"; shift 2 ;;
     --ref-ipa) REF_IPA="$2"; shift 2 ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "selftest: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -51,6 +56,39 @@ if [[ "$SKIP_PLAN" == 0 && -f "$DIR/rounds/0074.json" ]]; then
   out=$("$DIR/azahar-round.sh" plan --expect "$DIR/rounds/0074.json" --task-dir /tmp/azahar-selftest-plan 2>&1) || { echo "$out" >&2; fail 'plan 0074'; }
   echo "$out" | grep -q 'PLAN_OK' || fail 'PLAN_OK missing'
   echo 'plan PLAN_OK (no VM touched)'
+fi
+if [[ "$SKIP_PLAN" == 0 && -f "$DIR/rounds/0074.json" ]] && git -C "$DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
+  REPO_ROOT=$(git -C "$DIR" rev-parse --show-toplevel)
+  TMP_BASE="${AZAHAR_TMP_ROOT:-/mnt/data/tmp}"
+  WT_TMP="$(mktemp -d "$TMP_BASE/azahar-selftest-wt.XXXXXX")"
+  WT="$WT_TMP/wt"
+  FAKE_PS="$WT_TMP/fake-plumesign"
+  BAD_PS="$WT_TMP/does-not-exist"
+  cleanup_wt() {
+    git -C "$REPO_ROOT" worktree remove --force "$WT" >/dev/null 2>&1 || true
+    rm -rf "$WT_TMP" "$WT" 2>/dev/null || true
+  }
+  trap cleanup_wt EXIT
+  echo '== PLUMESIGN resolution from a git worktree (main-repo fallback + AZAHAR_PLUMESIGN)'
+  git -C "$REPO_ROOT" worktree add -q --detach "$WT" HEAD || fail 'temp worktree add failed'
+  [[ ! -e "$WT/launcher/linux/vendor/plumesign-linux-x86_64" ]] || fail 'temp worktree unexpectedly has a vendored plumesign'
+  out=$(cd "$WT" && "$WT/launcher/tools/azahar/azahar-round.sh" plan --expect "$DIR/rounds/0074.json" --task-dir "$WT_TMP/plan" 2>&1) || { echo "$out" >&2; fail 'worktree plan with plumesign fallback'; }
+  echo "$out" | grep -q 'PLAN_OK' || fail 'worktree PLAN_OK missing'
+  ps_path=$(printf '%s\n' "$out" | sed -n 's/^\[azahar\] plumesign=\([^ ]*\).*/\1/p' | head -1)
+  [[ -n "$ps_path" && -x "$ps_path" ]] || fail "worktree plan did not resolve an executable plumesign (got: $ps_path)"
+  case "$ps_path" in */launcher/linux/vendor/plumesign-linux-x86_64) ;; *) fail "unexpected plumesign path: $ps_path" ;; esac
+  echo "worktree fallback resolved plumesign: $ps_path"
+  printf '#!/bin/sh\necho fake-plumesign\n' > "$FAKE_PS"; chmod +x "$FAKE_PS"
+  out=$(cd "$WT" && AZAHAR_PLUMESIGN="$FAKE_PS" "$WT/launcher/tools/azahar/azahar-round.sh" plan --expect "$DIR/rounds/0074.json" --task-dir "$WT_TMP/plan-fake" 2>&1) || { echo "$out" >&2; fail 'plan with explicit AZAHAR_PLUMESIGN'; }
+  printf '%s\n' "$out" | grep -q "plumesign=$FAKE_PS" || fail 'explicit AZAHAR_PLUMESIGN override not used'
+  echo 'explicit AZAHAR_PLUMESIGN override OK'
+  if ( cd "$WT" && AZAHAR_PLUMESIGN="$BAD_PS" "$WT/launcher/tools/azahar/azahar-round.sh" plan --expect "$DIR/rounds/0074.json" --task-dir "$WT_TMP/plan-bad" > "$WT_TMP/bad.log" 2>&1 ); then
+    fail 'invalid AZAHAR_PLUMESIGN unexpectedly accepted'
+  fi
+  grep -q 'AZAHAR_PLUMESIGN is not executable' "$WT_TMP/bad.log" || fail 'invalid AZAHAR_PLUMESIGN error message missing'
+  echo 'invalid AZAHAR_PLUMESIGN rejected'
+  cleanup_wt
+  trap - EXIT
 fi
 if [[ -n "$MHXX_DIR" ]]; then
   [[ -f "$MHXX_DIR/expect.json" ]] || fail "missing $MHXX_DIR/expect.json"
