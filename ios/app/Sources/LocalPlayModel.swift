@@ -4,8 +4,9 @@
 //
 //  Swift mirror of zk_room_status_json() schema 2 (0.6.1 Local Play) and the
 //  pure helpers the product page, the diagnostics extras and the host tests
-//  share: state/role/member/error decoding, address and port parsing, room name
-//  and nickname defaults.
+//  share: state/role/member/error decoding, room name and nickname defaults, and
+//  the host-port fallback policy. The product page has no manual IP:port entry;
+//  the runtime/relay chooses the port internally.
 //
 //  Foundation only (no Network/UIKit/Darwin/FFI) so ios/app/Tests/LocalPlayTests
 //  compiles it on a host. LocalPlayCoordinator owns the FFI wrapper and the
@@ -37,8 +38,9 @@ import Foundation
 enum LocalPlayProtocol {
     /// Room protocol version this build speaks (upstream zakuro room::VERSION).
     static let version = 1
-    /// Default TCP port of the room server; the UI offers it and an empty field
-    /// asks the runtime to pick a free one (port 0 at the C ABI).
+    /// Legacy schema/design default TCP port of the room server. The product
+    /// host flow uses LocalPlayPortFallback.defaultPort (9527) with its busy
+    /// fallback; this constant remains part of the frozen schema contract.
     static let defaultPort: UInt16 = 24873
     /// Default room name when the field is left empty.
     static let defaultRoomName = "3ds2apple"
@@ -376,7 +378,7 @@ struct LocalPlayStatus: Decodable, Hashable {
     var isRoomUp: Bool { state == .hosting || state == .connected }
 
     /// Whether a room session is in progress (joining, hosting or connected):
-    /// the page disables host/join and offers the leave button for all three.
+    /// the page offers the leave button and disables Start for all three.
     var isSessionActive: Bool { state == .joining || isRoomUp }
 
     /// True while a failed/room-lost card should be shown.
@@ -391,8 +393,8 @@ struct LocalPlayStatus: Decodable, Hashable {
     /// Nicknames only: the product page never shows the virtual MAC/game.
     var memberNicknames: [String] { members.map { $0.nickname } }
 
-    /// The port to display/show for copying: the room's real port when known,
-    /// else nil (caller falls back to the input field).
+    /// The room's real port when known (internal/diagnostic use only; the
+    /// product page does not display or copy room ports).
     var roomPort: UInt16? { room?.effectivePort }
 
     /// Decodes one status document; nil for malformed/unreadable JSON.
@@ -513,64 +515,7 @@ extension LocalPlayStatus {
     var relayHasMembers: Bool { relay?.hasMembers ?? false }
 }
 
-// MARK: - Input parsing
-
-/// A host:port the guest can type, and the host can copy.
-struct LocalPlayEndpoint: Equatable {
-    let host: String
-    let port: UInt16
-
-    var text: String { host + ":" + String(port) }
-}
-
-/// Manual address parsing for the join form: IPv4, with an optional port that
-/// defaults to LocalPlayProtocol.defaultPort.
-enum LocalPlayAddress {
-    static func parse(_ raw: String) -> LocalPlayEndpoint? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count <= 2 else { return nil }
-        let host = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isValidIPv4(host) else { return nil }
-        var port = LocalPlayProtocol.defaultPort
-        if parts.count == 2 {
-            let portText = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !portText.isEmpty,
-                  portText.count <= 5,
-                  portText.allSatisfy({ $0.isNumber }),
-                  let parsed = UInt16(portText), parsed > 0 else { return nil }
-            port = parsed
-        }
-        return LocalPlayEndpoint(host: host, port: port)
-    }
-
-    /// Strict dotted-quad IPv4 validation (no hostnames, no IPv6).
-    static func isValidIPv4(_ text: String) -> Bool {
-        let octets = text.split(separator: ".", omittingEmptySubsequences: false)
-        guard octets.count == 4 else { return false }
-        for octet in octets {
-            guard !octet.isEmpty, octet.count <= 3, octet.allSatisfy({ $0.isNumber }),
-                  let value = Int(octet), (0...255).contains(value) else { return false }
-        }
-        return true
-    }
-}
-
-/// Host-port field parsing: empty means "pick a free port" (C ABI port 0).
-enum LocalPlayPort {
-    static func parse(_ raw: String) -> UInt16? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return 0 }
-        guard trimmed.count <= 5,
-              trimmed.allSatisfy({ $0.isNumber }),
-              let value = UInt16(trimmed) else { return nil }
-        return value
-    }
-
-    /// Field text for a stored value (0 shows as the empty/automatic state).
-    static func fieldText(_ value: UInt16) -> String { value == 0 ? "" : String(value) }
-}
+// MARK: - Room name and nickname rules
 
 /// Room name rules: default 3ds2apple, at most 32 UTF-8 bytes, control
 /// characters removed.
@@ -597,8 +542,10 @@ enum LocalPlayRoomName {
     }
 }
 
-/// Nickname rules: default is the console user name (Settings -> System), else
-/// "player"; a duplicate nickname gets a 4-digit hex suffix automatically.
+/// Nickname rules: the nickname is always the user name from Settings -> System
+/// (the same value as the emulated console profile), else "player". There is no
+/// manual nickname entry and no per-device suffix; a duplicate nickname gets a
+/// 4-digit hex suffix automatically and the request is retried once.
 enum LocalPlayNickname {
     static func normalized(_ raw: String) -> String? {
         let cleaned = String(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) })
@@ -607,42 +554,30 @@ enum LocalPlayNickname {
     }
 
     static func defaultNickname(consoleUsername: String?) -> String {
-        normalized(consoleUsername ?? "") ?? LocalPlayProtocol.fallbackNickname
+        let base = normalized(consoleUsername ?? "") ?? LocalPlayProtocol.fallbackNickname
+        let capped = LocalPlayRoomName.truncatedToUTF8Bytes(
+            base,
+            maximum: LocalPlayProtocol.discoveryNicknameMaximumBytes
+        )
+        return capped.isEmpty ? LocalPlayProtocol.fallbackNickname : capped
     }
 
-    /// Default nickname that is unique per install (task-115): the console
-    /// user name (or "player") plus a short suffix derived from the persistent
-    /// device id, e.g. "Zakuro-0F04". Two devices with the same console user
-    /// name previously both defaulted to "Zakuro" and collided with
-    /// RefusedNickname; the suffix removes that collision without a visible
-    /// retry. The 4-hex suffix is upper-case like the duplicate-disambiguation
-    /// suffix and the result stays within the 64-byte TXT limit.
-    static func deviceScopedDefault(consoleUsername: String?, deviceID: String) -> String {
-        let base = defaultNickname(consoleUsername: consoleUsername)
-        guard LocalPlayElection.isValidDeviceID(deviceID) else { return base }
-        let suffix = String(deviceID.suffix(4)).uppercased()
-        if base.hasSuffix("-" + suffix) { return base }
-        let candidate = base + "-" + suffix
-        guard candidate.utf8.count > LocalPlayProtocol.discoveryNicknameMaximumBytes else {
-            return candidate
-        }
-        let suffixBytes = ("-" + suffix).utf8.count
-        let maxBase = max(1, LocalPlayProtocol.discoveryNicknameMaximumBytes - suffixBytes)
-        var trimmed = ""
-        var bytes = 0
-        for scalar in base.unicodeScalars {
-            let width = String(scalar).utf8.count
-            guard bytes + width <= maxBase else { break }
-            trimmed.unicodeScalars.append(scalar)
-            bytes += width
-        }
-        return (trimmed.isEmpty ? LocalPlayProtocol.fallbackNickname : trimmed) + "-" + suffix
-    }
-
-    /// Adds the automatic duplicate-disambiguation suffix ("player-A1B2").
+    /// Adds the automatic duplicate-disambiguation suffix ("Zakuro-A1B2").
     /// The suffix is 4 upper-case hex digits; tests pass one explicitly.
     static func suffixed(_ nickname: String, suffix: String? = nil) -> String {
         let hex = suffix ?? String(format: "%04X", UInt32.random(in: 0...0xFFFF))
         return nickname + "-" + hex
+    }
+}
+
+/// One-shot duplicate-nickname retry rule shared by the automatic and the
+/// manual/diagnostic flows: a refused name is retried once with a 4-hex suffix
+/// ("Zakuro-A1B2"); a second refusal is shown to the user (who can change the
+/// System user name) instead of retrying again.
+enum LocalPlayNicknameRetry {
+    /// The retry name, or nil when this request already used its one retry.
+    static func retryName(attempted: String, alreadyRetried: Bool) -> String? {
+        guard !alreadyRetried else { return nil }
+        return LocalPlayNickname.suffixed(attempted)
     }
 }

@@ -95,10 +95,10 @@ targets:
         # through Resources/<language>.lproj/InfoPlist.strings.
         NSCameraUsageDescription: "3ds2apple uses the camera to show your device's camera to the emulated console while a game runs."
         # 0.6.1 Local Play: the system needs a usage description for any local
-        # network access (discovery, host advertising and the manual IP:port
-        # path), and the app's Bonjour service type must be declared. No
-        # multicast entitlement and no background modes are added; the localized
-        # prompt text lives in Resources/<language>.lproj/InfoPlist.strings.
+        # network access (room discovery, hosting, joining and the local relay),
+        # and the app's Bonjour service type must be declared. No multicast
+        # entitlement and no background modes are added; the localized prompt
+        # text lives in Resources/<language>.lproj/InfoPlist.strings.
         NSLocalNetworkUsageDescription: "3ds2apple uses the local network to find, open, or join a Local Play room between devices on the same Wi-Fi or hotspot."
         NSBonjourServices:
           - "_3ds2apple-ldn._tcp"

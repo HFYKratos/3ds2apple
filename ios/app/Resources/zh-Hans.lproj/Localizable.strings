@@ -102,7 +102,6 @@
 "Deleted “%@”." = "已删除“%@”。";
 "Deleting %@…" = "正在删除 %@…";
 "Device" = "设备";
-"Diagnostics" = "诊断";
 "Dismiss" = "关闭";
 "Display" = "显示";
 "Display changes apply immediately, also while a game is running: the layer is resized to the new layout and the next frame uses it. Integer scaling needs Fit or 4:3 and snaps each 3DS pixel to a whole number of screen pixels; Stretch ignores it. Render resolution resizes the presenter's drawable at once; the internal scale the 3D renderer draws at is applied when a game loads, so reload or restart a running game to use it." = "显示设置会立即生效，游戏运行中也一样：图层会按新布局调整大小，下一帧就使用新布局。整数缩放需要“适应”或“4:3”，会把每个 3DS 像素对齐到整数个屏幕像素；“拉伸”模式下无效。渲染分辨率会立即调整 presenter 的绘制尺寸；3D 渲染器的内部渲染倍率在载入游戏时生效，运行中的游戏需要重新载入或重启后才会使用。";
@@ -117,9 +116,7 @@
 "Exit to home" = "退出到主页";
 "Exit to home?" = "退出到主页？";
 "Export" = "导出";
-"Export a report and the session log" = "导出报告与会话日志";
 "Export battery saves as a ZIP…" = "导出电池存档为 ZIP…";
-"Export logs" = "导出日志";
 "Export ZIP" = "导出 ZIP";
 "Fast-forward" = "快进";
 "Fast-forward applies when the game resumes." = "快进在恢复游戏后生效。";
@@ -694,9 +691,7 @@
 "Battery saves and instant save states for each game." = "每个游戏的电池存档与即时存档槽。";
 "CPU profiler" = "CPU 性能分析";
 "Record where the frame time goes while a game runs." = "记录游戏运行时每一帧的时间去向。";
-"Write a diagnostics report and the session log, then share them." = "写入诊断报告与本次会话日志并分享。";
 "App version, links, acknowledgements and the legal notice." = "App 版本、链接、致谢与法律声明。";
-"Saved to Documents/%@" = "已保存到 Documents/%@";
 
 /* --- 0.1.7 CPU 性能分析页（task-43） ------------------------------------ */
 "CPU Profiler" = "CPU 性能分析";
@@ -978,15 +973,6 @@
 "Screen layout and screen rotation are controlled by the skin “%@”." = "屏幕布局与屏幕旋转由皮肤「%@」控制。";
 
 "Skin preview" = "皮肤预览";
-/* --- 0.3.4 诊断导出（设置 -> Debug） --- */
-"Write the diagnostics report and session log, then share them." = "写入诊断报告与会话日志并分享。";
-"Copy diagnostics path" = "复制诊断路径";
-"Copy the path of the last report for an issue." = "复制最近一份报告的路径，便于附到 issue。";
-"Copy diagnostics summary" = "复制诊断摘要";
-"Copy a short report for pasting into an issue." = "复制可粘贴到 issue 的简短报告。";
-"Diagnostics path copied to the clipboard." = "诊断路径已复制到剪贴板。";
-"Diagnostics summary copied to the clipboard." = "诊断摘要已复制到剪贴板。";
-"The diagnostics report could not be written." = "无法写入诊断报告。";
 /* --- 0.4.1 DLC（游戏数据页与游戏内菜单） --- */
 "The DLC file could not be read: %@" = "无法读取 DLC 文件：%@";
 "This file is not a CIA archive. The launcher must push the decrypted DLC CIA." = "此文件不是 CIA 归档。启动器必须推送解密后的 DLC CIA。";
@@ -1239,7 +1225,6 @@
 "Custom layouts place screens by percentage; applied from the next game load." = "自定义布局按百分比放置屏幕；下次加载游戏时生效。";
 "No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh." = "此构建无 Metal HUD；请用 scripts/build-ios-app.sh 重建 shell。";
 "Compiled pipelines are cached, so later loads and first uses skip the compiles." = "编译管线已缓存，后续加载和首次使用都会跳过编译。";
-"All settings return to default; games, saves and diagnostics exports are kept. Reopen to apply." = "所有设置恢复默认；游戏、存档和诊断导出保留。重新打开 App 生效。";
 "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game." = "模拟 New Nintendo 3DS 而不是 Old 3DS。重新加载游戏后生效。";
 "Up to 10 characters (console user name); applies after reloading the game." = "最多 10 个字符（主机用户名）；重新加载游戏后生效。";
 "Coins go to gamecoin.dat, steps via ptm; reload to apply; a running game keeps its values." = "游戏币写入 gamecoin.dat，步数经 ptm；重新加载生效；运行中的游戏保持原值。";
@@ -1264,7 +1249,6 @@
 "Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to." = "皮肤只保存在本机，应用不内置/下载；请只使用你有权使用的皮肤。";
 "Custom: move/resize controls in the editor (layout shown behind); per-direction layout." = "自定义：在编辑器中移动/缩放按键（显示当前布局）；每个方向各存一套。";
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "六个渲染开关默认关闭，重启生效；画面异常时逐项关闭。";
-"Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "版本/设备/GPU、AOT/运行时、皮肤、设置、日志；不含 Apple ID/UDID、序列号/供应商 ID。";
 "Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "恢复默认位置和切换控制状态；两个方向的大小都回到 100%。";
 "That file is not in Documents/Amiibo." = "该文件不在 Documents/Amiibo 中。";
 "That amiibo file is missing." = "找不到该 amiibo 文件。";
@@ -1363,20 +1347,14 @@
 "Experimental: Local Play works only between devices on the same Wi-Fi or hotspot, only while this app is in the foreground, and not every game supports it." = "实验性功能：Local Play 仅在同一 Wi-Fi 或热点下的设备之间可用，且仅限 App 在前台时使用；并非所有游戏都支持。";
 "Rooms are plain TCP on your local network: the password is only an entry code, not encryption. The internet cannot reach a room." = "房间是局域网内的明文 TCP：密码只是准入码，不是加密。互联网无法访问房间。";
 "Nickname" = "昵称";
-"Shown to other devices in the room. It defaults to the user name from Settings → System." = "会显示给房间内的其他设备，默认使用“设置 → 系统”中的用户名。";
 "Local network permission" = "本地网络权限";
 "Checking local network access…" = "正在检查本地网络权限…";
 "Local network access is allowed." = "已允许访问本地网络。";
-"Discovery and the manual IP:port path both need this permission. iOS asks the first time a local network feature is used." = "自动发现和手动输入 IP:端口 都需要此权限；iOS 会在首次使用本地网络功能时询问。";
-"If no permission prompt appeared" = "如果没有出现权限弹窗";
 "Local network access is off" = "本地网络权限已关闭";
 "Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back." = "请在“设置 → 隐私与安全性 → 本地网络”中允许 3ds2apple，然后返回。";
 "Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission." = "请打开“设置 → 隐私与安全性 → 本地网络”并允许 3ds2apple；重新安装会重置该权限。";
 "Check again" = "重新检查";
 "Status" = "状态";
-"Role" = "角色";
-"Host" = "房主";
-"Guest" = "访客";
 "Not in a room" = "未加入房间";
 "Hosting" = "正在开房";
 "Joining…" = "正在加入…";
@@ -1384,36 +1362,18 @@
 "Failed" = "失败";
 "Room lost" = "房间已断开";
 "Room" = "房间";
-"Port" = "端口";
-"Open a room below, or type another device's address to join it." = "在下方开房，或输入另一台设备的地址加入房间。";
 "Members" = "成员";
 "No other device in the room yet." = "房间内还没有其他设备。";
-"This device's address" = "本机地址";
-"No Wi-Fi or hotspot IPv4 address yet. Connect this device to the same network as the other device." = "还没有 Wi-Fi 或热点的 IPv4 地址。请先把本设备连接到与另一台设备相同的网络。";
-"Copy" = "复制";
-"Give this IP:port to the other device for the manual join. While a room is open the shown port is the room's real port." = "把此 IP:端口 告诉另一台设备用于手动加入；开房后显示的端口就是房间实际端口。";
-"Address copied to the clipboard." = "地址已复制到剪贴板。";
-"Open a room" = "开房";
 "Room name" = "房间名";
 "Password (optional)" = "密码（可选）";
-"Open room" = "开房";
-"Leave the port empty to pick a free one automatically." = "端口留空则自动选择空闲端口。";
-"The password is only an entry code for the room; it does not encrypt the connection." = "密码只是房间准入码，不会加密连接。";
 "Close room" = "关闭房间";
 "Leave room" = "离开房间";
-"Join a room" = "加入房间";
-"Address (IP:port)" = "地址（IP:端口）";
 "Join room" = "加入";
-"Example: 192.168.1.11:24873. The port defaults to 24873 when omitted." = "例如 192.168.1.11:24873；省略端口时默认 24873。";
-"If the devices can see each other but cannot connect, the router may isolate clients. One device can open a personal hotspot and the other can join it." = "如果两台设备能互相发现却无法连接，可能是路由器启用了客户端隔离。可以让一台设备开个人热点，另一台加入。";
 "Retry" = "重试";
-"The port must be a number between 1 and 65535, or empty to pick one automatically." = "端口必须是 1–65535 的数字；留空则自动选择。";
-"Type the host's IPv4 address and port, for example 192.168.1.11:24873." = "请输入房主的 IPv4 地址和端口，例如 192.168.1.11:24873。";
 "Local Play could not start" = "本地联机无法启动";
 "The room request failed." = "房间请求失败。";
 "Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot." = "请重试。若持续失败，请检查本地网络权限，并确认两台设备在同一 Wi-Fi 或热点下。";
 "3ds2apple cannot find or join a room without local network access." = "没有本地网络权限时，3ds2apple 无法查找或加入房间。";
-"Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission." = "请打开“设置 → 隐私与安全性 → 本地网络”并允许 3ds2apple。手动输入 IP:端口 也需要同一权限。";
 "Cannot reach the other device" = "无法连接另一台设备";
 "There is no route to the other device. The devices may be on different networks, or the router may isolate them." = "无法路由到另一台设备。可能两台设备不在同一网络，或路由器做了隔离。";
 "Use the same Wi-Fi or hotspot. If the router has AP or client isolation, let one device open a personal hotspot and join it from the other." = "请使用同一 Wi-Fi 或热点。若路由器启用了 AP/客户端隔离，可让一台设备开个人热点、另一台加入。";
@@ -1430,13 +1390,6 @@
 "This room has no free member slot." = "该房间没有空余成员位。";
 "Ask the host to free a slot, or open your own room." = "请房主腾出位置，或自己开房。";
 "That nickname is already in the room" = "该昵称已在房间中";
-"Someone in the room already uses this nickname." = "房间内已有人使用此昵称。";
-"Edit your nickname and try again. The app also adds a short hex suffix automatically." = "请修改昵称后重试；App 也会自动追加一个短的十六进制后缀。";
-"Address not understood" = "地址格式不正确";
-"Find the host's address on its Local Play page and copy it, or type it as IP:port." = "请在房主的本地联机页面查看并复制地址，或按 IP:端口 输入。";
-"Port already in use" = "端口已被占用";
-"Another app or a previous room is using this port on this device." = "本设备上已有其他 App 或旧房间占用该端口。";
-"Leave the port empty to pick a free one automatically, or choose another port." = "端口留空可自动选择空闲端口，或改用其他端口。";
 "Room disconnected" = "房间已断开";
 "The host left or the room was closed." = "房主已离开或房间已关闭。";
 "Join again, or ask the host to reopen the room. Rooms do not reconnect automatically." = "请重新加入，或请房主重新开房。房间不会自动重连。";
@@ -1447,24 +1400,14 @@
 "The room was closed, the host left, or it no longer exists." = "房间已关闭、房主已离开，或房间已不存在。";
 "Local Play ran into an unexpected problem" = "本地联机遇到意外问题";
 "The room request failed for an unknown reason." = "房间请求因未知原因失败。";
-"Try again. If it keeps failing, export the logs from Settings → Debug before retrying." = "请重试。若持续失败，请先在“设置 → 调试”导出日志再重试。";
 
 /* 0.6.1 task-31：以正向证据为准的本地网络权限文案。 */
 "iOS may ask for the local network permission the first time this page is used." = "iOS 可能在本页面首次使用时询问本地网络权限。";
 "A room feature worked on this device, so the permission is confirmed." = "本设备上的房间功能已成功运行，因此权限已确认。";
 "Local network access is not confirmed" = "本地网络权限尚未确认";
 "3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway." = "3ds2apple 无法证明已获得本地网络权限。iOS 可能在本页面首次使用房间功能时询问权限；你也可以直接尝试加入房间。";
-"If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network." = "若加入失败，错误卡会说明问题出在权限还是网络。手动 IP:端口 路径始终可用。如需允许访问，请打开“设置 → 隐私与安全性 → 本地网络”。";
-"The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used." = "手动 IP:端口 加入始终可用；iOS 会在首次使用本地网络功能时询问权限。";
 
-/* 0.6.1 Local Play diagnostic page (diag builds only). */
-"Open or join a room between devices and run the local network echo test." = "在两台设备之间开房或加入房间，并运行本地网络回环测试。";
 
-/* 0.6.1 task-37：本地联机默认端口 9527 + 占用回退。 */
-"The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose." = "默认端口为 %ld；若被占用，App 会依次尝试 %ld、%ld……（自定义端口只尝试一次）。端口留空则由系统选择。";
-"Port %ld was busy; the room uses %ld instead." = "端口 %ld 被占用，房间改用 %ld。";
-"Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "例如 192.168.1.11:9527；省略端口时默认 9527。";
-"Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "请输入房主的 IPv4 地址和端口，例如 192.168.1.11:9527。";
 
 /* 0.6.1 task-48：自动发现/中继 UI 文案。 */
 "Active" = "活跃";
@@ -1475,25 +1418,37 @@
 "Continue" = "继续";
 "Joining the room…" = "正在加入房间…";
 "Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption." = "本地联机通过局域网在同一 Wi-Fi 或热点上寻找房间；iOS 首次会询问本地网络权限。密码只是进入房间的口令，不会加密连接。";
-"Manual IP:port (advanced)" = "手动 IP:端口（高级）";
 "Nearby rooms" = "附近的房间";
 "No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play." = "暂时没有发现房间。请确认两台设备在同一 Wi-Fi 或热点上，且另一台设备已点“开始本地联机”。";
-"Port %ld was busy; the relay uses %ld." = "端口 %ld 被占用，中继改用 %ld。";
 "Refresh" = "刷新";
-"Relay" = "中继";
-"Relay port" = "中继端口";
 "Room password" = "房间密码";
 "Select a room to join it. Rooms on other devices appear after both devices allow the local network permission." = "选择房间即可加入。两台设备允许本地网络权限后才会显示对方房间。";
 "Start Local Play" = "开始本地联机";
-"Start Local Play on both devices with the same room name, or pick a nearby room above." = "在两台设备上用相同房间名点“开始本地联机”，或从上方选择附近的房间。";
 "Starting the room relay…" = "正在启动房间中继…";
-"Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy." = "在本机启动房间中继并自动加入选出的中继。两台设备应使用相同房间名；默认端口 9527 被占用时会自动回退。";
 "The password does not match that room, or the room is gone." = "密码与该房间不匹配，或房间已不存在。";
 "The relay left the room. Try again or pick another room." = "中继已离开房间。请重试或选择其它房间。";
-"This device" = "本机";
 "This device is the relay" = "本机是房间中继";
 "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot." = "正在等待房主出现。请确认两台设备在同一 Wi-Fi 或热点上。";
 /* 0.6.1 task-114：回前台房间恢复 / 当前房间横幅文案。 */
 "Current room" = "当前房间";
 "The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room." = "App 离开前台后，之前的本地联机房间已关闭。请重新开始，或加入附近的房间。";
 "You are already in a room. Leave it before starting a new one." = "你已在房间中。请先离开当前房间再重新开始。";
+
+/* 0.6.1 task-34：本地联机设置重设计 + 删除诊断导出文案。 */
+"Create a room" = "创建房间";
+"From Settings → System → User name; duplicates get a short number automatically." = "来自“设置 → 系统 → 用户名”；重名时会自动加一个编号。";
+"A short number is added automatically when your user name is already taken. If it still fails, change your user name in Settings → System and try again." = "用户名已被占用时会自动加一个短编号。若仍失败，请到“设置 → 系统”修改用户名后重试。";
+"Someone in the room already uses your user name." = "房间内已有人使用你的用户名。";
+"Could not open the room" = "无法创建房间";
+"The app could not open the room on this device." = "App 无法在本设备上创建房间。";
+"Close other apps or rooms that may be using the room, then try again." = "请关闭可能占用房间资源的其他 App 或房间，然后重试。";
+"The other device could not be located" = "无法定位另一台设备";
+"The room was found, but the other device could not be reached on the local network." = "虽然发现了房间，但无法在本地网络上连接另一台设备。";
+"Make sure both devices are on the same Wi-Fi or hotspot, then try again." = "请确认两台设备在同一 Wi-Fi 或热点上，然后重试。";
+"Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again." = "请打开“设置 → 隐私与安全性 → 本地网络”并允许 3ds2apple，然后重试。";
+"Try again. If it keeps failing, reopen the app and check that both devices are on the same Wi-Fi or hotspot." = "请重试。若持续失败，请重新打开 App，并确认两台设备在同一 Wi-Fi 或热点上。";
+"If joining fails, the error card explains whether the permission or the network is the problem. To allow access, open Settings → Privacy & Security → Local Network." = "若加入失败，错误卡会说明问题出在权限还是网络。如需允许访问，请打开“设置 → 隐私与安全性 → 本地网络”。";
+"Starts a room on this device. Both devices should use the same room name." = "在本机创建房间。两台设备请使用相同的房间名。";
+"Start a room below, or join a nearby room." = "在下方创建房间，或加入附近的房间。";
+"iOS asks for the local network permission the first time a room feature is used." = "iOS 会在首次使用房间功能时询问本地网络权限。";
+"All settings return to default; games, saves and logs are kept. Reopen to apply." = "所有设置恢复默认；游戏、存档和日志保留。重新打开 App 生效。";

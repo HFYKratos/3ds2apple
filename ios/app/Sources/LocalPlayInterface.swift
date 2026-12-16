@@ -74,8 +74,8 @@ enum LocalPlayInterfaceSelection {
         return rejectedPrefixes.contains { name.hasPrefix($0) }
     }
 
-    /// Strict dotted-quad IPv4 validation (no hostnames, no IPv6). Mirrors
-    /// LocalPlayAddress.isValidIPv4 for callers that only have a string.
+    /// Strict dotted-quad IPv4 validation (no hostnames, no IPv6). Shared by
+    /// discovery/election and the diagnostic raw-TCP probe.
     static func isValidIPv4(_ text: String) -> Bool {
         let octets = text.split(separator: ".", omittingEmptySubsequences: false)
         guard octets.count == 4 else { return false }

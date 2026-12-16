@@ -19,8 +19,10 @@ import Combine
 import Darwin
 import SwiftUI
 
-/// The diagnostic Local Play page, linked from the product page and the Debug
-/// page in diagnostic builds only.
+/// The diagnostic Local Play page. Since task-34 it has no UI entry in product
+/// or diagnostic builds: LocalPlayAutoPresenter presents it automatically only
+/// for headless -autoRoom* runs (the shared raw-TCP/P2P hooks keep their own
+/// launch arguments).
 struct LocalPlayDiagnosticsPage: View {
     @ObservedObject private var coordinator = LocalPlayCoordinator.shared
     @StateObject private var lanRoute = LocalPlayLANRouteCoordinator()
@@ -520,7 +522,7 @@ final class RawTCPProbeRuntime: ObservableObject {
         let parts = raw.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
         guard parts.count == 2, let port = UInt16(parts[1]), port > 0 else { return nil }
         let host = String(parts[0])
-        guard LocalPlayAddress.isValidIPv4(host) else { return nil }
+        guard LocalPlayInterfaceSelection.isValidIPv4(host) else { return nil }
         return (host, port)
     }
 

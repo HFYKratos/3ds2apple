@@ -3,10 +3,11 @@
 //  Local Play model/error-message unit tests (Foundation-only, host runnable).
 //
 //  Covers the frozen schema-2 status contract (design section 5.2), the input
-//  parsing the product page relies on (manual IP:port, port field, room name,
-//  nickname/default suffix) and the error-kind localization mapping. The
-//  coordinator (Network/UIKit/FFI) and the SwiftUI pages are validated by the
-//  0.6.1 shell build on the macOS VM, not by these tests.
+//  parsing the product page relies on (room name, System-user-name nickname and
+//  4-hex duplicate suffix, automatic port fallback, IPv4 syntax for diagnostics)
+//  and the error/permission/discovery copy mapping. The coordinator
+//  (Network/UIKit/FFI) and the SwiftUI pages are validated by the 0.6.1 shell
+//  build on the macOS VM, not by these tests.
 //
 
 import Foundation
@@ -197,47 +198,14 @@ func runStateHelperTests() {
 // MARK: - Input parsing
 
 func runInputParsingTests() {
-    tests.test("manual join addresses accept IPv4 with an optional port") {
-        let bare = tests.expectNotNil(LocalPlayAddress.parse("192.168.1.11"))
-        tests.expectEqual(bare?.host ?? "", "192.168.1.11")
-        tests.expectEqual(bare?.port ?? 0, 24873)
-        tests.expectEqual(bare?.text ?? "", "192.168.1.11:24873")
-
-        let explicit = tests.expectNotNil(LocalPlayAddress.parse(" 192.168.1.11:25000 "))
-        tests.expectEqual(explicit?.host ?? "", "192.168.1.11")
-        tests.expectEqual(explicit?.port ?? 0, 25000)
-        tests.expectEqual(explicit?.text ?? "", "192.168.1.11:25000")
-
-        let spacedPort = tests.expectNotNil(LocalPlayAddress.parse("192.168.1.11: 26000"))
-        tests.expectEqual(spacedPort?.port ?? 0, 26000)
-
-        let loopback = tests.expectNotNil(LocalPlayAddress.parse("127.0.0.1:24873"))
-        tests.expectEqual(loopback?.host ?? "", "127.0.0.1")
-        tests.expect(LocalPlayAddress.isValidIPv4("0.0.0.0"), "0.0.0.0 is a valid IPv4 shape")
-    }
-
-    tests.test("manual join addresses reject malformed values") {
+    tests.test("IPv4 syntax validation accepts dotted quads and rejects malformed values") {
+        tests.expect(LocalPlayInterfaceSelection.isValidIPv4("192.168.1.11"), "private IPv4")
+        tests.expect(LocalPlayInterfaceSelection.isValidIPv4("127.0.0.1"), "loopback IPv4")
+        tests.expect(LocalPlayInterfaceSelection.isValidIPv4("0.0.0.0"), "0.0.0.0 is a valid IPv4 shape")
         for raw in ["", "   ", "192.168.1", "192.168.1.256", "1.2.3.4.5",
-                    "abc", "192.168.1.11:", "192.168.1.11:0",
-                    "192.168.1.11:70000", "192.168.1.11:abc",
-                    "192.168.1.11:1:2", "::1", "fe80::1"] {
-            tests.expectNil(LocalPlayAddress.parse(raw), "should reject \(raw)")
+                    "abc", "192.168.1.11:", "::1", "fe80::1", "1.2.3.-1"] {
+            tests.expect(!LocalPlayInterfaceSelection.isValidIPv4(raw), "should reject \(raw)")
         }
-        tests.expect(!LocalPlayAddress.isValidIPv4(""), "empty IPv4 is invalid")
-        tests.expect(!LocalPlayAddress.isValidIPv4("1.2.3.-1"), "negative octet is invalid")
-    }
-
-    tests.test("the port field is empty for automatic or 1...65535") {
-        tests.expectEqual(LocalPlayPort.parse("") ?? 65535, 0)
-        tests.expectEqual(LocalPlayPort.parse("   ") ?? 65535, 0)
-        tests.expectEqual(LocalPlayPort.parse("0") ?? 65535, 0)
-        tests.expectEqual(LocalPlayPort.parse("24873") ?? 0, 24873)
-        tests.expectEqual(LocalPlayPort.parse(" 65535 ") ?? 0, 65535)
-        tests.expectNil(LocalPlayPort.parse("65536"))
-        tests.expectNil(LocalPlayPort.parse("-1"))
-        tests.expectNil(LocalPlayPort.parse("12a"))
-        tests.expectEqual(LocalPlayPort.fieldText(24873), "24873")
-        tests.expectEqual(LocalPlayPort.fieldText(0), "")
     }
 
     tests.test("room names default, trim and stay within 32 UTF-8 bytes") {
@@ -256,13 +224,28 @@ func runInputParsingTests() {
         tests.expectEqual(LocalPlayRoomName.truncatedToUTF8Bytes("abc", maximum: 0), "")
     }
 
-    tests.test("nicknames default to the console user name, else player") {
+    tests.test("nicknames default to the System user name, else player") {
         tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: nil), "player")
         tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: "  "), "player")
         tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: "Zakuro"), "Zakuro")
+        tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: "  Marie  "), "Marie")
+        tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: "Zakuro-0F04"), "Zakuro-0F04")
         tests.expectEqual(LocalPlayNickname.normalized("  Marie  "), "Marie")
         tests.expectNil(LocalPlayNickname.normalized("   "))
         tests.expectNil(LocalPlayNickname.normalized(""))
+    }
+
+    tests.test("the default nickname never adds a per-device suffix") {
+        let first = LocalPlayNickname.defaultNickname(consoleUsername: "Zakuro")
+        let second = LocalPlayNickname.defaultNickname(consoleUsername: "Zakuro")
+        tests.expectEqual(first, "Zakuro")
+        tests.expectEqual(first, second)
+        tests.expect(!first.contains("-"), "no per-device suffix")
+        let long = String(repeating: "A", count: 70)
+        let capped = LocalPlayNickname.defaultNickname(consoleUsername: long)
+        tests.expect(capped.utf8.count <= LocalPlayProtocol.discoveryNicknameMaximumBytes,
+                     "stays within the 64-byte TXT limit")
+        tests.expect(!capped.hasSuffix("-0F04"), "no device suffix is appended")
     }
 
     tests.test("the duplicate nickname suffix is a 4-digit hex") {
@@ -273,6 +256,29 @@ func runInputParsingTests() {
         tests.expectEqual(suffix.count, 4, "four hex digits")
         tests.expect(suffix.allSatisfy { $0.isHexDigit }, "hex characters only")
         tests.expectEqual(suffix, suffix.uppercased(), "upper-case hex")
+    }
+
+    tests.test("a duplicate of the System user name gets a unique 4-hex name") {
+        let base = LocalPlayNickname.defaultNickname(consoleUsername: "Zakuro")
+        let retry = LocalPlayNickname.suffixed(base, suffix: "A1B2")
+        tests.expectEqual(retry, "Zakuro-A1B2")
+        tests.expect(retry != base, "the retry name differs from the taken name")
+        tests.expect(retry.hasPrefix(base + "-"), "the user name is kept")
+        tests.expect(retry.utf8.count <= LocalPlayProtocol.discoveryNicknameMaximumBytes,
+                     "the retry name stays within the 64-byte TXT limit")
+    }
+
+    tests.test("a duplicate nickname is retried once with a 4-hex name") {
+        let first = LocalPlayNicknameRetry.retryName(attempted: "Zakuro", alreadyRetried: false)
+        let retry = tests.expectNotNil(first, "first refusal retries")
+        tests.expect(retry?.hasPrefix("Zakuro-") == true, "the user name is kept")
+        let suffix = String((retry ?? "").dropFirst("Zakuro-".count))
+        tests.expectEqual(suffix.count, 4, "four hex digits")
+        tests.expect(suffix.allSatisfy { $0.isHexDigit }, "hex characters only")
+        tests.expectEqual(suffix, suffix.uppercased(), "upper-case hex")
+        tests.expect(retry != "Zakuro", "the retry name differs from the taken name")
+        tests.expectNil(LocalPlayNicknameRetry.retryName(attempted: "Zakuro", alreadyRetried: true),
+                        "a second refusal is not retried again")
     }
 }
 
@@ -311,7 +317,78 @@ func runErrorMessageTests() {
         let internalFailure = LocalPlayErrorMessage.presentation(for: .internalError)
         tests.expect(internalFailure != nil, "internal has generic copy")
         tests.expect(internalFailure?.canRetry == true, "internal retries")
-        tests.expect((internalFailure?.suggestion ?? "").contains("logs"), "internal suggests logs")
+        tests.expect(!(internalFailure?.suggestion ?? "").contains("export the logs"),
+                     "internal no longer points at the removed export entry")
+    }
+
+    tests.test("the refused-nickname card explains the automatic number and System user name") {
+        let nickname = LocalPlayErrorMessage.presentation(for: .refusedNickname)
+        tests.expect(nickname != nil, "card exists")
+        tests.expect((nickname?.message ?? "").contains("user name"), "message names the System user name")
+        let suggestion = nickname?.suggestion ?? ""
+        tests.expect(suggestion.contains("short number"), "suggestion explains the automatic number")
+        tests.expect(suggestion.contains("Settings → System"), "suggestion points at Settings → System")
+        tests.expect(!suggestion.contains("Edit your nickname"), "no removed nickname editor advice")
+    }
+
+    tests.test("the bad-address and port failures no longer refer to manual entry or ports") {
+        let badAddress = LocalPlayErrorMessage.presentation(for: .badAddress)
+        tests.expect(badAddress != nil, "badAddress card exists")
+        let badCopy = [badAddress?.title ?? "", badAddress?.message ?? "", badAddress?.suggestion ?? ""]
+            .joined(separator: " ")
+        tests.expect(!badCopy.contains("IP:port"), "no manual address example")
+        tests.expect(!badCopy.contains("Type the host"), "no manual typing advice")
+        tests.expect(!badCopy.contains("address"), "no address wording in the card")
+        tests.expect((badAddress?.suggestion ?? "").contains("Wi-Fi"), "network advice")
+        let port = LocalPlayErrorMessage.presentation(for: .portInUse)
+        tests.expect(port != nil, "portInUse card exists")
+        let portCopy = [port?.title ?? "", port?.message ?? "", port?.suggestion ?? ""]
+            .joined(separator: " ")
+        tests.expect(!portCopy.lowercased().contains("port"), "no port wording in the card")
+        tests.expect(port?.title == "Could not open the room", "generic room-opening title")
+        tests.expect((port?.suggestion ?? "").contains("rooms"), "advice about other rooms")
+    }
+
+    tests.test("no Local Play copy mentions manual entry, nickname editing or log export") {
+        var copy: [String] = []
+        for kind in LocalPlayErrorKind.allCases where kind != .none {
+            if let presentation = LocalPlayErrorMessage.presentation(for: kind) {
+                copy += [presentation.title, presentation.message, presentation.suggestion ?? ""]
+            }
+        }
+        copy += [LocalPlayErrorMessage.genericFailure.title,
+                 LocalPlayErrorMessage.genericFailure.message,
+                 LocalPlayErrorMessage.genericFailure.suggestion ?? ""]
+        for state in [LocalPlayPermissionState.unknown, .checking, .granted, .denied] {
+            let presentation = LocalPlayPermissionMessage.presentation(for: state)
+            copy += [presentation.title, presentation.message, presentation.suggestion ?? ""]
+        }
+        copy += [LocalPlayDiscoveryCopy.purposeTitle,
+                 LocalPlayDiscoveryCopy.purposeMessage,
+                 LocalPlayDiscoveryCopy.purposeConfirm,
+                 LocalPlayDiscoveryCopy.nearbyRooms,
+                 LocalPlayDiscoveryCopy.noRooms,
+                 LocalPlayDiscoveryCopy.reload,
+                 LocalPlayDiscoveryCopy.startLocalPlay,
+                 LocalPlayDiscoveryCopy.startHint,
+                 LocalPlayDiscoveryCopy.currentRoomTitle,
+                 LocalPlayDiscoveryCopy.currentRoomEmptyHint,
+                 LocalPlayDiscoveryCopy.permissionFooter,
+                 LocalPlayDiscoveryCopy.roomClosedAfterBackground,
+                 LocalPlayDiscoveryCopy.alreadyInRoomHint,
+                 LocalPlayDiscoveryCopy.wrongRoomPassword,
+                 LocalPlayDiscoveryCopy.roomLostRejoin]
+        let joined = copy.joined(separator: "\n")
+        for needle in ["IP:port", "manual", "Manual", "always available",
+                       "Edit your nickname", "export the logs", "Settings → Debug",
+                       "port field", "Port field", "Leave the port", "9527"] {
+            tests.expect(!joined.contains(needle), "copy must not mention \(needle)")
+        }
+        for value in [LocalPlayDiscoveryCopy.startHint,
+                      LocalPlayDiscoveryCopy.currentRoomEmptyHint,
+                      LocalPlayDiscoveryCopy.permissionFooter] {
+            tests.expect(!value.isEmpty, "new page copy is present")
+        }
     }
 
     tests.test("raw runtime text is never shown to the user") {
@@ -386,13 +463,14 @@ func runPermissionCopyTests() {
         }
     }
 
-    tests.test("unknown copy says not confirmed, keeps the manual path and offers retry") {
+    tests.test("unknown copy says not confirmed and still lets the user try a room") {
         let unknown = LocalPlayPermissionMessage.presentation(for: .unknown)
         tests.expect(unknown.title.contains("not confirmed"), "unknown title")
         tests.expect(unknown.message.contains("could not prove"), "unknown message names the limitation")
-        tests.expect(unknown.message.contains("try joining"), "unknown suggests trying the manual path")
+        tests.expect(unknown.message.contains("try joining"), "unknown still allows trying a room")
         let suggestion = unknown.suggestion ?? ""
-        tests.expect(suggestion.contains("always available"), "manual path is always available")
+        tests.expect(!suggestion.contains("always available"), "no manual path promise")
+        tests.expect(!suggestion.contains("manual"), "no manual path mention")
         tests.expect(suggestion.contains("Settings"), "settings path mentioned")
         tests.expect(unknown.showsSettingsShortcut, "unknown offers settings shortcut")
         tests.expect(unknown.canRecheck, "unknown can be rechecked")
@@ -406,6 +484,7 @@ func runPermissionCopyTests() {
         tests.expect(denied.canRecheck, "denied can be rechecked")
         tests.expect(!denied.isConfirmed, "denied is not confirmed")
         tests.expect((denied.suggestion ?? "").contains("Local Network"), "settings path")
+        tests.expect(!(denied.suggestion ?? "").contains("manual"), "no manual path mention")
     }
 
     tests.test("checking copy does not claim access is allowed") {
@@ -495,7 +574,7 @@ func runLANAddressFilterTests() {
     }
 }
 
-// MARK: - Host port default + busy fallback (0.6.1 task-37)
+// MARK: - Host port default + busy fallback (0.6.1 task-37; internal automatic)
 
 func runPortFallbackTests() {
     tests.test("the default room port is 9527 and falls back in +10000 steps") {
@@ -516,7 +595,7 @@ func runPortFallbackTests() {
         tests.expectEqual(LocalPlayPortFallback.candidates(requestedPort: 65535), [65535])
     }
 
-    tests.test("an empty port field asks the system for a free port, single attempt") {
+    tests.test("port 0 asks the system for a free port, single attempt") {
         tests.expectEqual(LocalPlayPortFallback.candidates(requestedPort: 0), [0])
     }
 
@@ -530,32 +609,6 @@ func runPortFallbackTests() {
         tests.expect(!LocalPlayPortFallback.isAddressInUseError(""), "empty text")
     }
 
-    tests.test("the manual join field defaults to the product port 9527") {
-        let bare = tests.expectNotNil(LocalPlayPortFallback.parseJoinAddress("192.168.1.11"))
-        tests.expectEqual(bare?.host, "192.168.1.11")
-        tests.expectEqual(bare?.port, 9527)
-        tests.expectEqual(bare?.text, "192.168.1.11:9527")
-
-        let explicit = tests.expectNotNil(LocalPlayPortFallback.parseJoinAddress(" 192.168.1.11:25000 "))
-        tests.expectEqual(explicit?.port, 25000)
-
-        tests.expectNil(LocalPlayPortFallback.parseJoinAddress(""))
-        tests.expectNil(LocalPlayPortFallback.parseJoinAddress("abc"))
-        tests.expectNil(LocalPlayPortFallback.parseJoinAddress("192.168.1.256"))
-    }
-
-    tests.test("the hint and the fallback notice name the ports") {
-        let hint = LocalPlayPortFallback.hint
-        tests.expect(hint.contains("9527"), "hint names the default port")
-        tests.expect(hint.contains("19527"), "hint names the first fallback")
-        let notice = LocalPlayPortFallback.fallbackNotice(requested: 9527, actual: 19527)
-        tests.expect(notice.contains("9527"), "notice names the busy port")
-        tests.expect(notice.contains("19527"), "notice names the actual port")
-        let direct = LocalPlayPortFallbackNotice(requested: 9527, actual: 9527)
-        let fallback = LocalPlayPortFallbackNotice(requested: 9527, actual: 19527)
-        tests.expect(!direct.isFallback, "a direct bind is not a fallback")
-        tests.expect(fallback.isFallback, "a shifted bind is a fallback")
-    }
 }
 
 // MARK: - Discovery: election (U1)
@@ -1476,27 +1529,5 @@ func runSessionPolicyTests() {
                                                                    sessionActive: false,
                                                                    state: nil),
                      "no status yet")
-    }
-}
-
-// MARK: - Device-scoped default nickname (task-115)
-
-func runDeviceScopedNicknameTests() {
-    tests.test("the default nickname carries a per-device suffix") {
-        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: nil, deviceID: "1a2b3c4d"),
-                          "player-3C4D")
-        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "fbfa0f04"),
-                          "Zakuro-0F04")
-        tests.expect(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "fbfa0f04")
-                     != LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "1a2b3c4d"),
-                     "two devices with the same console user name no longer collide")
-        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro", deviceID: "bad"),
-                          "Zakuro")
-        tests.expectEqual(LocalPlayNickname.deviceScopedDefault(consoleUsername: "Zakuro-0F04", deviceID: "fbfa0f04"),
-                          "Zakuro-0F04")
-        let long = String(repeating: "A", count: 70)
-        let scoped = LocalPlayNickname.deviceScopedDefault(consoleUsername: long, deviceID: "fbfa0f04")
-        tests.expect(scoped.utf8.count <= 64, "stays within the 64-byte TXT limit")
-        tests.expect(scoped.hasSuffix("-0F04"), "keeps the device suffix")
     }
 }

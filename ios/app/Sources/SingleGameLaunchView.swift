@@ -10,7 +10,7 @@
 //  (missing/broken game data, no runnable AOT code, a runtime that stopped)
 //  ContentView renders this screen instead of HomeView. Settings stay reachable
 //  from the in-game menu once the game runs; before that, this screen offers a
-//  retry and the diagnostics export so a failed launch can still be diagnosed.
+//  retry and the error details so a failed launch can still be diagnosed.
 //
 
 import SwiftUI
@@ -18,11 +18,8 @@ import UIKit
 
 struct SingleGameLaunchView: View {
     @ObservedObject var model: ROMSession
-    @ObservedObject var settings: AppSettings
     @ObservedObject var library: GameLibrary
     @ObservedObject var autoLaunch: AutoLaunchState
-
-    @State private var shareItem: SingleGameDiagnosticsShare?
 
     var body: some View {
         ZStack {
@@ -65,32 +62,19 @@ struct SingleGameLaunchView: View {
                     }
                     .accessibilityIdentifier("single-game-launch-progress")
                 }
-                VStack(spacing: 10) {
-                    if !isLaunching {
-                        Button {
-                            AutoLaunch.retry(model: model, library: library)
-                        } label: {
-                            Text(L10n.tr("Try again"))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("single-game-launch-retry")
-                    }
+                if !isLaunching {
                     Button {
-                        exportDiagnostics()
+                        AutoLaunch.retry(model: model, library: library)
                     } label: {
-                        Label(L10n.tr("Export logs"), systemImage: "square.and.arrow.up")
+                        Text(L10n.tr("Try again"))
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("single-game-launch-export-logs")
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("single-game-launch-retry")
+                    .frame(maxWidth: 320)
                 }
-                .frame(maxWidth: 320)
             }
             .padding(28)
-        }
-        .sheet(item: $shareItem) { item in
-            ShareSheet(items: [item.url])
         }
         .accessibilityIdentifier("single-game-launch")
     }
@@ -148,20 +132,4 @@ struct SingleGameLaunchView: View {
     private var isLaunching: Bool {
         failureTitle == nil && failureDetail == nil && !autoLaunch.didLaunched
     }
-
-    // MARK: - Actions
-
-    /// The same report the Debug page exports: before a game (and therefore the
-    /// in-game menu and Settings) can open, this is the only diagnostics entry
-    /// a failed single-game launch has.
-    private func exportDiagnostics() {
-        guard let export = DiagnosticsExporter.write(model: model, settings: settings) else { return }
-        shareItem = SingleGameDiagnosticsShare(url: export.shareURL)
-    }
-}
-
-/// Share-sheet payload for the launch screen's diagnostics export.
-private struct SingleGameDiagnosticsShare: Identifiable {
-    let id = UUID()
-    let url: URL
 }

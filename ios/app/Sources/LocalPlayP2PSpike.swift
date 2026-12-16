@@ -16,10 +16,11 @@
 //      127.0.0.1:<ephemeral> and calls the normal zk_room_join. The room then
 //      reports hosting/connected and members like any LAN room.
 //
-//  The product zero-trace contract: this whole file is inside the #if, the
-//  diagnostic page link is in LocalPlayDiagnosticsExtras.swift (also #if), and
-//  scripts/build-ios-app.sh adds NSBonjourServices _3ds2apple-p2p._tcp only to
-//  the diagnostic .app Info.plist. The product project.yml is untouched.
+//  The product zero-trace contract: this whole file is inside the #if, the page
+//  is presented only by LocalPlayAutoPresenter for -p2pAuto* launch arguments
+//  (there is no UI entry), and scripts/build-ios-app.sh adds NSBonjourServices
+//  _3ds2apple-p2p._tcp only to the diagnostic .app Info.plist. The product
+//  project.yml is untouched.
 //
 //  Threading: the coordinator is @MainActor (matches the product coordinator);
 //  Network.framework objects run on a private queue, the two relay byte pumps

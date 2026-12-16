@@ -12,10 +12,11 @@
 //
 //  0.3.4 M1-4 (issue #1): the header also names the hardware model identifier
 //  (e.g. iPhone10,3), the board code and the Metal GPU, so an external tester's
-//  report identifies the device generation. Settings -> Debug can copy the
-//  compact issue summary (issueSummary) and the file path, and the exported log
-//  is stripped of a personalised device name (redactedForSharing). No Apple ID,
-//  UDID, serial number or vendor identifier is ever written.
+//  report identifies the device generation. Since task-34 the product UI has no
+//  diagnostics export/share entry; the exporter and issueSummary remain internal
+//  for QA/support, and the exported log is stripped of a personalised device
+//  name (redactedForSharing). No Apple ID, UDID, serial number or vendor
+//  identifier is ever written.
 //
 
 import CoreGraphics
@@ -363,7 +364,7 @@ enum DiagnosticsExporter {
         gpu_name=\(gpuName)
         app_bundle=\(appBundleIdentifier)
         diagnostics_privacy=\(privacyExplanation)
-        diagnostics_how_to_report=attach this .txt to the GitHub issue, or paste Settings -> Debug -> Copy diagnostics summary; never attach ROMs, keys, BIOS, generated C, game-art screenshots/recordings or signed IPAs/packs
+        diagnostics_how_to_report=attach this .txt to the GitHub issue (pull it from Documents/Diagnostics via the Files app or the device bridge); never attach ROMs, keys, BIOS, generated C, game-art screenshots/recordings or signed IPAs/packs
         screen=\(Int(screen.bounds.width * screen.scale))x\(Int(screen.bounds.height * screen.scale)) @\(screen.scale)x
         phase=\(phaseDescription(model.phase))
         game=\(model.currentGame.map { "\($0.title) (\($0.titleID))" } ?? "none")

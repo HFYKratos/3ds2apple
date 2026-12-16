@@ -74,8 +74,8 @@ struct SettingsView: View {
             }
             Section {
                 // Real reset: removes the app's whole UserDefaults domain and
-                // then asks for a relaunch. Game files, saves and diagnostics are
-                // stored in Documents, not in UserDefaults, so they stay.
+                // then asks for a relaunch. Game files, saves and logs are stored
+                // in Documents, not in UserDefaults, so they stay.
                 Button(role: .destructive) {
                     isResetConfirmationPresented = true
                 } label: {
@@ -101,7 +101,7 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("All settings return to default; games, saves and diagnostics exports are kept. Reopen to apply.").lineLimit(2)
+            Text("All settings return to default; games, saves and logs are kept. Reopen to apply.").lineLimit(2)
         }
         .alert("Settings reset", isPresented: $isResetDonePresented) {
             Button("OK", role: .cancel) {}

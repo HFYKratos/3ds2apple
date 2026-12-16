@@ -65,7 +65,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case gamepad
     /// 0.6.1: Local Play (experimental) product page. The page itself is a
     /// product feature; the echo/auto diagnostics stay behind the diag build
-    /// flag and are linked from it only in diagnostic builds.
+    /// flag and have no UI entry (headless -autoRoom* runs only).
     case localPlay
     /// 0.5.2: top-level skin management (the old Layout -> Controller skin row
     /// moved here).
@@ -151,9 +151,10 @@ struct SettingsCategoryPage: View {
                 // ios-controls component; this is the only entry point.
                 ControllerGamepadSettingsPage()
             case .localPlay:
-                // 0.6.1: the product Local Play page (room create/join, local
-                // address copy, permission and error cards). Diagnostic extras
-                // are linked from it only in diagnostic builds.
+                // 0.6.1: the product Local Play page (Current room, Create a
+                // room, Nearby rooms, permission and error cards). There is no
+                // manual IP:port form, no port field and no nickname editor;
+                // diagnostic extras have no UI entry.
                 LocalPlayView(settings: settings)
             case .skin:
                 // 0.5.2: top-level skin management page (import, per-direction
@@ -1356,16 +1357,6 @@ struct DebugSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
 
-    @State private var shareItem: SettingsShareItem?
-    /// "Saved to Documents/<path>" after an export (and kept up to date when a
-    /// path is copied).
-    @State private var diagnosticsHint: String?
-    /// Documents-relative path of the last diagnostics export, if one was made
-    /// in this session (Settings -> Debug -> Copy diagnostics path).
-    @State private var lastDiagnosticsPath: String?
-    /// "Copied to the clipboard" feedback for the copy rows.
-    @State private var clipboardHint: String?
-
     var body: some View {
         SettingsPageScaffold(title: "Debug") {
             // Read-only proof that the loaded game really executes AOT code: the
@@ -1414,18 +1405,6 @@ struct DebugSettingsPage: View {
                 ) {
                     CPUProfilerView(model: model)
                 }
-
-                #if THREEDS2APPLE_DIAG_LOCAL_PLAY
-                // Diagnostic builds only: raw status JSON, echo test and the
-                // -autoRoom* hooks. The product page never contains these.
-                SettingsNavigationRow(
-                    title: "Local Play (diagnostic)",
-                    description: "Open or join a room between devices and run the local network echo test.",
-                    identifier: "settings-local-play-diagnostic"
-                ) {
-                    LocalPlayDiagnosticsPage()
-                }
-                #endif
             } header: {
                 Text("Tools")
             }
@@ -1442,96 +1421,7 @@ struct DebugSettingsPage: View {
             } header: {
                 Text("Logging")
             }
-
-            // 0.3.4 M1-4: the diagnostics export for user reports (issue #1 asks
-            // external testers to attach the app report). Export shares the .txt
-            // and keeps a copy in Documents/Diagnostics; the two copy rows make
-            // the path and a compact summary easy to paste into an issue without
-            // a Mac-side pull.
-            Section {
-                SettingsActionRow(
-                    title: "Export logs",
-                    description: "Write the diagnostics report and session log, then share them.",
-                    systemImage: "square.and.arrow.up",
-                    identifier: "settings-export-logs"
-                ) {
-                    exportDiagnostics()
-                }
-
-                SettingsActionRow(
-                    title: "Copy diagnostics path",
-                    description: "Copy the path of the last report for an issue.",
-                    systemImage: "doc.on.doc",
-                    identifier: "settings-copy-diagnostics-path"
-                ) {
-                    copyDiagnosticsPath()
-                }
-
-                SettingsActionRow(
-                    title: "Copy diagnostics summary",
-                    description: "Copy a short report for pasting into an issue.",
-                    systemImage: "doc.plaintext",
-                    identifier: "settings-copy-diagnostics-summary"
-                ) {
-                    copyDiagnosticsSummary()
-                }
-            } header: {
-                Text("Diagnostics")
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let diagnosticsHint {
-                        Text(diagnosticsHint)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("settings-diagnostics-hint")
-                    }
-                    if let clipboardHint {
-                        Text(clipboardHint)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("settings-diagnostics-clipboard-hint")
-                    }
-                    Text("Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID.").lineLimit(2)
-                        .accessibilityIdentifier("settings-diagnostics-privacy")
-                }
-            }
         }
-        .sheet(item: $shareItem) { item in
-            ShareSheet(items: [item.url])
-        }
-    }
-
-    private func exportDiagnostics() {
-        guard let export = DiagnosticsExporter.write(model: model, settings: settings) else {
-            clipboardHint = L10n.tr("The diagnostics report could not be written.")
-            return
-        }
-        lastDiagnosticsPath = export.documentsPath
-        diagnosticsHint = export.documentsPath.map { L10n.format("Saved to Documents/%@", $0) }
-        clipboardHint = nil
-        shareItem = SettingsShareItem(url: export.shareURL)
-    }
-
-    /// Copies the Documents-relative path of the newest report, writing one first
-    /// when this session has not exported yet, so the path can be pasted into an
-    /// issue.
-    private func copyDiagnosticsPath() {
-        var path = lastDiagnosticsPath
-        if path == nil, let export = DiagnosticsExporter.write(model: model, settings: settings) {
-            path = export.documentsPath
-            diagnosticsHint = export.documentsPath.map { L10n.format("Saved to Documents/%@", $0) }
-        }
-        guard let path else {
-            clipboardHint = L10n.tr("The diagnostics report could not be written.")
-            return
-        }
-        lastDiagnosticsPath = path
-        UIPasteboard.general.string = "Documents/" + path
-        clipboardHint = L10n.tr("Diagnostics path copied to the clipboard.")
-    }
-
-    /// Copies the compact issue summary (no session logs) to the clipboard.
-    private func copyDiagnosticsSummary() {
-        UIPasteboard.general.string = DiagnosticsExporter.issueSummary(model: model, settings: settings)
-        clipboardHint = L10n.tr("Diagnostics summary copied to the clipboard.")
     }
 
     /// "99.79%" for an AOT percentage, or "Not measured" when the runtime did
@@ -1540,12 +1430,6 @@ struct DebugSettingsPage: View {
         guard let value else { return L10n.tr("Not measured") }
         return L10n.format("%.2f%%", value)
     }
-}
-
-/// Share-sheet payload for the diagnostics export from the Debug page.
-private struct SettingsShareItem: Identifiable {
-    let id = UUID()
-    let url: URL
 }
 
 // MARK: - Small helpers

@@ -7,7 +7,8 @@
 //  machine-readable kind and a free-text message for the log/diagnostics, and
 //  this file maps the kind to a title, an explanation and an actionable
 //  suggestion (permission path, AP isolation/hotspot advice, version mismatch,
-//  password, port, room lost).
+//  password, room lost). The product page has no manual IP:port path; the
+//  runtime/relay chooses the room port internally.
 //
 //  Foundation only so ios/app/Tests/LocalPlayTests can assert every kind has
 //  copy; no UIKit/SwiftUI here.
@@ -51,7 +52,7 @@ enum LocalPlayErrorMessage {
             return LocalPlayErrorPresentation(
                 title: L10n.tr("Local network access is off"),
                 message: L10n.tr("3ds2apple cannot find or join a room without local network access."),
-                suggestion: L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission."),
+                suggestion: L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again."),
                 canRetry: true,
                 showsSettingsShortcut: true
             )
@@ -98,24 +99,24 @@ enum LocalPlayErrorMessage {
         case .refusedNickname:
             return LocalPlayErrorPresentation(
                 title: L10n.tr("That nickname is already in the room"),
-                message: L10n.tr("Someone in the room already uses this nickname."),
-                suggestion: L10n.tr("Edit your nickname and try again. The app also adds a short hex suffix automatically."),
+                message: L10n.tr("Someone in the room already uses your user name."),
+                suggestion: L10n.tr("A short number is added automatically when your user name is already taken. If it still fails, change your user name in Settings → System and try again."),
                 canRetry: true,
                 showsSettingsShortcut: false
             )
         case .badAddress:
             return LocalPlayErrorPresentation(
-                title: L10n.tr("Address not understood"),
-                message: L10n.tr("Type the host's IPv4 address and port, for example 192.168.1.11:24873."),
-                suggestion: L10n.tr("Find the host's address on its Local Play page and copy it, or type it as IP:port."),
+                title: L10n.tr("The other device could not be located"),
+                message: L10n.tr("The room was found, but the other device could not be reached on the local network."),
+                suggestion: L10n.tr("Make sure both devices are on the same Wi-Fi or hotspot, then try again."),
                 canRetry: true,
                 showsSettingsShortcut: false
             )
         case .portInUse:
             return LocalPlayErrorPresentation(
-                title: L10n.tr("Port already in use"),
-                message: L10n.tr("Another app or a previous room is using this port on this device."),
-                suggestion: L10n.tr("Leave the port empty to pick a free one automatically, or choose another port."),
+                title: L10n.tr("Could not open the room"),
+                message: L10n.tr("The app could not open the room on this device."),
+                suggestion: L10n.tr("Close other apps or rooms that may be using the room, then try again."),
                 canRetry: true,
                 showsSettingsShortcut: false
             )
@@ -131,7 +132,7 @@ enum LocalPlayErrorMessage {
             return LocalPlayErrorPresentation(
                 title: L10n.tr("Local Play ran into an unexpected problem"),
                 message: L10n.tr("The room request failed for an unknown reason."),
-                suggestion: L10n.tr("Try again. If it keeps failing, export the logs from Settings → Debug before retrying."),
+                suggestion: L10n.tr("Try again. If it keeps failing, reopen the app and check that both devices are on the same Wi-Fi or hotspot."),
                 canRetry: true,
                 showsSettingsShortcut: false
             )
@@ -165,7 +166,7 @@ struct LocalPlayPermissionPresentation: Equatable {
     let title: String
     /// One concise explanation of the state.
     let message: String
-    /// Optional next step (settings path, manual-path reminder).
+    /// Optional next step (settings path, hotspot advice).
     let suggestion: String?
     /// Whether the page offers the system-settings shortcut.
     let showsSettingsShortcut: Bool
@@ -177,8 +178,8 @@ struct LocalPlayPermissionPresentation: Equatable {
 }
 
 /// Permission state -> localized copy. "unknown" deliberately says the state
-/// could not be proved and points at the always-available manual IP:port path,
-/// instead of claiming access is allowed.
+/// could not be proved and still lets the user try a room, instead of claiming
+/// access is allowed.
 enum LocalPlayPermissionMessage {
     static func presentation(for state: LocalPlayPermissionState) -> LocalPlayPermissionPresentation {
         switch state {
@@ -204,7 +205,7 @@ enum LocalPlayPermissionMessage {
             return LocalPlayPermissionPresentation(
                 title: L10n.tr("Local network access is off"),
                 message: L10n.tr("Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back."),
-                suggestion: L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission."),
+                suggestion: L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again."),
                 showsSettingsShortcut: true,
                 canRecheck: true,
                 isConfirmed: false
@@ -213,7 +214,7 @@ enum LocalPlayPermissionMessage {
             return LocalPlayPermissionPresentation(
                 title: L10n.tr("Local network access is not confirmed"),
                 message: L10n.tr("3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway."),
-                suggestion: L10n.tr("If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network."),
+                suggestion: L10n.tr("If joining fails, the error card explains whether the permission or the network is the problem. To allow access, open Settings → Privacy & Security → Local Network."),
                 showsSettingsShortcut: true,
                 canRecheck: true,
                 isConfirmed: false
@@ -232,13 +233,13 @@ struct LocalPlayLANInterface: Equatable {
     let address: String
 }
 
-/// Which IPv4 addresses the Local Play page may show as this device's LAN
-/// address. T0 Wi-Fi evidence: the page showed the cellular address
-/// 10.92.5.49 (pdp_ip0) next to the real Wi-Fi address, which a guest cannot
-/// reach. Only Wi-Fi/Ethernet (`en*`) and personal-hotspot bridge (`bridge*`)
-/// interfaces can carry a usable room address; cellular (pdp_ip*), tunnels/VPN
-/// (utun*/ipsec*), loopback (lo*), peer-to-peer (awdl*/llw*) and any other
-/// interface are filtered out.
+/// Which IPv4 addresses Local Play may advertise/use as this device's LAN
+/// address (discovery candidates, relay, automatic join). T0 Wi-Fi evidence:
+/// the old page showed the cellular address 10.92.5.49 (pdp_ip0) next to the
+/// real Wi-Fi address, which a guest cannot reach. Only Wi-Fi/Ethernet (`en*`)
+/// and personal-hotspot bridge (`bridge*`) interfaces can carry a usable room
+/// address; cellular (pdp_ip*), tunnels/VPN (utun*/ipsec*), loopback (lo*),
+/// peer-to-peer (awdl*/llw*) and any other interface are filtered out.
 enum LocalPlayLANAddresses {
     /// Interface-name prefixes that can carry a usable LAN IPv4 address.
     static let interfacePrefixes = ["en", "bridge"]
@@ -263,12 +264,13 @@ enum LocalPlayLANAddresses {
     }
 }
 
-// MARK: - Host port default + busy fallback (0.6.1 task-37, internal beta)
+// MARK: - Host port default + busy fallback (0.6.1 task-37; internal automatic)
 
-/// The host-port policy for opening a room: the product default is 9527; when
-/// the default port is busy the app tries 19527, 29527, ... (+10000, at most
-/// 10 candidates, bounded by the UInt16 port range) and keeps the first port
-/// that binds. A custom port typed by the user is tried once and never
+/// The internal host-port policy for opening a room: the product default is
+/// 9527; when the default port is busy the app tries 19527, 29527, ... (+10000,
+/// at most 10 candidates, bounded by the UInt16 port range) and keeps the first
+/// port that binds. The product page has no port field and never shows or copies
+/// a port; a custom port (diagnostic/manual path only) is tried once and never
 /// shifted. Pure and Foundation-only so LocalPlayTests covers the rule.
 enum LocalPlayPortFallback {
     /// The product default room port (user decision for the internal beta).
@@ -279,9 +281,9 @@ enum LocalPlayPortFallback {
     static let maximumAttempts = 10
 
     /// The ports to try, in order.
-    /// - 0 (empty field): let the system pick a free port; single attempt.
+    /// - 0: let the system pick a free port; single attempt.
     /// - the default port: 9527, 19527, 29527, ... (no integer overflow).
-    /// - any custom port: exactly that port, no fallback.
+    /// - any custom port (diagnostic/manual callers): exactly that port, no fallback.
     static func candidates(requestedPort: UInt16) -> [UInt16] {
         if requestedPort == 0 { return [0] }
         guard requestedPort == defaultPort else { return [requestedPort] }
@@ -305,49 +307,14 @@ enum LocalPlayPortFallback {
             || lower.contains("address already in use")
             || lower.contains("address in use")
     }
-
-    /// Parses the manual join field; when the port is omitted the product
-    /// default (9527) is used (the legacy model parser keeps 24873 for its own
-    /// callers outside the Local Play page).
-    static func parseJoinAddress(_ raw: String) -> LocalPlayEndpoint? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        guard !trimmed.contains(":") else {
-            return LocalPlayAddress.parse(trimmed)
-        }
-        return LocalPlayAddress.parse(trimmed + ":" + String(defaultPort))
-    }
-
-    /// The hint under the port field.
-    static var hint: String {
-        L10n.format(
-            "The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose.",
-            Int(defaultPort),
-            Int(defaultPort) + Int(step),
-            Int(defaultPort) + 2 * Int(step)
-        )
-    }
-
-    /// The notice after a successful fallback.
-    static func fallbackNotice(requested: UInt16, actual: UInt16) -> String {
-        L10n.format("Port %ld was busy; the room uses %ld instead.", Int(requested), Int(actual))
-    }
 }
 
-/// A room opened on a fallback port because the requested/default port was
-/// busy. isFallback is false when the requested port bound directly.
-struct LocalPlayPortFallbackNotice: Equatable {
-    let requested: UInt16
-    let actual: UInt16
-
-    var isFallback: Bool { requested != actual }
-}
 // MARK: - Discovery / automatic flow UI copy (0.6.1 task-48)
 
 /// UI-only copy for the automatic discovery/relay flow. Runtime failures keep
 /// using the structured LocalPlayErrorKind copy above; this covers the page
 /// states that never reach the runtime (purpose explanation, empty list,
-/// waiting/electing, relay role, manual fallback label).
+/// waiting/electing, relay role, duplicate-name numbering).
 enum LocalPlayDiscoveryCopy {
     static var purposeTitle: String { L10n.tr("Before you start") }
     static var purposeMessage: String {
@@ -361,9 +328,14 @@ enum LocalPlayDiscoveryCopy {
     static var reload: String { L10n.tr("Refresh") }
     static var startLocalPlay: String { L10n.tr("Start Local Play") }
     static var startHint: String {
-        L10n.tr("Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy.")
+        L10n.tr("Starts a room on this device. Both devices should use the same room name.")
     }
-    static var thisDevice: String { L10n.tr("This device") }
+    static var currentRoomEmptyHint: String {
+        L10n.tr("Start a room below, or join a nearby room.")
+    }
+    static var permissionFooter: String {
+        L10n.tr("iOS asks for the local network permission the first time a room feature is used.")
+    }
     static var startingRelay: String { L10n.tr("Starting the room relay…") }
     static var choosingRelay: String { L10n.tr("Choosing the room relay…") }
     static var joiningRoom: String { L10n.tr("Joining the room…") }
@@ -378,16 +350,12 @@ enum LocalPlayDiscoveryCopy {
     static var roomLostRejoin: String {
         L10n.tr("The relay left the room. Try again or pick another room.")
     }
-    static var manualPath: String { L10n.tr("Manual IP:port (advanced)") }
     static var joinSelected: String { L10n.tr("Join room") }
     static var cancel: String { L10n.tr("Cancel") }
     static var passwordField: String { L10n.tr("Room password") }
     static var hostNicknameFallback: String { L10n.tr("Another device") }
     static func hostNickname(_ nickname: String) -> String {
         nickname.isEmpty ? hostNicknameFallback : nickname
-    }
-    static func relayPortFallback(requested: UInt16, actual: UInt16) -> String {
-        L10n.format("Port %ld was busy; the relay uses %ld.", Int(requested), Int(actual))
     }
     static func activeRoomBadge(_ active: Bool) -> String? {
         active ? L10n.tr("Active") : nil

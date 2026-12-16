@@ -93,7 +93,6 @@ struct ContentView: View {
                 // A single-game IPA has no home page: the launch/error screen
                 // stands in and the library is never rendered there.
                 SingleGameLaunchView(model: model,
-                                     settings: settings,
                                      library: library,
                                      autoLaunch: autoLaunchState)
             } else {

@@ -67,8 +67,6 @@ struct GameView: View {
     /// Navigation path for the Settings sheet, so a 3ds2apple://settings/skin
     /// deep link can push the Skin management category while a game runs.
     @State private var settingsPath = NavigationPath()
-    /// Kept copy of the last diagnostics export (relative to Documents).
-    @State private var diagnosticsHint: String?
 
     @State private var isConfirmationPresented = false
     @State private var confirmationKind: ConfirmationKind = .reset
@@ -99,14 +97,12 @@ struct GameView: View {
         case quickDisplaySettings
         case settings
         case saveManager
-        case diagnostics(URL)
 
         var id: String {
             switch self {
             case .quickDisplaySettings: return "quick-display"
             case .settings: return "settings"
             case .saveManager: return "save-manager"
-            case .diagnostics(let url): return "diagnostics-\(url.path)"
             }
         }
     }
@@ -304,8 +300,6 @@ struct GameView: View {
                         onLoadStateCompleted: resumeAfterStateLoad
                     )
                 }
-            case .diagnostics(let url):
-                ShareSheet(items: [url])
             }
         }
         .alert(confirmationTitle, isPresented: $isConfirmationPresented) {
@@ -1558,16 +1552,6 @@ struct GameView: View {
         return false
     }
 
-    // MARK: - Diagnostics
-
-    private func exportDiagnostics() {
-        guard let export = DiagnosticsExporter.write(model: model, settings: settings) else { return }
-        // The share sheet keeps working exactly as before; the same file is also
-        // kept in Documents/Diagnostics and its path is shown in the paused menu
-        // (and the app log) so it can be fetched later from the Files app.
-        diagnosticsHint = export.documentsPath.map { "Saved to Documents/\($0)" }
-        sheet = .diagnostics(export.shareURL)
-    }
 }
 
 // MARK: - Skin artwork stage (0.3.3 P1-B)

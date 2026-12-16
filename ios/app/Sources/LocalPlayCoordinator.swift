@@ -6,13 +6,14 @@
 //  (status JSON schema 2, ios/ZakuroBridge.h, implemented in
 //  ios/zakuro-ios/src/room.rs by the M1a runtime task), polls the status every
 //  0.5 s while the page is visible, detects the local network permission with a
-//  read-only NWBrowser probe, and re-runs a join once with an automatic hex
-//  suffix when the room rejects a duplicate nickname.
+//  read-only NWBrowser probe, and retries once with an automatic 4-hex suffix
+//  when the room rejects a duplicate nickname.
 //
-//  Discovery list (NetServiceBrowser/NetService advertising) is intentionally
-//  not in this round: the T0 Bonjour/permission spike decides the final shape.
-//  The manual IP:port path and the permission classification must work without
-//  it (design section 4.7).
+//  The product page uses only the automatic discovery/relay flow (nearby rooms,
+//  Start Local Play, Leave, Retry); it has no manual IP:port entry, no port
+//  field and no nickname editor. The nickname always comes from the System user
+//  name (AppSettings.username), else "player". The low-level manual host/join
+//  methods remain for the diagnostic tools and headless hooks.
 //
 //  Threading: the coordinator is main-actor; all FFI calls happen on the main
 //  queue and the Rust join happens on its own background thread. The runtime
@@ -23,7 +24,6 @@ import Combine
 import Darwin
 import Foundation
 import Network
-import UIKit
 
 /// Thin wrapper around the Local Play C ABI (schema 2). Every method is
 /// non-blocking except the synchronous host bind (milliseconds).
@@ -153,6 +153,15 @@ final class LocalPlayCoordinator: ObservableObject {
         let nickname: String
     }
 
+    /// What the automatic flow was last asked to do. Kept after a failure that
+    /// resets the auto flow (for example the candidate relay could not start) so
+    /// the error card's Retry button can start the same request again. Leave and
+    /// the background-close path clear it.
+    private enum AutoIntent {
+        case host(roomName: String, password: String)
+        case guest(room: LocalPlayNearbyRoom, password: String)
+    }
+
     /// The last status document (nil until the first poll).
     @Published private(set) var status: LocalPlayStatus?
     /// The raw schema-2 JSON, for the diagnostics page only.
@@ -160,9 +169,6 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Local network privacy as proved by positive evidence only; the default
     /// is unknown (a ready browser does not prove access on iOS 26 Wi-Fi).
     @Published private(set) var permission: LocalPlayPermissionState = .unknown
-    /// Set when the default host port was busy and the room opened on a
-    /// fallback candidate; the page then shows the actual port and the notice.
-    @Published private(set) var portFallback: LocalPlayPortFallbackNotice?
     @Published private(set) var clientError: ClientError?
     @Published private(set) var localIPv4Addresses: [String] = []
     /// True while the page is visible and polling (foreground-only feature).
@@ -178,16 +184,17 @@ final class LocalPlayCoordinator: ObservableObject {
     private var hostRequest: HostRequest?
     private var joinRequest: JoinRequest?
     private var didAutoSuffixNickname = false
-    /// One automatic nickname-suffix retry per auto run (task-63 T9): two
-    /// devices with the default nickname would otherwise make the auto guest
-    /// join fail with refusedNickname and never retry.
+    /// One automatic nickname-suffix retry per auto run (task-63 T9): both
+    /// devices default to the System user name, so a guest joining a same-named
+    /// host (or a losing host joining a same-named peer) would otherwise fail
+    /// with refusedNickname and never retry.
     private var autoDidSuffixNickname = false
 
     // MARK: - Automatic discovery/relay flow (task-48)
 
-    /// Where the automatic (Bonjour discovery + election) flow is. Manual
-    /// host/join keeps using the status document directly and never starts a
-    /// candidate relay.
+    /// Where the automatic (Bonjour discovery + election) flow is. The
+    /// low-level diagnostic host/join keeps using the status document directly
+    /// and never starts a candidate relay.
     enum AutoPhase: Equatable {
         case off
         case browsing
@@ -205,8 +212,6 @@ final class LocalPlayCoordinator: ObservableObject {
     @Published private(set) var selectedRoomID: String?
     /// The candidate relay block from the last status document.
     @Published private(set) var relayStatus: LocalPlayRelay?
-    /// Set when the relay started on a fallback port (default 9527 busy).
-    @Published private(set) var relayPortFallback: LocalPlayPortFallbackNotice?
     @Published private(set) var autoElectionTarget: LocalPlayCandidate?
     /// One short UI hint (waiting for host / wrong password / relay lost).
     @Published private(set) var autoMessage: String?
@@ -229,6 +234,7 @@ final class LocalPlayCoordinator: ObservableObject {
     private var autoPassword = ""
     private var autoNickname = ""
     private var autoStartedAt: Date?
+    private var lastAutoIntent: AutoIntent?
     /// True between didEnterBackground and the next foreground return, so the
     /// old in-memory room/relay is closed instead of restored (task-114).
     private var wasInBackground = false
@@ -287,19 +293,13 @@ final class LocalPlayCoordinator: ObservableObject {
 
     // MARK: - Queries the page uses
 
-    /// The nickname default: the console user name from Settings -> System
-    /// (else "player") plus a short per-device suffix (task-115: A/B both
-    /// defaulted to "Zakuro" and collided with RefusedNickname).
+    /// The nickname: the user name from Settings -> System (the same value as
+    /// the emulated console profile), else "player". No per-device suffix; if
+    /// two devices use the same name, the duplicate is given a short 4-hex
+    /// number automatically (handled by the retry below / the auto flow).
     var defaultNickname: String {
-        LocalPlayNickname.deviceScopedDefault(
-            consoleUsername: AppSettings.shared.username,
-            deviceID: LocalPlayDeviceIdentity.currentDeviceID()
-        )
+        LocalPlayNickname.defaultNickname(consoleUsername: AppSettings.shared.username)
     }
-
-    var roomNameDefault: String { LocalPlayProtocol.defaultRoomName }
-
-    var portFieldDefault: String { String(LocalPlayPortFallback.defaultPort) }
 
     /// The structured error to display, nil when nothing failed.
     var activeErrorKind: LocalPlayErrorKind? {
@@ -320,24 +320,27 @@ final class LocalPlayCoordinator: ObservableObject {
         return nil
     }
 
-    /// Whether a retry/rejoin makes sense (a host or join request was tried).
-    var canRetry: Bool { hostRequest != nil || joinRequest != nil }
+    /// Whether a retry/rejoin makes sense (a host or join request was tried, or
+    /// the automatic flow remembers a request it could not start).
+    var canRetry: Bool { hostRequest != nil || joinRequest != nil || lastAutoIntent != nil }
 
-    /// The port the page should show/copy: the room's real port once it is up,
-    /// else the configured default (the port field value is the caller's).
+    /// The room's real port once it is up (internal/diagnostic use only; the
+    /// product page does not display or copy room ports).
     var effectivePort: UInt16? { status?.roomPort }
 
-    /// The nickname the page sends for the next host/join request.
+    /// The nickname a diagnostic/manual host or join request sends: the entered
+    /// value when present, else the system user name default.
     func nicknameForRequest(_ raw: String) -> String {
         LocalPlayNickname.normalized(raw) ?? defaultNickname
     }
 
     // MARK: - Actions
 
-    /// Opens a room. The page parses/validates the port field before calling.
-    /// The default port (9527) falls back to 19527/29527/... while the port is
-    /// reported busy; a custom port is tried once. The page then shows the real
-    /// port from the status document plus the fallback notice.
+    /// Opens a room through the low-level manual path (diagnostic tools and
+    /// headless hooks; the product page uses the automatic relay flow). The
+    /// default port (9527) falls back to 19527/29527/... while the port is
+    /// reported busy; a custom port is tried once. Fallback details stay in the
+    /// log; the product page shows no port.
     func host(roomName: String, port: UInt16, password: String, nickname: String) {
         guard !isAutoActive, relayStatus?.running != true else {
             clientError = ClientError(kind: .internalError,
@@ -352,16 +355,21 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
-        portFallback = nil
+        performHost(request)
+    }
 
-        let candidates = LocalPlayPortFallback.candidates(requestedPort: port)
+    /// Binds the room for one host request, walking the default-port fallback
+    /// candidates when the port is reported busy. Separated from host() so the
+    /// duplicate-nickname retry can re-run it without clearing its one-shot flag.
+    private func performHost(_ request: HostRequest) {
+        let candidates = LocalPlayPortFallback.candidates(requestedPort: request.port)
         var lastErrorText = ""
         for (index, candidate) in candidates.enumerated() {
             AppLog.log("[3ds2apple] local play: opening a room (port %ld)", Int(candidate))
             let errorText = LocalPlayRuntime.host(port: candidate,
-                                                  roomName: roomName,
-                                                  password: password,
-                                                  nickname: nickname)
+                                                  roomName: request.roomName,
+                                                  password: request.password,
+                                                  nickname: request.nickname)
             if let errorText {
                 lastErrorText = errorText
                 let hasNext = index + 1 < candidates.count
@@ -378,10 +386,9 @@ final class LocalPlayCoordinator: ObservableObject {
                 }
                 return
             }
-            if port != 0 && candidate != port {
-                portFallback = LocalPlayPortFallbackNotice(requested: port, actual: candidate)
+            if request.port != 0 && candidate != request.port {
                 AppLog.log("[3ds2apple] local play: port %ld was busy; the room opened on %ld",
-                           Int(port), Int(candidate))
+                           Int(request.port), Int(candidate))
             }
             refresh()
             return
@@ -394,7 +401,8 @@ final class LocalPlayCoordinator: ObservableObject {
         }
     }
 
-    /// Joins a room at the already-normalized IP:port.
+    /// Joins a room at an already-resolved host:port (diagnostic tools, headless
+    /// hooks and the automatic flow's internal join; there is no product entry).
     func join(address: String, password: String, nickname: String) {
         guard !isAutoActive, relayStatus?.running != true else {
             clientError = ClientError(kind: .internalError,
@@ -408,7 +416,6 @@ final class LocalPlayCoordinator: ObservableObject {
         hostRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
-        portFallback = nil
         AppLog.log("[3ds2apple] local play: joining a room")
         AppLog.log("[3ds2apple] local play: join requested address=%@", address)
         if let errorText = LocalPlayRuntime.join(address: address,
@@ -438,8 +445,8 @@ final class LocalPlayCoordinator: ObservableObject {
         autoPhase = .off
         autoElectionTarget = nil
         autoMessage = nil
-        relayPortFallback = nil
         autoStartedAt = nil
+        lastAutoIntent = nil
         selectedRoomID = nil
         nearbyRooms = []
         discoveryEngine?.stop()
@@ -451,17 +458,18 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
-        portFallback = nil
         refresh()
         if isActive, !needsPurposeExplanation {
             startDiscoveryIfPossible()
         }
     }
 
-    /// Re-runs the last host/join request (the Retry / Rejoin button).
+    /// Re-runs the last request (the Retry / Rejoin button). The automatic flow
+    /// remembers its intent even when a failure reset the flow; the diagnostic
+    /// manual path replays its raw host/join request.
     func retry() {
         clientError = nil
-        if isAutoActive {
+        if isAutoActive || (hostRequest == nil && joinRequest == nil && lastAutoIntent != nil) {
             retryAuto()
             return
         }
@@ -480,12 +488,6 @@ final class LocalPlayCoordinator: ObservableObject {
 
     func dismissClientError() {
         clientError = nil
-    }
-
-    /// Copies text (a room address) to the clipboard; the page shows feedback.
-    func copyToPasteboard(_ text: String) {
-        UIPasteboard.general.string = text
-        AppLog.log("[3ds2apple] local play: copied a room address to the clipboard")
     }
 
     // MARK: - Status polling
@@ -542,25 +544,40 @@ final class LocalPlayCoordinator: ObservableObject {
         startDiscoveryIfPossible()
     }
 
-    /// Q5: a duplicate nickname gets a 4-digit hex suffix; retry the join once
-    /// automatically, then let the error card suggest editing the nickname.
+    /// Q5: a duplicate nickname gets a 4-digit hex suffix and the manual host/
+    /// join request is retried once automatically (the automatic flow owns its
+    /// own one-shot retry, auto host included). If the retry also fails, the
+    /// error card asks the user to change the System user name.
     private func handleDuplicateNicknameIfNeeded(_ newStatus: LocalPlayStatus) {
         // The automatic flow owns its own one-shot retry (autoDidSuffixNickname);
-        // do not let the manual handler double-retry the same auto join.
+        // do not let this manual/diagnostic handler double-retry the same join.
         guard !isAutoActive else { return }
         guard newStatus.state == .failed,
               newStatus.failureKind == .refusedNickname,
-              let request = joinRequest,
               !didAutoSuffixNickname else { return }
-        didAutoSuffixNickname = true
-        let retryNickname = LocalPlayNickname.suffixed(request.nickname)
-        joinRequest = JoinRequest(address: request.address,
-                                  password: request.password,
-                                  nickname: retryNickname)
-        AppLog.log("[3ds2apple] local play: nickname already in the room; retrying with a hex suffix")
-        _ = LocalPlayRuntime.join(address: request.address,
-                                  password: request.password,
-                                  nickname: retryNickname)
+        if let request = joinRequest {
+            guard let retryNickname = LocalPlayNicknameRetry.retryName(attempted: request.nickname,
+                                                                       alreadyRetried: didAutoSuffixNickname) else { return }
+            didAutoSuffixNickname = true
+            joinRequest = JoinRequest(address: request.address,
+                                      password: request.password,
+                                      nickname: retryNickname)
+            AppLog.log("[3ds2apple] local play: nickname already in the room; retrying the join with a hex suffix")
+            _ = LocalPlayRuntime.join(address: request.address,
+                                      password: request.password,
+                                      nickname: retryNickname)
+        } else if let request = hostRequest {
+            guard let retryNickname = LocalPlayNicknameRetry.retryName(attempted: request.nickname,
+                                                                       alreadyRetried: didAutoSuffixNickname) else { return }
+            didAutoSuffixNickname = true
+            let retryRequest = HostRequest(roomName: request.roomName,
+                                           port: request.port,
+                                           password: request.password,
+                                           nickname: retryNickname)
+            hostRequest = retryRequest
+            AppLog.log("[3ds2apple] local play: host nickname already in use; retrying the host with a hex suffix")
+            performHost(retryRequest)
+        }
     }
 
     private func startPolling() {
@@ -607,7 +624,7 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Only discovering the uniquely named service this call just advertised
     /// (or a real room opening/connecting) proves access; a DNS-SD policy or
     /// no-auth failure means denied; anything else stays unknown and the page
-    /// keeps the manual IP:port path available.
+    /// keeps the room controls available so the user can still try a room.
     func probePermission(force: Bool = false) {
         guard force || (permission != .granted && permission != .checking) else { return }
         cancelPermissionProbe()
@@ -736,7 +753,7 @@ final class LocalPlayCoordinator: ObservableObject {
             || text.contains("noauth")
     }
 
-    // MARK: - LAN IPv4 addresses (for the manual IP:port path)
+    // MARK: - LAN IPv4 addresses (discovery, relay candidates, automatic join)
 
     /// Re-reads this device's LAN IPv4 addresses: only Wi-Fi/Ethernet (en*) and
     /// personal-hotspot bridge (bridge*) interfaces count. Cellular, tunnel,
@@ -806,7 +823,7 @@ final class LocalPlayCoordinator: ObservableObject {
         isAutoActive || relayStatus?.running == true || status?.isSessionActive == true
     }
 
-    /// One line describing the automatic flow for the This device section.
+    /// One line describing the automatic flow for the Current room status row.
     var autoRelayRoleText: String? {
         switch autoPhase {
         case .off, .browsing: return nil
@@ -818,13 +835,6 @@ final class LocalPlayCoordinator: ObservableObject {
         case .roomLost: return LocalPlayDiscoveryCopy.roomLostRejoin
         }
     }
-
-    /// The elected peer nickname while/after electing, nil before that.
-    var autoTargetNickname: String? { autoElectionTarget?.nickname }
-    /// The candidate relay port (from the status relay block).
-    var autoRelayPort: UInt16? { relayStatus?.effectivePort ?? status?.relayPort }
-    /// The room name the automatic flow is using.
-    var autoRoomDisplayName: String { autoRoomName }
 
     /// The user confirmed the local-network purpose explanation (persisted so
     /// it is shown once per install; design 4.5/9.2).
@@ -845,7 +855,8 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Host flow: start the host candidate relay (default 9527 with the busy
     /// fallback), publish host=1, settle/elect including this device, then join
     /// the elected relay (loopback when this device won, the peer otherwise).
-    func startAutoHost(roomName: String, password: String, nickname: String) {
+    /// The nickname is always the System user name (fallback "player").
+    func startAutoHost(roomName: String, password: String) {
         guard canStartAuto else {
             clientError = ClientError(kind: .internalError, detail: "leave the current room or relay first")
             return
@@ -856,14 +867,14 @@ final class LocalPlayCoordinator: ObservableObject {
         autoDidSuffixNickname = false
         autoRoomName = LocalPlayRoomName.normalized(roomName)
         autoPassword = password
-        autoNickname = LocalPlayNickname.normalized(nickname) ?? defaultNickname
+        autoNickname = defaultNickname
+        lastAutoIntent = .host(roomName: autoRoomName, password: autoPassword)
         isAutoActive = true
         autoPhase = .startingRelay
         autoStartedAt = Date()
         clientError = nil
         autoMessage = nil
         selectedRoomID = nil
-        relayPortFallback = nil
         settleTracker.unfreeze()
         AppLog.log("[3ds2apple] local play: starting a host candidate relay for the automatic flow (interfaces %@)",
                    LocalPlayInterfaceSelection.currentInterfaceDescriptions())
@@ -878,8 +889,9 @@ final class LocalPlayCoordinator: ObservableObject {
 
     /// Guest flow: join the selected nearby room. The entered password must
     /// match the room's password group before a standby relay is started (an
-    /// empty/wrong password must not create an empty room: design 4.4/6.2).
-    func startAutoGuest(room: LocalPlayNearbyRoom, password: String, nickname: String) {
+    /// empty/wrong password must not create an empty room: design 4.4/6.2). The
+    /// nickname is always the System user name (fallback "player").
+    func startAutoGuest(room: LocalPlayNearbyRoom, password: String) {
         AppLog.log("[3ds2apple] local play: startAutoGuest room=%@ passwordRequired=%@ autoActive=%@ relayRunning=%@",
                    room.roomName,
                    room.passwordRequired ? "1" : "0",
@@ -910,14 +922,14 @@ final class LocalPlayCoordinator: ObservableObject {
         autoDidSuffixNickname = false
         autoRoomName = room.roomName
         autoPassword = effectivePassword
-        autoNickname = LocalPlayNickname.normalized(nickname) ?? defaultNickname
+        autoNickname = defaultNickname
+        lastAutoIntent = .guest(room: room, password: effectivePassword)
         isAutoActive = true
         autoPhase = .startingRelay
         autoStartedAt = Date()
         clientError = nil
         autoMessage = nil
         selectedRoomID = room.id
-        relayPortFallback = nil
         settleTracker.unfreeze()
         AppLog.log("[3ds2apple] local play: starting a standby relay for the selected nearby room")
         guard startRelayForAutoFlow() else {
@@ -929,8 +941,21 @@ final class LocalPlayCoordinator: ObservableObject {
         beginElectionPolling()
     }
 
-    /// Retry button for the automatic flow (error card / roomLost).
+    /// Retry button for the automatic flow (error card / roomLost). Also restarts
+    /// the remembered request when a failure reset the flow (for example the
+    /// candidate relay could not start).
     func retryAuto() {
+        if !isAutoActive, let intent = lastAutoIntent {
+            clientError = nil
+            autoMessage = nil
+            switch intent {
+            case .host(let roomName, let password):
+                startAutoHost(roomName: roomName, password: password)
+            case .guest(let room, let password):
+                startAutoGuest(room: room, password: password)
+            }
+            return
+        }
         guard isAutoActive else { return }
         clientError = nil
         autoMessage = nil
@@ -1018,8 +1043,8 @@ final class LocalPlayCoordinator: ObservableObject {
         autoDidSuffixNickname = false
         autoElectionTarget = nil
         autoMessage = nil
-        relayPortFallback = nil
         autoStartedAt = nil
+        lastAutoIntent = nil
         selectedRoomID = nil
         nearbyRooms = []
         relayStatus = nil
@@ -1027,7 +1052,6 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
-        portFallback = nil
         launchNotice = LocalPlayDiscoveryCopy.roomClosedAfterBackground
         refresh()
     }
@@ -1050,8 +1074,8 @@ final class LocalPlayCoordinator: ObservableObject {
         autoElectionTarget = nil
         autoMessage = nil
         relayStatus = nil
-        relayPortFallback = nil
         autoStartedAt = nil
+        lastAutoIntent = nil
         selectedRoomID = nil
         hostRequest = nil
         joinRequest = nil
@@ -1181,10 +1205,8 @@ final class LocalPlayCoordinator: ObservableObject {
                                                             roomName: autoRoomName,
                                                             password: autoPassword) {
                 if candidate != LocalPlayPortFallback.defaultPort {
-                    relayPortFallback = LocalPlayPortFallbackNotice(
-                        requested: LocalPlayPortFallback.defaultPort,
-                        actual: actualPort
-                    )
+                    AppLog.log("[3ds2apple] local play: relay port %ld was busy; the relay uses %ld",
+                               Int(LocalPlayPortFallback.defaultPort), Int(actualPort))
                 }
                 refresh()
                 syncOwnCandidate()
@@ -1369,7 +1391,6 @@ final class LocalPlayCoordinator: ObservableObject {
         AppLog.log("[3ds2apple] local play: host candidate lost the election; stopping the own relay")
         LocalPlayRuntime.stopRelay()
         autoHostIntent = false
-        relayPortFallback = nil
         relayStatus = nil
         discoveryEngine?.clearOwnCandidate()
         refresh()
@@ -1398,16 +1419,18 @@ final class LocalPlayCoordinator: ObservableObject {
             autoMessage = LocalPlayDiscoveryCopy.roomLostRejoin
             AppLog.log("[3ds2apple] local play: the automatic room was lost")
         }
-        // T9: the room refused our nickname (both sides kept the default). Do
-        // the same one-shot hex-suffix retry the manual path has, against the
-        // same elected target: leave the failed session, suffix the nickname,
-        // and rejoin once.
+        // T9: the room refused our nickname (both devices now default to the
+        // System user name, so this is the normal first-join path). Do one
+        // one-shot hex-suffix retry against the same elected target: leave the
+        // failed session, suffix the nickname, and rejoin once. This covers both
+        // a guest joining a same-named host and a host that lost the election
+        // and joins a peer host with the same name.
         if isAutoActive, autoPhase == .joining,
            newStatus.failureKind == .refusedNickname,
-           !autoDidSuffixNickname,
+           let retryNickname = LocalPlayNicknameRetry.retryName(attempted: autoNickname,
+                                                                 alreadyRetried: autoDidSuffixNickname),
            let target = autoElectionTarget {
             autoDidSuffixNickname = true
-            let retryNickname = LocalPlayNickname.suffixed(autoNickname)
             AppLog.log("[3ds2apple] local play: automatic join refused the nickname; retrying once as %@",
                        retryNickname)
             autoNickname = retryNickname

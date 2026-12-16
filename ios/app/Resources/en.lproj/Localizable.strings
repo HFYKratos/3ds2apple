@@ -101,7 +101,6 @@
 "Deleted “%@”." = "Deleted “%@”.";
 "Deleting %@…" = "Deleting %@…";
 "Device" = "Device";
-"Diagnostics" = "Diagnostics";
 "Dismiss" = "Dismiss";
 "Display" = "Display";
 "Display changes apply immediately, also while a game is running: the layer is resized to the new layout and the next frame uses it. Integer scaling needs Fit or 4:3 and snaps each 3DS pixel to a whole number of screen pixels; Stretch ignores it. Render resolution resizes the presenter's drawable at once; the internal scale the 3D renderer draws at is applied when a game loads, so reload or restart a running game to use it." = "Display changes apply immediately, also while a game is running: the layer is resized to the new layout and the next frame uses it. Integer scaling needs Fit or 4:3 and snaps each 3DS pixel to a whole number of screen pixels; Stretch ignores it. Render resolution resizes the presenter's drawable at once; the internal scale the 3D renderer draws at is applied when a game loads, so reload or restart a running game to use it.";
@@ -116,9 +115,7 @@
 "Exit to home" = "Exit to home";
 "Exit to home?" = "Exit to home?";
 "Export" = "Export";
-"Export a report and the session log" = "Export a report and the session log";
 "Export battery saves as a ZIP…" = "Export battery saves as a ZIP…";
-"Export logs" = "Export logs";
 "Export ZIP" = "Export ZIP";
 "Fast-forward" = "Fast-forward";
 "Fast-forward applies when the game resumes." = "Fast-forward applies when the game resumes.";
@@ -696,9 +693,7 @@
 "Battery saves and instant save states for each game." = "Battery saves and instant save states for each game.";
 "CPU profiler" = "CPU profiler";
 "Record where the frame time goes while a game runs." = "Record where the frame time goes while a game runs.";
-"Write a diagnostics report and the session log, then share them." = "Write a diagnostics report and the session log, then share them.";
 "App version, links, acknowledgements and the legal notice." = "App version, links, acknowledgements and the legal notice.";
-"Saved to Documents/%@" = "Saved to Documents/%@";
 
 /* --- 0.1.7 CPU profiler page (task-43) ----------------------------------- */
 "CPU Profiler" = "CPU Profiler";
@@ -980,15 +975,6 @@
 "Screen layout and screen rotation are controlled by the skin “%@”." = "Screen layout and screen rotation are controlled by the skin “%@”.";
 
 "Skin preview" = "Skin preview";
-/* --- 0.3.4 diagnostics export (Settings -> Debug) --- */
-"Write the diagnostics report and session log, then share them." = "Write the diagnostics report and session log, then share them.";
-"Copy diagnostics path" = "Copy diagnostics path";
-"Copy the path of the last report for an issue." = "Copy the path of the last report for an issue.";
-"Copy diagnostics summary" = "Copy diagnostics summary";
-"Copy a short report for pasting into an issue." = "Copy a short report for pasting into an issue.";
-"Diagnostics path copied to the clipboard." = "Diagnostics path copied to the clipboard.";
-"Diagnostics summary copied to the clipboard." = "Diagnostics summary copied to the clipboard.";
-"The diagnostics report could not be written." = "The diagnostics report could not be written.";
 /* --- 0.4.1 DLC (Game data page and in-game menu) --- */
 "The DLC file could not be read: %@" = "The DLC file could not be read: %@";
 "This file is not a CIA archive. The launcher must push the decrypted DLC CIA." = "This file is not a CIA archive. The launcher must push the decrypted DLC CIA.";
@@ -1241,7 +1227,6 @@
 "Custom layouts place screens by percentage; applied from the next game load." = "Custom layouts place screens by percentage; applied from the next game load.";
 "No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh." = "No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh.";
 "Compiled pipelines are cached, so later loads and first uses skip the compiles." = "Compiled pipelines are cached, so later loads and first uses skip the compiles.";
-"All settings return to default; games, saves and diagnostics exports are kept. Reopen to apply." = "All settings return to default; games, saves and diagnostics exports are kept. Reopen to apply.";
 "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game." = "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game.";
 "Up to 10 characters (console user name); applies after reloading the game." = "Up to 10 characters (console user name); applies after reloading the game.";
 "Coins go to gamecoin.dat, steps via ptm; reload to apply; a running game keeps its values." = "Coins go to gamecoin.dat, steps via ptm; reload to apply; a running game keeps its values.";
@@ -1266,7 +1251,6 @@
 "Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to." = "Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.";
 "Custom: move/resize controls in the editor (layout shown behind); per-direction layout." = "Custom: move/resize controls in the editor (layout shown behind); per-direction layout.";
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ.";
-"Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID.";
 "Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "Restores default positions and toggled-off controls; sizes return to 100% in both orientations.";
 "That file is not in Documents/Amiibo." = "That file is not in Documents/Amiibo.";
 "That amiibo file is missing." = "That amiibo file is missing.";
@@ -1365,20 +1349,14 @@
 "Experimental: Local Play works only between devices on the same Wi-Fi or hotspot, only while this app is in the foreground, and not every game supports it." = "Experimental: Local Play works only between devices on the same Wi-Fi or hotspot, only while this app is in the foreground, and not every game supports it.";
 "Rooms are plain TCP on your local network: the password is only an entry code, not encryption. The internet cannot reach a room." = "Rooms are plain TCP on your local network: the password is only an entry code, not encryption. The internet cannot reach a room.";
 "Nickname" = "Nickname";
-"Shown to other devices in the room. It defaults to the user name from Settings → System." = "Shown to other devices in the room. It defaults to the user name from Settings → System.";
 "Local network permission" = "Local network permission";
 "Checking local network access…" = "Checking local network access…";
 "Local network access is allowed." = "Local network access is allowed.";
-"Discovery and the manual IP:port path both need this permission. iOS asks the first time a local network feature is used." = "Discovery and the manual IP:port path both need this permission. iOS asks the first time a local network feature is used.";
-"If no permission prompt appeared" = "If no permission prompt appeared";
 "Local network access is off" = "Local network access is off";
 "Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back." = "Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back.";
 "Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission." = "Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission.";
 "Check again" = "Check again";
 "Status" = "Status";
-"Role" = "Role";
-"Host" = "Host";
-"Guest" = "Guest";
 "Not in a room" = "Not in a room";
 "Hosting" = "Hosting";
 "Joining…" = "Joining…";
@@ -1386,36 +1364,18 @@
 "Failed" = "Failed";
 "Room lost" = "Room lost";
 "Room" = "Room";
-"Port" = "Port";
-"Open a room below, or type another device's address to join it." = "Open a room below, or type another device's address to join it.";
 "Members" = "Members";
 "No other device in the room yet." = "No other device in the room yet.";
-"This device's address" = "This device's address";
-"No Wi-Fi or hotspot IPv4 address yet. Connect this device to the same network as the other device." = "No Wi-Fi or hotspot IPv4 address yet. Connect this device to the same network as the other device.";
-"Copy" = "Copy";
-"Give this IP:port to the other device for the manual join. While a room is open the shown port is the room's real port." = "Give this IP:port to the other device for the manual join. While a room is open the shown port is the room's real port.";
-"Address copied to the clipboard." = "Address copied to the clipboard.";
-"Open a room" = "Open a room";
 "Room name" = "Room name";
 "Password (optional)" = "Password (optional)";
-"Open room" = "Open room";
-"Leave the port empty to pick a free one automatically." = "Leave the port empty to pick a free one automatically.";
-"The password is only an entry code for the room; it does not encrypt the connection." = "The password is only an entry code for the room; it does not encrypt the connection.";
 "Close room" = "Close room";
 "Leave room" = "Leave room";
-"Join a room" = "Join a room";
-"Address (IP:port)" = "Address (IP:port)";
 "Join room" = "Join room";
-"Example: 192.168.1.11:24873. The port defaults to 24873 when omitted." = "Example: 192.168.1.11:24873. The port defaults to 24873 when omitted.";
-"If the devices can see each other but cannot connect, the router may isolate clients. One device can open a personal hotspot and the other can join it." = "If the devices can see each other but cannot connect, the router may isolate clients. One device can open a personal hotspot and the other can join it.";
 "Retry" = "Retry";
-"The port must be a number between 1 and 65535, or empty to pick one automatically." = "The port must be a number between 1 and 65535, or empty to pick one automatically.";
-"Type the host's IPv4 address and port, for example 192.168.1.11:24873." = "Type the host's IPv4 address and port, for example 192.168.1.11:24873.";
 "Local Play could not start" = "Local Play could not start";
 "The room request failed." = "The room request failed.";
 "Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot." = "Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot.";
 "3ds2apple cannot find or join a room without local network access." = "3ds2apple cannot find or join a room without local network access.";
-"Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission." = "Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission.";
 "Cannot reach the other device" = "Cannot reach the other device";
 "There is no route to the other device. The devices may be on different networks, or the router may isolate them." = "There is no route to the other device. The devices may be on different networks, or the router may isolate them.";
 "Use the same Wi-Fi or hotspot. If the router has AP or client isolation, let one device open a personal hotspot and join it from the other." = "Use the same Wi-Fi or hotspot. If the router has AP or client isolation, let one device open a personal hotspot and join it from the other.";
@@ -1432,13 +1392,6 @@
 "This room has no free member slot." = "This room has no free member slot.";
 "Ask the host to free a slot, or open your own room." = "Ask the host to free a slot, or open your own room.";
 "That nickname is already in the room" = "That nickname is already in the room";
-"Someone in the room already uses this nickname." = "Someone in the room already uses this nickname.";
-"Edit your nickname and try again. The app also adds a short hex suffix automatically." = "Edit your nickname and try again. The app also adds a short hex suffix automatically.";
-"Address not understood" = "Address not understood";
-"Find the host's address on its Local Play page and copy it, or type it as IP:port." = "Find the host's address on its Local Play page and copy it, or type it as IP:port.";
-"Port already in use" = "Port already in use";
-"Another app or a previous room is using this port on this device." = "Another app or a previous room is using this port on this device.";
-"Leave the port empty to pick a free one automatically, or choose another port." = "Leave the port empty to pick a free one automatically, or choose another port.";
 "Room disconnected" = "Room disconnected";
 "The host left or the room was closed." = "The host left or the room was closed.";
 "Join again, or ask the host to reopen the room. Rooms do not reconnect automatically." = "Join again, or ask the host to reopen the room. Rooms do not reconnect automatically.";
@@ -1449,24 +1402,14 @@
 "The room was closed, the host left, or it no longer exists." = "The room was closed, the host left, or it no longer exists.";
 "Local Play ran into an unexpected problem" = "Local Play ran into an unexpected problem";
 "The room request failed for an unknown reason." = "The room request failed for an unknown reason.";
-"Try again. If it keeps failing, export the logs from Settings → Debug before retrying." = "Try again. If it keeps failing, export the logs from Settings → Debug before retrying.";
 
 /* 0.6.1 task-31: local network permission evidence-based copy. */
 "iOS may ask for the local network permission the first time this page is used." = "iOS may ask for the local network permission the first time this page is used.";
 "A room feature worked on this device, so the permission is confirmed." = "A room feature worked on this device, so the permission is confirmed.";
 "Local network access is not confirmed" = "Local network access is not confirmed";
 "3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway." = "3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway.";
-"If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network." = "If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network.";
-"The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used." = "The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used.";
 
-/* 0.6.1 Local Play diagnostic page (diag builds only). */
-"Open or join a room between devices and run the local network echo test." = "Open or join a room between devices and run the local network echo test.";
 
-/* 0.6.1 task-37: Local Play default port 9527 + busy fallback. */
-"The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose." = "The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose.";
-"Port %ld was busy; the room uses %ld instead." = "Port %ld was busy; the room uses %ld instead.";
-"Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted.";
-"Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "Type the host's IPv4 address and port, for example 192.168.1.11:9527.";
 
 /* 0.6.1 task-48: automatic discovery/relay UI copy. */
 "Active" = "Active";
@@ -1477,25 +1420,37 @@
 "Continue" = "Continue";
 "Joining the room…" = "Joining the room…";
 "Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption." = "Local Play uses the local network to find rooms on the same Wi-Fi or hotspot. iOS asks for the local network permission the first time. The password is only an entry code, not encryption.";
-"Manual IP:port (advanced)" = "Manual IP:port (advanced)";
 "Nearby rooms" = "Nearby rooms";
 "No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play." = "No rooms found yet. Make sure both devices are on the same Wi-Fi or hotspot and the other device has tapped Start Local Play.";
-"Port %ld was busy; the relay uses %ld." = "Port %ld was busy; the relay uses %ld.";
 "Refresh" = "Refresh";
-"Relay" = "Relay";
-"Relay port" = "Relay port";
 "Room password" = "Room password";
 "Select a room to join it. Rooms on other devices appear after both devices allow the local network permission." = "Select a room to join it. Rooms on other devices appear after both devices allow the local network permission.";
 "Start Local Play" = "Start Local Play";
-"Start Local Play on both devices with the same room name, or pick a nearby room above." = "Start Local Play on both devices with the same room name, or pick a nearby room above.";
 "Starting the room relay…" = "Starting the room relay…";
-"Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy." = "Starts a room relay on this device and joins the elected relay automatically. Both devices should use the same room name; the default port 9527 falls back when it is busy.";
 "The password does not match that room, or the room is gone." = "The password does not match that room, or the room is gone.";
 "The relay left the room. Try again or pick another room." = "The relay left the room. Try again or pick another room.";
-"This device" = "This device";
 "This device is the relay" = "This device is the relay";
 "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot." = "Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot.";
 /* 0.6.1 task-114: foreground room recovery / current-room banner copy. */
 "Current room" = "Current room";
 "The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room." = "The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room.";
 "You are already in a room. Leave it before starting a new one." = "You are already in a room. Leave it before starting a new one.";
+
+/* 0.6.1 task-34: Local Play settings redesign + diagnostics export removal. */
+"Create a room" = "Create a room";
+"From Settings → System → User name; duplicates get a short number automatically." = "From Settings → System → User name; duplicates get a short number automatically.";
+"A short number is added automatically when your user name is already taken. If it still fails, change your user name in Settings → System and try again." = "A short number is added automatically when your user name is already taken. If it still fails, change your user name in Settings → System and try again.";
+"Someone in the room already uses your user name." = "Someone in the room already uses your user name.";
+"Could not open the room" = "Could not open the room";
+"The app could not open the room on this device." = "The app could not open the room on this device.";
+"Close other apps or rooms that may be using the room, then try again." = "Close other apps or rooms that may be using the room, then try again.";
+"The other device could not be located" = "The other device could not be located";
+"The room was found, but the other device could not be reached on the local network." = "The room was found, but the other device could not be reached on the local network.";
+"Make sure both devices are on the same Wi-Fi or hotspot, then try again." = "Make sure both devices are on the same Wi-Fi or hotspot, then try again.";
+"Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again." = "Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again.";
+"Try again. If it keeps failing, reopen the app and check that both devices are on the same Wi-Fi or hotspot." = "Try again. If it keeps failing, reopen the app and check that both devices are on the same Wi-Fi or hotspot.";
+"If joining fails, the error card explains whether the permission or the network is the problem. To allow access, open Settings → Privacy & Security → Local Network." = "If joining fails, the error card explains whether the permission or the network is the problem. To allow access, open Settings → Privacy & Security → Local Network.";
+"Starts a room on this device. Both devices should use the same room name." = "Starts a room on this device. Both devices should use the same room name.";
+"Start a room below, or join a nearby room." = "Start a room below, or join a nearby room.";
+"iOS asks for the local network permission the first time a room feature is used." = "iOS asks for the local network permission the first time a room feature is used.";
+"All settings return to default; games, saves and logs are kept. Reopen to apply." = "All settings return to default; games, saves and logs are kept. Reopen to apply.";
