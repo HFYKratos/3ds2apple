@@ -1,6 +1,6 @@
 # Third-party licences and GPL-3.0-or-later compliance
 
-> Last updated: 2026-12-16 (3ds2apple 0.6.1 development line; 16-group consolidation, 0015 FRD/L4-1 and 0016 L4-2a modification records).
+> Last updated: 2026-12-16 (3ds2apple 0.6.1 development line; 17-group stack, 0015 FRD/L4-1, 0016 L4-2a and 0017 L4-2b modification records).
 > This file is the GPLv3 compliance record for 3ds2apple. It supplements, and does not replace,
 > [`NOTICE`](NOTICE) and [`THIRD_PARTY.md`](THIRD_PARTY.md): `THIRD_PARTY.md` carries the full
 > third-party component inventory and licence texts, and `NOTICE` carries the project's legal
@@ -38,12 +38,12 @@ credits. 3ds2apple copies no Azahar/Citra icons, images, fonts, UI or front-end 
 asset-credit table does not apply; the GPL-3.0-or-later licence does, and our root `LICENSE` is
 the same GNU GPL v3 text.
 
-Upstream files from which our code has been translated/ported (as of group 0016 / L4-2a in this
+Upstream files from which our code has been translated/ported (as of group 0017 / L4-2b in this
 repository):
 
 - `src/core/hle/service/nwm/uds_beacon.{h,cpp}` — beacon frame/tag layout, NetworkInfo SHA-1 tag, encrypted data tags (MD5 + AES-CTR), `DecryptBeaconData` helpers, BeaconData CTR (group 0016);
 - `src/core/hle/service/nwm/uds_data.{h,cpp}` — LLC header, `SecureDataHeader`, EAPoL Start/Logoff/NodeInfo frame layouts (EAPoL NodeInfo node id at 0x20 and Logoff slot table in group 0016);
-- `src/core/hle/service/nwm/nwm_uds.{h,cpp}` and `uds_common.h` — `NetworkInfo`, `NodeInfo`, `ConnectionStatus`, `NodeMap`, `ConnectionType`/`NetworkStatus` layouts, the session/command logic translated over `WifiPacket` (L2a/L2b), host lifecycle, connection-status events, node-slot table, application-data and host/guest handshake timing (group 0014, formerly 0078), L4-1 command semantics (group 0015, formerly 0080), and L4-2a Auth/EAPoL/Logoff/beacon timing and scan handling (group 0016);
+- `src/core/hle/service/nwm/nwm_uds.{h,cpp}` and `uds_common.h` — `NetworkInfo`, `NodeInfo`, `ConnectionStatus`, `NodeMap`, `ConnectionType`/`NetworkStatus` layouts, the session/command logic translated over `WifiPacket` (L2a/L2b), host lifecycle, connection-status events, node-slot table, application-data and host/guest handshake timing (group 0014, formerly 0078), L4-1 command semantics (group 0015, formerly 0080), L4-2a Auth/EAPoL/Logoff/beacon timing and scan handling (group 0016), and L4-2b mapped-buffer/event (0x000F), application-data (0x0010 without 0x88B6), Destroy node_info and scan reply semantics (group 0017);
 - `src/core/hle/service/nwm/uds_connection.{h,cpp}` — authentication/EAPoL/NodeMap session state (L2a) and the Auth/Assoc/EAPoL/NodeMap handshake shapes (group 0016);
 - `src/core/hle/service/frd/frd.cpp` and `frd_u.cpp` — FRD command table and static-buffer/zero-stub semantics used by group 0015 (formerly patch 0079): `UnscrambleLocalFriendCode` (0x001C), `GetMyPresence` (0x0008), `GetFriendKeyList` (0x0011), `GetFriendAttributeFlags` (0x0015), `GetFriendProfile` (0x0017), `GetLastResponseResult` (0x0023), the full FRD login state/table (500 ms Login event/FrdState/values), and the "unimplemented command = success" behaviour. These upstream files are Copyright 2014 / 2015-2024 Citra Emulator Project / Azahar Emulator Project and are licensed GPLv2-or-later; they are used here under GPL-3.0-or-later;
 - `src/network/room_member.h` — `Network::WifiPacket` framing semantics.
@@ -60,16 +60,16 @@ The port lives in the Rust module `crates/zakuro-core/src/services/uds_azahar/` 
 `session.rs` from L2a; `secure.rs` from L3), registered from
 `crates/zakuro-core/src/services/mod.rs`, plus modifications in
 `crates/zakuro-core/src/services/uds.rs` and `crates/zakuro-core/src/services/frd.rs`. It is
-maintained as the ordered **16-group** Zakuro patch stack
-`ios/zakuro-ios/patches/0001-…-0016` (`ios/zakuro-ios/patches/GROUPS.md` lists every group, its
+maintained as the ordered **17-group** Zakuro patch stack
+`ios/zakuro-ios/patches/0001-…-0017` (`ios/zakuro-ios/patches/GROUPS.md` lists every group, its
 files/functions and T1 tree hash). On 2026-12-16 the former 80-group sequence was consolidated
 into 15 groups: 0001–0009 are the original functional groups (unchanged, same sha256 as before);
 0010–0015 merge the former 0010–0080 (71 incremental patches) by contiguous net diff into six
 functional groups, with dead experimental code removed from the final tree (T1_15
-`11921f37368d88614c86a2fea767b8f13c34c3b3`); 0016 (L4-2a) is new. The former 80-group patches and
+`11921f37368d88614c86a2fea767b8f13c34c3b3`); 0016 (L4-2a) and 0017 (L4-2b) are new, bringing the stack to 17 groups. The former 80-group patches and
 boundary trees remain only in git history (main `c1fbe44`) and the old round evidence.
 
-The Azahar/Citra-derived layers are groups **0012–0016** (the former 0025–0080 layers):
+The Azahar/Citra-derived layers are groups **0012–0017** (the former 0025–0080 layers):
 
 | Group patch | Former patches / commits | Files | Content |
 |---|---|---|---|
@@ -78,6 +78,7 @@ The Azahar/Citra-derived layers are groups **0012–0016** (the former 0025–00
 | `0014-azahar-clean-route-p1a.patch` (1,497 lines, sha256 `c9d9fc57f359b77816bd220e5917b6a617ba6322c34ed322f6eb172d7a4b81e8`; T1 N78 `c58265a3ac4201224e32b8bf66fa3066a58220f7`) | old 0069–0078, including `51fc50413af4fa9f1931ba510bd8bcb345010d24` (former 0078 host lifecycle parity, 736 lines, sha256 `e789d2ad0a5ac8ec40fb710a829ea1b481b9588859f913210639c9679d967f57`) | `uds.rs`, `uds_azahar/session.rs` | Clean host/guest handshake route + P1a: host 40/112 burst, pre-guest initial 176 c1, 429-byte beacon, EAPoL→c2, guest native c2/52(c2)→40/268, node2 handling, host lifecycle/state-event parity and native guest handling |
 | `0015-frd-l4-1.patch` (2,127 lines, sha256 `2df3b3b676a62895851fd48d7d8898ecb5206a0883ad5b606a14e50bbfef0b9a`; T1_15 `11921f37368d88614c86a2fea767b8f13c34c3b3`) | old 0079–0080: `e02878cb34faa98630ff3a184f53317513fb9577` (former 0079 FRD stubs, 225 lines, sha256 `f43d5ddb6adffad0a367192649804f6032b609f1b1c97eadbb9a224a35b02add`), `541a6ac1b61dadb8300155b288cec3766870243b` (former 0080 L4-1, 2026-12-16), plus consolidation cleanup | `uds.rs`, `uds_azahar/{session,data,beacon,secure}.rs`, `services/frd.rs`, `services/mod.rs` (tests), `services/uds.rs` (visibility) | FRD command stubs: `UnscrambleLocalFriendCode` (0x001C), `GetMyPresence` (0x0008), `GetFriendKeyList` (0x0011), `GetFriendAttributeFlags` (0x0015), `GetFriendProfile` (0x0017), `GetLastResponseResult` (0x0023) return success with Azahar's zero-filled buffers; unimplemented FRD commands answer success; full FRD login state/table (500 ms Login event/FrdState/values) and nwm::SOC unknown-command success; L4-1 command semantics (0x0002/3/4/5/7/9/C/D/F/13/1A, bind events, table-external/unknown commands); dead cleanup: removed `UdsState.passphrase` and unused `LinkPhase` variants |
 | `0016-azahar-l4-2a-wire.patch` (795 lines, sha256 `14cdfed0cf919900d7973a201aecc7c720d7d74f24b85c6aa005bf2cabef9fd0`; T1_16 `cf16c743ffad45fad83641335a3022e2287d2b98`) | new (L4-2a, 2026-12-16; main `5f55f61`) | `uds.rs`, `uds_azahar/{session,data,beacon}.rs`, `uds_beacon_crypto.rs`, 9 deterministic `testdata/` fixtures | Golden-pcap wire alignment: Auth 6B (no 40B NodeInfo), EAPoL NodeInfo node id at 0x20, Logoff client_mac=0 with the full slot table, BeaconData bitmask=0 + CTR `u32_le`, first beacon scheduled at Begin+102.4 ms (`SetApplicationData` no longer immediate), removal of node2 normalization/self-node injection (0058/0062/0064), Auth retransmit/full-room ordering, spectator NodeIDSpec=0, 0x0011 size=0 shape, scan trace fields; byte-exact fixtures for Auth/Assoc/EAPoL Start/Logoff/NodeMap/BeaconData and the full 429-byte beacon |
+| `0017-azahar-l4-2b-state-lifecycle.patch` (332 lines, sha256 `80ae1797e299a1ebd559b1315a3c1c87209b9cf818340367f6823be86845ddfb`; T1_17 `8e20c4b329735b16893129c81252d9ac134d5795`) | new (L4-2b, 2026-12-16; main `f369477`) | `uds.rs` (+138/−33) | L4-2b state convergence and lifecycle/scan reply: removed the duplicate `UdsState.node_map` cache (`node_map()` now derives from `peers`); 0x000F mapped-buffer/event reply (normal=1, translate=2; the event does not signal); 0x0010 no longer triggers 0x88B6 (updates app-data only, carried by the next beacon); Destroy keeps `node_info`; scan reply shape; 0073–0077 timing fallbacks retained for L4-3 |
 
 The foundation groups `0010-uds-protocol-foundation.patch` (2,070 lines, sha256
 `c40ce1158653ee6b72a8ce4a72a8765e17824be4bf019edcb8ff44ecc4af9970`; former 0010–0017; T1 S17
@@ -95,8 +96,8 @@ adaptation in `f091fef`, and round 0015 built the IPA
 `f96110c78f72be34eab5feee692af657e4b6730f6b663c001f82432d218e26f3` (190,355,427 B); the 0015-ui2
 (UI-v2 + room capacity 8) build, based on `50b4a17`, is
 `e3228d1f30f47260bdcadff6f9d9044196d12a529a2ec72e2e24ce1f3e976e8a` (190,365,498 B); group 0016
-was merged in main `5f55f61` (2026-12-16), with the round 0016 build pending at the time of
-writing. Group 0015's and 0016's modification records:
+was merged in main `5f55f61` (2026-12-16; round 0016 expect later merged in main `2e76c72`; round 0016 built the IPA `9708dcb0059698395e12b98744f89cafca7c301e2840c568c6e7252f473c7e3f`, 190,367,363 B) and group 0017 in main `f369477` (2026-12-16; UDS 58/58, golden 4/4, full 237+1), with the round 0017 build and the W1a/W1b two-device regression pending at the time of
+writing. Group 0015–0017's modification records:
 
 - **0015 (`uds.rs`, `uds_azahar`, `frd.rs`, `services/mod.rs`, `services/uds.rs`)**: Rust
   adaptation of Azahar's NWM_UDS command/FRD semantics and FRD login table (`nwm_uds.cpp`,
@@ -111,10 +112,11 @@ writing. Group 0015's and 0016's modification records:
   golden fixtures are derived from the Azahar 2127.1.1 pcap evidence
   (`verification-0.6.1/azahar-compare/`, `azahar-l4-2/golden-fixtures/`) and the committed
   `testdata/` contains only protocol bytes and test nicknames, no game data.
+- **0017 (`uds.rs`)**: Rust adaptation of Azahar's 0x000F mapped-buffer/event reply, 0x0010 application-data update without an immediate 0x88B6 writeback, Destroy node-info retention and scan reply shape from `nwm_uds.cpp`/`uds_data.cpp`/`uds_beacon.cpp` (upstream references recorded in the patch comments), plus the project's own state convergence (`UdsState.node_map` duplicate cache removed). The remaining timing fallbacks (0073–0077, 0069a 40/112, 0035, 0039–0042) and the data plane/CCMP/Deauth cleanup are reserved for L4-3; no game data is included.
 
-Record scope: this file records the Azahar/Citra-derived layers through **group 0016 (L4-2a,
-2026-12-16)**. L4-2b (group 0017 — state-machine convergence, 0x000F mapped-buffer/event, 0x0010,
-scan reply shape, Destroy node_info, READY/fallback cleanup) and later layers continue along the
+Record scope: this file records the Azahar/Citra-derived layers through **group 0017 (L4-2b,
+2026-12-16)**. L4-3 (group 0018 onward — data plane/CCMP/Deauth and cleanup of the remaining
+READY/fallback and 0x88B6 timing paths) and later layers continue along the
 0.6.1 development line; the corresponding patch entries, attribution and build-instruction
 fields are appended here as those layers land.
 
@@ -122,7 +124,7 @@ Modifications for 3ds2apple, as recorded in each source header, patch comment an
 
 - C++ to Rust translation of the upstream logic, preserving the upstream byte layouts, constants and state-machine semantics;
 - our own room `Link` transport and Local Play room/Bonjour layer carry `WifiPacket` frames, replacing Citra's network room;
-- host/guest lifecycle, node-map/beacon/application-data ordering, FRD command stubs and L4 command/wire semantics implemented to match Azahar's semantics (groups 0012–0016; formerly patches 0025–0080);
+- host/guest lifecycle, node-map/beacon/application-data ordering, FRD command stubs and L4 command/wire semantics implemented to match Azahar's semantics (groups 0012–0017; formerly patches 0025–0080);
 - the Local Play room capacity limit (8 including the host), the Local Play settings UI redesign and its accessibility fixes are the project's own code (main commits `f407cb9`, `144429c`, `50b4a17`, `68281eb`), not Azahar/Citra-derived;
 - small test helpers and diagnostics added; CCMP stays in our own `uds_ccmp` module for L3;
 - no Azahar/Citra icons, assets, UI or front-end code are used, and no Azahar/Citra source is vendored: the translated/modified code is maintained here.
@@ -132,7 +134,7 @@ Project / Azahar Emulator Project`; `Copyright 2017-2024 Citra Emulator Project 
 Emulator Project` where the upstream file says so), the upstream file reference, the
 `SPDX-License-Identifier: GPL-3.0-or-later` tag and a dated modification notice (for example
 `Modifications for 3ds2apple (2026-12-14): ...`). The former 0078/0079/0080 changes and the
-0015/0016 consolidation/L4-2a steps are recorded in their patch source comments and in this file
+0015–0017 consolidation/L4-2a/L4-2b steps are recorded in their patch source comments and in this file
 (2026-12-16). The full GPLv3 text is in [`LICENSE`](LICENSE).
 
 ### 2.3 Previous 'GPL read-only' statements
@@ -141,7 +143,7 @@ Before 2026-12-14, project documentation said that GPL projects (Azahar, Citra) 
 and that no GPL code or text was copied. That was true of the independent implementation at the
 time. It is superseded by the project's 2026-12-14 decision: from 0.6.1 the NWM_UDS layer is
 translated/ported from Azahar/Citra under GPL-3.0-or-later with the attribution and modification
-records in this file (extended through the 16-group consolidation, 0015 FRD/L4-1 and 0016 L4-2a
+records in this file (extended through the 17-group stack, 0015 FRD/L4-1, 0016 L4-2a and 0017 L4-2b
 on 2026-12-16), and 3ds2apple itself is GPL-3.0-or-later. Older statements remain in git
 history and in 0.6.0 and earlier release assets; do not apply them to 0.6.1 and later.
 
@@ -152,7 +154,7 @@ For every release from 0.6.1 on:
 - **Corresponding source**: the complete source of the published binaries is this public
   repository, https://github.com/HFYKratos/3ds2apple, at the git tag matching the release, plus
   the GitHub-generated source archive of that tag. The Azahar/Citra-derived local-wireless and
-  related service code (groups 0012–0016 of the 16-group patch stack; formerly 0025–0080) is tracked in the repository like all other source,
+  related service code (groups 0012–0017 of the 17-group patch stack; formerly 0025–0080) is tracked in the repository like all other source,
   and the upstream commit, ported/modified files and modifications are recorded in section 2.
 - **Build instructions** (no credentials or private components are required):
   - `CONTRIBUTING.md` (development and release rules), `scripts/README.md` and the launcher
@@ -161,7 +163,7 @@ For every release from 0.6.1 on:
   - `ios/app/README.md` for the iOS app. The runtime is built by `scripts/build-zakuro-ios.sh` (or
     `scripts/build-linked-ios-lib.sh`), which fetches pinned Zakuro `14e5786` and applies
     `ios/zakuro-ios/patches/*.patch` in order through `scripts/lib/zakuro-patches.sh`;
-    `ios/zakuro-ios/patches/GROUPS.md` lists all 16 groups (0001–0016; 0012–0016 are the Azahar/Citra-derived
+    `ios/zakuro-ios/patches/GROUPS.md` lists all 17 groups (0001–0017; 0012–0017 are the Azahar/Citra-derived
     layers and parity fixes, the former 0025–0080) and their T1 tree hashes; release builds set
     `ZAKURO_STRICT_PATCHES=1` so a patch failure is fatal;
   - `scripts/release/assemble-release.sh` and `scripts/release/verify-release.sh` for the release
@@ -196,7 +198,7 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 
 | Component | Licence | Notes |
 |---|---|---|
-| Azahar Emulator / Citra Emulator Project (NWM_UDS) | GPL-3.0-or-later | Translated/ported since 0.6.1 (groups 0012–0016 of the 16-group stack, the former 0025–0080 layers, including host lifecycle, FRD stubs, L4-1 and L4-2a); attribution and modifications in section 2 |
+| Azahar Emulator / Citra Emulator Project (NWM_UDS) | GPL-3.0-or-later | Translated/ported since 0.6.1 (groups 0012–0017 of the 17-group stack, the former 0025–0080 layers, including host lifecycle, FRD stubs, L4-1, L4-2a and L4-2b); attribution and modifications in section 2 |
 | Zakuro | MIT | HLE runtime and PICA200 renderer patches |
 | 3dsrecomp | MIT (declared in Cargo.toml) | Build tool only; pinned revision; not vendored |
 | MoltenVK 1.4.2 | Apache-2.0 | Unmodified framework; licence text at `licenses/Apache-2.0.txt` and in `THIRD_PARTY.md` |
@@ -223,7 +225,7 @@ to this repository; their licence texts and source links are kept in `licenses/`
   in section 3; no private components are needed.
 - **Modification notices (§5a)**: each ported file states the upstream file, copyright, the fact
   that it was modified and the date; each layer (including the former 0078/0079/0080 and the
-  0015/0016 L4-1/L4-2a steps) records its upstream references and modifications in the patch
+  0015–0017 L4-1/L4-2a/L4-2b steps) records its upstream references and modifications in the patch
   source comments and in section 2 of this file (2026-12-16); this file records the modification
   classes.
 - **No added restrictions (§7)**: no EULA, DRM, anti-circumvention or other restrictions are added.

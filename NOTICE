@@ -37,29 +37,29 @@ translated from Azahar's frd.cpp/frd_u.cpp, "Copyright 2014 Citra Emulator Proje
 "Copyright 2015-2024 Citra Emulator Project / Azahar Emulator Project", whose upstream
 files are GPLv2-or-later and are used here under GPL-3.0-or-later). The port lives in
 the Rust module crates/zakuro-core/src/services/uds_azahar/ and the related service
-code, maintained in the ordered 16-group Zakuro patch stack
-ios/zakuro-ios/patches/0001-…-0016 (see ios/zakuro-ios/patches/GROUPS.md).
+code, maintained in the ordered 17-group Zakuro patch stack
+ios/zakuro-ios/patches/0001-…-0017 (see ios/zakuro-ios/patches/GROUPS.md).
 0001–0009 are the original functional groups; 0010 uds-protocol-foundation (the
 former 0010–0017), 0011 uds-auth-identity-services (former 0018–0024), 0012
 azahar-l1-l3 (former 0025–0028), 0013 azahar-readiness-route (former 0029–0068),
 0014 azahar-clean-route-p1a (former 0069–0078), 0015 frd-l4-1 (former 0079–0080
 plus L4-1 command/FRD semantics and dead-code cleanup) and 0016
-azahar-l4-2a-wire (L4-2a wire alignment and golden pcap fixtures) were consolidated
-on 2026-12-16; the former 80-group sequence remains only in git history (main
+azahar-l4-2a-wire (L4-2a wire alignment and golden pcap fixtures, including removal of the old self-node/node2-normalization experiments) were consolidated
+on 2026-12-16; 0017 azahar-l4-2b-state-lifecycle (L4-2b state convergence, mapped scan, 0x0010 without 0x88B6, Destroy node-info retention) was added on 2026-12-16; the former 80-group sequence remains only in git history (main
 c1fbe44) and the old round evidence. The Azahar/Citra-derived layers are groups
-0012–0016: 0012 carries L1–L3 (wire/beacon/identity, session/auth/EAPoL/NodeMap,
+0012–0017: 0012 carries L1–L3 (wire/beacon/identity, session/auth/EAPoL/NodeMap,
 SecureData/CCMP), 0013 the readiness/route iterations, 0014 the clean handshake
 route and P1a host-lifecycle parity (including the former 0078), 0015 the FRD
 command stubs (former 0079, 0x001C UnscrambleLocalFriendCode and the related
 zero-filled success/unknown-command stubs) plus L4-1 command/FRD semantics and
 cleanup (former 0080), and 0016 the L4-2a wire alignment (Auth 6B, EAPoL NodeInfo
 offset, Logoff slots/client_mac, BeaconData bitmask/CTR, first-beacon 102.4 ms
-schedule, spectator/0x0011 shapes, golden pcap fixtures). The former 0078
+schedule, spectator/0x0011 shapes, golden pcap fixtures), and 0017 the L4-2b state convergence (removed the duplicate UdsState.node_map cache; 0x000F mapped-buffer/event reply; 0x0010 no longer triggers 0x88B6 and updates app-data for the next beacon; Destroy keeps node_info; scan reply shape; fallback cleanup left for L4-3). The former 0078
 host-lifecycle, 0079 FRD and 0080 L4-1 changes were merged on 2026-12-16 (0015
 merged in main 906d211, round tooling f091fef, round 0015 build f96110c7…;
-0016 merged in main 5f55f61). This record covers the patch stack through 0016
-(2026-12-16). L4-2b (group 0017, state-machine convergence/0x000F/0x0010/scan/
-Destroy cleanup) and later layers continue along the 0.6.1 development line; see
+0016 merged in main 5f55f61; 0017 merged in main f369477). This record covers the patch stack through 0017
+(2026-12-16). L4-3 (data plane/CCMP/Deauth and cleanup of the remaining timing
+fallbacks) and later layers continue along the 0.6.1 development line; see
 the commit history and GROUPS.md, and the corresponding records are updated here
 and in THIRD_PARTY_LICENSES.md as they land. Every ported file keeps its SPDX
 identifier (GPL-3.0-or-later), upstream copyright notice and modification notice;
@@ -145,7 +145,7 @@ GitHub-generated source archive of that tag. Build instructions are in
 CONTRIBUTING.md, scripts/README.md, ios/app/README.md and the launcher READMEs; no
 signing credentials or private components are required to build (the iOS app is
 signed by the user with their own Apple ID). The Azahar/Citra-derived local-wireless
-and related service code (groups 0012–0016 of the 16-group patch stack; the former
+and related service code (groups 0012–0017 of the 17-group patch stack; the former
 0025–0080 layers) is tracked in this repository like the rest of the source, and the
 exact upstream commit, ported/modified files, patch/fixture hashes and
 modifications are recorded in THIRD_PARTY_LICENSES.md.
