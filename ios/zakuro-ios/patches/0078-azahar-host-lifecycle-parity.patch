@@ -1,0 +1,736 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index f40299a..16a8293 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -873,6 +873,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+         // GetNodeInformation(node)
+         0x000D => {
+             let node_id = word(system, 1) as u16;
++            // 0078: Azahar/firmware empty slot has id 0; GetNodeInformation(0) succeeds with zeros.
++            // (Requesting a non-zero id that is not joined still returns NotFound.)
++            if node_id == 0 {
++                buffer.reply(&mut system.memory, command, &[0u32; 10]);
++                return true;
++            }
+             match system.services.uds.peers.iter().find(|peer| peer.node_id == node_id) {
+                 Some(peer) => {
+                     let node = node_bytes(peer);
+@@ -911,40 +917,23 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                         eprintln!("[uds-trace] set appdata ignored reason=stale-host-reuse");
+                     }
+                 } else {
+-                    if uds.status.status == HOST && !uds.real_guest {
+-                        // 0061: keep Begin appdata in network/azahar for the pre-Set beacon;
+-                        // save Set appdata for READY flush (0054-like hall appearance).
+-                        uds.last_host_appdata = data.clone();
+-                        uds.network_ready = false;
+-                        if trace_enabled() {
+-                            eprintln!("[uds-trace] host appdata deferred at READY (Begin appdata kept for pre-Set beacon) last_len={size}");
+-                        }
+-                        drop(uds);
+-                        return true;
+-                    }
+                     uds.network[0x3F] = size as u8;
+                     uds.network[0x40..0x40 + size].copy_from_slice(&data);
+                     uds.azahar.network.set_application_data(&data);
+                     if uds.status.status == HOST {
+                         uds.last_host_appdata = data.clone();
+-                        // 0058: before real guest joins, store host game appdata but do NOT emit
+-                        // the post-Set beacon/0x88B6 yet; A must scan a pre-Set-looking hall so its
+-                        // first 52 carries the initial (1) counter. Flush at guest-joined READY.
+-                        if !uds.real_guest {
+-                            uds.network_ready = false;
+-                            if trace_enabled() {
+-                                eprintln!("[uds-trace] host appdata deferred until guest READY (pre-Set beacon for A scan)");
+-                            }
+-                            drop(uds);
+-                            return true;
+-                        }
++                        // 0078 (P1a, Azahar parity): SetApplicationData applies immediately, also
++                        // pre-guest: the next beacon (102.4ms) carries the new appdata and the full
++                        // node-slot table. No deferral until guest READY (0061/0058 removed).
+                         let first = !uds.network_ready;
+                         uds.network_ready = true;
+                         let guest_macs: Vec<Mac> = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
++                        let had_guests = !guest_macs.is_empty();
++                        let guest_count = guest_macs.len();
+                         let channel = uds.azahar.channel;
+                         let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
+                         frame.extend_from_slice(&uds.network);
+-                        let beacon = if first { Some(uds.azahar.beacon_packet()) } else { None };
++                        let beacon = if first && !guest_macs.is_empty() { Some(uds.azahar.beacon_packet()) } else { None };
+                         let beacon_len = beacon.as_ref().map_or(0, |b| b.data.len());
+                         drop(uds);
+                         if let Some(beacon) = beacon {
+@@ -954,8 +943,14 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                             send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
+                         }
+                         if trace_enabled() {
+-                            eprintln!("[uds-trace] host network ready appdata_len={size} beacon_len={beacon_len}");
+-                            eprintln!("[uds-trace] host appdata synced len={size} guests={}", 1);
++                            if beacon_len > 0 {
++                                eprintln!("[uds-trace] host network ready appdata_len={size} beacon_len={beacon_len}");
++                            }
++                            if had_guests {
++                                eprintln!("[uds-trace] host appdata synced len={size} guests={guest_count}");
++                            } else {
++                                eprintln!("[uds-trace] host appdata applied pre-guest len={size} network_ready=true beacon_next=full");
++                            }
+                         }
+                     }
+                 }
+@@ -1440,63 +1435,35 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         return;
+     }
+     if is_ready_frame(&packet) {
+-        if system.services.uds.status.status == HOST && system.services.uds.defer_host_ready {
+-            system.services.uds.defer_host_ready = false;
+-            // 0051: guest-joined is signaled once at guest READY, after A connect success and
+-            // association/EAPoL complete. Signaling at Auth (0050) made host EjectClient 17ms
+-            // later; no signal (0048) left host with the placeholder identity and 48.
+-            if trace_enabled() {
+-                let uds = &system.services.uds;
+-                eprintln!(
+-                    "[uds-trace] host ready guest-joined status peers={} node_map=0x{:04X} reason=guest-ready",
+-                    uds.peers.len(), uds.node_map.bitmask()
+-                );
+-            }
+-            {
+-                let uds = &mut system.services.uds;
+-                uds.azahar.map.insert(from, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: true, spec: false });
+-                uds.azahar.status.bitmask |= 0b10;
+-                uds.azahar.status.changed |= 0b10;
+-                uds.azahar.status.total = 2;
+-                let peers = uds.peers.clone();
+-                uds.node_map = NodeMap::from_peers(&peers);
+-                uds.status.bitmask |= 0b10;
+-                uds.status.changed |= 0b10;
+-                if trace_enabled() {
+-                    eprintln!("[uds-trace] guest-joined node_map 0x0001->0x0003 changed=0x0002 (same node2 identity)");
+-                }
++        // 0078 (P1a, Azahar parity): the host game already started at Begin; READY is only our
++        // HLE-only post-Set sync (0x88B6 network/appdata + beacon to the joined guest) and must
++        // NOT signal another host status event (0037/0038: a second status makes the host close).
++        if system.services.uds.status.status == HOST {
++            let uds = &mut system.services.uds;
++            let app = uds.last_host_appdata.clone();
++            if !app.is_empty() && uds.network.len() >= 0x40 + app.len() {
++                uds.network[0x3F] = app.len() as u8;
++                uds.network[0x40..0x40 + app.len()].copy_from_slice(&app);
++                uds.azahar.network.set_application_data(&app);
++            }
++            let mut targets: Vec<Mac> = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
++            if !targets.contains(&from) {
++                targets.push(from);
++            }
++            let channel = uds.azahar.channel;
++            let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
++            frame.extend_from_slice(&uds.network);
++            let beacon = uds.azahar.beacon_packet();
++            let beacon_len = beacon.data.len();
++            let network_ready = uds.network_ready;
++            drop(uds);
++            send_air(system, beacon);
++            for mac in &targets {
++                send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], *mac, channel));
+             }
+-            // 0072: flush post-Set appdata/0x88B6 before signal/first 176 so A has post-Set state before 112.
+-            // 0061: now that real guest is joined, apply the deferred Set appdata and flush
+-            // post-Set beacon/0x88B6.
+-            {
+-                let uds = &mut system.services.uds;
+-                let app = uds.last_host_appdata.clone();
+-                if !app.is_empty() && uds.network.len() >= 0x40 + app.len() {
+-                    uds.network[0x3F] = app.len() as u8;
+-                    uds.network[0x40..0x40 + app.len()].copy_from_slice(&app);
+-                    uds.azahar.network.set_application_data(&app);
+-                }
+-                let first = !uds.network_ready;
+-                uds.network_ready = true;
+-                let guest_macs: Vec<Mac> = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
+-                let channel = uds.azahar.channel;
+-                let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
+-                frame.extend_from_slice(&uds.network);
+-                let beacon = if first { Some(uds.azahar.beacon_packet()) } else { None };
+-                let beacon_len = beacon.as_ref().map_or(0, |b| b.data.len());
+-                drop(uds);
+-                if let Some(beacon) = beacon {
+-                    send_air(system, beacon);
+-                }
+-                for mac in guest_macs {
+-                    send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
+-                }
+-                if trace_enabled() {
+-                    eprintln!("[uds-trace] host post-set flush beacon_len={beacon_len} guests={}", 1);
+-                }
++            if trace_enabled() {
++                eprintln!("[uds-trace] host ready sync post-Set network network_ready={network_ready} beacon_len={beacon_len} targets={}", targets.len());
+             }
+-            signal_status(system);
+         }
+         return;
+     }
+@@ -1527,42 +1494,16 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if packet.kind == AzPacketType::Authentication
+         && az_auth_seq(&packet.data) == Some(AzAuthSeq::Seq1)
+         && system.services.uds.status.status == HOST
+-        && system.services.uds.azahar.status.total == 1
+-        && !system.services.uds.azahar.map.get(&from).is_some()
++        && !system.services.uds.real_guest
+     {
+-        // 0068: 0054 route - add real node2; READY first status starts host join.
++        // 0078 (P1a, Azahar parity): Authentication only records the guest in node_map and
++        // answers Auth SEQ2 + AssociationResponse (session.handle_packet below). The host game
++        // is not signaled yet and node_info/status stay host-only until EAPoL Start adds node2
++        // and signals connection_status_event once (Azahar HandleAuthenticationFrame vs
++        // HandleEAPoLPacket). real_guest only enables host burst/README sync paths here.
+         system.services.uds.real_guest = true;
+-        let mut node = if packet.data.len() >= 6 + 0x28 {
+-            AzNodeInfo::from_raw(&packet.data[6..6 + 0x28])
+-        } else {
+-            placeholder_node(&system.services.uds.node)
+-        };
+-        node.network_node_id = 2;
+-        // 0062: normalize high node-id bits of friend seed to node2 so Begin placeholder
+-        // (node2) and real guest (may be node3, e.g. 0x00000300004B5A03) present the same
+-        // node2 identity to host game; A's real room node id stays on air/room.
+-        let low = node.friend_code_seed & 0xFFFF_FFFF;
+-        node.friend_code_seed = (2u64 << 40) | low;
+-        let session = &mut system.services.uds.azahar;
+-        if session.nodes.len() < 2 { session.nodes.resize(2, AzNodeInfo::default()); }
+-        session.nodes[1] = node;
+-        session.map.insert(from, crate::services::uds_azahar::identity::NodeMapEntry { node_id: 2, connected: false, spec: false });
+-        // Keep node2 reserved for EAPoL node assignment (prevents node3/total3); host-visible
+-        // node_map is overridden to host-only below until READY guest-joined.
+-        session.status.bitmask |= 0b10;
+-        session.status.changed |= 0b10;
+-        session.status.total = 2;
+-        session.status.nodes[1] = 2;
+-        session.network.set_total_nodes(2);
+-        sync_azahar(system);
+-        {
+-            let uds = &mut system.services.uds;
+-            let host_peer = uds.peers[0].clone();
+-            uds.node_map = NodeMap::from_peers(&[host_peer]);
+-        }
+-        system.services.uds.defer_host_ready = true;
+         if trace_enabled() {
+-            eprintln!("[uds-trace] auth node2 guest-joined real_guest={} waiting_ready_for_status", mac_text(&from));
++            eprintln!("[uds-trace] host auth guest={} real_guest=true (Azahar: node_map only, node2/status event at EAPoL)", mac_text(&from));
+         }
+     }
+     if packet.kind == AzPacketType::Data && packet.data.len() >= 8 {
+@@ -1593,16 +1534,16 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         finish_azahar_join(system);
+     } else if events.status {
+         sync_azahar(system);
+-        if system.services.uds.defer_host_ready {
+-            // 0038: warm-up first status already started the host game; suppress
+-            // EAPoL/READY-time status signals so the host does not close when the
+-            // placeholder is replaced by the real guest.
+-            if trace_enabled() {
+-                eprintln!("[uds-trace] status suppressed reason=warmup-running");
+-            }
+-        } else {
+-            signal_status(system);
++        // 0078 (P1a, Azahar parity): guest EAPoL Start adds node2 and signals one status event;
++        // the host game (started at Begin) sees node2 and sends its c2 176.
++        if trace_enabled() && system.services.uds.status.status == HOST {
++            let uds = &system.services.uds;
++            eprintln!(
++                "[uds-trace] host eapol guest-joined status peers={} total={} changed=0x{:04X} bitmask=0x{:04X} node_map=0x{:04X} reason=eapol-node2",
++                uds.peers.len(), uds.status.total, uds.status.changed, uds.status.bitmask, uds.node_map.bitmask()
++            );
+         }
++        signal_status(system);
+     }
+ }
+ 
+@@ -1637,6 +1578,8 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     uds.fast_112_sent = false;
+     uds.real_guest = false;
+     uds.pre_guest_176_sent = false;
++    uds.defer_host_ready = false;
++    uds.host_defer_until = 0;
+     let az_node = AzNodeInfo::from_raw(&uds.node);
+     uds.azahar.initialize(az_node);
+     event
+@@ -1716,14 +1659,13 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.stale_host_appdata = reuse_appdata;
+     uds.network_ready = false; // 0039: pre-Set beacon visible; post-Set beacon/0x88B6 when game Set runs
+     uds.pending_host_40 = None;
+-    // Defer the host-ready/status signal until the first guest reaches EAPoL
+-    // (or the grace timeout): the host game then starts with peers=2, so it
+-    // does not arm its ~0.2s alone-close timer before the guest's app handshake.
+-    uds.defer_host_ready = true;
+-    uds.host_defer_until = tick + nanos_to_ticks(HOST_READY_GRACE_NANOS);
+-    if trace_enabled() {
+-        eprintln!("[uds-trace] host ready deferred pending_guest peers={} until={}", uds.peers.len(), uds.host_defer_until);
+-    }
++    // 0078 (P1a, Azahar parity): no defer; the single host-ready connection_status_event is
++    // signaled right after BeginHostingNetwork (see below), so the host game starts hosting
++    // while alone and runs GetConnectionStatus/GetNodeInformation/SetApplicationData/SendTo.
++    uds.defer_host_ready = false;
++    uds.host_defer_until = 0;
++    uds.real_guest = false;
++    uds.pre_guest_176_sent = false;
+     if !reuse_appdata {
+         let size = uds.network.get(0x3F).copied().unwrap_or(0).min(APPLICATION_DATA as u8) as usize;
+         uds.last_host_appdata = uds.network.get(0x40..0x40 + size).unwrap_or(&[]).to_vec();
+@@ -1734,19 +1676,25 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     for packet in az_packets {
+         send_air(system, packet);
+     }
+-    // 0068: 0054 route - no placeholder at Begin, no Begin status; host waits (~4s),
+-    // 1-node pre-Set Begin-appdata beacon lets A list/join; real node2 appears at Auth/READY.
++    // 0078 (P1a, Azahar parity): node_info/beacon carry all max_nodes slots from Begin (429B),
++    // no pre-Set 1-node beacon. Signal host-ready once now; real node2 is added + signaled at
++    // guest EAPoL Start (session handle_eapol), not at Begin/Auth.
+     sync_azahar(system);
+-    {
+-        // 0057: keep node2 identity/GetNodeInfo visible for keep-alive, but node_map bit stays host-only until READY.
+-        let uds = &mut system.services.uds;
+-        let host_peer = uds.peers[0].clone();
+-        uds.node_map = NodeMap::from_peers(&[host_peer]);
+-    }
+-    system.services.uds.defer_host_ready = true;
++    signal_status(system);
+     if trace_enabled() {
+         let uds = &system.services.uds;
+-        eprintln!("[uds-trace] host begin waiting_guest_ready (no placeholder, no begin status)");
++        eprintln!(
++            "[uds-trace] host begin signaled host-ready once (Azahar parity) state={} reason={} node={} total={} max={} bitmask=0x{:04X} changed=0x{:04X} peers={} node_slots={}",
++            uds.status.status,
++            uds.status.reason,
++            uds.status.node_id,
++            uds.status.total,
++            uds.status.max,
++            uds.status.bitmask,
++            uds.status.changed,
++            uds.peers.len(),
++            uds.azahar.nodes.len()
++        );
+         eprintln!(
+             "[uds-trace] host begin reason=game-0x001d network=0x{:08X} channel={} max={} passphrase_len={} peers={} room_open=true",
+             uds.network_id(),
+@@ -1762,15 +1710,15 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+         eprintln!("[uds-trace] auth stage=hosting network=0x{:08X} node_map=0x{:04X}", uds.network_id(), uds.node_map.bitmask());
+     }
+     log::debug!("uds: hosting network {network_id:08X} for up to {max}");
+-    // 0035: replay queued early Auth so a guest that clicked while B was creating
+-    // still completes its handshake (appdata sync follows). READY gates host-ready.
++    // 0035: replay queued early Auth so a guest that clicked while the host was creating
++    // still completes its handshake. The host game is already running (host-ready signaled above).
+     let now = system.cpu.cycles;
+     let wait = nanos_to_ticks(JOIN_NANOS);
+     let pending: Vec<(Mac, AzWifiPacket)> = system.services.uds.pending_air.drain(..).filter(|(_, _, at)| now.saturating_sub(*at) <= wait).map(|(from, packet, _)| (from, packet)).collect();
+     for (from, packet) in pending {
+         handle_air(system, from, packet);
+     }
+-    // 0039: host game starts on real guest Auth (warm-up signal), not at Begin.
++    // 0078: host game is already running from Begin; pending Auth was replayed above.
+     0
+ }
+ 
+@@ -1975,21 +1923,24 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+             game_payload[20..28].fill(0);
+         }
+     }
+-    // 0050: pre-guest filtering: allow only first pre-guest 176; drop loop copies and
+-    // pre-guest 48 broadcasts. Once real guest Auth arrives, all host app traffic passes.
+-    let drop_pre_guest = {
+-        let uds = &mut system.services.uds;
+-        if uds.status.status == HOST && uds.defer_host_ready {
+-            // 0059: while guest is not READY/flushed, drop all pre-guest 176 (no pre-guest
+-            // 176 reaches A) and pre-guest 48 broadcasts; post-READY 176 flows normally.
+-            game_payload.len() == 176 || (game_payload.len() == 48 && destination == BROADCAST_NODE)
+-        } else { false }
+-    };
+-    if drop_pre_guest {
+-        if trace_enabled() {
+-            eprintln!("[uds-trace] host pre-guest tx suppressed len={} (loop/48 broadcast)", game_payload.len());
++    // 0078 (P1a, Azahar parity): allow the host game's pre-guest traffic:
++    // - its initial 176(c1) is sent once while alone (Azahar hall creation sends one 176 c1);
++    // - later pre-guest 176s / 48 broadcasts are swallowed (Azahar host-alone pcap has only the
++    //   initial 176 and 429B beacons; no pre-guest 48 to pollute a joining guest).
++    // Once a guest Auth arrives (real_guest), all host app traffic passes.
++    if system.services.uds.status.status == HOST && !system.services.uds.real_guest {
++        let first_176 = game_payload.len() == 176 && !system.services.uds.pre_guest_176_sent;
++        if first_176 {
++            system.services.uds.pre_guest_176_sent = true;
++            if trace_enabled() {
++                eprintln!("[uds-trace] host pre-guest initial 176 allowed count=1 (Azahar hall creation)");
++            }
++        } else if game_payload.len() == 176 || (game_payload.len() == 48 && destination == BROADCAST_NODE) {
++            if trace_enabled() {
++                eprintln!("[uds-trace] host pre-guest tx suppressed len={} (before guest Auth)", game_payload.len());
++            }
++            return 0;
+         }
+-        return 0;
+     }
+     trace_payload("game tx", &game_payload);
+     // 0073: Azahar-parity guest sends exactly one 52 join request per ConnectNetwork2.
+@@ -2241,9 +2192,9 @@ pub fn tick(system: &mut System) {
+         let period = nanos_to_ticks(BEACON_NANOS);
+         uds.next_beacon = Some(at + period * ((now - at) / period + 1));
+         let channel = uds.network[6];
+-        // 0064/0063: pre-Set beacon uses Begin appdata but only host node (1-node) until
+-        // READY flush (network_ready) switches to the normal real-node beacon.
+-        let packet = if uds.network_ready { uds.azahar.beacon_packet() } else { uds.azahar.beacon_packet_pre_set() };
++        // 0078 (P1a, Azahar parity): beacons always carry the full max_nodes slot table (429B)
++        // and the current appdata; SetApplicationData updates them at the next interval.
++        let packet = uds.azahar.beacon_packet();
+         let frame = packet.data.clone();
+         trace_beacon_fields(&uds.network, &uds.peers, &frame);
+         if trace_enabled() {
+@@ -2318,12 +2269,6 @@ pub fn tick(system: &mut System) {
+     }
+     let wait = nanos_to_ticks(JOIN_NANOS);
+     system.services.uds.pending_air.retain(|(_, _, at)| now.saturating_sub(*at) <= wait);
+-    if system.services.uds.defer_host_ready && now >= system.services.uds.host_defer_until {
+-        system.services.uds.defer_host_ready = false;
+-        if trace_enabled() {
+-            eprintln!("[uds-trace] host ready defer-timeout (no second status; warm-up already sent)");
+-        }
+-    }
+ }
+ 
+ /// what a console sent this one
+@@ -2512,13 +2457,22 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+             );
+         }
+         if !system.services.uds.connected() {
+-            // 0058: do not deliver the pre-guest 176 to the guest before it connects;
+-            // only the post-guest/READY 176 should reach A (so A first 52 counter stays 1).
+-            if system.services.uds.host == Some(from) {
++            // 0078 (P1a, Azahar parity): an unconnected guest ignores pre-Set 176s (count<2;
++            // Azahar guest isn't listening yet), while a genuine network-ready c2 176 that
++            // arrives during CONNECTING is queued and replayed at connect success.
++            if system.services.uds.status.status != HOST {
+                 if let Some((_, gp)) = secure_decode(&payload) {
+-                    if gp.len() == 176 {
++                    if gp.len() == 176 && !host_network_ready_176(&gp) {
+                         if trace_enabled() {
+-                            eprintln!("[uds-trace] drop pre-guest 176 for unconnected guest (will deliver post-guest 176)");
++                            eprintln!("[uds-trace] drop pre-Set 176 for unconnected guest count={}", guest_176_count(&gp));
++                        }
++                        return;
++                    }
++                    if gp.len() == 176 && system.services.uds.host == Some(from) {
++                        if system.services.uds.initialized {
++                            queue_pending_data(system, from, network_id, channel, node, to, payload);
++                        } else if trace_enabled() {
++                            eprintln!("[uds-trace] drop c2 176 for uninitialized guest");
+                         }
+                         return;
+                     }
+@@ -2601,7 +2555,12 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+                 }
+                 return;
+             } else if host_network_ready_176(&game_payload) {
++                let first_native = !uds.guest_first_176_seen;
+                 uds.guest_real_c2_seen = true;
++                // 0078 (P1a): in the Azahar host order the guest's very first 176 is a real c2
++                // (the host's pre-guest c1 was never delivered); mark it seen so the native
++                // c2 path is treated as the first 176 without any synthetic rewrite/counter change.
++                uds.guest_first_176_seen = true;
+                 uds.guest_join_flush_at = 0;
+                 uds.guest_flush_join_now = false;
+                 let withheld = uds.guest_held_176.len();
+@@ -2614,6 +2573,9 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+                     eprintln!(
+                         "[uds-trace] guest network-ready 176 count={count} delivered; guest withheld pre-Set 176 count={withheld}; guest held join response flushed count={held_join_count}"
+                     );
++                    if first_native {
++                        eprintln!("[uds-trace] guest first 176 is native network-ready c2 count={count} (no rewrite; first 52 stays counter=2)");
++                    }
+                 }
+                 pending_held_join = held_join;
+             } else if !uds.guest_first_176_seen {
+@@ -3095,8 +3057,8 @@ mod tests {
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host_set_appdata(&mut host, &host_buffer, 0x5A);
+-        assert!(host.services.uds.defer_host_ready);
+-        assert_eq!(host.services.uds.status_events, 0, "0068: no Begin status (host waits ~4s)");
++        assert!(!host.services.uds.defer_host_ready, "0078 (P1a): host-ready signaled at Begin");
++        assert_eq!(host.services.uds.status_events, 1, "0078 (P1a): one Begin host-ready status event");
+ 
+         // fresh guest clicks the current hall after BeginHosting
+         network[0..6].copy_from_slice(&host_mac);
+@@ -3104,7 +3066,8 @@ mod tests {
+         client.memory.write_bytes(0x0800_0200, b"password");
+         request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+         settle(&mut [&mut host, &mut client]);
+-        assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
++        assert!(!host.services.uds.defer_host_ready);
++        assert!(host.services.uds.status_events >= 2, "Begin host-ready plus EAPoL node2 event");
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.status.total, 2);
+         assert_eq!(client.services.uds.status.status, CLIENT);
+@@ -3404,9 +3367,11 @@ mod tests {
+         assert_eq!(&data, b"early");
+     }
+ 
+-    /// BeginHosting must signal a host-ready status event even when no guest is present
++    /// 0078 (P1a): Begin signals exactly one host-ready status event and accepts the host game's
++    /// pre-guest commands; SetApplicationData applies immediately (429B full-slot beacon); the
++    /// initial 176(c1) is allowed once; with no guest the HLE keeps hosting (no auto Unbind/Shutdown).
+     #[test]
+-    fn host_begin_signals_host_ready_even_alone() {
++    fn p1a_host_begin_ready_once_preguest_commands_and_stays_alone() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         initialize(&mut host, &host_buffer, 'H');
+@@ -3417,14 +3382,206 @@ mod tests {
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        host_set_appdata(&mut host, &host_buffer, 0x5A);
+         assert_eq!(host.services.uds.status.status, HOST);
+-        assert_eq!(host.services.uds.peers.len(), 1, "0068: no placeholder at Begin");
+-        assert!(host.services.uds.defer_host_ready, "host-ready deferred until guest READY/grace");
+-        assert_eq!(host.services.uds.status_events, 0, "0068: no Begin status (host waits ~4s)");
++        assert!(!host.services.uds.defer_host_ready, "P1a: host-ready at Begin, no defer");
++        assert_eq!(host.services.uds.status_events, 1, "P1a: exactly one Begin host-ready event");
++        assert_eq!(host.services.uds.status.total, 1);
++        assert_eq!(host.services.uds.status.bitmask, 0b0001);
++        assert_eq!(host.services.uds.status.changed, 0b0001, "Begin changed_nodes=1");
++        assert_eq!(host.services.uds.status.max, 4);
++        assert_eq!(host.services.uds.peers.len(), 1, "no placeholder; host alone");
++        assert_eq!(host.services.uds.azahar.nodes.len(), 4, "Azahar node_info has max_nodes slots from Begin");
++        assert_eq!(host.services.uds.azahar.beacon_packet().data.len(), 229, "0078: full 4-slot beacon from Begin (zero Begin appdata in this test; 429 once 200B Set appdata applies)");
++
++        // host game runs right after the Begin event: GetConnectionStatus sees Host/Established/node1/changed1
++        assert_eq!(request(&mut host, &host_buffer, &[0x000B_0000]), 0);
++        assert_eq!(host_buffer.get(&mut host.memory, 2), HOST, "GetConnectionStatus status=Host");
++        assert_eq!(host_buffer.get(&mut host.memory, 3), ESTABLISHED, "status_change_reason=ConnectionEstablished");
++        let packed = host_buffer.get(&mut host.memory, 13);
++        assert_eq!(packed & 0xFF, 1, "total_nodes=1");
++        assert_eq!((packed >> 8) & 0xFF, 4, "max_nodes=4");
++        assert_eq!((packed >> 16) & 0xFFFF, 0b0001, "node_bitmask=1");
++        assert_eq!(host.services.uds.status.changed, 0, "GetConnectionStatus clears changed_nodes");
++
++        // GetNodeInformation: id 0 succeeds with zeros (empty slot), host node 1 has the title NodeInfo, absent node 2 is NotFound
++        assert_eq!(request(&mut host, &host_buffer, &[0x000D_0040, 0]), 0);
++        for i in 0..10 { assert_eq!(host_buffer.get(&mut host.memory, 2 + i), 0, "GetNodeInformation(0) zeros"); }
++        assert_eq!(request(&mut host, &host_buffer, &[0x000D_0040, 1]), 0);
++        let node1: Vec<u8> = (0..10).flat_map(|i| host_buffer.get(&mut host.memory, 2 + i).to_le_bytes()).collect();
++        assert_eq!(u64::from_le_bytes(node1[0..8].try_into().unwrap()), 0x1234_5678);
++        assert_eq!(u16::from_le_bytes([node1[8], node1[9]]), 'H' as u16);
++        assert_eq!(u16::from_le_bytes([node1[0x20], node1[0x21]]), 1);
++        assert_ne!(request(&mut host, &host_buffer, &[0x000D_0040, 2]), 0, "absent node2 is NotFound (Azahar)");
++
++        // SetApplicationData applies immediately pre-guest: network/azahar updated, full-slot beacon stays 429B
++        let app = vec![0x5Au8; 200];
++        host.memory.write_bytes(0x0800_0900, &app);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0042, 200, Descriptor::static_buffer(200, 0), 0x0800_0900]), 0);
++        assert!(host.services.uds.network_ready, "P1a: SetApplicationData applies immediately pre-guest");
++        assert_eq!(host.services.uds.network[0x3F], 200);
++        assert_eq!(&host.services.uds.network[0x40..0x40 + 200], &app[..]);
++        assert_eq!(host.services.uds.azahar.network.application_data(), &app[..]);
++        assert_eq!(host.services.uds.azahar.beacon_packet().data.len(), 429);
++
++        // host game sends its initial pre-guest 176(c1): allowed once; later pre-guest 176s are swallowed
++        let c1 = host_176(1);
++        host_send_176(&mut host, &host_buffer, 0x0800_0A00, &c1);
++        assert!(host.services.uds.pre_guest_176_sent, "initial pre-guest 176 allowed");
++        host_send_176(&mut host, &host_buffer, 0x0800_0A40, &c1);
++        assert!(host.services.uds.pre_guest_176_sent);
++
++        // no guest: the HLE schedules no Unbind/Shutdown and stays Host (monitor 10s of ticks)
++        let events_before = host.services.uds.status_events;
++        for _ in 0..100 {
++            host.cpu.cycles += nanos_to_ticks(100_000_000);
++            tick(&mut host);
++        }
++        assert_eq!(host.services.uds.status.status, HOST, "host-alone stays Host");
++        assert_eq!(host.services.uds.peers.len(), 1);
++        assert_eq!(host.services.uds.status_events, events_before, "no spurious status events while alone");
++        assert!(!host.services.uds.defer_host_ready);
++        assert!(host.services.uds.joining.is_none());
+         drop(second);
+     }
+ 
++    /// 0078 (P1a): the full Azahar-order handshake. Host starts at Begin, sends one pre-guest
++    /// 176(c1); the guest drops that stale c1, connects immediately at EAPoL; host EAPoL event
++    /// adds node2 and lets the host game send a real c2 176; the guest's first 176 is that c2
++    /// (no rewrite), first 52 stays counter=2; host 40/112 are delivered directly; guest 40+268
++    /// and host 40+268 follow, with duplicate 176 suppressed and no hold/fallback.
++    #[test]
++    fn p1a_guest_native_first_c2_52_40_268_flow() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        initialize(&mut client, &client_buffer, 'C');
++        assert_eq!(request(&mut host, &host_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
++        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
++        let host_mac = host.room.as_ref().unwrap().mac();
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        let app = vec![0x5Au8; 200];
++        host.memory.write_bytes(0x0800_0900, &app);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0042, 200, Descriptor::static_buffer(200, 0), 0x0800_0900]), 0);
++        assert_eq!(host.services.uds.status_events, 1, "Begin host-ready once");
++        // host game calls GetStatus after Begin (clears changed_nodes)
++        assert_eq!(request(&mut host, &host_buffer, &[0x000B_0000]), 0);
++        assert_eq!(host.services.uds.status.changed, 0);
++
++        let pull = |system: &mut System, buffer: &CommandBuffer| {
++            assert_eq!(request(system, buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
++            let (size, from) = (buffer.get(&mut system.memory, 2), buffer.get(&mut system.memory, 3));
++            let mut data = vec![0u8; size as usize];
++            system.memory.read_bytes(0x0800_3000, &mut data);
++            (data, from)
++        };
++        let queue_len = |system: &mut System| system.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>();
++
++        // host sends its single pre-guest 176(c1) while alone; the unconnected guest drops it as pre-Set
++        host_send_176(&mut host, &host_buffer, 0x0800_0A00, &host_176(1));
++        assert!(host.services.uds.pre_guest_176_sent);
++        settle(&mut [&mut host, &mut client]);
++        assert!(client.services.uds.pending_data.is_empty(), "stale pre-guest c1 not queued for guest");
++        assert!(!client.services.uds.guest_first_176_seen);
++        assert_eq!(queue_len(&mut client), 0);
++
++        // guest connects: Auth -> EAPoL Start adds node2 + NodeMap/Logoff + one status event; ConnectNetwork2 succeeds immediately
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 immediate at EAPoL");
++        assert_eq!(host.services.uds.status.status, HOST);
++        assert_eq!(host.services.uds.status.total, 2, "EAPoL adds real node2");
++        assert_eq!(host.services.uds.status.bitmask, 0b0011);
++        assert_eq!(host.services.uds.status.changed, 0b0010, "EAPoL changed_nodes bit2 only");
++        assert_eq!(host.services.uds.peers.len(), 2);
++        assert_eq!(host.services.uds.node_map.bitmask(), 0b0011);
++        assert_eq!(host.services.uds.status_events, 2, "Begin + one EAPoL event (READY adds none)");
++        assert!(host.services.uds.real_guest);
++        assert!(!client.services.uds.guest_first_176_seen, "no host c2 yet");
++        assert_eq!(queue_len(&mut client), 0);
++        assert_eq!(host.services.uds.azahar.nodes.len(), 4);
++        assert_eq!(host.services.uds.azahar.nodes[1].network_node_id, 2);
++
++        // host game sees the EAPoL event: GetStatus/GetNodeInformation(2), then sends c2 176
++        assert_eq!(request(&mut host, &host_buffer, &[0x000B_0000]), 0);
++        assert_eq!(host.services.uds.status.changed, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x000D_0040, 2]), 0);
++        let node2: Vec<u8> = (0..10).flat_map(|i| host_buffer.get(&mut host.memory, 2 + i).to_le_bytes()).collect();
++        assert_eq!(u16::from_le_bytes([node2[0x20], node2[0x21]]), 2);
++        assert_eq!(u64::from_le_bytes(node2[0..8].try_into().unwrap()) >> 40, 2, "node2 friend high bits normalized");
++        assert_eq!(u16::from_le_bytes([node2[8], node2[9]]), 'C' as u16);
++        let c2 = host_176(2);
++        host_send_176(&mut host, &host_buffer, 0x0800_0B00, &c2);
++        settle(&mut [&mut host, &mut client]);
++
++        // guest first 176 is the real c2: delivered as-is (token/f8), no rewrite, no counter change, no hold
++        assert!(client.services.uds.guest_first_176_seen);
++        assert!(!client.services.uds.guest_first_176_rewritten, "native c2 must not be rewritten");
++        assert!(client.services.uds.guest_real_c2_seen);
++        assert!(client.services.uds.guest_network_ready_176);
++        assert!(client.services.uds.guest_held_join.is_empty());
++        assert_eq!(queue_len(&mut client), 1);
++        let (got_c2, from1) = pull(&mut client, &client_buffer);
++        assert_eq!(from1, 1);
++        assert_eq!(got_c2, c2, "guest receives real c2 unmodified (count=2, token, f8)");
++        assert_eq!(u32::from_le_bytes(got_c2[44..48].try_into().unwrap()), 2);
++
++        // guest first 52 is counter=2 and is forwarded unchanged (no synthetic counter rewrite)
++        let mut guest52 = vec![0u8; 52];
++        guest52[0..4].copy_from_slice(&0x32AB_9864u32.to_be_bytes());
++        guest52[4..8].copy_from_slice(&[1, 1, 0, 0]);
++        guest52[12..16].copy_from_slice(&[0x08, 0xFD, 0x00, 0x14]);
++        guest52[44..48].copy_from_slice(&2u32.to_le_bytes());
++        client.memory.write_bytes(0x0800_0C00, &guest52);
++        assert_eq!(request(&mut client, &client_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 52, 0, Descriptor::static_buffer(52, 0), 0x0800_0C00]), 0);
++        assert_eq!(client.services.uds.guest_52_forwarded, 1);
++        settle(&mut [&mut host, &mut client]);
++        let (host_52, from_guest) = pull(&mut host, &host_buffer);
++        assert_eq!(from_guest, 2);
++        assert_eq!(host_52, guest52, "host receives first 52 counter=2 unchanged");
++        assert_eq!(u32::from_le_bytes(host_52[44..48].try_into().unwrap()), 2);
++
++        // host returns 40/112 burst; guest is post-Set (real c2 seen) so both are delivered directly
++        let join40 = vec![0x40u8; 40];
++        let join112 = vec![0x70u8; 112];
++        host_send_data(&mut host, &host_buffer, 2, 1, 0x0800_0D00, &join40);
++        host_send_data(&mut host, &host_buffer, 2, 1, 0x0800_0D40, &join112);
++        settle(&mut [&mut host, &mut client]);
++        assert!(client.services.uds.guest_held_join.is_empty(), "native post-Set: 40/112 not held");
++        assert_eq!(queue_len(&mut client), 2);
++        assert_eq!(pull(&mut client, &client_buffer).0, join40);
++        assert_eq!(pull(&mut client, &client_buffer).0, join112);
++
++        // guest answers 40+268; host receives both (post-Set hall handshake)
++        let guest40 = vec![0x41u8; 40];
++        let guest268 = vec![0x88u8; 268];
++        client.memory.write_bytes(0x0800_0E00, &guest40);
++        client.memory.write_bytes(0x0800_0E40, &guest268);
++        assert_eq!(request(&mut client, &client_buffer, &[0x0017_0182, 0, 1, 1, 4, 40, 0, Descriptor::static_buffer(40, 0), 0x0800_0E00]), 0);
++        assert_eq!(request(&mut client, &client_buffer, &[0x0017_0182, 0, 1, 1, 4, 268, 0, Descriptor::static_buffer(268, 0), 0x0800_0E40]), 0);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(queue_len(&mut host), 2);
++        assert_eq!(pull(&mut host, &host_buffer).0, guest40);
++        assert_eq!(pull(&mut host, &host_buffer).0, guest268);
++
++        // a retransmitted c2 is suppressed; the guest does not emit a second 52
++        host_send_176(&mut host, &host_buffer, 0x0800_0B40, &c2);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(queue_len(&mut client), 0, "duplicate c2 suppressed");
++        assert_eq!(client.services.uds.guest_52_forwarded, 1, "no second 52");
++        assert_eq!(queue_len(&mut host), 0);
++    }
++
+     /// stale pre-Join host data is dropped at Connect; current-Join early data is replayed
+     #[test]
+     fn stale_pre_join_data_is_discarded_fresh_replayed() {
+diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
+index 4ada171..cdac4c8 100644
+--- a/crates/zakuro-core/src/services/uds_azahar/session.rs
++++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
+@@ -98,8 +98,11 @@ impl Session {
+         network.set_max_nodes(max);
+         self.channel = if network.channel() != 0 { network.channel() } else { network.set_channel(DEFAULT_CHANNEL); DEFAULT_CHANNEL };
+         self.network = network;
+-        self.nodes = vec![NodeInfo { network_node_id: 1, ..self.current_node.clone() }];
+         self.current_node.network_node_id = 1;
++        // 0078 (P1a, Azahar parity): node_info holds max_nodes slots from Begin, host in slot 0,
++        // empty slots default; beacons/GetNodeInformation carry the full slot table.
++        self.nodes = vec![NodeInfo::default(); max as usize];
++        self.nodes[0] = NodeInfo { network_node_id: 1, ..self.current_node.clone() };
+         self.map.clear();
+         self.status = ConnectionStatus {
+             status: NetworkStatus::ConnectedAsHost as u32,
+@@ -344,6 +347,11 @@ impl Session {
+             id
+         };
+         node.network_node_id = node_id;
++        // 0078 (P1a): normalize the guest's node-id bits to the assigned node id (the guest may
++        // still carry its room node id, e.g. node4); NodeMap/EAPoL Logoff/beacon/GetNodeInformation
++        // then all present the same node2 identity to the host game.
++        let low = node.friend_code_seed & 0xFFFF_FFFF;
++        node.friend_code_seed = ((node_id as u64) << 40) | low;
+         self.status.nodes[node_id as usize - 1] = node_id;
+         if self.nodes.len() < self.status.max as usize {
+             self.nodes.resize(self.status.max as usize, NodeInfo::default());
+@@ -435,8 +443,10 @@ mod tests {
+         assert_eq!(session.status.bitmask, 1);
+         assert_eq!(session.status.changed, 1);
+         assert_eq!(session.nodes[0].network_node_id, 1);
++        assert_eq!(session.nodes.len(), 4, "0078: node slots resized to max_nodes at Begin");
+         assert_eq!(packets.len(), 1);
+         assert_eq!(packets[0].kind, PacketType::Beacon);
++        assert_eq!(packets[0].data.len(), 429, "0078: full 4-slot beacon from Begin");
+         assert_eq!(session.next_available_node_id(), Some(2));
+     }
+ 
