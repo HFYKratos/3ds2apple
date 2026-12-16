@@ -52,6 +52,12 @@ struct LocalPlayCandidate: Equatable, Hashable {
     let isActive: Bool
     /// TXT state hint (idle/joining/connected/lost); never election input.
     let state: String
+    /// Current room member count advertised in TXT mem (task-44 capacity UI;
+    /// never election input).
+    let memberCount: Int
+    /// Room member capacity advertised in TXT cap (including the host;
+    /// defaults to 8 for peers that omit the field).
+    let capacity: Int
 
     init(name: String,
          deviceID: String,
@@ -64,7 +70,9 @@ struct LocalPlayCandidate: Equatable, Hashable {
          addresses: [String],
          isSelf: Bool = false,
          isActive: Bool = false,
-         state: String = "idle") {
+         state: String = "idle",
+         memberCount: Int = 0,
+         capacity: Int = LocalPlayProtocol.maxMembers) {
         self.name = name
         self.deviceID = deviceID
         self.nickname = nickname
@@ -77,6 +85,8 @@ struct LocalPlayCandidate: Equatable, Hashable {
         self.isSelf = isSelf
         self.isActive = isActive
         self.state = state
+        self.capacity = LocalPlayProtocol.normalizedCapacity(capacity)
+        self.memberCount = max(0, min(memberCount, self.capacity))
     }
 }
 

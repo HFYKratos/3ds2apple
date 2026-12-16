@@ -831,7 +831,7 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Whether this device owns the current room: the room reports role host,
     /// or the automatic flow's elected relay target is this device (a host that
     /// won the election joins its own loopback relay and reports role guest).
-    /// Drives the Current-room Close/Leave title and the relay role text.
+    /// Drives the Current-room Close/Leave title (task-44 UI-1 decision A).
     var isRoomHost: Bool {
         LocalPlayRelayRole.isLocalRelay(
             roomRoleIsHost: status?.role == .host,
@@ -1152,7 +1152,9 @@ final class LocalPlayCoordinator: ObservableObject {
             : nil
         let nickname = hostRequest?.nickname ?? defaultNickname
         let deviceID = discoveryDeviceID
-        let active = (status?.members.count ?? 0) >= 1
+        let memberCount = status?.members.count ?? 0
+        let capacity = status?.memberCapacity ?? LocalPlayProtocol.maxMembers
+        let active = memberCount >= 1
         let candidate = LocalPlayCandidate(
             name: LocalPlayElection.fullServiceName(deviceID: deviceID, isActive: active),
             deviceID: deviceID,
@@ -1165,11 +1167,14 @@ final class LocalPlayCoordinator: ObservableObject {
             addresses: localIPv4Addresses,
             isSelf: true,
             isActive: active,
-            state: "connected"
+            state: "connected",
+            memberCount: memberCount,
+            capacity: capacity
         )
         engine.setPermissionGranted(permission == .granted)
         if engine.ownCandidate != candidate {
-            AppLog.log("[3ds2apple] local play: publishing the manually opened room as a host candidate (port %ld)", Int(roomPort))
+            AppLog.log("[3ds2apple] local play: publishing the manually opened room as a host candidate (port %ld, members %ld/%ld)",
+                       Int(roomPort), Int(memberCount), Int(capacity))
             engine.updateOwnCandidate(candidate)
         }
     }
@@ -1321,6 +1326,8 @@ final class LocalPlayCoordinator: ObservableObject {
         guard isAutoActive, let relay = relayStatus, relay.running, let port = relay.effectivePort else {
             return nil
         }
+        let memberCount = max(0, relay.members)
+        let capacity = LocalPlayProtocol.normalizedCapacity(relay.maxMembers)
         let active = relay.hasMembers
         return LocalPlayCandidate(
             name: LocalPlayElection.fullServiceName(deviceID: discoveryDeviceID, isActive: active),
@@ -1335,7 +1342,9 @@ final class LocalPlayCoordinator: ObservableObject {
             addresses: localIPv4Addresses,
             isSelf: true,
             isActive: active,
-            state: autoStateText()
+            state: autoStateText(),
+            memberCount: memberCount,
+            capacity: capacity
         )
     }
 

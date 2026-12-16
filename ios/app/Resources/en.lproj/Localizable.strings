@@ -1344,10 +1344,7 @@
 "its recorded SHA-256 is not 64 hex digits" = "its recorded SHA-256 is not 64 hex digits";
 
 /* 0.6.1 Local Play: product page + structured error copy (M1b). */
-"Local Play" = "Local Play";
 "Local Play (Experimental)" = "Local Play (Experimental)";
-"Experimental: Local Play works only between devices on the same Wi-Fi or hotspot, only while this app is in the foreground, and not every game supports it." = "Experimental: Local Play works only between devices on the same Wi-Fi or hotspot, only while this app is in the foreground, and not every game supports it.";
-"Rooms are plain TCP on your local network: the password is only an entry code, not encryption. The internet cannot reach a room." = "Rooms are plain TCP on your local network: the password is only an entry code, not encryption. The internet cannot reach a room.";
 "Nickname" = "Nickname";
 "Local network permission" = "Local network permission";
 "Checking local network access…" = "Checking local network access…";
@@ -1438,7 +1435,6 @@
 
 /* 0.6.1 task-34: Local Play settings redesign + diagnostics export removal. */
 "Create a room" = "Create a room";
-"From Settings → System → User name; duplicates get a short number automatically." = "From Settings → System → User name; duplicates get a short number automatically.";
 "A short number is added automatically when your user name is already taken. If it still fails, change your user name in Settings → System and try again." = "A short number is added automatically when your user name is already taken. If it still fails, change your user name in Settings → System and try again.";
 "Someone in the room already uses your user name." = "Someone in the room already uses your user name.";
 "Could not open the room" = "Could not open the room";
@@ -1450,7 +1446,11 @@
 "Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again." = "Open Settings → Privacy & Security → Local Network and allow 3ds2apple, then try again.";
 "Try again. If it keeps failing, reopen the app and check that both devices are on the same Wi-Fi or hotspot." = "Try again. If it keeps failing, reopen the app and check that both devices are on the same Wi-Fi or hotspot.";
 "If joining fails, the error card explains whether the permission or the network is the problem. To allow access, open Settings → Privacy & Security → Local Network." = "If joining fails, the error card explains whether the permission or the network is the problem. To allow access, open Settings → Privacy & Security → Local Network.";
-"Starts a room on this device. Both devices should use the same room name." = "Starts a room on this device. Both devices should use the same room name.";
 "Start a room below, or join a nearby room." = "Start a room below, or join a nearby room.";
 "iOS asks for the local network permission the first time a room feature is used." = "iOS asks for the local network permission the first time a room feature is used.";
 "All settings return to default; games, saves and logs are kept. Reopen to apply." = "All settings return to default; games, saves and logs are kept. Reopen to apply.";
+
+/* 0.6.1 task-44: red-box copy removal + room capacity copy (Joined X/8 / Full). */
+"Joined %ld/%ld" = "Joined %ld/%ld";
+"Full" = "Full";
+"Starts a room on this device." = "Starts a room on this device.";

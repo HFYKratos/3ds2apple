@@ -6,7 +6,7 @@
 //  design section 4). Independent implementation, not a port of S2Arm.
 //
 //  Responsibilities:
-//  - TXT record encode/decode for proto/app/dev/nick/room/pw/pwh/host/port/state;
+//  - TXT record encode/decode for proto/app/dev/nick/room/pw/pwh/host/port/state/mem/cap;
 //  - stable per-install deviceId8 (UserDefaults persisted, no UDID/MAC);
 //  - password fingerprint pwh = first 8 bytes of SHA-256(room NUL password) as
 //    16 lowercase hex (CryptoKit; omitted when the password is empty);
@@ -76,6 +76,11 @@ struct LocalPlayTXTRecord: Equatable {
     var isHostCandidate: Bool
     var port: UInt16
     var state: String
+    /// Current room member count (task-44 capacity UI; default 0 when an older
+    /// peer omits the field).
+    var memberCount: Int
+    /// Room member capacity including the host (task-44; default 8).
+    var capacity: Int
 
     static let protocolKey = "proto"
     static let appKey = "app"
@@ -87,6 +92,8 @@ struct LocalPlayTXTRecord: Equatable {
     static let hostKey = "host"
     static let portKey = "port"
     static let stateKey = "state"
+    static let memberCountKey = "mem"
+    static let capacityKey = "cap"
 
     /// TXT state values (UI/diagnostics only, never election input).
     static let validStates = ["idle", "joining", "connected", "lost"]
@@ -100,7 +107,9 @@ struct LocalPlayTXTRecord: Equatable {
          passwordFingerprint: String?,
          isHostCandidate: Bool,
          port: UInt16,
-         state: String = "idle") {
+         state: String = "idle",
+         memberCount: Int = 0,
+         capacity: Int = LocalPlayProtocol.maxMembers) {
         self.protocolVersion = protocolVersion
         self.appIdentifier = appIdentifier
         self.deviceID = deviceID
@@ -111,6 +120,9 @@ struct LocalPlayTXTRecord: Equatable {
         self.isHostCandidate = isHostCandidate
         self.port = port
         self.state = state
+        let normalizedCapacity = LocalPlayProtocol.normalizedCapacity(capacity)
+        self.capacity = normalizedCapacity
+        self.memberCount = max(0, min(memberCount, normalizedCapacity))
     }
 
     /// Builds the record for one relay. The fingerprint is derived here so no
@@ -121,7 +133,9 @@ struct LocalPlayTXTRecord: Equatable {
                      password: String,
                      isHostCandidate: Bool,
                      port: UInt16,
-                     state: String = "idle") -> LocalPlayTXTRecord {
+                     state: String = "idle",
+                     memberCount: Int = 0,
+                     capacity: Int = LocalPlayProtocol.maxMembers) -> LocalPlayTXTRecord {
         make(deviceID: deviceID,
              nickname: nickname,
              roomName: roomName,
@@ -129,7 +143,9 @@ struct LocalPlayTXTRecord: Equatable {
              passwordFingerprint: LocalPlayPasswordFingerprint.fingerprint(room: roomName, password: password),
              isHostCandidate: isHostCandidate,
              port: port,
-             state: state)
+             state: state,
+             memberCount: memberCount,
+             capacity: capacity)
     }
 
     /// Builds the record when only the password requirement/fingerprint are
@@ -141,7 +157,9 @@ struct LocalPlayTXTRecord: Equatable {
                      passwordFingerprint: String?,
                      isHostCandidate: Bool,
                      port: UInt16,
-                     state: String = "idle") -> LocalPlayTXTRecord {
+                     state: String = "idle",
+                     memberCount: Int = 0,
+                     capacity: Int = LocalPlayProtocol.maxMembers) -> LocalPlayTXTRecord {
         LocalPlayTXTRecord(deviceID: deviceID,
                            nickname: nickname,
                            roomName: roomName,
@@ -149,7 +167,9 @@ struct LocalPlayTXTRecord: Equatable {
                            passwordFingerprint: passwordFingerprint,
                            isHostCandidate: isHostCandidate,
                            port: port,
-                           state: state)
+                           state: state,
+                           memberCount: memberCount,
+                           capacity: capacity)
     }
 
     /// Encodes the record as a Bonjour TXT dictionary. pw is always present;
@@ -166,6 +186,8 @@ struct LocalPlayTXTRecord: Equatable {
             Self.hostKey: isHostCandidate ? "1" : "0",
             Self.portKey: String(port),
             Self.stateKey: state,
+            Self.memberCountKey: String(memberCount),
+            Self.capacityKey: String(capacity),
         ]
         if let passwordFingerprint, LocalPlayPasswordFingerprint.isValid(passwordFingerprint) {
             fields[Self.passwordFingerprintKey] = passwordFingerprint
@@ -202,6 +224,14 @@ struct LocalPlayTXTRecord: Equatable {
         }
         let state = fields[stateKey] ?? "idle"
         guard validStates.contains(state) else { return nil }
+        // Capacity fields are optional for older peers: missing or malformed
+        // mem/cap fall back to 0/8; memberCount is clamped to 0...capacity so
+        // the UI never shows "9/8".
+        let capacity = LocalPlayProtocol.normalizedCapacity(
+            fields[capacityKey].flatMap { Int($0) }
+        )
+        let rawMemberCount = fields[memberCountKey].flatMap { Int($0) } ?? 0
+        let memberCount = min(max(0, rawMemberCount), capacity)
         return LocalPlayTXTRecord(protocolVersion: protocolVersion,
                                   appIdentifier: appIdentifier,
                                   deviceID: deviceID,
@@ -211,7 +241,9 @@ struct LocalPlayTXTRecord: Equatable {
                                   passwordFingerprint: fingerprint,
                                   isHostCandidate: isHostCandidate,
                                   port: port,
-                                  state: state)
+                                  state: state,
+                                  memberCount: memberCount,
+                                  capacity: capacity)
     }
 
     private static func boolValue(_ text: String) -> Bool? {
@@ -243,7 +275,9 @@ struct LocalPlayTXTRecord: Equatable {
                            addresses: addresses,
                            isSelf: isSelf,
                            isActive: isActive,
-                           state: state)
+                           state: state,
+                           memberCount: memberCount,
+                           capacity: capacity)
     }
 }
 
@@ -535,7 +569,7 @@ final class LocalPlayDiscoveryEngine {
             // from browsing peers), so an equivalent candidate is a no-op.
             return
         }
-        logEvent("update own=\(candidate.name) port=\(candidate.port) host=\(candidate.isHostCandidate) active=\(candidate.isActive) permission=\(permissionGranted) started=\(isStarted) background=\(isInBackground)")
+        logEvent("update own=\(candidate.name) port=\(candidate.port) host=\(candidate.isHostCandidate) active=\(candidate.isActive) mem=\(candidate.memberCount) cap=\(candidate.capacity) permission=\(permissionGranted) started=\(isStarted) background=\(isInBackground)")
         guard isStarted, permissionGranted, !isInBackground else {
             logEvent("update own ignored (not started / no permission / background)")
             return
@@ -630,7 +664,9 @@ final class LocalPlayDiscoveryEngine {
                                              passwordFingerprint: candidate.passwordFingerprint,
                                              isHostCandidate: candidate.isHostCandidate,
                                              port: candidate.port,
-                                             state: candidate.state)
+                                             state: candidate.state,
+                                             memberCount: candidate.memberCount,
+                                             capacity: candidate.capacity)
         let spec = LocalPlayDiscoveryServiceSpec(name: candidate.name,
                                                  type: configuration.serviceType,
                                                  domain: configuration.domain,
@@ -647,7 +683,7 @@ final class LocalPlayDiscoveryEngine {
         }
         publishedName = spec.name
         publishedSpec = spec
-        logEvent("publish name=\(spec.name) type=\(spec.type) domain=\(spec.domain) port=\(spec.port) txt=\(spec.txt.keys.sorted())")
+        logEvent("publish name=\(spec.name) type=\(spec.type) domain=\(spec.domain) port=\(spec.port) txt=\(spec.txt.keys.sorted()) mem=\(candidate.memberCount) cap=\(candidate.capacity)")
         transport.publish(spec)
     }
 

@@ -48,6 +48,18 @@ enum LocalPlayProtocol {
     static let maximumRoomNameBytes = 32
     /// Nickname when the console user name (Settings -> System) is empty.
     static let fallbackNickname = "player"
+    /// Room member capacity including the host (Rust ROOM_MAX_MEMBERS = 8,
+    /// task-45). Used when status JSON maxMembers or TXT cap is absent/invalid;
+    /// the UI displays "Joined X/8" and disables joining full rooms.
+    static let maxMembers = 8
+    /// Upper bound for a capacity read from TXT/status (guards absurd values).
+    static let maximumSupportedMembers = 64
+    /// Normalizes a decoded capacity: positive 1...maximumSupportedMembers,
+    /// else the default 8 (older runtimes/TXT records omit the field).
+    static func normalizedCapacity(_ raw: Int?) -> Int {
+        guard let raw, raw > 0, raw <= maximumSupportedMembers else { return maxMembers }
+        return raw
+    }
     /// Room join deadline implemented by the runtime (room.rs JOIN_TIMEOUT).
     static let joinTimeout: TimeInterval = 5
     /// Status polling interval for the page while it is visible.
@@ -145,19 +157,39 @@ struct LocalPlayRoom: Decodable, Hashable {
     let port: Int
     let protocolVersion: Int?
     let passwordRequired: Bool?
+    /// Member capacity including the host (task-45 status JSON); defaults to 8
+    /// when an older runtime document omits it.
+    let maxMembers: Int
 
     enum CodingKeys: String, CodingKey {
         case name
         case port
         case protocolVersion = "protocol"
         case passwordRequired
+        case maxMembers
     }
 
-    init(name: String, port: Int, protocolVersion: Int? = nil, passwordRequired: Bool? = false) {
+    init(name: String,
+         port: Int,
+         protocolVersion: Int? = nil,
+         passwordRequired: Bool? = false,
+         maxMembers: Int = LocalPlayProtocol.maxMembers) {
         self.name = name
         self.port = port
         self.protocolVersion = protocolVersion
         self.passwordRequired = passwordRequired
+        self.maxMembers = LocalPlayProtocol.normalizedCapacity(maxMembers)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = ((try? container.decodeIfPresent(String.self, forKey: .name)) ?? nil) ?? ""
+        port = ((try? container.decodeIfPresent(Int.self, forKey: .port)) ?? nil) ?? 0
+        protocolVersion = (try? container.decodeIfPresent(Int.self, forKey: .protocolVersion)) ?? nil
+        passwordRequired = (try? container.decodeIfPresent(Bool.self, forKey: .passwordRequired)) ?? nil
+        maxMembers = LocalPlayProtocol.normalizedCapacity(
+            (try? container.decodeIfPresent(Int.self, forKey: .maxMembers)) ?? nil
+        )
     }
 
     /// Whether the room needs a password to join (schema default: false).
@@ -181,6 +213,8 @@ struct LocalPlayRelay: Decodable, Hashable {
     let passwordRequired: Bool
     let hasMembers: Bool
     let members: Int
+    /// Member capacity including the host (task-45 status JSON); defaults to 8.
+    let maxMembers: Int
     let owned: Bool
     let hostFlag: Bool
 
@@ -191,6 +225,7 @@ struct LocalPlayRelay: Decodable, Hashable {
         case passwordRequired
         case hasMembers
         case members
+        case maxMembers
         case owned
         case hostFlag
     }
@@ -201,6 +236,7 @@ struct LocalPlayRelay: Decodable, Hashable {
          passwordRequired: Bool = false,
          hasMembers: Bool = false,
          members: Int = 0,
+         maxMembers: Int = LocalPlayProtocol.maxMembers,
          owned: Bool = false,
          hostFlag: Bool = false) {
         self.running = running
@@ -209,6 +245,7 @@ struct LocalPlayRelay: Decodable, Hashable {
         self.passwordRequired = passwordRequired
         self.hasMembers = hasMembers
         self.members = members
+        self.maxMembers = LocalPlayProtocol.normalizedCapacity(maxMembers)
         self.owned = owned
         self.hostFlag = hostFlag
     }
@@ -221,6 +258,9 @@ struct LocalPlayRelay: Decodable, Hashable {
         passwordRequired = (try? container.decodeIfPresent(Bool.self, forKey: .passwordRequired)) ?? nil ?? false
         hasMembers = (try? container.decodeIfPresent(Bool.self, forKey: .hasMembers)) ?? nil ?? false
         members = (try? container.decodeIfPresent(Int.self, forKey: .members)) ?? nil ?? 0
+        maxMembers = LocalPlayProtocol.normalizedCapacity(
+            (try? container.decodeIfPresent(Int.self, forKey: .maxMembers)) ?? nil
+        )
         owned = (try? container.decodeIfPresent(Bool.self, forKey: .owned)) ?? nil ?? false
         hostFlag = (try? container.decodeIfPresent(Bool.self, forKey: .hostFlag)) ?? nil ?? false
     }
@@ -393,6 +433,12 @@ struct LocalPlayStatus: Decodable, Hashable {
     /// Nicknames only: the product page never shows the virtual MAC/game.
     var memberNicknames: [String] { members.map { $0.nickname } }
 
+    /// Member capacity including the host: room.maxMembers, else relay
+    /// maxMembers, else the default 8 when an older runtime omits the field.
+    var memberCapacity: Int {
+        LocalPlayProtocol.normalizedCapacity(room?.maxMembers ?? relay?.maxMembers)
+    }
+
     /// The room's real port when known (internal/diagnostic use only; the
     /// product page does not display or copy room ports).
     var roomPort: UInt16? { room?.effectivePort }
@@ -427,6 +473,11 @@ struct LocalPlayNearbyRoom: Equatable, Identifiable {
     let passwordFingerprint: String?
     /// Host candidates in this group, byte-wise name order (at least one).
     let hosts: [LocalPlayCandidate]
+    /// Current member count from the active host's TXT mem field (default 0
+    /// when an older peer omits it).
+    let memberCount: Int
+    /// Member capacity from the active host's TXT cap field (default 8).
+    let capacity: Int
 
     /// Stable row identity: room name + password group.
     var id: String { roomName + "|" + (passwordFingerprint ?? "-") }
@@ -436,6 +487,11 @@ struct LocalPlayNearbyRoom: Equatable, Identifiable {
 
     /// Whether one of the hosts already has members (the ! badge).
     var isActive: Bool { hosts.contains { $0.isActive } }
+
+    /// Whether the room has reached its member capacity (join is disabled and
+    /// the row is marked Full; the runtime still rejects a racing 9th member
+    /// with refusedFull).
+    var isFull: Bool { capacity > 0 && memberCount >= capacity }
 }
 
 enum LocalPlayNearbyRooms {
@@ -447,19 +503,16 @@ enum LocalPlayNearbyRooms {
         for candidate in candidates {
             guard candidate.isHostCandidate, !candidate.isSelf, candidate.port > 0 else { continue }
             let key = candidate.roomName + "|" + (candidate.passwordFingerprint ?? "-")
-            if var existing = byKey[key] {
-                existing = LocalPlayNearbyRoom(roomName: existing.roomName,
-                                               passwordRequired: existing.passwordRequired,
-                                               passwordFingerprint: existing.passwordFingerprint,
-                                               hosts: (existing.hosts + [candidate]).sorted {
-                                                   LocalPlayElection.utf8Less($0.name, $1.name)
-                                               })
-                byKey[key] = existing
+            if let existing = byKey[key] {
+                byKey[key] = Self.group(roomName: existing.roomName,
+                                        passwordRequired: existing.passwordRequired,
+                                        passwordFingerprint: existing.passwordFingerprint,
+                                        hosts: existing.hosts + [candidate])
             } else {
-                byKey[key] = LocalPlayNearbyRoom(roomName: candidate.roomName,
-                                                 passwordRequired: candidate.passwordRequired,
-                                                 passwordFingerprint: candidate.passwordFingerprint,
-                                                 hosts: [candidate])
+                byKey[key] = Self.group(roomName: candidate.roomName,
+                                        passwordRequired: candidate.passwordRequired,
+                                        passwordFingerprint: candidate.passwordFingerprint,
+                                        hosts: [candidate])
             }
         }
         return byKey.values.sorted { lhs, rhs in
@@ -470,6 +523,25 @@ enum LocalPlayNearbyRooms {
             return LocalPlayElection.utf8Less(lhs.passwordFingerprint ?? "",
                                               rhs.passwordFingerprint ?? "")
         }
+    }
+
+    /// Rebuilds one row from its hosts (byte-wise name order). Member count and
+    /// capacity come from the active host when there is one, else the first
+    /// host; values are clamped to a sane 0...capacity range.
+    static func group(roomName: String,
+                      passwordRequired: Bool,
+                      passwordFingerprint: String?,
+                      hosts: [LocalPlayCandidate]) -> LocalPlayNearbyRoom {
+        let sorted = hosts.sorted { LocalPlayElection.utf8Less($0.name, $1.name) }
+        let representative = sorted.first(where: { $0.isActive }) ?? sorted.first
+        let capacity = LocalPlayProtocol.normalizedCapacity(representative?.capacity)
+        let memberCount = min(max(0, representative?.memberCount ?? 0), capacity)
+        return LocalPlayNearbyRoom(roomName: roomName,
+                                   passwordRequired: passwordRequired,
+                                   passwordFingerprint: passwordFingerprint,
+                                   hosts: sorted,
+                                   memberCount: memberCount,
+                                   capacity: capacity)
     }
 }
 

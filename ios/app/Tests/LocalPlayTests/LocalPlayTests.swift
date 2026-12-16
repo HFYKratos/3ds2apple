@@ -193,6 +193,35 @@ func runStateHelperTests() {
         let value = LocalPlayStatus(state: .connected, members: members)
         tests.expectEqual(value.memberNicknames, ["host", "player"])
     }
+
+    tests.test("memberCapacity decodes maxMembers from room/relay with default 8") {
+        let modern = """
+        {"schema":2,"state":"connected","role":"guest","room":{"name":"3ds2apple","port":24873,"protocol":1,"passwordRequired":false,"maxMembers":8},"address":"192.168.1.11:24873","members":[{"nickname":"host","game":"","mac":"02:00:00:00:00:01"}],"error":{"kind":"none","message":""},"relay":{"running":true,"port":9527,"name":"3ds2apple","passwordRequired":false,"hasMembers":true,"members":1,"maxMembers":8,"owned":false,"hostFlag":false},"elapsedMs":0}
+        """
+        let status = tests.expectNotNil(LocalPlayStatus.decode(json: modern))
+        tests.expectEqual(status?.room?.maxMembers ?? 0, 8)
+        tests.expectEqual(status?.relay?.maxMembers ?? 0, 8)
+        tests.expectEqual(status?.memberCapacity ?? 0, 8)
+        tests.expectEqual(status?.members.count ?? 0, 1)
+
+        // Older runtime documents omit maxMembers: both blocks still decode and
+        // the capacity falls back to the fixed 8.
+        let legacy = tests.expectNotNil(LocalPlayStatus.decode(json: LocalPlayFixtures.statusJSON()))
+        tests.expectEqual(legacy?.room?.maxMembers ?? 0, 8)
+        tests.expectEqual(legacy?.memberCapacity ?? 0, 8)
+
+        // Relay fallback when there is no room block (e.g. relay-only status).
+        tests.expectEqual(LocalPlayStatus(relay: LocalPlayRelay(running: true, maxMembers: 8)).memberCapacity, 8)
+        tests.expectEqual(LocalPlayStatus(relay: LocalPlayRelay(running: true, maxMembers: 16)).memberCapacity, 16)
+        // Invalid values (0, negative, absurdly high) fall back to 8.
+        tests.expectEqual(LocalPlayStatus(room: LocalPlayRoom(name: "r", port: 1, maxMembers: 0)).memberCapacity, 8)
+        tests.expectEqual(LocalPlayStatus(room: LocalPlayRoom(name: "r", port: 1, maxMembers: -3)).memberCapacity, 8)
+        tests.expectEqual(LocalPlayStatus(room: LocalPlayRoom(name: "r", port: 1, maxMembers: 999)).memberCapacity, 8)
+        tests.expectEqual(LocalPlayProtocol.normalizedCapacity(nil), 8)
+        tests.expectEqual(LocalPlayProtocol.maxMembers, 8)
+        tests.expectEqual(LocalPlayProtocol.normalizedCapacity(16), 16)
+        tests.expectEqual(LocalPlayProtocol.normalizedCapacity(-1), 8)
+    }
 }
 
 // MARK: - Input parsing
@@ -377,7 +406,9 @@ func runErrorMessageTests() {
                  LocalPlayDiscoveryCopy.roomClosedAfterBackground,
                  LocalPlayDiscoveryCopy.alreadyInRoomHint,
                  LocalPlayDiscoveryCopy.wrongRoomPassword,
-                 LocalPlayDiscoveryCopy.roomLostRejoin]
+                 LocalPlayDiscoveryCopy.roomLostRejoin,
+                 LocalPlayDiscoveryCopy.joinedCountText(memberCount: 1, capacity: 8),
+                 LocalPlayDiscoveryCopy.fullBadge]
         let joined = copy.joined(separator: "\n")
         for needle in ["IP:port", "manual", "Manual", "always available",
                        "Edit your nickname", "export the logs", "Settings → Debug",
@@ -386,7 +417,9 @@ func runErrorMessageTests() {
         }
         for value in [LocalPlayDiscoveryCopy.startHint,
                       LocalPlayDiscoveryCopy.currentRoomEmptyHint,
-                      LocalPlayDiscoveryCopy.permissionFooter] {
+                      LocalPlayDiscoveryCopy.permissionFooter,
+                      LocalPlayDiscoveryCopy.fullBadge,
+                      LocalPlayDiscoveryCopy.joinedCountText(memberCount: 8, capacity: 8)] {
             tests.expect(!value.isEmpty, "new page copy is present")
         }
     }
@@ -781,6 +814,79 @@ func runDiscoveryTXTRecordTests() {
         var otherApp = record
         otherApp.appIdentifier = "com.example.other"
         tests.expect(!otherApp.isCompatible(with: configuration), "another app differs")
+    }
+
+    tests.test("U2: TXT mem/cap advertise joined count and capacity with 0/8 compatibility defaults") {
+        let record = LocalPlayTXTRecord.make(deviceID: "1a2b3c4d",
+                                             nickname: "player",
+                                             roomName: "3ds2apple",
+                                             password: "",
+                                             isHostCandidate: true,
+                                             port: 9527,
+                                             state: "connected",
+                                             memberCount: 3,
+                                             capacity: 8)
+        let fields = record.encodedFields()
+        tests.expectEqual(fields["mem"] ?? "", "3")
+        tests.expectEqual(fields["cap"] ?? "", "8")
+        let decoded = tests.expectNotNil(LocalPlayTXTRecord.decode(fields))
+        tests.expectEqual(decoded?.memberCount ?? -1, 3)
+        tests.expectEqual(decoded?.capacity ?? -1, 8)
+
+        // An older peer omits mem/cap: decode as 0/8 and stay compatible.
+        var legacy = fields
+        legacy.removeValue(forKey: "mem")
+        legacy.removeValue(forKey: "cap")
+        let old = tests.expectNotNil(LocalPlayTXTRecord.decode(legacy))
+        tests.expectEqual(old?.memberCount ?? -1, 0)
+        tests.expectEqual(old?.capacity ?? -1, 8)
+
+        // Malformed/invalid fields fall back (cap 8, mem 0) and mem is clamped
+        // to capacity so the UI can never show 9/8.
+        var badCap = fields
+        badCap["cap"] = "0"
+        tests.expectEqual(LocalPlayTXTRecord.decode(badCap)?.capacity ?? -1, 8)
+        badCap["cap"] = "nope"
+        tests.expectEqual(LocalPlayTXTRecord.decode(badCap)?.capacity ?? -1, 8)
+        var clamped = fields
+        clamped["mem"] = "99"
+        tests.expectEqual(LocalPlayTXTRecord.decode(clamped)?.memberCount ?? -1, 8)
+        clamped["mem"] = "-3"
+        tests.expectEqual(LocalPlayTXTRecord.decode(clamped)?.memberCount ?? -1, 0)
+        var full = fields
+        full["mem"] = "8"
+        tests.expectEqual(LocalPlayTXTRecord.decode(full)?.memberCount ?? -1, 8)
+        var cap16 = fields
+        cap16["cap"] = "16"
+        cap16["mem"] = "10"
+        tests.expectEqual(LocalPlayTXTRecord.decode(cap16)?.capacity ?? -1, 16)
+        tests.expectEqual(LocalPlayTXTRecord.decode(cap16)?.memberCount ?? -1, 10)
+    }
+
+    tests.test("U2: resolved candidates carry TXT member count and capacity") {
+        func candidate(_ members: Int) -> LocalPlayCandidate? {
+            let record = LocalPlayTXTRecord.make(deviceID: "1a2b3c4d",
+                                                 nickname: "player",
+                                                 roomName: "3ds2apple",
+                                                 password: "",
+                                                 isHostCandidate: true,
+                                                 port: 9527,
+                                                 state: "connected",
+                                                 memberCount: members,
+                                                 capacity: 8)
+            return record.candidate(name: "3ds2apple-ldn-00000001",
+                                    addresses: ["192.168.1.4"],
+                                    isSelf: false,
+                                    isActive: true)
+        }
+        let five = tests.expectNotNil(candidate(5))
+        let six = tests.expectNotNil(candidate(6))
+        tests.expectEqual(five?.memberCount ?? -1, 5)
+        tests.expectEqual(five?.capacity ?? -1, 8)
+        tests.expectEqual(six?.memberCount ?? -1, 6)
+        tests.expect(six != five, "a member-count change is a candidate change (republish trigger)")
+        tests.expectEqual(six?.name ?? "", five?.name ?? "", "the service name is unchanged")
+        tests.expectEqual(six?.isActive == true, true, "active marker is unchanged")
     }
 
     tests.test("U2: password fingerprints are short, deterministic and grouped") {
@@ -1329,7 +1435,8 @@ func runRelayModelTests() {
 
     tests.test("nearby rooms group host candidates by room and password group") {
         func candidate(_ id: String, room: String, active: Bool = false,
-                       password: String? = nil, host: Bool = true, self isSelf: Bool = false) -> LocalPlayCandidate {
+                       password: String? = nil, host: Bool = true, self isSelf: Bool = false,
+                       members: Int = 0, capacity: Int = LocalPlayProtocol.maxMembers) -> LocalPlayCandidate {
             LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: id, isActive: active),
                                deviceID: id,
                                nickname: "nick-" + id,
@@ -1340,7 +1447,9 @@ func runRelayModelTests() {
                                port: 9527,
                                addresses: ["192.168.1.4"],
                                isSelf: isSelf,
-                               isActive: active)
+                               isActive: active,
+                               memberCount: members,
+                               capacity: capacity)
         }
         let fingerprint = "0123456789abcdef"
         let candidates = [
@@ -1363,11 +1472,65 @@ func runRelayModelTests() {
         // group's first host and the row's displayed nickname.
         tests.expectEqual(openGroup?.hosts.first?.deviceID ?? "", "00000003")
         tests.expectEqual(openGroup?.hostNickname ?? "", "nick-00000003")
+        tests.expectEqual(openGroup?.memberCount ?? -1, 0)
+        tests.expectEqual(openGroup?.capacity ?? -1, 8)
+        tests.expect(!(openGroup?.isFull ?? true), "0/8 is not full")
         let protectedGroup = groups.first { $0.passwordFingerprint == fingerprint }
         tests.expectEqual(protectedGroup?.hosts.count ?? 0, 1)
         tests.expectEqual(protectedGroup?.passwordRequired ?? false, true)
         tests.expect(!groups.contains { $0.hosts.contains { $0.isSelf } }, "own candidate is not a nearby room")
         tests.expect(!groups.contains { $0.hosts.contains { !$0.isHostCandidate } }, "standby is not a room row")
+    }
+
+    tests.test("nearby groups take the active host's mem/cap and mark full rooms") {
+        func candidate(_ id: String, room: String, active: Bool = false,
+                       members: Int = 0,
+                       capacity: Int = LocalPlayProtocol.maxMembers) -> LocalPlayCandidate {
+            LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: id, isActive: active),
+                               deviceID: id,
+                               nickname: "nick-" + id,
+                               roomName: room,
+                               passwordRequired: false,
+                               passwordFingerprint: nil,
+                               isHostCandidate: true,
+                               port: 9527,
+                               addresses: ["192.168.1.4"],
+                               isActive: active,
+                               memberCount: members,
+                               capacity: capacity)
+        }
+        let candidates = [
+            candidate("00000010", room: "open", members: 0, capacity: 8),          // idle host
+            candidate("00000011", room: "open", active: true, members: 3, capacity: 8), // active host wins
+            candidate("00000012", room: "full", active: true, members: 8, capacity: 8),
+            candidate("00000013", room: "full", members: 0, capacity: 8),
+            candidate("00000014", room: "idleonly", members: 2, capacity: 8),
+            candidate("00000015", room: "cap16", active: true, members: 10, capacity: 16),
+            candidate("00000016", room: "capbad", active: true, members: 4, capacity: 0),
+        ]
+        let groups = LocalPlayNearbyRooms.groups(from: candidates)
+        let open = groups.first { $0.roomName == "open" }
+        tests.expectEqual(open?.memberCount ?? -1, 3, "active host's mem")
+        tests.expectEqual(open?.capacity ?? -1, 8)
+        tests.expect(!(open?.isFull ?? true), "3/8 is not full")
+
+        let full = groups.first { $0.roomName == "full" }
+        tests.expectEqual(full?.memberCount ?? -1, 8)
+        tests.expectEqual(full?.capacity ?? -1, 8)
+        tests.expect(full?.isFull ?? false, "8/8 is full")
+
+        let idleOnly = groups.first { $0.roomName == "idleonly" }
+        tests.expectEqual(idleOnly?.memberCount ?? -1, 2, "no active host -> first host's mem")
+        tests.expectEqual(idleOnly?.capacity ?? -1, 8)
+
+        let cap16 = groups.first { $0.roomName == "cap16" }
+        tests.expectEqual(cap16?.memberCount ?? -1, 10)
+        tests.expectEqual(cap16?.capacity ?? -1, 16)
+        tests.expect(!(cap16?.isFull ?? true), "10/16 is not full")
+
+        let capBad = groups.first { $0.roomName == "capbad" }
+        tests.expectEqual(capBad?.capacity ?? -1, 8, "invalid capacity falls back to 8")
+        tests.expectEqual(capBad?.memberCount ?? -1, 4)
     }
 }
 
@@ -1484,6 +1647,29 @@ func runDiscoveryPublishChurnTests() {
         tests.expectEqual(transport.publishedSpecs.count, 2, "the ! change republishes once")
         engine.updateOwnCandidate(active)
         tests.expectEqual(transport.publishedSpecs.count, 2, "the new state is stable")
+
+        // A member-count change without a name change must still republish the
+        // TXT mem/cap so nearby rows show "Joined X/8" live.
+        let twoMembers = LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: "1a2b3c4d", isActive: true),
+                                            deviceID: "1a2b3c4d",
+                                            nickname: "me",
+                                            roomName: "3ds2apple",
+                                            passwordRequired: false,
+                                            passwordFingerprint: nil,
+                                            isHostCandidate: true,
+                                            port: 9527,
+                                            addresses: ["192.168.1.4"],
+                                            isSelf: true,
+                                            isActive: true,
+                                            state: "connected",
+                                            memberCount: 2,
+                                            capacity: 8)
+        engine.updateOwnCandidate(twoMembers)
+        tests.expectEqual(transport.publishedSpecs.count, 3, "a member-count change republishes once")
+        tests.expectEqual(transport.publishedSpecs.last?.txt["mem"] ?? "", "2")
+        tests.expectEqual(transport.publishedSpecs.last?.txt["cap"] ?? "", "8")
+        engine.updateOwnCandidate(twoMembers)
+        tests.expectEqual(transport.publishedSpecs.count, 3, "the new member count is stable")
     }
 }
 
@@ -1516,6 +1702,15 @@ func runCurrentRoomCopyTests() {
                           "Connected via another device")
         tests.expectEqual(LocalPlayDiscoveryCopy.connectedRelayText(roomRoleIsHost: true, targetIsSelf: nil),
                           "This device is the relay")
+    }
+
+    tests.test("capacity and full copy format joined counts and clamp") {
+        tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 1, capacity: 8), "Joined 1/8")
+        tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 8, capacity: 8), "Joined 8/8")
+        tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 0, capacity: 8), "Joined 0/8")
+        tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 9, capacity: 8), "Joined 8/8")
+        tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 3, capacity: 0), "Joined 3/8")
+        tests.expectEqual(LocalPlayDiscoveryCopy.fullBadge, "Full")
     }
 }
 

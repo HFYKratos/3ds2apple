@@ -3,20 +3,22 @@
 //  3ds2apple
 //
 //  Settings -> Local Play (Experimental) product page (0.6.1; redesigned in
-//  task-34). The page uses the automatic discovery/relay flow only — there is
-//  no manual IP:port entry, no port field and no nickname editor:
+//  task-34, simplified in task-44). The page uses the automatic discovery/relay
+//  flow only — there is no manual IP:port entry, no port field, no nickname row
+//  and no Notes section (the page title keeps "Experimental"):
 //
 //    1. Current room (always at the top): a neutral "Not in a room" row, or the
-//       live status (relay role), room name, members and the Leave control; the
-//       error card with Retry sits right below it.
-//    2. Create a room: the read-only nickname (Settings -> System -> User name,
-//       with the automatic duplicate-number note), room name, optional password
-//       and Start Local Play.
-//    3. Nearby rooms: host candidates discovered over Bonjour; tap a row to
-//       join directly or enter the room password first; Refresh reloads.
+//       live status (relay role), room name, members with the Joined X/8
+//       capacity row and the Leave control; the error card with Retry sits
+//       right below it.
+//    2. Create a room: room name, optional password and Start Local Play. The
+//       nickname is always the System user name internally (no UI row); the
+//       footer only says the room starts on this device.
+//    3. Nearby rooms: host candidates discovered over Bonjour; each row shows
+//       the active host's member count Joined X/8 (TXT mem/cap). A full room
+//       (X == capacity) is marked Full and cannot be tapped; Refresh reloads.
 //    4. Local network permission: checking / granted / denied / unknown with
 //       the settings shortcut and re-check.
-//    5. Notes: the experimental limits and the entry-code-only password note.
 //
 //  The room port (9527 with the busy fallback) and the duplicate-nickname
 //  4-hex suffix are internal automatic behaviour: the page never shows ports or
@@ -52,7 +54,6 @@ struct LocalPlayView: View {
                 createRoomSection
                 nearbyRoomsSection
                 permissionSection
-                notesSection
             }
         }
         .onAppear {
@@ -160,23 +161,35 @@ struct LocalPlayView: View {
 
     @ViewBuilder
     private var memberRows: some View {
-        let nicknames = coordinator.status?.memberNicknames ?? []
-        if !nicknames.isEmpty {
+        if let roomStatus = coordinator.status, roomStatus.isRoomUp {
+            let nicknames = roomStatus.memberNicknames
+            let memberCount = roomStatus.members.count
+            let capacity = roomStatus.memberCapacity
             VStack(alignment: .leading, spacing: 4) {
-                Text("Members")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                ForEach(nicknames, id: \.self) { nickname in
-                    Text(nickname)
-                        .font(.body)
-                        .accessibilityIdentifier("local-play-member")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Members")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(LocalPlayDiscoveryCopy.joinedCountText(memberCount: memberCount,
+                                                               capacity: capacity))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("local-play-capacity")
+                }
+                if nicknames.isEmpty {
+                    Text("No other device in the room yet.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(nicknames, id: \.self) { nickname in
+                        Text(nickname)
+                            .font(.body)
+                            .accessibilityIdentifier("local-play-member")
+                    }
                 }
             }
             .accessibilityIdentifier("local-play-members")
-        } else if coordinator.status?.isRoomUp == true {
-            Text("No other device in the room yet.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -184,12 +197,6 @@ struct LocalPlayView: View {
 
     private var createRoomSection: some View {
         Section {
-            SettingsInfoRow(
-                title: "Nickname",
-                value: coordinator.defaultNickname,
-                description: "From Settings → System → User name; duplicates get a short number automatically."
-            )
-            .accessibilityIdentifier("local-play-nickname")
             TextField(L10n.tr("Room name"), text: $autoRoomName)
                 .accessibilityIdentifier("local-play-auto-room-name")
             SecureField(L10n.tr("Password (optional)"), text: $autoPassword)
@@ -246,28 +253,41 @@ struct LocalPlayView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(room.roomName)
                                     .font(.body)
-                                Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 6) {
+                                    Text(LocalPlayDiscoveryCopy.hostNickname(room.hostNickname))
+                                    Text("·")
+                                    Text(LocalPlayDiscoveryCopy.joinedCountText(memberCount: room.memberCount,
+                                                                               capacity: room.capacity))
+                                        .accessibilityIdentifier("local-play-nearby-capacity-\(room.id)")
+                                }
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
-                            if room.isActive {
-                                Text("Active")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.green)
-                            }
                             if room.passwordRequired {
                                 Image(systemName: "lock.fill")
                                     .foregroundStyle(.secondary)
                             }
-                            Text(LocalPlayDiscoveryCopy.joinSelected)
-                                .font(.footnote.weight(.semibold))
+                            if room.isFull {
+                                Text(LocalPlayDiscoveryCopy.fullBadge)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.red)
+                                    .accessibilityIdentifier("local-play-nearby-full-\(room.id)")
+                            } else {
+                                if room.isActive {
+                                    Text("Active")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.green)
+                                }
+                                Text(LocalPlayDiscoveryCopy.joinSelected)
+                                    .font(.footnote.weight(.semibold))
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
-                    .disabled(!coordinator.canStartAuto)
+                    .disabled(!coordinator.canStartAuto || room.isFull)
                     .accessibilityIdentifier("local-play-nearby-join-\(room.id)")
                 }
             }
@@ -277,11 +297,12 @@ struct LocalPlayView: View {
                     .contentShape(Rectangle())
                 HStack(spacing: 16) {
                     Button(LocalPlayDiscoveryCopy.joinSelected) {
+                        guard !room.isFull else { return }
                         coordinator.startAutoGuest(room: room, password: selectedRoomPassword)
                         selectedRoom = nil
                         selectedRoomPassword = ""
                     }
-                    .disabled(!coordinator.canStartAuto)
+                    .disabled(!coordinator.canStartAuto || room.isFull)
                     .accessibilityIdentifier("local-play-nearby-join-password")
                     Button(LocalPlayDiscoveryCopy.cancel) {
                         selectedRoom = nil
@@ -365,25 +386,6 @@ struct LocalPlayView: View {
                                  : "local-play-permission-unknown")
     }
 
-    // MARK: - Notes
-
-    /// Experimental limits and the entry-code-only/password note, kept at the
-    /// bottom so the room controls come first.
-    private var notesSection: some View {
-        Section {
-            Text("Experimental: Local Play works only between devices on the same Wi-Fi or hotspot, only while this app is in the foreground, and not every game supports it.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("local-play-experimental-note")
-        } header: {
-            Text("Local Play")
-        } footer: {
-            Text("Rooms are plain TCP on your local network: the password is only an entry code, not encryption. The internet cannot reach a room.")
-                .lineLimit(2)
-        }
-    }
-
     // MARK: - Error card
 
     private func errorSection(_ presentation: LocalPlayErrorPresentation) -> some View {
@@ -442,9 +444,13 @@ struct LocalPlayView: View {
     /// password + Join/Cancel controls; a room without a password joins
     /// directly (the build4 T1 room used the default empty password).
     private func chooseNearbyRoom(_ room: LocalPlayNearbyRoom) {
-        AppLog.log("[3ds2apple] local play: nearby room chosen %@ passwordRequired=%@",
+        AppLog.log("[3ds2apple] local play: nearby room chosen %@ passwordRequired=%@ joined=%ld/%ld full=%@",
                    room.roomName,
-                   room.passwordRequired ? "1" : "0")
+                   room.passwordRequired ? "1" : "0",
+                   Int(room.memberCount),
+                   Int(room.capacity),
+                   room.isFull ? "1" : "0")
+        guard !room.isFull else { return }
         coordinator.dismissClientError()
         if room.passwordRequired {
             selectedRoom = room

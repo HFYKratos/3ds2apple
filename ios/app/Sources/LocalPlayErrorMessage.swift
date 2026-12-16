@@ -328,7 +328,7 @@ enum LocalPlayDiscoveryCopy {
     static var reload: String { L10n.tr("Refresh") }
     static var startLocalPlay: String { L10n.tr("Start Local Play") }
     static var startHint: String {
-        L10n.tr("Starts a room on this device. Both devices should use the same room name.")
+        L10n.tr("Starts a room on this device.")
     }
     static var currentRoomEmptyHint: String {
         L10n.tr("Start a room below, or join a nearby room.")
@@ -341,6 +341,17 @@ enum LocalPlayDiscoveryCopy {
     static var joiningRoom: String { L10n.tr("Joining the room…") }
     static var relayOnThisDevice: String { L10n.tr("This device is the relay") }
     static var relayOnAnotherDevice: String { L10n.tr("Connected via another device") }
+    /// "Joined X/8" for the Current room capacity row (status.members.count /
+    /// room.maxMembers) and the nearby-room rows (active host TXT mem/cap).
+    /// Counts are clamped to 0...capacity so a transient status can never show
+    /// "9/8".
+    static func joinedCountText(memberCount: Int, capacity: Int) -> String {
+        let cap = LocalPlayProtocol.normalizedCapacity(capacity)
+        let count = max(0, min(memberCount, cap))
+        return L10n.format("Joined %ld/%ld", Int(count), Int(cap))
+    }
+    /// Full-room badge for a nearby row at capacity (join disabled).
+    static var fullBadge: String { L10n.tr("Full") }
     /// Status-row text for a live auto room. A single-device self-hosted room
     /// (or a host whose relay won the election) runs the relay on this device
     /// even though the loopback join reports room role guest; only a guest that
