@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "round": "0078",
+  "mode": "mhxx",
+  "base_commit": "51fc50413af4fa9f1931ba510bd8bcb345010d24",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0078-azahar-host-lifecycle-parity.patch",
+    "sha256": "e789d2ad0a5ac8ec40fb710a829ea1b481b9588859f913210639c9679d967f57",
+    "lines": 736,
+    "total_groups": 78,
+    "t1": "bc950f1ecd34cb6c8d305e6a9a4823cb674ee319"
+  },
+  "titles": [
+    "0004000000197100"
+  ],
+  "catalog_sha256": "fc3790c14f2c35bbfbd86d5926bef5f3e0ec6ca9d2be106fe8f9c1b0045cd462",
+  "source_5game_catalog_sha256": "790e432432e6dc95bc5269f8017378e3bbed14f1615bd4dcde7a3f2ce25bf400",
+  "markers": {
+    "new": {
+      "host begin signaled host-ready once": ">=1",
+      "host auth guest=": ">=1",
+      "host eapol guest-joined": ">=1",
+      "reason=eapol-node2": ">=1",
+      "host ready sync post-Set network": ">=1",
+      "host pre-guest initial 176 allowed count=": ">=1",
+      "host pre-guest tx suppressed len=": ">=1",
+      "host appdata applied pre-guest len=": ">=1",
+      "host network ready appdata_len=": ">=1",
+      "host appdata synced len=": ">=1",
+      "drop pre-Set 176 for unconnected guest": ">=1",
+      "drop c2 176 for uninitialized guest": ">=1",
+      "guest first 176 is native network-ready c2": ">=1",
+      "guest first 52 counter 2->1": ">=1",
+      "guest first 176 rewritten c1->c2": ">=1",
+      "guest host 40/112 held len=": ">=1",
+      "guest hold fallback held_176=": ">=1",
+      "guest held join response flushed after real c2 count=": ">=1",
+      "guest network-ready 176 count=": ">=1",
+      "guest first network-ready 176 delivered count=": ">=1",
+      "guest real network-ready 176 count=": ">=1",
+      "delivered after synthetic c2": ">=1",
+      "no real network-ready 176": ">=1",
+      "accelerate held join response flush": ">=1",
+      "guest duplicate 176 suppressed": ">=1",
+      "guest duplicate 52 suppressed": ">=1",
+      "guest ready sent host=": ">=1"
+    },
+    "retained": {
+      "guest withheld pre-Set 176 count=": 2,
+      "guest held join response flushed count=": 1,
+      "guest held join response pending count=": 1,
+      "guest held join response waiting count=": 1,
+      "guest pre-Set 176 held count=": 1,
+      "guest fast 112 disabled": 1,
+      "guest fast keepalive disabled": 1,
+      "host 40 buffered until 112": 1,
+      "host 40 burst-before-112": 1,
+      "real_guest=": 1,
+      "queued=": 1
+    },
+    "gone": {
+      "host begin waiting_guest_ready": 0,
+      "host ready deferred pending_guest": 0,
+      "host appdata deferred at READY": 0,
+      "host appdata deferred until guest READY": 0,
+      "drop pre-guest 176 for unconnected guest": 0,
+      "host ready guest-joined status": 0,
+      "reason=guest-ready": 0,
+      "host post-set flush beacon_len=": 0,
+      "auth node2 guest-joined": 0,
+      "guest-joined node_map": 0,
+      "host ready defer-timeout": 0,
+      "status suppressed reason=warmup-running": 0,
+      "guest first pre-Set 176 delivered count=": 0,
+      "guest 176 hold fallback count=": 0,
+      "guest join deferred waiting host network-ready 176": 0,
+      "guest deferred pre-Set 176 withheld": 0,
+      "guest join deferred fallback timeout": 0,
+      "guest extra network-ready 176": 0,
+      "guest join deferred": 0,
+      "reason=network-176": 0,
+      "network-176": 0,
+      "network-176-already-seen": 0,
+      "reason={reason}": 0,
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0
+    },
+    "literals": {
+      "connect success node=": ">=1"
+    }
+  },
+  "ref_rounds": [
+    "0077",
+    "0076",
+    "0075",
+    "0074",
+    "0073",
+    "0072"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  },
+  "require_ref": true,
+  "marker_notes": [
+    "0078 host lifecycle 大改：old deferral/READY 启动类标记（host begin waiting_guest_ready、host ready deferred pending_guest、host appdata deferred at READY/until guest READY、host ready guest-joined status、reason=guest-ready、host post-set flush beacon_len=、auth node2 guest-joined、guest-joined node_map、host ready defer-timeout、status suppressed reason=warmup-running、drop pre-guest 176 for unconnected guest）全部为 0；新增 host begin signaled host-ready once / host auth guest= / host eapol guest-joined / reason=eapol-node2 / host ready sync post-Set network 等。",
+    "0076/0077 fallback 代码保留：guest first 176 rewritten c1->c2、guest first 52 counter 2->1、guest host 40/112 held len=、guest held join response flushed after real c2 count=、guest hold fallback held_176=、guest real network-ready 176 count=、delivered after synthetic c2、no real network-ready 176、accelerate held join response flush 等字面量仍在二进制（≥1）；G2 normal native 路径应走 `guest first 176 is native network-ready c2` 且不触发 rewrite/hold（以 qa trace 判读为准）。",
+    "guest withheld pre-Set 176 count= 仍两处 trace 行 → 2；guest duplicate 52 suppressed 两处（普通 + accelerate）→ 二进制 2（expect >=1）；其余 retained 单处=1。",
+    "`host pre-guest tx suppressed len=` 前缀保留但文案从 `(loop/48 broadcast)` 改为 `(before guest Auth)`；`drop pre-Set 176 for unconnected guest` 为 guest 未连接丢弃 pre-guest c1 的新文案（旧 `drop pre-guest 176 for unconnected guest` gone）。",
+    "connect success node= 源码 host/guest 2 处同格式串被 rustc 合并 → 二进制 1；expect >=1。"
+  ],
+  "qa_focus": [
+    "覆盖安装保留 A/B Documents；`ZK_UDS_TRACE=1 ZK_UDS_DUMP=1`；同 Wi-Fi/LP connected；A 解锁亮屏、B 自动锁定=永不；不锁机。",
+    "G1（A-only host-alone，先只 A）：A 建房 → Begin 后应见 `host begin signaled host-ready once (Azahar parity)` + `signal_status`；host 游戏命令 GetStatus/GetNodeInfo/SetAppData/SendTo 出现；`host pre-guest initial 176 allowed count=1` 恰 1 次、tx176 仅 1×count=1；beacon 429B（Begin appdata=200）；无 4s Unbind/Shutdown、无 48/Eject；画面停集会所 ≥20s（目标 ~59s，Azahar 353.6s 可更长）。",
+    "G2（A host + B guest，短 B 窗口）：B 首 176 为真实 c2 → `guest first 176 is native network-ready c2 count=2`（无 rewrite/无 counter 2→1）→ B 首 52 counter=2（host rx52 counter=2）→ host 40/112（`host eapol guest-joined ... reason=eapol-node2` 触发 c2）→ guest 40+268 → host 40+268；无 36/早 48/Eject；A/B 同处 hall 20s+；`host auth guest=`/`host eapol guest-joined` 各一次。",
+    "正常不应出现：`guest hold fallback held_176=`、`guest host 40/112 held len=`、`guest first 176 rewritten c1->c2`、B 36/早 48、Eject；出现则记录并交 gpu（fallback 仅异常顺序兜底）。"
+  ]
+}
