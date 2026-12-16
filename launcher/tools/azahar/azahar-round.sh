@@ -367,20 +367,18 @@ GROUPS_MD=$(git_repo show "$BASE:ios/zakuro-ios/patches/GROUPS.md")
 GROUPS_ROW_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "^\| $ROW \| $ROUND-" | head -1 || true)
 [[ -n "$GROUPS_ROW_FOUND" ]] || die "GROUPS.md row $ROW ($ROUND) missing at base $BASE"
 T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW=[0-9a-f]{40}" | head -1 | cut -d= -f2 || true)
-# Post-consolidation GROUPS.md (0010-0015): the boundary T1 lives in the
-# 6th column of the mapping table row ("| 15 | 0015-... | ... | `T1hash` | ...")
-# and/or as "T1_<row> = `hash`"; fall back to those formats when the legacy
-# inline "T1_<row>=<hash>" form is absent.
+# Post-consolidation GROUPS.md (0010-0015): boundary T1 lives in the 6th column
+# of the mapping table row ("| 15 | 0015-... | ... | `T1hash` | ...").
 if [[ -z "$T1_FOUND" ]]; then
   T1_FOUND=$(printf '%s
 ' "$GROUPS_ROW_FOUND" | awk -F'|' '{print $6}' | grep -oE '[0-9a-f]{40}' | head -1 || true)
 fi
+# "T1_<row> = `hash`" form: require the hash right after '=' (a prose row
+# like "旧 T1_17 = 同值" must not borrow an earlier hash on the same line).
 if [[ -z "$T1_FOUND" ]]; then
-  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "T1_$ROW[[:space:]]*=" | grep -oE '[0-9a-f]{40}' | head -1 || true)
+  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[[:space:]]*=[[:space:]]*[^0-9a-f]{0,4}[0-9a-f]{40}" | grep -oE '[0-9a-f]{40}' | head -1 || true)
 fi
-# Newer L4-2 rows (0016+): GROUPS states the boundary as
-# "T1_15 `...` -> **T1_16 `cf16...`**" (no '=' and no mapping-table hash
-# column). Match T1_<row> followed by a short separator run and a 40-hex hash.
+# L4-2 rows (0016+): "T1_16 `...` -> **T1_17 `hash`**" (no '=' at all).
 if [[ -z "$T1_FOUND" ]]; then
   T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[^0-9a-f]{0,24}[0-9a-f]{40}" | head -1 | grep -oE '[0-9a-f]{40}' | head -1 || true)
 fi

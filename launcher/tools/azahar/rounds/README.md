@@ -6,7 +6,7 @@
 
 - **`<NNNN>` = 当前 patch group 号（4 位）**，与 `ios/zakuro-ios/patches/<NNNN>-*.patch`、`GROUPS.md` 的 row NNNN、`T1_<NNNN>` 一一对应。
 - 合并后共 **15** 个 group：`0001–0009` 原样 + `0010–0015` 六个功能大类（0010 protocol-foundation、0011 auth-identity-services、0012 azahar-l1-l3、0013 azahar-readiness-route、0014 azahar-clean-route-p1a、0015 frd-l4-1+dead-code cleanup）。
-- **`0015.json`**：consolidated 全栈（新 UI + L4-1）基线；**`0015-ui2.json`**：UI-v2/容量 8 派生（base 50b4a17）；**`0016.json`**：L4-2a wire 对齐 + golden pcap（base 5f55f61；patch `0016-azahar-l4-2a-wire.patch`、GROUPS row 16、T1_16）；后续 0017 = L4-2b。
+- **`0015.json`**：consolidated 全栈（新 UI + L4-1）基线；**`0015-ui2.json`**：UI-v2/容量 8 派生（base 50b4a17）；**`0016.json`**：L4-2a wire 对齐 + golden pcap（base 5f55f61；patch `0016-azahar-l4-2a-wire.patch`、GROUPS row 16、T1_16）；**`0017.json`**：L4-2b 状态机收敛/scan/0x0010 去 0x88B6/Destroy node_info（base 2e76c72；patch `0017-azahar-l4-2b-state-lifecycle.patch`、GROUPS row 17、T1_17）；后续 0018+ 沿用。
 - **历史 0073–0080**（旧的 80 组编号方案）已归档到 `rounds/archive/pre-consolidation/`，不再作为默认可运行 expect；它们只对应 pre-consolidation 的 commit **`c1fbe44`** 与既有 evidence 目录（`build-*-azahar-0073…0080/`）。需要复跑归档样例时显式传 `--expect`（见下）。
 
 ## 最小字段（以 `0015.json` 为例）
@@ -59,7 +59,7 @@
 
 - 工具默认优先 `/mnt/data/tmp/uds-<round>-ref`（pinned clean T1 树），不存在才回退 `/mnt/data/tmp/uds-<round>-work`；也可 `--t1-ref-dir DIR` 显式指定。
 - 原因：gpu 的 `-work` 可能在下一轮开发开始后被叠 patch（例：`uds-0016-work` 变成 0017 工作树），不能用它校验 0016。
-- 0016 pinned ref：`/mnt/data/tmp/uds-0016-ref`（= gpu `0dc2997`，T1_16 `cf16c743…`，clean copy）；`uds-0016-work` 已继续 0017。
+- 0016 pinned ref：`/mnt/data/tmp/uds-0016-ref`（T1_16 `cf16c743…`）；0017 pinned ref：`/mnt/data/tmp/uds-0017-ref`（T1_17 `8e20c4b3…`，working tree；勿用 `uds-0017-work`）。
 - 0001–0009 / 0010–0015 的历史 `-work` 树仍保留；0015 的 `/mnt/data/tmp/uds-0015-work` 未动。
 
 ## UI 变体 expect（不改基线 expect）
