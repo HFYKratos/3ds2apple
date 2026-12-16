@@ -55,6 +55,12 @@
 3. 本地 commit → `plan --expect rounds/0016.json`（不启 VM）→ `build --expect`（VM clean reset、strict 16/16、T1_16、verify OK、VM shutdown）→ 证据 `build-mhxx-azahar-0016/`。
 4. `rounds/0016.json` 交 Lead 合并。
 
+## UI 变体 expect（不改基线 expect）
+
+- `0015.json`：0015 consolidated 基线（base `906d211…`；保持不动，旧 `build-mhxx-azahar-0015/` 可继续 `verify --round 0015` 复跑）。
+- `0015-ui2.json`：**派生** expect（同一 round 0015 / patch / T1_15 / markers），仅 `base_commit` 更新为 UI2 合并后 main（`50b4a17…`）+ `ui2_variant` 元数据；用于构建 `build-mhxx-azahar-0015-ui2/`（新 UI-v2/容量 8；lib 因 `room.rs` 改动变化，记录实际）。
+- 复跑 UI2 证据：`python3 launcher/tools/azahar/verify_uds_ipa.py --round 0015 --expect launcher/tools/azahar/rounds/0015-ui2.json --no-write`；基线 0015 仍用 `rounds/0015.json`。
+
 ## 归档 / 历史
 
 - `rounds/archive/pre-consolidation/`：`0073.json`–`0080.json` + 旧版 README（pre-consolidation 80 组方案，commit `c1fbe44`）；**不要**在 post-consolidation main 上按这些 expect 直接跑 `build`。
