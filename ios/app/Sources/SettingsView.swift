@@ -13,8 +13,7 @@
 //
 //  The page and row order (and the General page order) follow reference
 //  screenshots of another emulator's settings app for the layout only - all
-//  strings and code here are our own, and that project's GPL code/text is not
-//  copied.
+//  strings and code here are our own; only the layout was used as a reference.
 //
 //  The settings live in AppSettings; every control writes through a binding that
 //  also stores the new value in UserDefaults. The in-game quick display sheet

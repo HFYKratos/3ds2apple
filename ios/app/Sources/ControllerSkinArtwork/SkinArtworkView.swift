@@ -15,8 +15,8 @@
 //  non-interactive. Everything is laid out in the skin stage the layout was
 //  computed for (the physical screen for edge-to-edge skins).
 //
-//  No GPL code or text is copied; the renderer follows the public DeltaSkin /
-//  ManicSkin format documentation.
+//  This renderer is our own implementation of the public DeltaSkin / ManicSkin
+//  format documentation; no code or assets from those projects are copied.
 //
 
 import CoreGraphics

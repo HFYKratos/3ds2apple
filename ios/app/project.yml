@@ -81,6 +81,9 @@ targets:
       path: build/Info.plist
       properties:
         CFBundleDisplayName: "3ds2apple"
+        # 0.6.1 GPLv3 relicensing: project copyright and licence metadata for
+        # the app bundle. The About page carries the full notices and links.
+        NSHumanReadableCopyright: "Copyright 2026 Kratos huang and the 3ds2apple contributors. GPL-3.0-or-later."
         MetalHudEnabled: true
         # iOS file sharing: the desktop launcher writes Documents/Games/ and
         # the Files app / Finder shows the same folder to the user.

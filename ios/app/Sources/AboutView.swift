@@ -111,6 +111,10 @@ struct AboutView: View {
 
     // MARK: - Project links
 
+    /// Project and licence links: the GPL-3.0-or-later licence, the GPLv3
+    /// compliance record and corresponding-source/build information, the
+    /// third-party notices, the project notices and the historical Apache-2.0
+    /// text for 0.6.0 and earlier.
     private var linksCard: some View {
         card(title: "Links", systemImage: "link") {
             linkRow("Repository", "https://github.com/HFYKratos/3ds2apple")
@@ -123,7 +127,13 @@ struct AboutView: View {
             Divider()
             linkRow("Licence", "https://github.com/HFYKratos/3ds2apple/blob/main/LICENSE")
             Divider()
+            linkRow("GPL compliance", "https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md")
+            Divider()
             linkRow("Third-party notices", "https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY.md")
+            Divider()
+            linkRow("Project notices", "https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE")
+            Divider()
+            linkRow("Apache-2.0 (0.6.0 and earlier)", "https://github.com/HFYKratos/3ds2apple/blob/main/licenses/Apache-2.0.txt")
         }
     }
 
@@ -146,11 +156,7 @@ struct AboutView: View {
             acknowledgement("LLVM/Clang/LLD 23.1.7 (Apache-2.0 with LLVM exception): local GamePack build on Windows and Linux.")
             acknowledgement("Impactor / plumesign (MIT): signing and install on Windows.")
             acknowledgement("Avalonia 12 / .NET 10 (MIT): Windows launcher UI and runtime.")
-            Text("Azahar / Citra (GPL, behaviour reference only): emulation semantics references; no GPL code is linked into this app.")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
+            acknowledgement("Azahar / Citra (GPL-3.0-or-later): the NWM_UDS local-wireless layer is translated/ported from Azahar (commit 73a6ea1) and Citra, modified for 3ds2apple. Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.")
         }
     }
 
@@ -160,7 +166,8 @@ struct AboutView: View {
         card(title: "Legal", systemImage: "checkmark.shield") {
             legalLine("Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo.")
             legalLine("This app ships without any game data: no ROMs, decryption keys, system files or game assets. Use only game dumps you made from your own console.")
-            legalLine("3ds2apple is free and open source under the Apache-2.0 licence; the bundled third-party components keep their own licences.")
+            legalLine("Copyright 2026 Kratos huang and the 3ds2apple contributors. 3ds2apple is free and open source under GPL-3.0-or-later from 0.6.1 (releases 0.6.0 and earlier: Apache-2.0); you may convey it under the terms of the GPL-3.0-or-later. There is no warranty for the app, to the extent permitted by law. The full licence text is linked from this page; third-party components keep their own licences.")
+            legalLine("The Azahar/Citra-derived code is licensed GPL-3.0-or-later; see THIRD_PARTY_LICENSES.md for its copyright notices, ported files, modifications and build instructions. The complete corresponding source is https://github.com/HFYKratos/3ds2apple at the matching release tag; see NOTICE and THIRD_PARTY.md for third-party notices.")
         }
     }
 

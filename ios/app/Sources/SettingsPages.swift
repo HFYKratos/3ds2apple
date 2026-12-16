@@ -23,7 +23,7 @@
 //  The General page order follows reference screenshots of another emulator's
 //  settings app for the order only; every string below is our own and is
 //  localized through Localizable.strings / L10n. No code or text was copied
-//  from that project (it is GPL and reference-only for this repo).
+//  from that project; its layout was used as a visual reference only.
 //
 //  The two experimental switches are next-launch settings: App.init applies
 //  them before the renderer creates its first device, so the rows say that a

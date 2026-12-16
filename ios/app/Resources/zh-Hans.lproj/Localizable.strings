@@ -31,13 +31,10 @@
 "A save state is a snapshot of the whole console, taken between frames. Loading one restores that point, drops the audio buffered before it and continues the same game session." = "即时存档是整个主机状态的快照，在两个帧之间生成。载入会回到该时间点，丢弃载入前缓冲的音频，并继续同一个游戏会话。";
 "AOT" = "AOT";
 "AOT code" = "AOT 代码";
-"AOT code linked" = "已链接 AOT 代码";
 "AOT native · no CPU JIT · your ROMs stay on this device." = "AOT 原生 · 不使用 CPU JIT · ROM 只留在本设备。";
 "AOT: %@" = "AOT：%@";
 "About" = "关于";
 "Acknowledgements" = "致谢";
-"Apache-2.0; the app ships without game data, so use only your own game dumps." = "Apache-2.0；应用不附带游戏数据，请仅使用你自己导出的游戏。";
-"Apache-2.0. 3ds2apple ships without game data; use only your own decrypted dumps. The app follows the system language: Simplified Chinese and English are included, and every other language uses English." = "Apache-2.0。3ds2apple 不附带游戏数据；请只使用你自己解密导出的数据。应用跟随系统语言：内置简体中文与英文，其他语言一律使用英文。";
 "App logs" = "应用日志";
 "App storage" = "应用存储";
 "Aspect ratio" = "画面比例";
@@ -149,8 +146,6 @@
 "Importing %@…" = "正在导入 %@…";
 "Importing battery saves…" = "正在导入电池存档…";
 "Integer scaling" = "整数缩放";
-"Interpreter" = "解释器";
-"Interpreter only" = "仅解释器";
 "Invalid runtime handle (zk_run_frame = %d)." = "运行时句柄无效（zk_run_frame = %d）。";
 "Keeps the 3DS picture's own shape. Black bars fill the rest of the screen." = "保持 3DS 画面原本的比例，剩余区域留黑边。";
 "Landscape" = "横向";
@@ -226,7 +221,6 @@
 "Save states are available while a game is running." = "游戏运行期间可使用即时存档。";
 "Save states are not available in this build." = "此版本不提供即时存档。";
 "Saved %@ · %@" = "已保存 %@ · %@";
-"Saves" = "存档";
 "Saving to slot %ld…" = "正在保存到存档位 %ld…";
 "Screen layout" = "屏幕布局";
 "Screen direction" = "屏幕方向";
@@ -246,7 +240,6 @@
 "Slot %ld has no state file." = "存档位 %ld 没有状态文件。";
 "Slot %ld is too large to be a save state." = "存档位 %ld 太大，不可能是有效的即时存档。";
 "Slot %ld · %@" = "存档位 %ld · %@";
-"Stable" = "稳定";
 "Start a game before loading a state." = "请先开始游戏再载入存档状态。";
 "Start a game before saving a state." = "请先开始游戏再保存存档状态。";
 "Start a game before using save states." = "请先开始游戏再使用即时存档。";
@@ -497,15 +490,19 @@
 "Issues" = "问题反馈";
 "README" = "README";
 "Third-party notices" = "第三方声明";
+"GPL compliance" = "GPL 合规记录";
+"Project notices" = "项目声明";
+"Apache-2.0 (0.6.0 and earlier)" = "Apache-2.0（0.6.0 及以前）";
 "FPS" = "帧率";
 "Legal" = "法律声明";
 "This app ships without any game data: no ROMs, decryption keys, system files or game assets. Use only game dumps you made from your own console." = "本应用不附带任何游戏数据：不含 ROM、解密密钥、系统文件或游戏资源。请只使用你自己从主机导出的游戏数据。";
-"3ds2apple is free and open source under the Apache-2.0 licence; the bundled third-party components keep their own licences." = "3ds2apple 以 Apache-2.0 许可证免费开源；随附的第三方组件保留各自许可证。";
+"Copyright 2026 Kratos huang and the 3ds2apple contributors. 3ds2apple is free and open source under GPL-3.0-or-later from 0.6.1 (releases 0.6.0 and earlier: Apache-2.0); you may convey it under the terms of the GPL-3.0-or-later. There is no warranty for the app, to the extent permitted by law. The full licence text is linked from this page; third-party components keep their own licences." = "版权所有 2026 Kratos huang 与 3ds2apple 贡献者。3ds2apple 自 0.6.1 起以 GPL-3.0-or-later 免费开源（0.6.0 及以前：Apache-2.0）；你可以依据 GPL-3.0-or-later 的条款传播本应用。在适用法律允许的范围内，本应用不提供任何担保。完整许可证文本可通过本页链接查看；第三方组件保留各自许可证。";
+"The Azahar/Citra-derived code is licensed GPL-3.0-or-later; see THIRD_PARTY_LICENSES.md for its copyright notices, ported files, modifications and build instructions. The complete corresponding source is https://github.com/HFYKratos/3ds2apple at the matching release tag; see NOTICE and THIRD_PARTY.md for third-party notices." = "源自 Azahar/Citra 的代码以 GPL-3.0-or-later 许可；其版权声明、移植文件、修改记录与构建说明见 THIRD_PARTY_LICENSES.md。完整对应源码为本公开仓库对应发布 tag 的版本：https://github.com/HFYKratos/3ds2apple；第三方声明见 NOTICE 与 THIRD_PARTY.md。";
 "idevice (MIT): usbmuxd / AFC device bridge used by tools/devpush." = "idevice（MIT）：tools/devpush 使用的 usbmuxd / AFC 设备桥。";
 "LLVM/Clang/LLD 23.1.7 (Apache-2.0 with LLVM exception): local GamePack build on Windows and Linux." = "LLVM/Clang/LLD 23.1.7（Apache-2.0 WITH LLVM-exception）：Windows 与 Linux 上的本地 GamePack 构建。";
 "Impactor / plumesign (MIT): signing and install on Windows." = "Impactor / plumesign（MIT）：Windows 上的签名与安装。";
 "Avalonia 12 / .NET 10 (MIT): Windows launcher UI and runtime." = "Avalonia 12 / .NET 10（MIT）：Windows 启动器界面与运行时。";
-"Azahar / Citra (GPL, behaviour reference only): emulation semantics references; no GPL code is linked into this app." = "Azahar / Citra（GPL，仅行为参考）：模拟语义参考；应用不链接任何 GPL 代码。";
+"Azahar / Citra (GPL-3.0-or-later): the NWM_UDS local-wireless layer is translated/ported from Azahar (commit 73a6ea1) and Citra, modified for 3ds2apple. Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project." = "Azahar / Citra（GPL-3.0-or-later）：NWM_UDS 本地无线层翻译/移植自 Azahar（提交 73a6ea1）与 Citra，并针对 3ds2apple 做了修改。版权：Citra Emulator Project / Azahar Emulator Project（2014-2026）。";
 
 /* --- 0.1.2 存档管理：选择游戏（save-manager 作用域） ---------------------- */
 
