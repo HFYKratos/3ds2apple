@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "round": "0073",
+  "mode": "5game",
+  "base_commit": "59d841f18ae4cd2fbeab68435a20ad6f26b10d9e",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0073-azahar-guest-network-ready-176.patch",
+    "sha256": "19e333992db63c24ef30b1633e4162945602931384f2cb02796f3351c391ad4f",
+    "total_groups": 73,
+    "t1": "f70e288120fe4d66b7d5c6619578e420505a0660",
+    "lines": 515
+  },
+  "titles": [
+    "0004000000048100",
+    "0004000000073200",
+    "000400000017D500",
+    "0004000000197100",
+    "00040000001A8B00"
+  ],
+  "catalog_sha256": "790e432432e6dc95bc5269f8017378e3bbed14f1615bd4dcde7a3f2ce25bf400",
+  "markers": {
+    "new": {
+      "guest join deferred waiting host network-ready 176": ">=1",
+      "guest network-ready 176 count=": ">=1",
+      "guest extra network-ready 176 count=": ">=1",
+      "guest duplicate 52 suppressed": ">=1",
+      "guest deferred pre-Set 176 withheld": ">=1",
+      "guest join deferred fallback timeout": ">=1",
+      "guest ready sent host=": ">=1"
+    },
+    "retained": {
+      "guest fast 112 disabled": 1,
+      "guest fast keepalive disabled": 1,
+      "host begin waiting_guest_ready": 1,
+      "host appdata deferred at READY": 1,
+      "host post-set flush beacon_len=": 1,
+      "drop pre-guest 176 for unconnected guest": 1,
+      "host 40 buffered until 112": 1,
+      "host 40 burst-before-112": 1,
+      "host ready guest-joined status": 1,
+      "reason=guest-ready": 1,
+      "auth node2 guest-joined": 1,
+      "real_guest=": 1,
+      "queued=": 1
+    },
+    "gone": {
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0
+    },
+    "literals": {
+      "connect success node=": 2,
+      "network-176": 2,
+      "network-176-already-seen": 1,
+      "reason=network-176": 0
+    }
+  },
+  "ref_rounds": [
+    "0072"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  }
+}

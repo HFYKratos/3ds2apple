@@ -1,0 +1,670 @@
+#!/usr/bin/env bash
+# azahar-round.sh — one-command build/sign/verify pipeline for 0.6.1 Azahar L3
+# diag shells (MHXX-only by default; --mode 5game for the regular 5-game shell).
+#
+#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0075.json
+#   azahar-round.sh build --round 0075 --new-markers "a|b" --gone-markers "c|d" --retain-from 0074
+#   azahar-round.sh verify --round 0075
+#   azahar-round.sh plan --round 0075 ...      # preflight only, no VM touched
+#
+# Pipeline (host orchestrator):
+#   preflight -> boot/reuse macOS VM -> clean reset VM tree + strict static lib
+#   -> diag app + selected assets/catalog + GPL + MoltenVK -> package unsigned IPA
+#   -> scp -> plumesign sign -> pre-sign strings check -> full verify (generic
+#   verify_uds_ipa.py) -> evidence README/manifests -> VM shutdown -> summary.
+#
+# Constraints: never touches phones; no tag/Release/upload; VM shutdown verified.
+# Design: MHXX-only (mode mhxx) injects only title 0004000000197100; mode 5game
+# injects all task-65 five-game assets. See launcher.md for full usage.
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
+VERIFY_PY="$SCRIPT_DIR/verify_uds_ipa.py"
+VM_STAGE_SH="$SCRIPT_DIR/vm-round-stage.sh"
+ROUNDS_DIR="$SCRIPT_DIR/rounds"
+EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace}"
+TMP_ROOT="${AZAHAR_TMP_ROOT:-/mnt/data/tmp}"
+PLUMESIGN="$REPO_ROOT/launcher/linux/vendor/plumesign-linux-x86_64"
+SSH_KEY="${AZAHAR_SSH_KEY:-$HOME/.ssh/3ds2apple_macos}"
+VM_HOST="${AZAHAR_VM_HOST:-kratoshuakrat@127.0.0.1}"
+VM_PORT="${AZAHAR_VM_PORT:-2222}"
+MAIN_REPO_ROOT="${AZAHAR_MAIN_REPO:-/home/kratos/project/3ds2apple}"
+VM_ROOT="$REPO_ROOT"
+if [[ ! -d "$VM_ROOT/macOS" && -d "$MAIN_REPO_ROOT/macOS" ]]; then VM_ROOT="$MAIN_REPO_ROOT"; fi
+BOOT_SCRIPT="$VM_ROOT/macOS/scripts/boot-macos-tahoe.sh"
+MONITOR_SOCK="$VM_ROOT/macOS/state/monitor.sock"
+SERIAL_LOG="$VM_ROOT/macOS/logs/serial-tahoe-run.log"
+MHXX_TITLE="0004000000197100"
+ALL_TITLES="0004000000048100,0004000000073200,000400000017D500,0004000000197100,00040000001A8B00"
+
+say()  { printf '[azahar] %s\n' "$*"; }
+warn() { printf '[azahar] WARN: %s\n' "$*" >&2; }
+die()  { printf '[azahar] ERROR: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'EOF'
+azahar-round.sh — 0.6.1 Azahar L3 diag shell one-command pipeline (MHXX-only default)
+
+Usage:
+  azahar-round.sh build  (--expect FILE | --round NNNN [markers...]) [options]
+  azahar-round.sh plan   (--expect FILE | --round NNNN [markers...]) [options]
+  azahar-round.sh verify [verify_uds_ipa.py args]
+  azahar-round.sh help
+
+Build inputs (either an expect JSON or CLI flags):
+  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0074.json).
+  --round NNNN           Round, e.g. 0075 (patch 0075-*.patch).
+  --mode mhxx|5game      Default mhxx (MHXX-only); 5game for regular 5-game shell.
+  --base-commit SHA      default: current git HEAD (must be in repo history).
+  --patch FILE           default: auto-discover ios/zakuro-ios/patches/<round>-*.patch at base.
+  --t1 SHA               default: parse T1_<row> from GROUPS.md at base.
+  --total N              default: count of *.patch in patches/ at base.
+  --patch-sha SHA        default: compute sha256 of patch at base.
+  --new-markers "A|B"    markers that must appear (>=1) in the main binary.
+  --gone-markers "C|D"   markers that must be 0 (0072 deprecated set is always added).
+  --retain-from ROUND    reuse retained+new markers from rounds/<round>.json (or evidence expect).
+  --retained-markers "E|F"  extra markers expected exactly once.
+  --literal "name=spec"  extra count rule, e.g. --literal "connect success node=>=1"; repeatable.
+  --titles "ID1,ID2"     override payload titles (default mhxx: 0004000000197100; 5game: all 5).
+  --qa-focus-file FILE   QA test-focus bullets for the evidence README (one per line).
+
+Build options:
+  --evidence-dir DIR     default: <evidence-root>/build-<mode>-azahar-<round>/
+  --evidence-root DIR    default: /mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace
+  --task-dir DIR         default: /mnt/data/tmp/task<round>
+  --force                move an existing evidence dir to .bak-<timestamp> before building
+  --keep-vm              leave VM running after finish/failure (debug)
+  --skip-sign            stop after unsigned IPA + pre-sign check (no plumesign)
+  --dry-run / --plan     preflight + plan only; never boots VM, never signs
+  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<round>-work)
+  --no-t1-ref            skip T1 reference tree check
+
+Typical round (one command):
+  launcher/tools/azahar/azahar-round.sh build --round 0075 --t1 <sha> \
+      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0074 \
+      --qa-focus-file /mnt/data/tmp/task0075/qa-focus.txt
+
+After build: signed IPA, verify-uds.txt (VERIFY_OK True), README.md in evidence dir;
+final summary lines are printed and appended to <task-dir>/summary.txt.
+EOF
+}
+
+# ------------------------------------------------------------------ options
+CMD="${1:-help}"
+[[ $# -gt 0 ]] && shift || true
+if [[ "$CMD" == "verify" ]]; then
+  exec python3 "$VERIFY_PY" "$@"
+fi
+DRY_RUN=0
+if [[ "$CMD" == "plan" || "$CMD" == "preflight" ]]; then
+  DRY_RUN=1; CMD=build
+fi
+[[ "$CMD" == "build" ]] || { usage; exit 0; }
+
+ROUND=""; MODE="mhxx"; MODE_SET=0; BASE=""; EXPECT_FILE=""; EVID_DIR=""; EVIDENCE_ROOT_OPT=""; TASK_DIR=""
+PATCH_OPT=""; PATCH_SHA_OPT=""; T1_OPT=""; TOTAL_OPT=""; TITLES_OPT=""; QA_FOCUS_FILE=""
+NEW_MARKERS=""; GONE_MARKERS=""; RETAINED_MARKERS=""; RETAIN_FROM=""; LITERALS=()
+KEEP_VM=0; FORCE=0; SKIP_SIGN=0; T1_REF_DIR=""; NO_T1_REF=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --round) ROUND="$2"; shift 2 ;;
+    --mode) MODE="$2"; MODE_SET=1; shift 2 ;;
+    --base-commit) BASE="$2"; shift 2 ;;
+    --expect|--expect-file) EXPECT_FILE="$2"; shift 2 ;;
+    --patch) PATCH_OPT="$2"; shift 2 ;;
+    --patch-sha) PATCH_SHA_OPT="$2"; shift 2 ;;
+    --t1) T1_OPT="$2"; shift 2 ;;
+    --total) TOTAL_OPT="$2"; shift 2 ;;
+    --titles) TITLES_OPT="$2"; shift 2 ;;
+    --qa-focus-file) QA_FOCUS_FILE="$2"; shift 2 ;;
+    --new-markers) NEW_MARKERS="$2"; shift 2 ;;
+    --gone-markers) GONE_MARKERS="$2"; shift 2 ;;
+    --retained-markers) RETAINED_MARKERS="$2"; shift 2 ;;
+    --retain-from) RETAIN_FROM="$2"; shift 2 ;;
+    --literal) LITERALS+=("$2"); shift 2 ;;
+    --evidence-dir) EVID_DIR="$2"; shift 2 ;;
+    --evidence-root) EVIDENCE_ROOT_OPT="$2"; shift 2 ;;
+    --task-dir) TASK_DIR="$2"; shift 2 ;;
+    --force) FORCE=1; shift ;;
+    --keep-vm) KEEP_VM=1; shift ;;
+    --skip-sign) SKIP_SIGN=1; shift ;;
+    --dry-run|--preflight-only) DRY_RUN=1; shift ;;
+    --t1-ref-dir) T1_REF_DIR="$2"; shift 2 ;;
+    --no-t1-ref) NO_T1_REF=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown option: $1 (try --help)" ;;
+  esac
+done
+[[ -n "$EVIDENCE_ROOT_OPT" ]] && EVIDENCE_ROOT="$EVIDENCE_ROOT_OPT"
+
+# ------------------------------------------------------------------ helpers
+git_repo() { git -C "$REPO_ROOT" "$@"; }
+sha256_file() { sha256sum "$1" | awk '{print $1}'; }
+sha256_stdin() { sha256sum | awk '{print $1}'; }
+
+ssh_vm() {
+  ssh -i "$SSH_KEY" -p "$VM_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout="${SSH_CONNECT_TIMEOUT:-10}" "$VM_HOST" "$@"
+}
+scp_to_vm() {
+  scp -q -i "$SSH_KEY" -P "$VM_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o LogLevel=ERROR -o BatchMode=yes "$@"
+}
+vm_ssh_ok() { ssh_vm 'echo READY' 2>/dev/null | grep -qx READY; }
+vm_qemu_pids() { pgrep -f '^qemu-system-x86_64' 2>/dev/null || true; }
+vm_quit() { echo quit | socat - UNIX-CONNECT:"$MONITOR_SOCK" >/dev/null 2>&1 || true; }
+vm_wait_stopped() {
+  local i
+  for i in $(seq 1 45); do
+    [[ -z "$(vm_qemu_pids)" ]] && break
+    sleep 2
+  done
+  sleep 1
+}
+
+CURRENT_STAGE="init"; VM_TOUCHED=0; CLEANUP_DONE=0; EVID=""; SKIP_SIGN_FINAL=0
+kv_get() { awk -F= -v k="$1" '$1==k{sub(/^[^=]*=/,""); print; exit}' "$TASK_DIR/kv.txt" 2>/dev/null || true; }
+
+shutdown_vm_and_record() {
+  local now q p
+  [[ "$CLEANUP_DONE" == 1 ]] && return 0
+  CLEANUP_DONE=1
+  say "shutting down VM..."
+  if vm_ssh_ok; then
+    ssh_vm "rm -rf ~/task$ROUND/app /tmp/zk-t1-*" >/dev/null 2>&1 || true
+  fi
+  vm_quit
+  vm_wait_stopped
+  if [[ -n "$(vm_qemu_pids)" ]]; then
+    warn "qemu still present after monitor quit; pkill"
+    pkill -f '^qemu-system-x86_64' || true
+    sleep 3
+  fi
+  rm -f "$MONITOR_SOCK" 2>/dev/null || true
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  q=$(vm_qemu_pids)
+  if [[ -z "$q" ]]; then q="none"; fi
+  p=$(ss -ltnp 2>/dev/null | grep -E ':2222|:5901' || true)
+  if [[ -n "$p" ]]; then p="OPEN: $p"; else p="closed"; fi
+  if [[ -n "$EVID" && -d "$EVID" ]]; then
+    {
+      echo "timestamp_utc=$now"
+      echo "qemu=$q"
+      echo "ports=$p"
+      echo "monitor_sock=$([[ -e "$MONITOR_SOCK" ]] && echo present || echo absent)"
+    } > "$EVID/vm-shutdown.txt"
+  fi
+  say "VM shutdown recorded: qemu=$q ports=$p"
+  if [[ "$q" != "none" || "$p" != "closed" ]]; then
+    warn "VM shutdown verification failed (qemu=$q ports=$p)"
+    return 1
+  fi
+  return 0
+}
+on_exit() {
+  local rc=$?
+  if [[ "$rc" -ne 0 && "$VM_TOUCHED" == 1 && "$KEEP_VM" != 1 && "$CLEANUP_DONE" != 1 ]]; then
+    warn "build failed at stage $CURRENT_STAGE (exit $rc); shutting down VM (use --keep-vm to keep it)"
+    shutdown_vm_and_record || true
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
+
+vm_ensure_ready() {
+  local attempt i
+  if vm_ssh_ok; then
+    say "VM already running and SSH-ready (reuse)"
+    VM_TOUCHED=1
+    return 0
+  fi
+  for attempt in 1 2 3; do
+    if [[ -n "$(vm_qemu_pids)" ]]; then
+      say "VM process present but SSH not ready; resetting stuck VM (attempt $attempt)"
+      vm_quit; vm_wait_stopped
+      if [[ -n "$(vm_qemu_pids)" ]]; then pkill -f '^qemu-system-x86_64' || true; sleep 2; fi
+      rm -f "$MONITOR_SOCK" 2>/dev/null || true
+    fi
+    if [[ -z "$(vm_qemu_pids)" ]]; then rm -f "$MONITOR_SOCK" 2>/dev/null || true; fi
+    say "booting macOS VM (attempt $attempt)"
+    bash "$BOOT_SCRIPT" > "$TASK_DIR/vm-boot-attempt$attempt.log" 2>&1 || true
+    VM_TOUCHED=1
+    for i in $(seq 1 40); do
+      if vm_ssh_ok; then
+        say "VM SSH ready (attempt $attempt, poll $i)"
+        return 0
+      fi
+      if (( i >= 5 && i % 5 == 0 )); then
+        if tail -c 2000 "$SERIAL_LOG" 2>/dev/null | tr -d '\000' | grep -q 'Failed to start image - Already started'; then
+          warn "OpenCore stuck detected in serial log; resetting VM and retrying"
+          break
+        fi
+      fi
+      sleep 4
+    done
+    warn "VM boot attempt $attempt timed out; serial tail:"
+    tail -c 500 "$SERIAL_LOG" 2>/dev/null | tr -d '\000' | tail -4 >&2 || true
+  done
+  die "VM did not become SSH-ready after 3 boot attempts"
+}
+
+compute_t1_ref() {
+  local dir="$1" idx tree
+  idx=$(mktemp /tmp/azahar-t1-idx.XXXXXX)
+  rm -f "$idx"
+  GIT_INDEX_FILE="$idx" git -C "$dir" read-tree HEAD
+  GIT_INDEX_FILE="$idx" git -C "$dir" add -A -- . ':(exclude)target' >/dev/null 2>&1 || true
+  tree=$(GIT_INDEX_FILE="$idx" git -C "$dir" write-tree)
+  rm -f "$idx"
+  echo "$tree"
+}
+
+parse_patch_after_prefix() {
+  local patch_text="$1"
+  printf '%s\n' "$patch_text" | awk '
+    /^diff --git a\/crates\/zakuro-core\/src\/services\/uds\.rs / { in_uds=1; next }
+    /^diff --git / { if (in_uds) exit; next }
+    in_uds && /^index [0-9a-f]+\.\.([0-9a-f]+)/ {
+      line=$0; sub(/^index [0-9a-f]+\.\./, "", line); sub(/ .*/, "", line); print line; exit
+    }'
+}
+
+# ------------------------------------------------------------------ resolve expect / metadata
+if [[ -n "$EXPECT_FILE" ]]; then
+  [[ -f "$EXPECT_FILE" ]] || die "expect file not found: $EXPECT_FILE"
+  EXPECT_FILE="$(cd "$(dirname "$EXPECT_FILE")" && pwd)/$(basename "$EXPECT_FILE")"
+  read -r EX_ROUND EX_MODE EX_BASE EX_TITLES <<< "$(python3 - "$EXPECT_FILE" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1], encoding='utf-8'))
+print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []))
+PY
+)"
+  [[ -n "$EX_ROUND" ]] || die "expect file has no round: $EXPECT_FILE"
+  [[ -z "$ROUND" || "$ROUND" == "$EX_ROUND" ]] || die "--round $ROUND conflicts with expect.round $EX_ROUND"
+  ROUND="$EX_ROUND"
+  if [[ "$MODE_SET" == 1 && "$MODE" != "$EX_MODE" ]]; then warn "--mode $MODE overridden by expect.mode $EX_MODE"; fi
+  MODE="$EX_MODE"
+  [[ -z "$BASE" || "$BASE" == "$EX_BASE" ]] || die "--base-commit $BASE conflicts with expect.base_commit $EX_BASE"
+  BASE="$EX_BASE"
+  if [[ -n "$EX_TITLES" ]]; then
+    [[ -z "$TITLES_OPT" ]] && TITLES_OPT="$EX_TITLES"
+    [[ "$TITLES_OPT" == "$EX_TITLES" ]] || die "--titles $TITLES_OPT conflicts with expect.titles $EX_TITLES"
+  fi
+  if [[ -n "$NEW_MARKERS$GONE_MARKERS$RETAINED_MARKERS$RETAIN_FROM" ]]; then die "use either --expect or marker CLI flags"; fi
+else
+  [[ -n "$ROUND" ]] || die "--round is required (or pass --expect FILE)"
+  [[ "$ROUND" =~ ^[0-9]{4}$ ]] || die "--round must be 4 digits (e.g. 0075)"
+fi
+
+if [[ -z "$BASE" ]]; then BASE="$(git_repo rev-parse HEAD)"; fi
+git_repo cat-file -e "$BASE^{commit}" 2>/dev/null || die "base commit not found in repo: $BASE"
+if [[ -n "$TITLES_OPT" ]]; then TITLES="$TITLES_OPT"; elif [[ "$MODE" == "mhxx" ]]; then TITLES="$MHXX_TITLE"; elif [[ "$MODE" == "5game" ]]; then TITLES="$ALL_TITLES"; else die "unknown --mode $MODE"; fi
+TITLE_COUNT=$(awk -F, '{print NF}' <<< "$TITLES")
+LABEL="$MODE"
+DIR_PREFIX="build-$MODE-azahar"
+IPA_BASE="3ds2apple-qa-0.6.1-azahar-$ROUND-$LABEL"
+UNSIGNED_NAME="$IPA_BASE.ipa"; SIGNED_NAME="$IPA_BASE-signed.ipa"
+[[ -z "$TASK_DIR" ]] && TASK_DIR="$TMP_ROOT/task$ROUND"
+[[ -z "$EVID_DIR" ]] && EVID_DIR="$EVIDENCE_ROOT/$DIR_PREFIX-$ROUND"
+STAGE_DIR="$TMP_ROOT/task$ROUND-stage"
+mkdir -p "$TASK_DIR"
+KV_FILE="$TASK_DIR/kv.txt"
+
+# ---- patch / GROUPS / T1 metadata at base
+PATCH_REL=""
+if [[ -n "$PATCH_OPT" ]]; then
+  PATCH_REL="$PATCH_OPT"
+  PATCH_REL="${PATCH_REL#./}"
+else
+  PATCHES=$(git_repo ls-tree -r --name-only "$BASE" -- ios/zakuro-ios/patches/ | grep -E "^ios/zakuro-ios/patches/$ROUND-.*\.patch$" || true)
+  [[ -n "$PATCHES" ]] || die "no ios/zakuro-ios/patches/$ROUND-*.patch at base $BASE"
+  COUNT=$(printf '%s\n' "$PATCHES" | grep -c . || true)
+  [[ "$COUNT" == 1 ]] || die "ambiguous patch for round $ROUND at $BASE: $PATCHES"
+  PATCH_REL="$PATCHES"
+fi
+git_repo cat-file -e "$BASE:$PATCH_REL" 2>/dev/null || die "patch not present at base $BASE: $PATCH_REL"
+PATCH_TEXT=$(git_repo show "$BASE:$PATCH_REL")
+PATCH_SHA_FOUND=$(git_repo show "$BASE:$PATCH_REL" | sha256sum | awk '{print $1}')
+PATCH_LINES=$(git_repo show "$BASE:$PATCH_REL" | wc -l | tr -d ' ')
+TOTAL_FOUND=$(git_repo ls-tree -r --name-only "$BASE" -- ios/zakuro-ios/patches/ | grep -c '\.patch$' || true)
+ROW=$((10#$ROUND))
+GROUPS_MD=$(git_repo show "$BASE:ios/zakuro-ios/patches/GROUPS.md")
+GROUPS_ROW_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "^\| $ROW \| $ROUND-" | head -1 || true)
+[[ -n "$GROUPS_ROW_FOUND" ]] || die "GROUPS.md row $ROW ($ROUND) missing at base $BASE"
+T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW=[0-9a-f]{40}" | head -1 | cut -d= -f2 || true)
+AFTER_PREFIX=$(parse_patch_after_prefix "$PATCH_TEXT" || true)
+
+if [[ -n "$PATCH_SHA_OPT" && "$PATCH_SHA_OPT" != "$PATCH_SHA_FOUND" ]]; then die "--patch-sha $PATCH_SHA_OPT != computed $PATCH_SHA_FOUND"; fi
+if [[ -n "$TOTAL_OPT" && "$TOTAL_OPT" != "$TOTAL_FOUND" ]]; then die "--total $TOTAL_OPT != patch count at base $TOTAL_FOUND"; fi
+if [[ -n "$T1_OPT" && -n "$T1_FOUND" && "$T1_OPT" != "$T1_FOUND" ]]; then die "--t1 $T1_OPT != GROUPS T1_$ROW $T1_FOUND"; fi
+if [[ -n "$T1_OPT" ]]; then T1="$T1_OPT"; else T1="$T1_FOUND"; fi
+[[ -n "$T1" ]] || warn "T1_$ROW not found in GROUPS.md at base and --t1 not given"
+PATCH_SHA="$PATCH_SHA_FOUND"; TOTAL="$TOTAL_FOUND"
+
+if [[ -n "$EXPECT_FILE" ]]; then
+  python3 - "$EXPECT_FILE" "$PATCH_REL" "$PATCH_SHA" "$TOTAL" "$T1" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1], encoding='utf-8'))
+p = e.get('patch') or {}
+errs = []
+if p.get('file') and p['file'] != sys.argv[2]: errs.append('patch.file %r != %r' % (p['file'], sys.argv[2]))
+if p.get('sha256') and p['sha256'] != sys.argv[3]: errs.append('patch.sha256 mismatch')
+if p.get('total_groups') and int(p['total_groups']) != int(sys.argv[4]): errs.append('patch.total_groups mismatch')
+if p.get('t1') and sys.argv[5] and p['t1'] != sys.argv[5]: errs.append('patch.t1 mismatch')
+if errs:
+    sys.stderr.write('expect vs base mismatch: ' + '; '.join(errs) + chr(10)); sys.exit(1)
+PY
+else
+  : > "$TASK_DIR/cli-new.txt"; : > "$TASK_DIR/cli-gone.txt"; : > "$TASK_DIR/cli-retained.txt"; : > "$TASK_DIR/cli-literals.txt"; : > "$TASK_DIR/cli-qa-focus.txt"
+  if [[ -n "$NEW_MARKERS" ]]; then printf '%s' "$NEW_MARKERS" | tr '|' '\n' | sed '/^$/d' > "$TASK_DIR/cli-new.txt"; fi
+  if [[ -n "$GONE_MARKERS" ]]; then printf '%s' "$GONE_MARKERS" | tr '|' '\n' | sed '/^$/d' > "$TASK_DIR/cli-gone.txt"; fi
+  if [[ -n "$RETAINED_MARKERS" ]]; then printf '%s' "$RETAINED_MARKERS" | tr '|' '\n' | sed '/^$/d' > "$TASK_DIR/cli-retained.txt"; fi
+  if [[ "${#LITERALS[@]}" -gt 0 ]]; then printf '%s\n' "${LITERALS[@]}" > "$TASK_DIR/cli-literals.txt"; fi
+  if [[ -n "$QA_FOCUS_FILE" ]]; then cp "$QA_FOCUS_FILE" "$TASK_DIR/cli-qa-focus.txt"; fi
+  RETAIN_PATH=""
+  if [[ -n "$RETAIN_FROM" ]]; then
+    if [[ -f "$ROUNDS_DIR/$RETAIN_FROM.json" ]]; then RETAIN_PATH="$ROUNDS_DIR/$RETAIN_FROM.json"
+    elif [[ -f "$EVIDENCE_ROOT/build-5game-azahar-$RETAIN_FROM/expect.json" ]]; then RETAIN_PATH="$EVIDENCE_ROOT/build-5game-azahar-$RETAIN_FROM/expect.json"
+    elif [[ -f "$EVIDENCE_ROOT/build-mhxx-azahar-$RETAIN_FROM/expect.json" ]]; then RETAIN_PATH="$EVIDENCE_ROOT/build-mhxx-azahar-$RETAIN_FROM/expect.json"
+    else die "--retain-from $RETAIN_FROM: no rounds/$RETAIN_FROM.json or evidence expect.json found"; fi
+  fi
+  python3 - "$TASK_DIR" "$ROUND" "$MODE" "$BASE" "$PATCH_REL" "$PATCH_SHA" "$TOTAL" "$T1" "$PATCH_LINES" "$TITLES" "$RETAIN_PATH" <<'PY'
+import json, pathlib, sys
+task = pathlib.Path(sys.argv[1])
+round_id, mode, base, patch_rel, patch_sha, total, t1, patch_lines, titles, retain_path = sys.argv[2:12]
+DEPRECATED = {
+    "warmup host status peers=": 0, "placeholder=": 0, "guest_52_seen": 0,
+    "guest READY: node2 hidden": 0, "first guest 52": 0,
+    "host 176 peer_count 2->1 before first guest 52": 0, "guest READY: host internal 1 node": 0,
+    "GetNodeInformation id=2 hidden": 0,
+}
+RETAINED_0072 = {
+    "guest fast 112 disabled": 1, "guest fast keepalive disabled": 1,
+    "host begin waiting_guest_ready": 1, "host appdata deferred at READY": 1,
+    "host post-set flush beacon_len=": 1, "drop pre-guest 176 for unconnected guest": 1,
+    "host 40 buffered until 112": 1, "host 40 burst-before-112": 1,
+    "host ready guest-joined status": 1, "reason=guest-ready": 1, "auth node2 guest-joined": 1,
+    "real_guest=": 1, "queued=": 1,
+}
+def lines(p):
+    return [x.strip() for x in p.read_text(encoding='utf-8').splitlines() if x.strip()] if p.is_file() else []
+new_names = lines(task / 'cli-new.txt')
+gone_names = lines(task / 'cli-gone.txt')
+extra_ret = lines(task / 'cli-retained.txt')
+literal_lines = lines(task / 'cli-literals.txt')
+qa = lines(task / 'cli-qa-focus.txt')
+if not new_names:
+    sys.stderr.write('error: --new-markers is required when using CLI flags (or pass --expect FILE)' + chr(10)); sys.exit(1)
+new = {n: '>=1' for n in new_names}
+gone = dict(DEPRECATED)
+gone.update({n: 0 for n in gone_names})
+retained = {}
+if retain_path:
+    prev = json.load(open(retain_path, encoding='utf-8'))
+    pm = prev.get('markers', {})
+    for k, v in (pm.get('retained') or {}).items(): retained[k] = v
+    for k, v in (pm.get('new') or {}).items(): retained[k] = v
+    for k in list(retained):
+        if k in gone or k in new: retained.pop(k, None)
+else:
+    retained.update(RETAINED_0072)
+retained.update({n: 1 for n in extra_ret if n not in new and n not in gone})
+literals = {}
+for ln in literal_lines:
+    if '=' not in ln:
+        sys.stderr.write('error: --literal expects name=spec, got %r' % ln + chr(10)); sys.exit(1)
+    k, v = ln.split('=', 1)
+    try: v = int(v)
+    except ValueError: pass
+    literals[k.strip()] = v
+exp = {
+  "schema": 1, "round": round_id, "mode": mode, "base_commit": base,
+  "patch": {"file": patch_rel, "sha256": patch_sha, "lines": int(patch_lines), "total_groups": int(total), "t1": t1 or ""},
+  "titles": titles.split(','),
+  "markers": {"new": new, "retained": retained, "gone": gone, "literals": literals},
+  "ref_rounds": [],
+  "profile": {"device_count": 2, "require_same_devices_as_ref": True},
+  "require_ref": True,
+  "qa_focus": qa or [
+    "host-alone: no regression (B hosts alone ~4s, no pre-guest 176/48, no Eject).",
+    "fast-fresh: A joins, single 52, B 40/112, A 40/268, B 40/268, no 48/0113 close, no Eject; inspect new markers in trace.",
+    "20s keepalive belongs to task-5; not a criterion for this round.",
+    "Fallback: previous signed shells in build-*-azahar-<older>/; Documents are preserved."
+  ],
+}
+(task / 'expect.json').write_text(json.dumps(exp, ensure_ascii=False, indent=2) + chr(10))
+print('expect generated: round=%s mode=%s titles=%d new=%d retained=%d gone=%d literals=%d' % (round_id, mode, len(exp['titles']), len(new), len(retained), len(gone), len(literals)))
+PY
+  EXPECT_FILE="$TASK_DIR/expect.json"
+fi
+if [[ "$EXPECT_FILE" != "$TASK_DIR/expect.json" ]]; then cp "$EXPECT_FILE" "$TASK_DIR/expect.json"; fi
+
+# ---- T1 reference check (gpu strict-apply work tree)
+T1_REF_STATUS="unavailable"
+if [[ "$NO_T1_REF" != 1 ]]; then
+  [[ -z "$T1_REF_DIR" ]] && T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-work"
+  if [[ -d "$T1_REF_DIR/.git" ]]; then
+    REF_T1=$(compute_t1_ref "$T1_REF_DIR" 2>/dev/null || true)
+    if [[ -z "$T1" && -n "$REF_T1" ]]; then
+      warn "T1_$ROW missing in GROUPS.md/--t1; adopting reference tree T1=$REF_T1"
+      T1="$REF_T1"
+    fi
+    if [[ -n "$T1" && "$REF_T1" == "$T1" ]]; then
+      T1_REF_STATUS="ok($REF_T1)"; say "T1 reference verified from $T1_REF_DIR: $REF_T1"
+    else
+      die "T1 reference mismatch: $T1_REF_DIR tree=$REF_T1 expected=$T1"
+    fi
+  else
+    warn "T1 reference work tree not found ($T1_REF_DIR); T1 not independently materialized (strict log + uds blob check still enforced)"
+  fi
+fi
+echo "T1_REF_STATUS=$T1_REF_STATUS" >> "$KV_FILE"
+
+# ---- evidence dir handling
+if [[ -d "$EVID_DIR" ]]; then
+  if [[ "$DRY_RUN" == 1 ]]; then
+    warn "evidence dir already exists: $EVID_DIR (dry-run continues; build needs --force)"
+  elif [[ "$FORCE" == 1 ]]; then
+    BAK="$EVID_DIR.bak-$(date -u +%Y%m%d-%H%M%S)"
+    mv "$EVID_DIR" "$BAK"; say "existing evidence moved to $BAK"
+  else
+    die "evidence dir already exists: $EVID_DIR (use --force or --evidence-dir)"
+  fi
+fi
+
+# ---- tool checks
+for t in ssh scp socat python3 tar git openssl ss; do command -v "$t" >/dev/null 2>&1 || die "missing host tool: $t"; done
+[[ -r "$SSH_KEY" ]] || die "VM SSH key not readable: $SSH_KEY"
+[[ -f "$BOOT_SCRIPT" ]] || die "VM boot script missing: $BOOT_SCRIPT"
+if [[ "$SKIP_SIGN" != 1 && "$DRY_RUN" != 1 ]]; then
+  [[ -x "$PLUMESIGN" ]] || die "plumesign missing/not executable: $PLUMESIGN"
+fi
+for f in "$VERIFY_PY" "$VM_STAGE_SH"; do [[ -f "$f" ]] || die "missing tool: $f"; done
+
+# ---- plan print
+QEMU_NOW=$(vm_qemu_pids); [[ -n "$QEMU_NOW" ]] && QEMU_NOW="running" || QEMU_NOW="none"
+SSH_NOW=$(vm_ssh_ok && echo ready || echo down)
+say "round=$ROUND mode=$MODE base=$BASE patch=$PATCH_REL"
+say "patch_sha=$PATCH_SHA total_groups=$TOTAL t1=${T1:-unknown} after_prefix=${AFTER_PREFIX:-none}"
+say "titles=$TITLES ($TITLE_COUNT pack(s)) evidence=$EVID_DIR task=$TASK_DIR"
+say "T1 reference: $T1_REF_STATUS"
+say "VM state: qemu=$QEMU_NOW ssh=$SSH_NOW"
+if [[ "$DRY_RUN" == 1 ]]; then
+  say "PLAN_OK (dry-run: VM untouched, nothing signed)"
+  echo "PLAN_OK round=$ROUND mode=$MODE base=$BASE evidence=$EVID_DIR"
+  exit 0
+fi
+
+# ------------------------------------------------------------------ pipeline
+EVID="$EVID_DIR"
+mkdir -p "$EVID" "$STAGE_DIR"
+
+CURRENT_STAGE="boot-vm"
+vm_ensure_ready
+
+CURRENT_STAGE="bundle"
+say "creating source bundle at $BASE"
+git_repo branch -f "ldn$ROUND-sync" "$BASE" >/dev/null
+git_repo bundle create "$TASK_DIR/ldn$ROUND.bundle" "ldn$ROUND-sync" > "$TASK_DIR/bundle.log" 2>&1
+git_repo bundle verify "$TASK_DIR/ldn$ROUND.bundle" >/dev/null 2>&1 || die "bundle verify failed"
+ssh_vm "mkdir -p ~/task$ROUND ~/task$ROUND/out"
+scp_to_vm "$TASK_DIR/ldn$ROUND.bundle" "$VM_HOST:~/ldn$ROUND.bundle"
+scp_to_vm "$VM_STAGE_SH" "$VM_HOST:~/task$ROUND/"
+
+CURRENT_STAGE="filter-catalog"
+scp_to_vm "$VM_HOST:~/task65-assets/GameCatalog.json" "$TASK_DIR/source-5game-catalog.json"
+python3 - "$TASK_DIR/source-5game-catalog.json" "$TASK_DIR/GameCatalog.json" "$TITLES" <<'PY'
+import json, sys, hashlib
+src = json.load(open(sys.argv[1], encoding='utf-8'))
+want = sys.argv[3].split(',')
+games = {g.get('titleID'): g for g in src.get('games', [])}
+missing = [t for t in want if t not in games]
+if missing:
+    sys.stderr.write('missing selected titles in source catalog: %r' % missing + chr(10)); sys.exit(1)
+if src.get('schemaVersion') != 2:
+    sys.stderr.write('source catalog schemaVersion != 2' + chr(10)); sys.exit(1)
+out = {'schemaVersion': 2, 'games': [games[t] for t in want]}
+text = json.dumps(out, ensure_ascii=False, separators=(',', ':'))
+open(sys.argv[2], 'w', encoding='utf-8').write(text)
+print('filtered catalog: games=%d titles=%s sha256=%s' % (len(want), ','.join(want), hashlib.sha256(text.encode('utf-8')).hexdigest()))
+PY
+CATALOG_SHA=$(sha256_file "$TASK_DIR/GameCatalog.json")
+CATALOG_SOURCE_SHA=$(sha256_file "$TASK_DIR/source-5game-catalog.json")
+python3 - "$TASK_DIR/expect.json" "$CATALOG_SHA" "$CATALOG_SOURCE_SHA" <<'PY'
+import json, sys
+p = sys.argv[1]
+e = json.load(open(p, encoding='utf-8'))
+e['catalog_sha256'] = sys.argv[2]
+e['source_5game_catalog_sha256'] = sys.argv[3]
+open(p, 'w', encoding='utf-8').write(json.dumps(e, ensure_ascii=False, indent=2) + chr(10))
+PY
+scp_to_vm "$TASK_DIR/GameCatalog.json" "$VM_HOST:~/task$ROUND/GameCatalog.json"
+cp "$TASK_DIR/GameCatalog.json" "$EVID/GameCatalog.json"
+cp "$TASK_DIR/expect.json" "$EVID/expect.json"
+cp "$VERIFY_PY" "$EVID/verify_uds_ipa.py"
+
+CURRENT_STAGE="vm-build"
+say "running VM stage (clean reset -> strict lib -> diag app -> package)..."
+set +e
+ssh_vm "bash ~/task$ROUND/vm-round-stage.sh --round $ROUND --base $BASE --total $TOTAL --patch-sha $PATCH_SHA --patch-after-prefix "${AFTER_PREFIX:-none}" --label $LABEL --task-dir ~/task$ROUND --out-dir ~/task$ROUND/out --ipa-name $IPA_BASE --catalog-file ~/task$ROUND/GameCatalog.json --payload-titles $TITLES" 2>&1 | tee "$TASK_DIR/vm-stage.log"
+VM_STAGE_RC=${PIPESTATUS[0]}
+set -e
+if [[ "$VM_STAGE_RC" -ne 0 ]]; then die "VM stage failed (exit $VM_STAGE_RC); see $TASK_DIR/vm-stage.log"; fi
+grep '^KV ' "$TASK_DIR/vm-stage.log" | sed 's/^KV //' > "$KV_FILE"
+echo "T1_REF_STATUS=$T1_REF_STATUS" >> "$KV_FILE"
+grep -q '^STAGE=DONE$' "$KV_FILE" || die "VM stage did not reach DONE"
+for k in STRICT_LINE LIB_BYTES LIB_SHA256 UNSIGNED_IPA UNSIGNED_BYTES UNSIGNED_SHA256; do
+  [[ -n "$(kv_get "$k")" ]] || die "VM stage missing KV $k"
+done
+say "VM stage done: $(kv_get STRICT_LINE); lib=$(kv_get LIB_BYTES) B $(kv_get LIB_SHA256)"
+
+CURRENT_STAGE="transfer"
+say "transferring unsigned IPA + logs to evidence dir"
+scp_to_vm "$VM_HOST:~/task$ROUND/out/$UNSIGNED_NAME" "$VM_HOST:~/task$ROUND/out/manifest.json" \
+  "$VM_HOST:~/task$ROUND/$ROUND-zakuro-build.log" "$VM_HOST:~/task$ROUND/$ROUND-diag-build.log" \
+  "$VM_HOST:~/task$ROUND/$ROUND-package.log" "$VM_HOST:~/task$ROUND/source-hashes.txt" "$EVID/"
+mv "$EVID/source-hashes.txt" "$EVID/pack-source-hashes.txt"
+cp "$TASK_DIR/vm-stage.log" "$EVID/vm-stage.log"
+git_repo archive "$BASE" LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md licenses | tar -x -C "$EVID"
+[[ -f "$EVID/$UNSIGNED_NAME" ]] || die "unsigned IPA missing after transfer"
+
+CURRENT_STAGE="precheck"
+say "pre-sign verification (unsigned IPA: assets/catalog/strings/Info/GPL)..."
+set +e
+python3 "$VERIFY_PY" --round "$ROUND" --expect "$EVID/expect.json" --evidence-dir "$EVID" --phase pre-sign > "$TASK_DIR/precheck.log" 2>&1
+PRECHECK_RC=$?
+set -e
+if [[ "$PRECHECK_RC" -ne 0 ]]; then
+  tail -30 "$TASK_DIR/precheck.log" >&2
+  cp "$TASK_DIR/precheck.log" "$EVID/verify-precheck.txt" 2>/dev/null || true
+  die "pre-sign verification failed; NOT signing (see $EVID/verify-precheck.txt)"
+fi
+grep -q 'VERIFY_PRECHECK_OK True' "$TASK_DIR/precheck.log" || die "precheck did not report True"
+say "pre-sign verification OK"
+
+if [[ "$SKIP_SIGN" == 1 ]]; then
+  say "--skip-sign set: stopping after unsigned IPA + precheck"
+  echo "SKIP_SIGN=1" >> "$KV_FILE"; SKIP_SIGN_FINAL=1
+else
+  CURRENT_STAGE="sign"
+  say "signing with plumesign (custom id com.kratos.3ds2apple; TMPDIR=$STAGE_DIR)..."
+  rm -rf "$STAGE_DIR"; mkdir -p "$STAGE_DIR"
+  set +e
+  ( ulimit -c 0; export TMPDIR="$STAGE_DIR"; timeout 300 "$PLUMESIGN" sign --package "$EVID/$UNSIGNED_NAME" --apple-id --custom-identifier com.kratos.3ds2apple -o "$EVID/$SIGNED_NAME" ) > "$EVID/sign.log" 2>&1
+  SIGN_RC=$?
+  set -e
+  if [[ "$SIGN_RC" -ne 0 ]]; then
+    tail -c 1500 "$EVID/sign.log" | tr -d '\000' | tail -12 >&2 || true
+    die "plumesign failed (exit $SIGN_RC); see $EVID/sign.log"
+  fi
+  grep -q 'Saved signed package to:' "$EVID/sign.log" || die "plumesign log has no 'Saved signed package'"
+  [[ -f "$EVID/$SIGNED_NAME" ]] || die "signed IPA missing after sign"
+  rm -rf "$STAGE_DIR"
+  SIGNED_BYTES=$(stat -c%s "$EVID/$SIGNED_NAME")
+  SIGNED_SHA=$(sha256_file "$EVID/$SIGNED_NAME")
+  echo "SIGNED_IPA=$EVID/$SIGNED_NAME" >> "$KV_FILE"
+  echo "SIGNED_BYTES=$SIGNED_BYTES" >> "$KV_FILE"
+  echo "SIGNED_SHA256=$SIGNED_SHA" >> "$KV_FILE"
+  say "signed: $SIGNED_BYTES B $SIGNED_SHA"
+
+  CURRENT_STAGE="verify"
+  say "full verification (unsigned source assets + nested signing + GPL + strings + profile)..."
+  set +e
+  python3 "$VERIFY_PY" --round "$ROUND" --expect "$EVID/expect.json" --evidence-dir "$EVID" > "$TASK_DIR/verify.log" 2>&1
+  VERIFY_RC=$?
+  set -e
+  if [[ "$VERIFY_RC" -ne 0 ]]; then
+    tail -30 "$TASK_DIR/verify.log" >&2
+    cp "$TASK_DIR/verify.log" "$EVID/verify-uds.txt" 2>/dev/null || true
+    die "full verification failed (see $EVID/verify-uds.txt); do NOT deliver"
+  fi
+  grep -q 'VERIFY_OK True' "$TASK_DIR/verify.log" || die "verify did not report VERIFY_OK True"
+  say "verification OK (VERIFY_OK True)"
+fi
+
+CURRENT_STAGE="shutdown-vm"
+if [[ "$KEEP_VM" == 1 ]]; then
+  say "--keep-vm set: leaving VM running"
+  echo "VM_STATE=kept" >> "$KV_FILE"
+else
+  shutdown_vm_and_record || die "VM shutdown verification failed"
+  echo "VM_STATE=shutdown" >> "$KV_FILE"
+fi
+
+CURRENT_STAGE="evidence"
+cp "$SCRIPT_DIR/render_evidence.py" "$EVID/render_evidence.py"
+python3 "$SCRIPT_DIR/render_evidence.py" "$EVID" "$TASK_DIR" || die "render evidence failed"
+
+CURRENT_STAGE="done"
+{
+  echo "ROUND=$ROUND"
+  echo "MODE=$MODE"
+  echo "BASE=$BASE"
+  echo "PATCH=$PATCH_REL"
+  echo "PATCH_SHA256=$PATCH_SHA"
+  echo "TOTAL_GROUPS=$TOTAL"
+  echo "T1=$T1"
+  echo "T1_REF_STATUS=$T1_REF_STATUS"
+  echo "STRICT_LINE=$(kv_get STRICT_LINE)"
+  echo "LIB_BYTES=$(kv_get LIB_BYTES)"
+  echo "LIB_SHA256=$(kv_get LIB_SHA256)"
+  echo "UNSIGNED_IPA=$EVID/$UNSIGNED_NAME"
+  echo "UNSIGNED_BYTES=$(kv_get UNSIGNED_BYTES)"
+  echo "UNSIGNED_SHA256=$(kv_get UNSIGNED_SHA256)"
+  if [[ "$SKIP_SIGN_FINAL" != 1 ]]; then
+    echo "SIGNED_IPA=$EVID/$SIGNED_NAME"
+    echo "SIGNED_BYTES=$(kv_get SIGNED_BYTES)"
+    echo "SIGNED_SHA256=$(kv_get SIGNED_SHA256)"
+    echo "VERIFY=$(grep -c 'VERIFY_OK True' "$EVID/verify-uds.txt" || true)"
+    echo "PROFILE_EXPIRATION_UTC=$(awk -F': ' '/^expiration_date_utc:/{print $2}' "$EVID/profile-summary.txt" 2>/dev/null || true)"
+    echo "PROFILE_DEVICE_COUNT=$(awk -F': ' '/^device_count:/{print $2}' "$EVID/profile-summary.txt" 2>/dev/null || true)"
+  else
+    echo "UNSIGNED_ONLY=1"
+  fi
+  echo "EVIDENCE_DIR=$EVID"
+  echo "README=$EVID/README.md"
+} | tee "$TASK_DIR/summary.txt"
+
+say "DONE round=$ROUND mode=$MODE evidence=$EVID"

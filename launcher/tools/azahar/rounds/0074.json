@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "round": "0074",
+  "mode": "5game",
+  "base_commit": "66b6366a5ab7139d209a3165d9336212403a9396",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0074-azahar-guest-176-delivery-hold.patch",
+    "sha256": "a1a3f207e937b9e5cec65d4d9506f827516756007403400a3813380c9b67ab61",
+    "total_groups": 74,
+    "t1": "5337b737efe9ecab5b4a95ff1b034d1bfa93f50f",
+    "lines": 509
+  },
+  "titles": [
+    "0004000000048100",
+    "0004000000073200",
+    "000400000017D500",
+    "0004000000197100",
+    "00040000001A8B00"
+  ],
+  "catalog_sha256": "790e432432e6dc95bc5269f8017378e3bbed14f1615bd4dcde7a3f2ce25bf400",
+  "markers": {
+    "new": {
+      "guest pre-Set 176 held count=": ">=1",
+      "guest network-ready 176 count=": ">=1",
+      "guest withheld pre-Set 176 count=": ">=1",
+      "guest duplicate 176 suppressed": ">=1",
+      "guest 176 hold fallback count=": ">=1",
+      "guest ready sent host=": ">=1"
+    },
+    "retained": {
+      "guest fast 112 disabled": 1,
+      "guest fast keepalive disabled": 1,
+      "host begin waiting_guest_ready": 1,
+      "host appdata deferred at READY": 1,
+      "host post-set flush beacon_len=": 1,
+      "drop pre-guest 176 for unconnected guest": 1,
+      "host 40 buffered until 112": 1,
+      "host 40 burst-before-112": 1,
+      "host ready guest-joined status": 1,
+      "reason=guest-ready": 1,
+      "auth node2 guest-joined": 1,
+      "real_guest=": 1,
+      "queued=": 1
+    },
+    "gone": {
+      "guest join deferred waiting host network-ready 176": 0,
+      "guest deferred pre-Set 176 withheld": 0,
+      "guest join deferred fallback timeout": 0,
+      "guest extra network-ready 176": 0,
+      "guest join deferred": 0,
+      "reason=network-176": 0,
+      "network-176": 0,
+      "network-176-already-seen": 0,
+      "reason={reason}": 0,
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0
+    },
+    "literals": {
+      "connect success node=": ">=1"
+    }
+  },
+  "ref_rounds": [
+    "0073",
+    "0072"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  },
+  "qa_focus": [
+    "host-alone no regression: ~4s, beacon 339, no pre-guest 176/48, no Eject.",
+    "fast-fresh r2: A connect success immediate (no reason=); pre-Set 176 held count=1 held=1/2; first c2 176 delivered immediately; A tx52(c2) ~1-5ms after delivery; B 40/112; A 40+268; B 40/268; no 48/Eject.",
+    "If B #4 still arrives: A guest duplicate 176 suppressed, no second 52. Forbidden: guest join deferred, normal-path hold fallback, B 48/0113 close.",
+    "20s keepalive belongs to task-5; not a 0074 criterion."
+  ],
+  "marker_notes": [
+    "connect success node= 在 0074 二进制中为 1 次：guest 格式串恢复为与 host 相同（无 reason={reason}），rustc 合并相同字面量；0073 因 guest 多加 reason={reason} 才是 2。两处调用点在 patch 中均存在，非缺失。",
+    "0073 的 deferred/withheld/fallback timeout/extra/network-176/reason={reason} 全部为 0；host 侧 reason= 仍存在（既有文案）。"
+  ]
+}
