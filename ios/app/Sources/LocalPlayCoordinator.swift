@@ -195,6 +195,11 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Where the automatic (Bonjour discovery + election) flow is. The
     /// low-level diagnostic host/join keeps using the status document directly
     /// and never starts a candidate relay.
+    ///
+    /// `.hosting`: the elected relay runs on this device (a host-intent device
+    /// that joined its own loopback relay reports room role guest, so the
+    /// elected target's isSelf flag decides this, not the status role).
+    /// `.connected`: joined another device's relay.
     enum AutoPhase: Equatable {
         case off
         case browsing
@@ -823,6 +828,17 @@ final class LocalPlayCoordinator: ObservableObject {
         isAutoActive || relayStatus?.running == true || status?.isSessionActive == true
     }
 
+    /// Whether this device owns the current room: the room reports role host,
+    /// or the automatic flow's elected relay target is this device (a host that
+    /// won the election joins its own loopback relay and reports role guest).
+    /// Drives the Current-room Close/Leave title and the relay role text.
+    var isRoomHost: Bool {
+        LocalPlayRelayRole.isLocalRelay(
+            roomRoleIsHost: status?.role == .host,
+            targetIsSelf: isAutoActive ? autoElectionTarget?.isSelf : nil
+        )
+    }
+
     /// One line describing the automatic flow for the Current room status row.
     var autoRelayRoleText: String? {
         switch autoPhase {
@@ -831,7 +847,13 @@ final class LocalPlayCoordinator: ObservableObject {
         case .electing: return LocalPlayDiscoveryCopy.choosingRelay
         case .joining: return LocalPlayDiscoveryCopy.joiningRoom
         case .hosting: return LocalPlayDiscoveryCopy.relayOnThisDevice
-        case .connected: return LocalPlayDiscoveryCopy.relayOnAnotherDevice
+        case .connected:
+            // Defensive: .connected is only assigned for a peer relay now, but
+            // never claim "another device" if the elected target is local.
+            return LocalPlayDiscoveryCopy.connectedRelayText(
+                roomRoleIsHost: status?.role == .host,
+                targetIsSelf: autoElectionTarget?.isSelf
+            )
         case .roomLost: return LocalPlayDiscoveryCopy.roomLostRejoin
         }
     }
@@ -1403,13 +1425,26 @@ final class LocalPlayCoordinator: ObservableObject {
         }
         guard isAutoActive else { return }
         if autoPhase == .joining, newStatus.isRoomUp {
-            if let target = autoElectionTarget {
+            let target = autoElectionTarget
+            if let target {
                 settleTracker.freeze(on: target)
             }
-            autoPhase = newStatus.role == .host ? .hosting : .connected
+            // A host-intent device that won the election joins its own loopback
+            // relay; the room then reports role guest. Decide the relay location
+            // from the elected target (plus a host role as a direct signal) so a
+            // single-device room says "This device is the relay", not "Connected
+            // via another device".
+            let localRelay = LocalPlayRelayRole.isLocalRelay(
+                roomRoleIsHost: newStatus.role == .host,
+                targetIsSelf: target?.isSelf
+            )
+            autoPhase = localRelay ? .hosting : .connected
             stopElectionPolling()
             autoMessage = nil
-            AppLog.log("[3ds2apple] local play: automatic room is up")
+            AppLog.log("[3ds2apple] local play: automatic room is up (localRelay=%@ targetSelf=%@ role=%@)",
+                       localRelay ? "1" : "0",
+                       target?.isSelf == true ? "1" : "0",
+                       newStatus.role?.rawValue ?? "none")
         }
         if newStatus.state == .roomLost,
            autoPhase == .hosting || autoPhase == .connected {

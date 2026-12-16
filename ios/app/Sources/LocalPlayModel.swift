@@ -484,6 +484,21 @@ enum LocalPlayHostElectionPolicy {
     }
 }
 
+/// Which device runs the elected relay once the automatic room is up.
+///
+/// A host-intent device that wins the election joins its own loopback relay;
+/// the room status then reports role `guest` (the room client is a guest of the
+/// local relay), so `roomRoleIsHost` alone is not enough. The elected target's
+/// `isSelf` flag is the reliable signal: self -> this device runs the relay
+/// (`.hosting` / "This device is the relay"); peer -> connected via another
+/// device (`.connected` / "Connected via another device").
+enum LocalPlayRelayRole {
+    static func isLocalRelay(roomRoleIsHost: Bool, targetIsSelf: Bool?) -> Bool {
+        if roomRoleIsHost { return true }
+        return targetIsSelf == true
+    }
+}
+
 /// Foreground/session recovery rule (task-114): when the app comes back from
 /// the background, a previous Local Play room, relay or auto flow must not be
 /// restored as if the user had just joined. The coordinator closes it instead

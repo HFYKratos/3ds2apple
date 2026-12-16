@@ -14,6 +14,7 @@ struct LocalPlayTestsMain {
         runInputParsingTests()
         runErrorMessageTests()
         runPermissionCopyTests()
+        runCurrentRoomCopyTests()
         runLANAddressFilterTests()
         runPortFallbackTests()
         runDiscoveryElectionTests()

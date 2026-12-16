@@ -341,6 +341,16 @@ enum LocalPlayDiscoveryCopy {
     static var joiningRoom: String { L10n.tr("Joining the room…") }
     static var relayOnThisDevice: String { L10n.tr("This device is the relay") }
     static var relayOnAnotherDevice: String { L10n.tr("Connected via another device") }
+    /// Status-row text for a live auto room. A single-device self-hosted room
+    /// (or a host whose relay won the election) runs the relay on this device
+    /// even though the loopback join reports room role guest; only a guest that
+    /// joined a peer relay says "Connected via another device".
+    static func connectedRelayText(roomRoleIsHost: Bool, targetIsSelf: Bool?) -> String {
+        LocalPlayRelayRole.isLocalRelay(roomRoleIsHost: roomRoleIsHost,
+                                       targetIsSelf: targetIsSelf)
+            ? relayOnThisDevice
+            : relayOnAnotherDevice
+    }
     static var waitingForHost: String {
         L10n.tr("Waiting for the host to appear. Check that both devices are on the same Wi-Fi or hotspot.")
     }
@@ -367,5 +377,11 @@ enum LocalPlayDiscoveryCopy {
     }
     static var alreadyInRoomHint: String {
         L10n.tr("You are already in a room. Leave it before starting a new one.")
+    }
+    /// Localized Leave/Close title for the Current-room and Create-footer
+    /// buttons. The title is dynamic, so it must go through L10n.tr explicitly
+    /// (a bare String returned to Button is not localized by SwiftUI).
+    static func leaveButtonTitle(isHost: Bool) -> String {
+        L10n.tr(isHost ? "Close room" : "Leave room")
     }
 }

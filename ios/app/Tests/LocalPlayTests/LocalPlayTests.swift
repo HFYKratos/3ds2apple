@@ -1487,6 +1487,38 @@ func runDiscoveryPublishChurnTests() {
     }
 }
 
+// MARK: - Current-room UI copy (task-38 follow-up: UI-1 / UI-2)
+
+func runCurrentRoomCopyTests() {
+    tests.test("the Leave button title is localized for guest and host") {
+        tests.expectEqual(LocalPlayDiscoveryCopy.leaveButtonTitle(isHost: false), "Leave room")
+        tests.expectEqual(LocalPlayDiscoveryCopy.leaveButtonTitle(isHost: true), "Close room")
+    }
+
+    tests.test("connected status names the elected relay location") {
+        // A single-device self-hosted room joins its own loopback relay and the
+        // room status reports role guest; target.isSelf must select "this device".
+        tests.expect(LocalPlayRelayRole.isLocalRelay(roomRoleIsHost: false, targetIsSelf: true),
+                     "self-elected relay is local")
+        tests.expect(LocalPlayRelayRole.isLocalRelay(roomRoleIsHost: true, targetIsSelf: nil),
+                     "room role host is local")
+        tests.expect(LocalPlayRelayRole.isLocalRelay(roomRoleIsHost: true, targetIsSelf: false),
+                     "room role host wins")
+        tests.expect(!LocalPlayRelayRole.isLocalRelay(roomRoleIsHost: false, targetIsSelf: false),
+                     "guest of a peer relay is remote")
+        tests.expect(!LocalPlayRelayRole.isLocalRelay(roomRoleIsHost: false, targetIsSelf: nil),
+                     "no local evidence is remote")
+        tests.expectEqual(LocalPlayDiscoveryCopy.connectedRelayText(roomRoleIsHost: false, targetIsSelf: true),
+                          "This device is the relay")
+        tests.expectEqual(LocalPlayDiscoveryCopy.connectedRelayText(roomRoleIsHost: false, targetIsSelf: false),
+                          "Connected via another device")
+        tests.expectEqual(LocalPlayDiscoveryCopy.connectedRelayText(roomRoleIsHost: false, targetIsSelf: nil),
+                          "Connected via another device")
+        tests.expectEqual(LocalPlayDiscoveryCopy.connectedRelayText(roomRoleIsHost: true, targetIsSelf: nil),
+                          "This device is the relay")
+    }
+}
+
 // MARK: - Foreground session recovery (task-114)
 
 func runSessionPolicyTests() {

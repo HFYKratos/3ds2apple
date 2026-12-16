@@ -429,7 +429,7 @@ struct LocalPlayView: View {
     }
 
     private var leaveButtonTitle: String {
-        coordinator.status?.role == .host ? "Close room" : "Leave room"
+        LocalPlayDiscoveryCopy.leaveButtonTitle(isHost: coordinator.isRoomHost)
     }
 
     private func leaveRoom() {
