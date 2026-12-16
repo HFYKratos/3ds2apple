@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "round": "0076",
+  "mode": "mhxx",
+  "base_commit": "c38f875ddf5339dd63a139d7ad66283a18c68463",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0076-azahar-synthetic-first-c2-52-counter.patch",
+    "sha256": "249708af9ceeb45648dbe3c5b500066846566342977e6e44c5f8d176a11b1885",
+    "lines": 331,
+    "total_groups": 76,
+    "t1": "3710d410c0859e2b6622a793265b3370a319f23d"
+  },
+  "titles": [
+    "0004000000197100"
+  ],
+  "catalog_sha256": "fc3790c14f2c35bbfbd86d5926bef5f3e0ec6ca9d2be106fe8f9c1b0045cd462",
+  "source_5game_catalog_sha256": "790e432432e6dc95bc5269f8017378e3bbed14f1615bd4dcde7a3f2ce25bf400",
+  "markers": {
+    "new": {
+      "guest first 176 rewritten c1->c2": ">=1",
+      "guest first 52 counter 2->1": ">=1",
+      "guest first network-ready 176 delivered count=": ">=1"
+    },
+    "retained": {
+      "guest withheld pre-Set 176 count=": 2,
+      "guest held join response flushed count=": 2,
+      "guest network-ready 176 count=": 1,
+      "guest host 40/112 held len=": 1,
+      "guest hold fallback held_176=": 1,
+      "guest duplicate 176 suppressed": 1,
+      "guest ready sent host=": 1,
+      "guest pre-Set 176 held count=": 1,
+      "guest duplicate 52 suppressed": 1,
+      "guest fast 112 disabled": 1,
+      "guest fast keepalive disabled": 1,
+      "host begin waiting_guest_ready": 1,
+      "host appdata deferred at READY": 1,
+      "host post-set flush beacon_len=": 1,
+      "drop pre-guest 176 for unconnected guest": 1,
+      "host 40 buffered until 112": 1,
+      "host 40 burst-before-112": 1,
+      "host ready guest-joined status": 1,
+      "reason=guest-ready": 1,
+      "auth node2 guest-joined": 1,
+      "real_guest=": 1,
+      "queued=": 1
+    },
+    "gone": {
+      "guest first pre-Set 176 delivered count=": 0,
+      "guest 176 hold fallback count=": 0,
+      "guest join deferred waiting host network-ready 176": 0,
+      "guest deferred pre-Set 176 withheld": 0,
+      "guest join deferred fallback timeout": 0,
+      "guest extra network-ready 176": 0,
+      "guest join deferred": 0,
+      "reason=network-176": 0,
+      "network-176": 0,
+      "network-176-already-seen": 0,
+      "reason={reason}": 0,
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0
+    },
+    "literals": {
+      "connect success node=": ">=1"
+    }
+  },
+  "ref_rounds": [
+    "0075",
+    "0074",
+    "0073",
+    "0072"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  },
+  "require_ref": true,
+  "marker_notes": [
+    "`guest withheld pre-Set 176 count=` 与 `guest held join response flushed count=` 在 0076 两处 trace 行（`guest network-ready 176 count=...` 与拼入 `guest first 176 rewritten c1->c2 ...` 行）→ 二进制各出现 2 次；retained 用 2。",
+    "`guest first pre-Set 176 delivered count=` 被 `guest first network-ready 176 delivered count=` 取代（gone）；`guest first 176 rewritten c1->c2` 为新增行前缀。",
+    "`connect success node=` 源码 2 处但同格式串被 rustc 合并 → 二进制 1 次；expect 用 `>=1`。",
+    "`guest host 40/112 held len=` / `guest hold fallback held_176=` 保留作异常/fallback 兜底；正常 r6 路径不应触发（network-ready 已在首 176 改写时置位，40/112 直接交付）。",
+    "A 日志 `game tx len=52` 仍显示原始 counter=2；HLE 仅把线上首 52 counter 2→1（trace `guest first 52 counter 2->1`），判读以 B rx52 counter=1 为准。"
+  ],
+  "qa_focus": [
+    "覆盖安装保留 A/B Documents；`ZK_UDS_TRACE=1 ZK_UDS_DUMP=1`；同 Wi-Fi/LP connected；A 解锁亮屏、B 自动锁定=永不；不锁机。",
+    "host-alone 不回归：B 单机建房 ~4s / beacon 339 / 无 pre-guest 176/48 / 无 Eject（host 侧未改）。",
+    "fast-fresh r6：A 即时 `connect success`（无 reason=）→ `guest first 176 rewritten c1->c2 ...` → `game rx len=176`（synthetic c2：b04=0855FEEB、b24=0、tail=1）→ A `game tx len=52`（原始 counter=2）→ `guest first 52 counter 2->1`（B rx52 应 counter=1，~+17–30ms）→ tx112 → host 40/112 到达直接 `game rx len=40`→`game rx len=112`（**不应有 `guest host 40/112 held`**）→ 期望 A `game tx len=40` + `game tx len=268`（**非 36**）。",
+    "B：首 176（线上 c1）→ rx52（counter=1）→ rx112 → tx40/tx112 → 期望 rx40/rx268（A 40+268）→ tx40/268，**48 消失**；真实 c2 若仍发出，A 应 `guest duplicate 176 suppressed`；A 第二 52 若发应 `guest duplicate 52 suppressed`，B 只应收首个 52；A 进大厅/20s 观察（20s 保活本身属 task-5）。",
+    "异常/判据：`guest hold fallback held_176=`（仅无 176/40-112 乱序 500ms）、48/`0113` close、Eject。若 r6 仍 36：保留 trace 交 gpu 按 README §5 分析 b24/token（核对 A 首 52 原始 counter=2、B rx52 counter=1、40/112 后是否仍 36）。"
+  ]
+}
