@@ -189,6 +189,11 @@ struct LocalPlayView: View {
                     }
                 }
             }
+            // QA task-47 O-1: without an accessibility container SwiftUI
+            // propagates local-play-members to each child Text and hides
+            // local-play-capacity/local-play-member in the WDA tree. Expose
+            // the children while keeping the container identifier.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("local-play-members")
         }
     }
