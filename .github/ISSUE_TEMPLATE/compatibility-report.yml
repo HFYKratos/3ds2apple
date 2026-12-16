@@ -14,7 +14,8 @@ body:
         只接受你自己合法拥有并自行导出的已解密 ROM 的反馈；本表单不提供 ROM 下载或获取途径。
         *Only reports about your own legally dumped, decrypted ROMs; this form never provides ROM download or acquisition help.*
 
-        诊断文件（.txt）是纯文本、可安全粘贴或附加。**/ The diagnostics report is plain text and safe to paste or attach.**
+        0.6.1 起 App 内不再提供诊断/日志导出（Settings → Debug 没有 Export logs / Copy diagnostics 按钮）。内部日志留在 App 的 `Documents/logs`（`latest.log`、`previous.log`），仅由维护者/QA 在需要时指引获取；请勿在 issue 中粘贴大段日志。反馈时请描述游戏与 Title ID、症状、复现步骤、发生场景与设置。任何报告文本都请先去掉 UDID、Apple ID、邮箱等个人信息。
+        *0.6.1 removed the in-app diagnostics/log export (no Export logs / Copy diagnostics controls in Settings → Debug). Internal logs stay in the app's `Documents/logs` (`latest.log`, `previous.log`) and are collected only with maintainer/QA guidance; please do not paste large logs here. Describe the game and title ID, symptoms, steps, scene and settings. Remove UDID, Apple ID, e-mail and other personal data from any report text.*
 
   - type: input
     id: game
@@ -29,7 +30,7 @@ body:
     id: title-id
     attributes:
       label: Title ID
-      description: 16 位十六进制，例如 0004000000055E00；启动器卡片或 App 诊断报告里都有。/ 16 hex digits, e.g. 0004000000055E00; shown on the launcher card and in the app diagnostics.
+      description: 16 位十六进制，例如 0004000000055E00；启动器卡片或 App 的 Debug 页可查看。/ 16 hex digits, e.g. 0004000000055E00; shown on the launcher card or the app's Debug page.
       placeholder: "0004000000055E00"
     validations:
       required: true
@@ -134,12 +135,12 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: 诊断文件 / Diagnostics
-      description: 在 设置 → 调试 / Settings → Debug 点 Export logs 导出诊断 .txt，粘贴内容或拖入文件；同页 Copy diagnostics path 复制 Documents/Diagnostics/ 路径，Copy diagnostics summary 复制可粘贴的简短摘要，也可用 devpush get 拉取。报告含 AOT/GPU/设备/皮肤/设置与日志，不含 Apple ID/UDID/序列号。/ Export the diagnostics .txt with Export logs in Settings → Debug and paste or drop it here; the same page has Copy diagnostics path for the Documents/Diagnostics/ path and Copy diagnostics summary for a short pasteable summary, and devpush get can pull the file. The report contains AOT/GPU/device/skins/settings/logs and no Apple ID, UDID or serial number.
+      label: 日志 / 内部诊断（仅维护者或 QA 要求时）/ Logs (only when maintainers or QA ask)
+      description: 0.6.1 起设置、游戏内菜单与错误页都不再提供 Export logs / Copy diagnostics 等诊断导出；内部日志留在 App 的 Documents/logs（latest.log、previous.log），由维护者/QA 在需要时指引获取，请勿在此粘贴大段日志。请改为描述游戏与 Title ID、现象、复现步骤、发生场景与设置，以及是否能稳定复现。/ 0.6.1 removed the in-app diagnostics/log export (no Export logs / Copy diagnostics controls); internal logs stay in the app's Documents/logs (latest.log, previous.log) and are collected only with maintainer/QA guidance — do not paste large logs here. Describe the game and title ID, symptoms, steps, scene and settings instead.
       render: text
       placeholder: |
-        拖入 3ds2apple-diagnostics-*.txt，或粘贴报告开头 40 行。报告已含 AOT 证明、渲染路径与帧耗时，无需另外跑基准。
-        Drop the .txt here or paste the first 40 lines; it already contains the AOT proof, renderer path and frame timings.
+        可选：仅在维护者/QA 要求时粘贴内部报告或日志的相关行；请先去掉 UDID、Apple ID、邮箱等个人信息。
+        Optional: only when maintainers/QA ask, paste the relevant lines of an internal report or log; remove UDID, Apple ID, e-mail and other personal data first.
 
   - type: checkboxes
     id: confirm

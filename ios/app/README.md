@@ -17,7 +17,7 @@ is enough — the app has no library or home page and opens straight into that g
 (a dedicated single-game launch/error screen stands in while it loads or when the
 data cannot be used).
 It displays the two 3DS screens, drives the Zakuro runtime and exposes input,
-audio, fast-forward, save data, diagnostics and settings. The app is organised
+audio, fast-forward, save data, internal logs/diagnostics and settings. The app is organised
 as a home page, the running game, a settings page and a few supporting pages;
 a single-game IPA replaces the home page with the single-game launch screen.
 
@@ -32,13 +32,13 @@ views do not carry duplicated strings.
 
 | Page | Contents |
 |---|---|
-| **Single-game launch** | Only in a single-game IPA (`autoLaunch`): this screen replaces Home. It runs the launch scan and starts its one game automatically; on a data problem it shows the error with **Try again** and **Export logs**. There is no library and no import. |
-| **Home** | The library from the build's `GameCatalog.json`, joined with the game data pushed into `Documents/Games` (or the ROM embedded in a self-contained single-game IPA). Each card has a square art area at the icon's native 1:1 aspect: the game's own SMDH cover art (launcher-pushed `cover.png`, else the build's bundled cover, else the gradient placeholder) fills the square edge to edge with no inset frame (the gradient is only the placeholder when no cover is available), and a corner badge appears only when a game needs attention (**Checking** / **Data missing** / **Error**; a ready game has no AOT badge, since the app only runs AOT code and the AOT state stays in the log and the diagnostics export). Under the art the card is deliberately compact: the title for the app language (up to two lines, truncated), the publisher, then the pushed game size · last-played state. There is **no explanatory paragraph under the grid**. iPhone shows two columns, iPad three. Tapping a game starts it; a game without pushed data explains that the launcher must push it, a broken push lists the exact validation error. Pull-to-refresh rescans Documents, and the library also rescans at launch and when the app returns to the foreground; there is no refresh button. Long-pressing a card opens its context menu; **Delete Game** asks a second confirmation and then deletes the game (see "Deleting a game" below). The empty state explains the desktop launcher. No on-phone import. Settings entry. |
+| **Single-game launch** | Only in a single-game IPA (`autoLaunch`): this screen replaces Home. It runs the launch scan and starts its one game automatically; on a data problem it shows the error with **Try again**. There is no library and no import. |
+| **Home** | The library from the build's `GameCatalog.json`, joined with the game data pushed into `Documents/Games` (or the ROM embedded in a self-contained single-game IPA). Each card has a square art area at the icon's native 1:1 aspect: the game's own SMDH cover art (launcher-pushed `cover.png`, else the build's bundled cover, else the gradient placeholder) fills the square edge to edge with no inset frame (the gradient is only the placeholder when no cover is available), and a corner badge appears only when a game needs attention (**Checking** / **Data missing** / **Error**; a ready game has no AOT badge, since the app only runs AOT code and the AOT state stays in the internal log (`Documents/logs`) and the internal diagnostics report). Under the art the card is deliberately compact: the title for the app language (up to two lines, truncated), the publisher, then the pushed game size · last-played state. There is **no explanatory paragraph under the grid**. iPhone shows two columns, iPad three. Tapping a game starts it; a game without pushed data explains that the launcher must push it, a broken push lists the exact validation error. Pull-to-refresh rescans Documents, and the library also rescans at launch and when the app returns to the foreground; there is no refresh button. Long-pressing a card opens its context menu; **Delete Game** asks a second confirmation and then deletes the game (see "Deleting a game" below). The empty state explains the desktop launcher. No on-phone import. Settings entry. |
 | **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the split landscape / portrait screen layout choices, filling the whole screen, with the on-screen controls floating over the picture, the performance overlay (off by default; when enabled it sits at the very top edge of the picture, top left, with only the frame-rate line on — frame time, speed, app memory and available memory are opt-in) and the in-game menu. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off, only that button stays on screen (at its normal HOME-slot place). The game view hides the system status bar. There is no title bar or reserved control pad any more. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
 | **Settings** | A system-Settings-app style page (0.2.1): a large title, one inset-grouped card of nine category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
-| **About** | Product page: app icon, name, version and build, one-line positioning, project and licence links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices and Apache-2.0 (0.6.0 and earlier)), acknowledgements (including Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the legal notice (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the log and the diagnostics. |
-| **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Landscape screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Export logs / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
+| **About** | Product page: app icon, name, version and build, one-line positioning, project and licence links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices and Apache-2.0 (0.6.0 and earlier)), acknowledgements (including Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the legal notice (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the internal log (`Documents/logs`) and internal diagnostics report. |
+| **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Landscape screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
 
 Opening the in-game menu pauses emulation: the frame loop and the audio engine
 are stopped, the runtime handle and the last frame stay, and Resume continues the
@@ -155,7 +155,7 @@ audio advances behind it.
   migrated to the master switch, and the
   in-game Virtual controls card's Show performance stats row toggles the same
   overlay. Everything else (AOT state, renderer path, CPU/present/read timings,
-  Metal HUD state) stays in the device log and the diagnostics export. See
+  Metal HUD state) stays in the internal device log (`Documents/logs`) and the internal diagnostics report (no in-app export from 0.6.1). See
   "In-game performance overlay" below.
 - Display settings: **Screen direction** (Auto / Portrait / Landscape), the Landscape
   screen layout choice (six presets), the **Rotate screen clockwise** switch (the same
@@ -188,7 +188,7 @@ audio advances behind it.
   Render pass merging, Fast image clears, Opaque draw sorting and Narrow render
   barriers. All six ship off, are read once before the renderer builds a
   game-load device (a change applies after an app relaunch) and only affect the
-  GPU path; the section has a Reset and the diagnostics export records the set
+  GPU path; the section has a Reset and the internal diagnostics report records the set
   that was applied. The Settings page is described under "Settings screens".
 - **Cheat codes** are the user's own Citra/Azahar text files at
   `Documents/Cheats/<TITLEID>.txt`: the in-game menu's Cheats page imports a
@@ -207,7 +207,7 @@ audio advances behind it.
   bundled file stops on that screen with the error plus **Try again** and **Export
   logs** instead of falling back to a library. A normal multi-game shell never sets
   the flag and receives its game data through the launcher's push.
-- Diagnostics export from the home page and the in-game menu.
+- Internal logs under `Documents/logs` for QA and troubleshooting (0.6.1 removed the in-app diagnostics/log export).
 
 ## Game library: AOT packs in the app, game data in Documents
 
@@ -232,8 +232,8 @@ localized SMDH name. There is no home page or library in this build: the shell
 validates that bundle-relative path, opens the bundled file in place and starts the
 one game automatically — at most once per process — from a dedicated single-game
 launch screen; there is no separate Documents push. A game whose bundled data is
-missing or unsafe stops on that launch screen with the error (and the diagnostics
-report says why) rather than a library. The multi-game flow keeps the pushed-data
+missing or unsafe stops on that launch screen with the error (and the internal diagnostics
+report records why) rather than a library. The multi-game flow keeps the pushed-data
 flow described above.
 
 ```text
@@ -504,7 +504,7 @@ and `THIRD_PARTY_LICENSES.md`.)
   Equivalent draw skipping, Duplicate capture skipping, Render pass merging, Fast
   image clears, Opaque draw sorting and Narrow render barriers — persisted as one
   value with a **Reset** row and a restart badge on every row; all six ship off,
-  only change the hardware Vulkan/MoltenVK draw path, and the diagnostics report
+  only change the hardware Vulkan/MoltenVK draw path, and the internal diagnostics report
   records which ones App.init applied.
 - **Cheats** has no Settings page any more; codes are managed from the in-game
   menu's Cheats page while a game runs. That page shows the entries and switches,
@@ -526,8 +526,9 @@ and `THIRD_PARTY_LICENSES.md`.)
 - **Debug**: AOT verification rows (localized AOT state, AOT coverage and the
   interpreted percentage parsed from the runtime's `AOTDiagnostics` status text,
   plus the instruction-fallback count when reported), the Save Manager, the CPU
-  profiler page and the diagnostics/log export with its kept-file hint (same
-  `Documents/Diagnostics` copy and share sheet as before). The profiler samples
+  profiler page. 0.6.1 removed the diagnostics/log export from Settings, the
+  in-game menu and error screens; internal logs stay in `Documents/logs` for QA
+  and troubleshooting. The profiler samples
   raw guest PCs while a game runs and adds a small per-step cost; it is for
   diagnosis only and stays on for the current game load.
 
@@ -535,8 +536,9 @@ and `THIRD_PARTY_LICENSES.md`.)
 removes the app's whole `UserDefaults` domain
 (`removePersistentDomain(forName: Bundle.main.bundleIdentifier!)`); it shows a
 "relaunch to apply" alert because the live settings object keeps its in-memory
-values until the next launch. Game data, battery saves and the diagnostics
-export live in Documents and are **not** reset.
+values until the next launch. Game data and battery saves are kept: they live in
+Documents and are **not** reset; internal logs in `Documents/logs` and the rest
+of Documents are not touched either.
 
 Settings opens from the home page and, while a game is running, from the in-game
 menu's **Global Settings** row (the on-screen Settings button opens that menu
@@ -735,7 +737,7 @@ hint sits above it and the empty area stays inert) saves the current direction's
   slide-up presentation: the whole menu moves up from the bottom edge and fades
   in with one container animation (the card and the backdrop keep no transition
   of their own), and the runtime pause waits until that animation has started.
-  Save Manager, Export logs, Fast-forward and Sound are not duplicated here:
+  Save Manager, Fast-forward and Sound are not duplicated here:
   they remain in Settings (General/Sound) and Debug (Save Manager, export).
   **Per-Application Settings** (multi-game shells only) stores a small override
   record per title ID
@@ -849,7 +851,7 @@ hint sits above it and the empty area stays inert) saves the current direction's
 | Frame cap | 60 / 30 fps | Immediately; the free-run loop never starts presented frames closer than 1/60 s (or 1/30 s). It is a cap, not a target. |
 | Fast-forward | 1× / 2× / 4× | Immediately (also from the in-game menu); the next presented frame uses the new value. |
 | System Metal HUD | On / off, **default off** | Immediately on the presented `CAMetalLayer`; remembered across launches and also written as `MTL_HUD_ENABLED` / `MetalHUDForceEnabled` for the next Metal device. 0.1.6-beta3 turns it off for every install once (`UI.systemMetalHUDDefaultOffMigrated`); after that the stored switch value wins. |
-| Performance overlay | On / off, **default off (opt-in)** | The Azahar-style in-game overlay (see "In-game performance overlay"): FPS, frame time, speed, app memory and available memory, each line switchable, drawn at the top edge of the picture in one of six places (top left by default) with an optional background; when first enabled only the frame-rate line is on, and the other lines stay off until enabled. Also toggled from the pause menu's Virtual controls card (Show performance stats). Older installs on the previous default combination are migrated once to the new default and custom settings are kept. No other performance text is drawn over the game; the rest stays in the log and diagnostics. |
+| Performance overlay | On / off, **default off (opt-in)** | The Azahar-style in-game overlay (see "In-game performance overlay"): FPS, frame time, speed, app memory and available memory, each line switchable, drawn at the top edge of the picture in one of six places (top left by default) with an optional background; when first enabled only the frame-rate line is on, and the other lines stay off until enabled. Also toggled from the pause menu's Virtual controls card (Show performance stats). Older installs on the previous default combination are migrated once to the new default and custom settings are kept. No other performance text is drawn over the game; the rest stays in the internal log (`Documents/logs`) and internal diagnostics report. |
 
 In 0.1.7-beta2 the rows above live on **Settings → Layout → Performance
 monitoring**; the experimental GPU switches are under **Graphics**, AOT
@@ -884,7 +886,7 @@ frames with `zk_run_frame` before the frame that is presented:
   and is restored when limited speed returns), and the page warns about heat and
   battery drain. A 4096-frame guard keeps a faulty runtime from spinning.
 - The status line shows the effective speed (`fast-forward: 2×`), and the
-  exported diagnostics records both the requested and the effective speed.
+  internal diagnostics report records both the requested and the effective speed.
 - Pause, Save State / Load State, Reset, Unload and moving to the background all
   stop the frame loop before touching the runtime, so a fast-forward group can
   never straddle a state change.
@@ -913,7 +915,7 @@ The frame rate is the presented frames per second over the last 0.5 s window
 the last presented frame's render time in milliseconds. The rest of the old
 status badge — AOT state, renderer path (`Metal GPU` / `Metal upload` / `CPU
 render`), Metal HUD state and the CPU/present/read timing breakdown — is still
-recorded and exported, but only in the device log and the diagnostics report.
+recorded, but only in the internal device log (`Documents/logs`) and the internal diagnostics report.
 The optional first-load "Preparing graphics" warm-up was removed in 0.1.1; a
 load always reveals the game as soon as it is loaded, and the runtime's pipeline
 cache still warms later loads by itself.
@@ -926,7 +928,7 @@ monitoring → System Metal HUD sets `CAMetalLayer.developerHUDProperties["mode"
 `"disabled"` at run time (iOS 16 API), and the preference is persisted and
 re-applied whenever the layer is reused, so it survives page navigation and ROM
 reloads. The app keeps the system HUD's device logging off; the app log and the
-diagnostics report carry the frame timings instead.
+internal diagnostics report carry the frame timings instead.
 
 **Off by default since 0.1.6-beta3.** New installs start with the HUD off, and a
 one-time migration turns it off for existing installs as well (marker
@@ -951,14 +953,14 @@ The HUD can only appear when all of these hold:
 - the Metal HUD preference is on (off by default since 0.1.6-beta3).
 
 The Settings row explains the exact reason when the HUD cannot appear (build gate
-missing, or the running game is on the CPU readback path); the diagnostics report
+missing, or the running game is on the CPU readback path); the internal diagnostics report
 records the same state (`system_metal_hud*` fields).
 
 ## AOT proof
 
 The old multi-segment badge (AOT / FPS / renderer / Metal HUD) is gone: the
 in-game overlay only shows the performance metrics. Every load still writes the AOT
-proof to the device log and to the diagnostics
+proof to the internal device log (`Documents/logs`) and to the internal diagnostics
 report — never just "assume it is AOT":
 
 ```text
@@ -998,11 +1000,11 @@ selfcheck per area; see the test scripts for the exact assertions.
 language means adding `Resources/<language>.lproj/Localizable.strings` (all keys
 must keep the same format specifiers). iOS restarts an app when the system
 language changes; `LocalizationStore` still watches for a locale change while the
-app runs and rebuilds the UI for new formatting. The exported diagnostics
-include `app_language=` / `system_language=`, so a device run proves which
+app runs and rebuilds the UI for new formatting. The internal diagnostics report
+includes `app_language=` / `system_language=`, so a device run proves which
 table iOS picked.
 
-The device log and the diagnostics report keep their technical keys and values
+The internal device log (`Documents/logs`) and the internal diagnostics report keep their technical keys and values
 in English where they are meant for tooling; the UI text around them is
 localized.
 
@@ -1033,7 +1035,7 @@ localized.
   start-to-start interval and restarts the 0.5 s FPS window instead of measuring
   the pause. A three-second keyboard pause therefore resumes at a normal frame
   rate instead of logging `fps=0.5` with one multi-second `stutter=` spike, and
-  the diagnostics header reports the pause separately as `frame_pause_count=` /
+  the internal diagnostics report header reports the pause separately as `frame_pause_count=` /
   `frame_pause_ms_total=` / `frame_pause_ms_last=`. The system Metal HUD's own
   first sample after a pause still includes the pause (MoltenVK measures
   present-to-present); that is outside the app's statistics.
@@ -1102,7 +1104,7 @@ Device verification for this change:
    another app, and after locking and unlocking the screen.
 2. The device log shows `scene background: paused (frame loop and audio stopped,
    runtime kept)` on the way out and `scene active: frame loop resumed` on the
-   way back; the exported diagnostics report `background_suspended=0` after the
+   way back; the internal diagnostics report `background_suspended=0` after the
    return and a `frame_pause_count=` / `frame_pause_ms_total=` increment for the
    stay.
 3. Background the game, swipe the app away in the app switcher (an explicit
@@ -1162,7 +1164,7 @@ plutil -p build/Release-iphoneos/3ds2apple.app/zh-Hans.lproj/Localizable.strings
 If the bundle has no `.lproj` folders, the app still builds and runs in English,
 but no language switch happens; check that `xcodegen generate` picked up
 `Resources` (its output lists the files it added) and that the `.strings` files
-are valid UTF-8. The diagnostics' `app_language=` field shows which table iOS
+are valid UTF-8. The internal diagnostics report's `app_language=` field shows which table iOS
 selected.
 
 The app is built unsigned and signed later on the user's machine with Sideloadly
@@ -1177,7 +1179,7 @@ missing framework into a packaging error (the launcher shell template build uses
 it). The framework is the only piece that makes the CAMetalLayer/presented path
 and the Metal HUD possible. Without it the app still builds and runs, on the
 readback path — the device log then carries a `PERFORMANCE WARNING` line and the
-diagnostics record `display=CGImage readback` / `renderer_software=1`.
+internal diagnostics record `display=CGImage readback` / `renderer_software=1`.
 ```bash
 # 1) download the iOS release (build/ is gitignored; the binary is never committed)
 curl -L -o build/third_party/MoltenVK-ios.tar \
@@ -1197,7 +1199,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `App.swift` | SwiftUI entry point; cache directory, logging and the app delegate. |
 | `ApplicationDelegate.swift` | UIKit delegate used for the orientation preference. |
 | `ContentView.swift` | Root router: home page or game for the current session phase; applies settings to the session. A single-game build (`autoLaunch`) routes to `SingleGameLaunchView` instead of the home page. |
-| `SingleGameLaunchView.swift` | Root screen of a single-game IPA: runs the launch scan, starts the one game automatically, and shows the error with **Try again** and **Export logs** when the bundled data or pack cannot be used; there is no home page or library. |
+| `SingleGameLaunchView.swift` | Root screen of a single-game IPA: runs the launch scan, starts the one game automatically, and shows the error with **Try again** when the bundled data or pack cannot be used; there is no home page or library. |
 | `HomeView.swift` | Home page: the Documents/Games library grid (two columns on iPhone, three on iPad; square 1:1 SMDH cover art that fills the card edge to edge with no icon frame, an attention-state badge in the corner (no AOT badge on a ready game); compact title/publisher/size/last-played text; no explanatory paragraph under the grid), last-played dates, the exact per-game validation error on tap, the launcher empty state, a long-press context menu with the Delete Game action, its second confirmation and result banner, pull-to-refresh, settings entry. |
 | `GameView.swift` | Running game: full-bleed picture from the split landscape / portrait screen layout choices, the floating full-screen on-screen controls (per-row visibility and size scale), the optional in-game performance overlay (at the top edge, six places), the always-visible Settings button as the only in-game menu entry (with Show virtual controls off the overlay renders only that button, in place), the slide-up in-game menu (its runtime pause waits for the animation), the status-bar-hidden full-bleed picture (top-aligned in both orientations), round-4 in-game control edit mode and the 3DS software-keyboard overlay; also the ROM-free `-previewGameView` path. |
 | `GameViewPreview.swift` | Synthetic TOP / BOTTOM test images (gradient, 1 px grid, 400×240 and 320×240) for the ROM-free `-previewGameView` screenshots. |
@@ -1209,7 +1211,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `AboutView.swift` | Product page: app icon, name, version/build, project links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices, Apache-2.0 (0.6.0 and earlier)), acknowledgements (including the Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the GPLv3 legal notice; a compact runtime status card only while a game is loaded. |
 | `AppSettings.swift` | Persisted settings model (separate landscape and portrait screen layout enums, screen direction, rotate-screen-clockwise, appearance, buffer size, frame cap, run speed limit, default/turbo playback speeds, Turbo limit, Check for updates, update channel, Metal HUD switch, the performance overlay settings (master switch, background, six positions and five line switches, migrated once from the old FPS switch and once to the opt-in frame-rate-only default; a custom combination is kept), analog deadzone, built-in control appearance, the physical-controller button map, the two next-launch experimental GPU switches, the per-orientation hidden-control rows (0.2.1-beta3 skin defaults - ZL/ZR/C-stick/Fast-forward/Swap screens hidden - with the beta1/beta2 hidden-set migration and the 0.2.1-beta5 cleanup that drops the Settings row from stored hidden sets) and the shipped-default control-layout migration (0.2.0, 0.2.1-beta1, 0.2.1-beta2, 0.2.1-beta3 and round-4 sources, applied in memory on load), per-row size scales and the per-title-ID presentation + Gamepad profile overrides) and the UserDefaults keys, including the round-1 single-choice migration (`migratedScreenLayouts`) and the render scale (1×–4×). |
 | `UpdateChecker.swift` | GitHub release checker for the General page and the daily background update notification: /releases request, Stable/Beta channel filtering, semver comparison with CFBundleShortVersionString, a 24-hour background throttle and a local notification via UNUserNotificationCenter (permission requested on first use, one notification per version). |
-| `DiagnosticsReport.swift` | Diagnostics report text, the shared diagnostics file type and screen geometry helpers. |
+| `DiagnosticsReport.swift` | Internal diagnostics report text (QA/developer tool; no UI export from 0.6.1), the shared report file type and screen geometry helpers. |
 | `StorageInspector.swift` | Container folder sizes, save-data file list, pipeline-cache clearing, and `AtomicFileWriter` for temporary-file-then-rename writes. |
 | `SaveStateSupport.swift` | Instant save states: three slots per game, the runtime's size → copy → load protocol on the serial runtime queue, the pause/audio-drop around save and load, and the slot list. |
 | `SaveDataStore.swift` | Battery save-data folder, file list, ZIP export, ZIP/file import and delete. |
@@ -1243,13 +1245,13 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `CustomTexturesPage.swift` | Settings → Graphics → **Custom textures**: lists the games that have a replacement texture pack in `Documents/data/<TITLEID>/mods/<TITLEID>/textures` (the Citra/Azahar layout the launcher pushes), shows each pack's texture count and `pack.json` marker, toggles one game's pack by renaming the folder to `textures.disabled` (which the runtime never reads, so the state survives and applies on the next game load), and shows an empty state pointing at the desktop launcher. |
 | `GameControllerInput.swift` | GameController-to-3DS bridge: observes connect/disconnect, recomputes the button mask from each physical button through the user's remapping, applies the radial deadzone to both thumbsticks, forwards Circle Pad/C-stick vectors to InputState, detects 2–4 button hotkey combinations (suppressing their buttons from the guest while held) and exposes a recording callback for the Hotkeys page. |
 | `AudioOutput.swift` | Ring buffer and AVAudioEngine output (volume, mute, buffer duration). |
-| `FrameTiming.swift` | Per-phase frame timing for the diagnostics report and the fast-forward auto-fallback. |
+| `FrameTiming.swift` | Per-phase frame timing for the internal diagnostics report and the fast-forward auto-fallback. |
 | `PerformanceOverlayView.swift` | The Azahar-style in-game performance overlay: builds its text lines from the Performance overlay settings (FPS, frame time, speed, app and available memory), draws an optional background and aligns the text to one of six places at the top edge of the picture; hit-testing is disabled. |
 | `PerformanceMetrics.swift` | Optional live metrics for the overlay: resident (app) memory from Mach task info and available memory from `os_proc_available_memory`. |
-| `GraphicsWarmUp.swift` | Pipeline-cache filesystem stats used by Storage and the diagnostics report. The first-load warm-up types in this file are no longer reachable: the option was removed in 0.1.1. |
+| `GraphicsWarmUp.swift` | Pipeline-cache filesystem stats used by Storage and the internal diagnostics report. The first-load warm-up types in this file are no longer reachable: the option was removed in 0.1.1. |
 | `Localization.swift` | `L10n` lookup/format helpers, the resolved display language, and the locale-change observer that rebuilds the UI. |
-| `AppLog.swift` | In-app log capture and the diagnostics report assembly. |
-| `ShareSheet.swift` | System share sheet for exported diagnostics. |
+| `AppLog.swift` | In-app log capture (written to `Documents/logs`) and the internal diagnostics report assembly. |
+| `ShareSheet.swift` | System share sheet used by save exports. |
 | `Resources/en.lproj/Localizable.strings` | English UI strings (development language; keys are the English text). |
 | `Resources/zh-Hans.lproj/Localizable.strings` | Simplified Chinese translations of the same keys. |
 
@@ -1342,7 +1344,7 @@ game looks frozen on its last frame. The app answers it:
   title is waiting on the applet, so further frames would only burn CPU and audio
   (the desktop frontend stops emulating while it types for the same reason);
   input is cleared and the audio engine is stopped like the in-game menu does.
-  The wait is recorded as a pause, so the resumed `perf:`/diagnostics numbers
+  The wait is recorded as a pause, so the resumed `perf:`/internal diagnostics numbers
   exclude it instead of counting it as one huge stutter.
 - **Overlay.** `GameView` shows `KeyboardOverlayView` over the paused picture: a
   full-screen dim layer (the on-screen controls and the pause button cannot be
@@ -1530,7 +1532,7 @@ Instant save states:
 - The 3D can be drawn on the GPU through MoltenVK (the launcher's shell template
   embeds it); otherwise it is Zakuro's software PICA200 renderer. A device build
   that feels slow is almost always missing the framework: the log then says
-  `PERFORMANCE WARNING ... draws in software`, and the diagnostics show
+  `PERFORMANCE WARNING ... draws in software`, and the internal diagnostics show
   `CPU render` (`renderer_software=1`). The presented path is experimental and a presenter is reused for
   the whole app run.
 - 3D stereo, frame interpolation and texture packs exist in the presenter but
@@ -1563,7 +1565,7 @@ Instant save states:
   and installing a new IPA.
 - A single-game IPA also changes the shell's navigation: the launcher names the app
   after the game, there is no home page or library (the single-game launch screen
-  starts the game or shows the data error with **Try again** and **Export logs**),
+  starts the game or shows the data error with **Try again**),
   and the in-game menu has no Close game or Per-Application Settings row.
 - The first scan after a large push reads the game data once to verify the
   SHA-256 the launcher recorded. That check runs in the background and the card
@@ -1641,13 +1643,22 @@ Instant save states:
 - The system Metal HUD is off by default since 0.1.6-beta3, and it only works
   when the build enables it (`MetalHudEnabled`), and only on the presented
   `CAMetalLayer` path (so not on a software/readback load). The Settings page
-  shows the reason when the switch cannot work, and the diagnostics report
+  shows the reason when the switch cannot work, and the internal diagnostics report
   records it.
 - Only English and Simplified Chinese are included. Traditional Chinese and
   other languages use English.
 - iOS 16+ only; the app is not distributed through the App Store.
 
 ## Diagnostics
+
+0.6.1 removed the in-app diagnostics/log export: there is no **Export logs**,
+**Copy diagnostics path** or **Copy diagnostics summary** control in Settings,
+the in-game menu or error screens. Internal logs are still written to
+`Documents/logs` (`latest.log` and `previous.log`) for QA and troubleshooting
+and are collected only with developer/QA guidance. The internal diagnostics
+report (`DiagnosticsReport.swift`) remains a QA/developer tool with no UI
+export; this section documents the internal logs and report fields for
+reference.
 
 The game view draws only the performance overlay (its frame-rate line reads
 `FPS: 59` by default); the AOT source, the renderer
@@ -1673,7 +1684,7 @@ line and the per-game validation messages for every game, the
 one `save data:` line per export/import/delete, and a `perf:` line every ~2 s
 with the per-phase timings.
 
-The exported diagnostics header adds the build, device, session phase
+The internal diagnostics report header adds the build, device, session phase
 (`paused=`), the runtime state, the active settings (`frame_cap=`,
 `screen_layout=` (the current direction's presenter arrangement, or
 `readback-<choice>`), `landscape_layout=`, `portrait_layout=`,
@@ -1691,10 +1702,10 @@ The exported diagnostics header adds the build, device, session phase
 `app_language=`, `system_language=`), `warmup_enabled=0` with the
 `warmup_note=removed-in-0.1.1` marker (the first-load warm-up is gone; pipeline
 cache persistence is unchanged) and the `pipeline_cache*` fields: the export now
-reads the cache directory at export time with the same
+reads the cache directory at report time with the same
 `PipelineCacheStats.read()` the app log uses, so `pipeline_cache_dir=` is the
 real `Library/Caches/zakuro/pipelines` path and `pipeline_cache=` its real file
-count/size even when the report is exported from the home screen before any game
+count/size even when the report is produced from the home screen before any game
 loaded. `pipeline_cache_dir_state=` is `ok`, `missing (not created yet)` (a cold
 first run) or `unreadable: <reason>` (permissions/I/O) instead of a bare
 `unknown`; `pipeline_cache_at_load=` keeps the state the session's load began
@@ -1788,7 +1799,7 @@ per profile, differing only in that Info.plist key; the app applies the profile'
 allow-listed MoltenVK parameters and renderer switches in `App.init`, before the
 first Vulkan device. Install one profile at a time (they share the bundle id),
 run the same scene at 3x for the same duration per profile, and send the
-diagnostics exports: the fields above plus the frame interval and a Metal HUD
+internal diagnostics reports: the fields above plus the frame interval and a Metal HUD
 screenshot are what the optimization decision is made from. The app logs the
 profile and what it applied (`gpu_profile=`, `renderer_env=`, `moltenvk_env=`).
 See `scripts/README.md` for the profile table and the procedure, and
@@ -1886,7 +1897,7 @@ the new `run-gpu` / `run-cpu` labels.
    A/B in `scripts/README.md` §5.3; for a `run-gpu` spike compare cold vs warm
    cache only.
 
-The diagnostics header carries the block `stutter_definition=`,
+The internal diagnostics report header carries the block `stutter_definition=`,
 `stutter_count=`, `stutter_per_min=`, `stutter_severe_count=`,
 `stutter_worst_ms=`, `stutter_top_phase=`, `stutter_gpu_walk_bound_frames=`,
 `stutter_pipeline_compile_suspects=`, `stutter_phase_share=`,
@@ -1900,43 +1911,34 @@ game runs and the tracker takes no lock (it is read on the runtime queue at the
 existing 0.5 s stats boundary). The same numbers are appended to the periodic
 `perf:` log line as `| stutter=<count> (<n>/min, worst <ms>, <top phase>)`.
 
-### Capture steps (2-3 minutes)
+### Capturing a stutter (for QA and developers)
+
+0.6.1 has no in-app log/diagnostics export. The frame and stutter counters live
+in the session's internal log (`Documents/logs/latest.log`, rotated to
+`previous.log` at the next launch) and in the internal diagnostics report
+(`DiagnosticsReport`, QA/developer tool). The frame and stutter counters reset
+when a game is unloaded, so the log lines from the running session matter.
 
 1. Start the game and play the scene that hitches for 2-3 minutes. The first
    seconds after a load are not representative (GPU pipelines still compile on
    first use), so drive past them and, if possible, capture a second run as well.
-2. Open the in-game menu (pause button) and tap **Export logs** (Simplified
-   Chinese UI: **导出日志**). Opening the menu pauses the frame loop, so the
-   numbers stop changing at the moment you tap it; the menu pause itself is
-   excluded from them and reported as `frame_pause_*`.
-3. The share sheet opens with the report, and the same file is also kept on the
-   device as `Documents/Diagnostics/3ds2apple-diagnostics-yyyyMMdd-HHmmss.txt`
-   (the newest 5 are kept). The export entry exists twice: the in-game menu
-   above, and the home page's **Settings -> Debug -> Export logs** (设置 -> 调试 ->
-   导出日志). Use the in-game menu for performance data: unloading a game resets
-   the frame/stutter counters, so a report exported from Settings after returning
-   home has the counter block at 0 even though the session log (including the
-   periodic `perf:` lines) is complete. Use either retrieval path:
-   - **Files app**: *On My iPhone/iPad -> 3ds2apple -> Diagnostics*, then share
-     the newest `3ds2apple-diagnostics-*.txt`. After the export the in-game menu
-     shows the exact kept path (`Saved to Documents/Diagnostics/<file>.txt`);
-     the folder keeps only the 5 most recent exports.
-   - **devpush** (from the desktop launcher's `tools/devpush`, USB or Wi-Fi):
+2. When reporting, describe when and where the hitch happens (title + scene or
+   menu), whether a second run is better, and the non-default settings in use
+   (frame cap, render scale, fast-forward, Metal HUD, performance overlay).
+3. If the maintainers or QA ask for logs, they collect `Documents/logs/latest.log`
+   and `previous.log` with `devpush` or the Files app; the internal diagnostics
+   report (when a QA build produces one) carries the same counters plus the
+   `stutter_*` block below. There is no diagnostics file for a user to export or
+   attach.
+4. Never send ROMs, keys, BIOS, game art or a UDID. The internal logs and report
+   carry no UDID, serial number, Apple ID or signing identity (device model and
+   iOS version are included), but treat them as user data and share them only
+   with the maintainers or QA when asked.
 
-     ```sh
-     tools/devpush/target/release/devpush ls --bundle-id com.kratos.3ds2apple --path Documents/Diagnostics
-     tools/devpush/target/release/devpush get --bundle-id com.kratos.3ds2apple --remote Documents/Diagnostics/3ds2apple-diagnostics-20261116-181500.txt --local ./3ds2apple-diagnostics.txt
-     ```
+### What the internal report and logs contain (reference)
 
-     Replace the file name with the one printed by `ls` (or shown in the in-game
-     menu). `--container app` is the default and the correct one for Documents;
-     add `--udid <UDID>` only when more than one device is connected.
-4. Send the text file together with the details below.
-
-### What to report with the file
-
-- game name and title ID (`game=`; filled in when the export is made while the
-  game is loaded) and what was happening (battle, menu, cutscene, ...);
+- game name and title ID (`game=`; filled in when the report is produced while
+  the game is loaded) and what was happening (battle, menu, cutscene, ...);
 - device model and iOS version (`device=`) and the app build (`app=`);
 - AOT proof: `aot=`, `aot_percent=`, `aot_interpreted_percent=`,
   `aot_fallbacks=`, `aot_recompiled=`;
@@ -1953,12 +1955,11 @@ existing 0.5 s stats boundary). The same numbers are appended to the periodic
   and which non-default settings (frame cap, render scale, fast-forward, Metal
   HUD, performance overlay) were active.
 
-The same export is also reachable from the home page's Settings page (More ->
-Export logs). The frame and stutter counters are cleared when a game is unloaded,
-so export from the in-game menu (or the pause overlay) when the numbers matter;
-the Settings copy still carries the complete session log, including the periodic
-`perf:` lines and all `zk_perf`/runtime lines.
+The frame and stutter counters are cleared when a game is unloaded, so the
+in-game session log is the useful source; the report's session log block also
+keeps the complete session including the periodic `perf:` lines and all
+`zk_perf`/runtime lines.
 
-The report carries no UDID, serial number, Apple ID or signing identity (device
-model and iOS version are included); it does contain the app log, so treat it as
-user data and share it deliberately.
+The internal report carries no UDID, serial number, Apple ID or signing identity
+(device model and iOS version are included); it does contain the app log, so
+treat it as user data and share it deliberately.

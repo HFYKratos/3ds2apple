@@ -11,8 +11,8 @@ The companion shared field list for the QA compatibility matrix (task-133) is
 
 ~~~
 python3 scripts/triage/crash-triage.py \
-  --input ~/Downloads/3ds2apple-diagnostics-20261204.txt \
   --input ~/Downloads/latest.log \
+  --input ~/Downloads/previous.log \
   --out /tmp/triage \
   --archive /tmp/triage/report.tar.gz
 ~~~
@@ -26,26 +26,31 @@ python3 scripts/triage/crash-triage.py \
 - The optional archive contains only that directory's text files. Verify it
   once more before sharing; it must contain no screenshot.
 - Results: exit 0 report written, 1 usage/io error, 2 no usable text input.
-- No need for a device: the parser accepts the exported diagnostics, the app log
-  from Documents/logs/latest.log (or previous.log), an iOS .ips crash report and
-  a captured syslog.
+- No need for a device: the parser accepts the app log from
+  Documents/logs/latest.log (or previous.log), the internal diagnostics report
+  text when a QA build produced one, an iOS .ips crash report and a captured
+  syslog.
 
 ## What to attach to a bug report
 
-1. Settings -> Debug -> Export diagnostics (the .txt, includes device model,
-   AOT state, renderer, timing, settings and the previous/current app log).
-2. The app log file Documents/logs/latest.log (and previous.log when the crash
-   killed the app before the export).
+1. From 0.6.1 on the app has **no in-app diagnostics/log export**: do not ask
+   users for an Export logs or Copy diagnostics button. Internal logs live in
+   the app's Documents/logs (latest.log; previous.log when a crash killed the
+   app before export) and are collected by developers/QA with devpush or the
+   Files app when needed.
+2. When maintainers/QA ask for them: the app log files
+   Documents/logs/latest.log and previous.log (an internal diagnostics report
+   text from a QA build is also accepted).
 3. On a crash, the iOS .ips report from Settings -> Privacy & Security ->
    Analytics & Improvements -> Analytics Data if available.
 4. Never attach the ROM, a decrypted CIA, keys, BIOS, generated C, a GamePack,
    a signed IPA/pack, or a screen recording of the game. The triage archive
    deliberately has no place for them.
 
-The app's own diagnostics export already explains its privacy rules (no Apple
-ID, UDID, serial or custom device name); the triage script adds a second pass
-for paths, long identifiers, MAC/IP, email, tokens and user filenames because a
-raw syslog can carry more than the curated diagnostics report.
+The app's internal logs and internal diagnostics report follow the same privacy
+rules (no Apple ID, UDID, serial or custom device name); the triage script adds
+a second pass for paths, long identifiers, MAC/IP, email, tokens and user
+filenames because a raw syslog can carry more than the curated report.
 
 ## Fields the runtime and the app provide
 
@@ -74,9 +79,10 @@ timestamp [runtime]   message "..."        (optional, non-CPU-exception types)
   headless boot example prints a summary line:
   fatal errors: <type> error 0x<result> at pc 0x<pc>.
 
-### App diagnostics export (key=value text)
+### Internal diagnostics report (key=value text)
 
-The export starts with 3ds2apple diagnostics and carries the fields below; the
+The internal diagnostics report (used by QA and developers; 0.6.1 has no UI
+export) starts with 3ds2apple diagnostics and carries the fields below; the
 script keeps the ones a first triage needs and archives the rest redacted.
 
 | Group | Keys |
@@ -113,7 +119,7 @@ a heuristic on the shared text, not a verdict: reproduce before filing.
 | input | HID/touch/keyboard/controller markers around the failure | Host boot with deterministic ZAKURO_INPUT/ZAKURO_MASH_BUTTONS/ZAKURO_REPLAY | Compare the input event sequence and a replay |
 | timing/race | timeout/watchdog/deadlock/semaphore/wait/vsync, branch to unmapped page | Host boot with a fixed ZAKURO_CLOCK and a replay, several runs | Enable RUST_LOG=trace around the failure (ZAKURO_LOG_FROM) |
 | ROM/user data | zero tail/truncated/incomplete/decrypt/romfs warnings, bad SHA, undecryptable update/DLC | 3ds2apple-pack rom inspect/packages verify; decrypt and verify the user's own dump | Verify the dump and the RomFS tail before blaming the runtime |
-| UNKNOWN | no marker found | Collect the full log around the crash and the diagnostics export | Reply with the archive and the exact repro steps |
+| UNKNOWN | no marker found | Collect the full log around the crash (Documents/logs) and the internal diagnostics report when available | Reply with the archive and the exact repro steps |
 
 ### Historical title-side FS fatal (validated in the self-check)
 
@@ -190,8 +196,8 @@ The script:
   addresses, IPv4, email, tokens, ROM/update/DLC/image filenames, and the values
   of username/mac_address/console_id/serial/udid/rom_path/game_path/pack_path/
   pipeline_cache_dir/shared_font_block/rom_sha256;
-- removes custom device names; the diagnostics export already omits the real
-  device name and UDID;
+- removes custom device names; the internal diagnostics report and logs already
+  omit the real device name and UDID;
 - never reads or archives images, ROMs, keys, BIOS, IPAs, GamePacks or user
   font/amiibo data, and reports skipped counts by extension only.
 

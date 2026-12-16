@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Host-side crash / compatibility triage archive.
 
-Collects the text a user or QA can share (app log, diagnostics export, Apple
-crash report, syslog capture), redacts device/user/ROM identifiers, parses the
-fatal report and the diagnostics fields, classifies the failure and writes a
+Collects the text a user or QA can share (app log from Documents/logs, internal
+diagnostics report text, Apple crash report, syslog capture), redacts
+device/user/ROM identifiers, parses the fatal report and the diagnostics fields, classifies the failure and writes a
 small archive with a reproducible next-step recipe.
 
 Usage:

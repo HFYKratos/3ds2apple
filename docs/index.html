@@ -205,7 +205,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>No CPU JIT. No interpreter fallback.</h3><p>The shipping path is AOT code plus the Zakuro HLE runtime. iOS never executes JIT-compiled game code.</p></article>
         <article class="note-card"><h3>One app, your whole library.</h3><p>Every selected game becomes its own <code>GamePack</code> inside one signed app with a <code>GameCatalog.json</code>. Add or remove games by deploying again.</p></article>
-        <article class="note-card"><h3>No trackers, no telemetry.</h3><p>The app collects nothing and has no analytics or accounts. Its only internet request is an anonymous GitHub Releases update check; Local Play uses the local network only. Diagnostics are exported manually from the pause menu.</p></article>
+        <article class="note-card"><h3>No trackers, no telemetry.</h3><p>The app collects nothing and has no analytics or accounts. Its only internet request is an anonymous GitHub Releases update check; Local Play uses the local network only. Internal logs stay on the device in <code>Documents/logs</code> and are never uploaded.</p></article>
       </div>
     </div>
   </section>
@@ -265,8 +265,8 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8M8 13h8M8 17h5"/></svg>
-          <h3>Save states + diagnostics</h3>
-          <p>Save and load from the pause menu or the on-screen Quick save / Quick load buttons. <b>Settings → Debug → Diagnostics</b> has <b>Export logs</b> (report and session log, then the share sheet), <b>Copy diagnostics path</b> and <b>Copy diagnostics summary</b> for issue reports; the report carries the app version, device model code, iOS build, GPU, AOT/runtime statistics, skins, settings and logs — with no Apple ID, UDID, serial number or vendor identifier.</p>
+          <h3>Save states + internal logs</h3>
+          <p>Save and load from the pause menu or the on-screen Quick save / Quick load buttons. 0.6.1 removed the in-app diagnostics/log export: <b>Settings → Debug</b> keeps the AOT state and Save Manager, while internal logs remain in <code>Documents/logs</code> for QA and troubleshooting and are obtained only with developer/QA guidance. The internal diagnostics report remains an internal tool with no UI export and carries no Apple ID, UDID, serial number or vendor identifier.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 13h4l3-7 4 12 3-6h6"/></svg>
@@ -552,7 +552,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>Can I change the console's region, language or clock?</summary>
-          <div class="a"><p>Yes — Settings → System sets the console profile the emulated 3DS reports: the region (Auto from the game's own product code, or a fixed JPN / USA / EUR / AUS / CHN / KOR / TWN), a country/region from a searchable list, one of 12 console languages, the birthday, a device clock or a simulated fixed date and time, and a <b>New 3DS mode</b> switch. The <b>Font</b> section has <b>Import font file</b> and, once installed, <b>Uninstall font file</b>. No font is bundled: without an imported 3DS <code>shared_font.bin</code> the console uses the runtime's built-in character set, an imported file overrides it, and uninstalling returns to it; there is no font-language setting. A running game picks the console values up after it is reloaded, and the diagnostics export records the New 3DS state.</p></div>
+          <div class="a"><p>Yes — Settings → System sets the console profile the emulated 3DS reports: the region (Auto from the game's own product code, or a fixed JPN / USA / EUR / AUS / CHN / KOR / TWN), a country/region from a searchable list, one of 12 console languages, the birthday, a device clock or a simulated fixed date and time, and a <b>New 3DS mode</b> switch. The <b>Font</b> section has <b>Import font file</b> and, once installed, <b>Uninstall font file</b>. No font is bundled: without an imported 3DS <code>shared_font.bin</code> the console uses the runtime's built-in character set, an imported file overrides it, and uninstalling returns to it; there is no font-language setting. A running game picks the console values up after it is reloaded, and the internal diagnostics report records the New 3DS state.</p></div>
         </details>
         <details>
           <summary>Can I use my own pictures for the cameras?</summary>
@@ -564,11 +564,11 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>What is New 3DS mode?</summary>
-          <div class="a"><p>Settings → System → Emulation has a <b>New 3DS mode</b> switch: when it is on, the emulated console reports itself as a New 3DS to the game. It applies after the game is reloaded, and the diagnostics export records the state.</p></div>
+          <div class="a"><p>Settings → System → Emulation has a <b>New 3DS mode</b> switch: when it is on, the emulated console reports itself as a New 3DS to the game. It applies after the game is reloaded, and the internal diagnostics report records the state.</p></div>
         </details>
         <details>
           <summary>Why is there no CPU JIT?</summary>
-          <div class="a"><p>iOS does not allow JIT-compiled executable memory, and the project intentionally keeps the shipping path AOT: native ARM64 code produced on the host, then Metal for graphics. If an interpreter is detected the app refuses to start. Settings → Debug shows the AOT state, coverage and interpreted/fallback counts, and the diagnostics export carries the same.</p></div>
+          <div class="a"><p>iOS does not allow JIT-compiled executable memory, and the project intentionally keeps the shipping path AOT: native ARM64 code produced on the host, then Metal for graphics. If an interpreter is detected the app refuses to start. Settings → Debug shows the AOT state, coverage and interpreted/fallback counts, and the internal diagnostics report carries the same (no UI export from 0.6.1).</p></div>
         </details>
         <details>
           <summary>What exactly does the launcher do?</summary>
@@ -584,11 +584,11 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>Does the app phone home or collect data?</summary>
-          <div class="a"><p>Nothing is collected or uploaded: no analytics, no accounts, no trackers. Without Local Play the app's only internet request is its anonymous GitHub Releases update check (Stable/Beta channel, on by default; <b>Settings → General → Check for updates</b> turns it off), which sends no account, token or usage data and nothing about you or your games. Local Play uses the local network only (Bonjour discovery and a TCP room between your own devices) and never sends game data to the internet. Diagnostics are exported manually through the share sheet. On a mainland-China iPhone, iOS can still show its "allow wireless data" alert on the first text input — a known system quirk. Choose <em>Don't Allow</em> (or Wi-Fi only) and the game and every other feature keep working; the update check follows that permission and reinstall can show it again.</p></div>
+          <div class="a"><p>Nothing is collected or uploaded: no analytics, no accounts, no trackers. Without Local Play the app's only internet request is its anonymous GitHub Releases update check (Stable/Beta channel, on by default; <b>Settings → General → Check for updates</b> turns it off), which sends no account, token or usage data and nothing about you or your games. Local Play uses the local network only (Bonjour discovery and a TCP room between your own devices) and never sends game data to the internet. Internal logs stay on the device in <code>Documents/logs</code> and are never uploaded. On a mainland-China iPhone, iOS can still show its "allow wireless data" alert on the first text input — a known system quirk. Choose <em>Don't Allow</em> (or Wi-Fi only) and the game and every other feature keep working; the update check follows that permission and reinstall can show it again.</p></div>
         </details>
         <details>
           <summary>Where are saves and game data stored?</summary>
-          <div class="a"><p>Pushed game data lives in <code>Documents/Games/&lt;TITLEID&gt;/</code> and is visible in the Files app; a single-game IPA can instead embed update/DLC data inside the signed app, where it is read in place and replaced with the next build. Saves and save states live in the app container. A re-deploy or an overwrite update keeps them; a clean uninstall removes the app's data, and your ROMs on the computer are never touched. Diagnostics exports are written to <code>Documents/Diagnostics/</code> (last five kept).</p></div>
+          <div class="a"><p>Pushed game data lives in <code>Documents/Games/&lt;TITLEID&gt;/</code> and is visible in the Files app; a single-game IPA can instead embed update/DLC data inside the signed app, where it is read in place and replaced with the next build. Saves and save states live in the app container. A re-deploy or an overwrite update keeps them; a clean uninstall removes the app's data, and your ROMs on the computer are never touched. 0.6.1 removed the in-app diagnostics/log export; internal logs stay in <code>Documents/logs</code> (<code>latest.log</code> and <code>previous.log</code>) for QA and troubleshooting and are never uploaded.</p></div>
         </details>
         <details>
           <summary>How do I update from an older version?</summary>
@@ -625,7 +625,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="panel">
         <div>
           <h2>Bring your own games.</h2>
-          <p>3ds2apple is available now for Windows, macOS and Linux. Read the README for the full guide, the diagnostics workflow and the complete list of limits.</p>
+          <p>3ds2apple is available now for Windows, macOS and Linux. Read the README for the full guide, the issue-reporting notes and the complete list of limits.</p>
         </div>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.1" rel="noopener">Get v0.6.1</a>
@@ -680,7 +680,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
     </div>
     <div class="legal">
       <p><strong>3ds2apple is an independent, open-source project.</strong> It is not affiliated with, endorsed by, or sponsored by Nintendo. Nintendo 3DS is a trademark of Nintendo Co., Ltd. No Nintendo ROMs, decryption keys, BIOS, system files, fonts, game assets or gameplay screenshots are included or provided. Only use games that you legally own and dump yourself; this project offers no ROM downloads or piracy support.</p>
-      <p>Licensed under GPL-3.0-or-later from 0.6.1; releases 0.6.0 and earlier were Apache-2.0 (text preserved at licenses/Apache-2.0.txt). Third-party components, GPLv3 compliance and Azahar/Citra attribution are recorded in THIRD_PARTY_LICENSES.md, THIRD_PARTY.md and NOTICE. This site is a static set of HTML/CSS pages: no cookies, no analytics, no trackers, no CDN and no external requests. Text licensed CC BY 4.0 where you need to quote it; screenshots and the app icon are project-owned synthetic media.</p>
+      <p>Licensed under GPL-3.0-or-later from 0.6.1; releases 0.6.0 and earlier were Apache-2.0 (text preserved at licenses/Apache-2.0.txt). Third-party components, GPLv3 compliance and Azahar/Citra attribution are recorded in THIRD_PARTY_LICENSES.md, THIRD_PARTY.md and NOTICE. The iOS app's About page and the About pages of the Windows, Linux and macOS launchers state GPL-3.0-or-later from 0.6.1 with the historical Apache-2.0 note and link the licence, the GPL compliance record, the third-party notices, the project notices and the Apache-2.0 text; the app and launcher copyright fields carry the GPL-3.0-or-later notice. This site is a static set of HTML/CSS pages: no cookies, no analytics, no trackers, no CDN and no external requests. Text licensed CC BY 4.0 where you need to quote it; screenshots and the app icon are project-owned synthetic media.</p>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · maintained by HFYKratos</span>

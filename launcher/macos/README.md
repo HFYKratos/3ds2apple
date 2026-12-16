@@ -105,7 +105,7 @@ tooltip and the log — there is no manual "check" button).
   adds `InfoPlist.strings` files for every SMDH `displayNames` language, English
   always present), the app opens
   straight into the game with no library or home page, a data-validation failure
-  shows a dedicated error screen with Try again / Export logs, and the in-game menu
+  shows a dedicated error screen with Try again (0.6.1 removed the in-app Export logs control), and the in-game menu
   omits Per-Application Settings and Close game because there is nothing to return to
   and no second game to override.
   In both cases the sheet states that the file can contain the user's own game data,

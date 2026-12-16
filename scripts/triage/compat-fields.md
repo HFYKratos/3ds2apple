@@ -2,7 +2,8 @@
 
 These are the field names the QA compatibility matrix (task-133) and the host
 crash triage (scripts/triage/crash-triage.py) agree on. Values come from the
-app's diagnostics export unless the source says otherwise. The triage archive
+app's internal diagnostics report or internal logs (Documents/logs; 0.6.1 has
+no in-app diagnostics export) unless the source says otherwise. The triage archive
 uses exactly these names in triage.json; the QA matrix should use them as its
 column/JSON keys so one report can be compared with another.
 
@@ -37,7 +38,7 @@ column/JSON keys so one report can be compared with another.
 | dlc | PASS / FAIL / NA | decrypted DLC attached and read |
 | long_run.fps | float | diagnostics fps at the end of the 3-5 minute run |
 | long_run.memory_warnings | integer | diagnostics memory_warnings |
-| long_run.thermal_state | normal / warm / hot / unknown | device-side; not in the app diagnostics export, record from the OS/QA notes |
+| long_run.thermal_state | normal / warm / hot / unknown | device-side; not in the internal diagnostics report, record from the OS/QA notes |
 | jetsam | none / reason | .ips termination reason when the process was killed |
 | verdict | PASS / FAIL / NA | matrix row verdict |
 | evidence | list of triage filenames | summaries/archives, never ROM or game pictures |

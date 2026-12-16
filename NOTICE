@@ -17,7 +17,8 @@ THIRD_PARTY_LICENSES.md for the GPL compliance record and the source/build
 information for released binaries.
 
 The project contains original source code, build scripts and documentation,
-plus Azahar/Citra-derived NWM_UDS code (GPL-3.0-or-later, see below). It depends
+plus Azahar/Citra-derived local-wireless (NWM_UDS) and related service code
+(GPL-3.0-or-later, see below). It depends
 on third-party software, including Zakuro and 3dsrecomp (MIT), the idevice crate
 used by tools/devpush (MIT, https://github.com/jkcoxson/idevice, pinned commit
 d32c8189c51c2789496b0768039419c3705498c3, v0.1.68), and S2Arm (Apache-2.0) as
@@ -25,20 +26,38 @@ the API-usage reference for the device bridge and a design reference for Local
 Play. See THIRD_PARTY.md for the full list and licence texts, and
 THIRD_PARTY_LICENSES.md for the GPLv3 compliance record.
 
-Azahar / Citra NWM_UDS code (GPL-3.0-or-later). Since 0.6.1, the local-wireless
-NWM_UDS layer is translated/ported layer by layer from the Azahar Emulator
+Azahar / Citra local-wireless and related service code (GPL-3.0-or-later). Since
+0.6.1, the local-wireless NWM_UDS layer and related host/guest and friend-service
+command stubs are translated/ported layer by layer from the Azahar Emulator
 (https://github.com/azahar-emu/azahar, pinned commit
 73a6ea19a970cba077a99fe9deedaef07f264089, GPL-3.0-or-later), a fork of the Citra
-Emulator Project. The ported files carry the copyright notice "Copyright 2014-2026
-Citra Emulator Project / Azahar Emulator Project". The first layer (wire/beacon/identity) is
-the Rust module crates/zakuro-core/src/services/uds_azahar/, added by patch
-ios/zakuro-ios/patches/0025-azahar-l1-wire-beacon-identity.patch; later layers
-follow the same rules. Every ported file keeps its SPDX identifier, copyright
-notice and a modification notice with its date. Modifications are a C++ to Rust
-translation, this project's room Link transport in place of Citra's network
-room, and the test helpers noted in each header. No Azahar/Citra icons, assets,
-UI or front-end code are used. See THIRD_PARTY_LICENSES.md for the upstream file
-list, modification record and corresponding-source/build information.
+Emulator Project. The ported files carry the upstream copyright notices ("Copyright
+2014-2026 Citra Emulator Project / Azahar Emulator Project"; and for the FRD stubs
+translated from Azahar's frd.cpp/frd_u.cpp, "Copyright 2014 Citra Emulator Project" /
+"Copyright 2015-2024 Citra Emulator Project / Azahar Emulator Project", whose upstream
+files are GPLv2-or-later and are used here under GPL-3.0-or-later). The port lives in
+the Rust module crates/zakuro-core/src/services/uds_azahar/ and the related service
+code, added and extended by the Zakuro patches ios/zakuro-ios/patches/0025-…-0079
+(see ios/zakuro-ios/patches/GROUPS.md). The first layer (wire/beacon/identity) is
+patch 0025-azahar-l1-wire-beacon-identity.patch; the session/auth, secure-data and
+host/guest handshake layers follow; patch 0078-azahar-host-lifecycle-parity.patch
+adds host lifecycle, state-event and handshake parity (uds.rs and
+uds_azahar/session.rs), and patch 0079-azahar-frd-unscramble-stub.patch adds the
+friend-service (FRD) static-buffer and unknown-command success stubs, including
+0x001C UnscrambleLocalFriendCode (frd.rs, services/mod.rs tests and a uds.rs
+visibility change); both were merged on 2026-12-16. This record covers the patch stack
+through 0079 (2026-12-16). NWM_UDS/FRD layered porting continues along the 0.6.1
+development line (patches 0080 onward; see the commit history and
+ios/zakuro-ios/patches/GROUPS.md), and the corresponding records are updated here
+and in THIRD_PARTY_LICENSES.md as those layers land. Every ported file keeps its SPDX
+identifier (GPL-3.0-or-later), upstream copyright notice and modification notice;
+the 0078/0079 changes record their upstream references and modifications in the
+patch source comments and in THIRD_PARTY_LICENSES.md. Modifications are a C++ to
+Rust translation, this project's room Link transport in place of Citra's network
+room, and the test helpers and diagnostics noted in each header/source. No
+Azahar/Citra icons, assets, UI or front-end code are used. See
+THIRD_PARTY_LICENSES.md for the upstream file list, modification record and
+corresponding-source/build information.
 
 The Windows launcher bundles the official Impactor v2.7.3 and plumesign release
 files (unmodified) so the user can sign the base shell IPA with their own Apple ID;
@@ -110,9 +129,10 @@ corresponding source of the published binaries is this public repository
 GitHub-generated source archive of that tag. Build instructions are in
 CONTRIBUTING.md, scripts/README.md, ios/app/README.md and the launcher READMEs; no
 signing credentials or private components are required to build (the iOS app is
-signed by the user with their own Apple ID). The Azahar/Citra-derived NWM_UDS code
-is tracked in this repository like the rest of the source, and the exact upstream
-commit, ported files and modifications are recorded in THIRD_PARTY_LICENSES.md.
+signed by the user with their own Apple ID). The Azahar/Citra-derived local-wireless
+and related service code (patches 0025-…-0079) is tracked in this repository like the
+rest of the source, and the exact upstream commit, ported/modified files and
+modifications are recorded in THIRD_PARTY_LICENSES.md.
 
 The amiibo tag cryptography in crates/zakuro-core/src/amiibo.rs (Zakuro patch 0031,
 the iOS runtime) is a Rust port of the algorithms and data layout of amiitool,

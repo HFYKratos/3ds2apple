@@ -204,7 +204,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>没有 CPU JIT，也没有解释器兜底。</h3><p>发布路径是 AOT 代码加 Zakuro HLE 运行时；iOS 上不会执行 JIT 编译的游戏代码。</p></article>
         <article class="note-card"><h3>一个 App，装下整个游戏库。</h3><p>每款选中的游戏都是独立的 <code>GamePack</code>，与 <code>GameCatalog.json</code> 一起进同一个已签名 App；增删游戏只需重新部署。</p></article>
-        <article class="note-card"><h3>无追踪，无遥测。</h3><p>App 不收集任何数据，也没有统计或账号。它唯一的互联网请求是匿名检查 GitHub Releases 是否有新版本；本地联机只使用本地网络。诊断报告由你在暂停菜单手动导出。</p></article>
+        <article class="note-card"><h3>无追踪，无遥测。</h3><p>App 不收集任何数据，也没有统计或账号。它唯一的互联网请求是匿名检查 GitHub Releases 是否有新版本；本地联机只使用本地网络。内部日志留在设备的 <code>Documents/logs</code> 中，不会上传。</p></article>
       </div>
     </div>
   </section>
@@ -264,8 +264,8 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8M8 13h8M8 17h5"/></svg>
-          <h3>存档状态 + 诊断</h3>
-          <p>在暂停菜单或屏幕上的快速保存/快速读取按钮存档/读档。<b>设置 → 调试 → 诊断</b> 提供 <b>导出日志</b>（写出报告与会话日志后打开分享面板）、<b>复制诊断路径</b> 与 <b>复制诊断摘要</b>，方便直接反馈 issue；报告包含 App 版本、设备型号代码、iOS build、GPU、AOT/运行时统计、皮肤、设置与日志——不含 Apple ID、UDID、序列号或 vendor identifier。</p>
+          <h3>存档状态 + 内部日志</h3>
+          <p>在暂停菜单或屏幕上的快速保存/快速读取按钮存档/读档。0.6.1 起不再提供 App 内诊断/日志导出：<b>设置 → 调试</b> 保留 AOT 状态与存档管理，内部日志仍写入 <code>Documents/logs</code>，供 QA 与排障使用，必要时由开发/QA 指引获取；内部诊断报告继续保留，但不再有 UI 导出，也不含 Apple ID、UDID、序列号或 vendor identifier。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 13h4l3-7 4 12 3-6h6"/></svg>
@@ -551,7 +551,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>可以修改主机的区域、语言或时钟吗？</summary>
-          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关；<b>字体</b> 分组提供 <b>导入字体文件</b> 与（已安装后的）<b>卸载字体文件</b>：App 不随包提供字体文件；未导入 <code>shared_font.bin</code> 时使用运行时自带的字符集，导入后覆盖它，卸载后回退。不提供字体选择项；桌面启动器的 <b>导入字体…</b> 会把同一个 <code>shared_font.bin</code> 写入 <code>Documents/Fonts/shared_font.bin</code>。运行中的游戏在重新加载后生效，诊断导出也会记录 New 3DS 状态。</p></div>
+          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关；<b>字体</b> 分组提供 <b>导入字体文件</b> 与（已安装后的）<b>卸载字体文件</b>：App 不随包提供字体文件；未导入 <code>shared_font.bin</code> 时使用运行时自带的字符集，导入后覆盖它，卸载后回退。不提供字体选择项；桌面启动器的 <b>导入字体…</b> 会把同一个 <code>shared_font.bin</code> 写入 <code>Documents/Fonts/shared_font.bin</code>。运行中的游戏在重新加载后生效，内部诊断报告也会记录 New 3DS 状态。</p></div>
         </details>
         <details>
           <summary>摄像头可以使用自己的图片吗？</summary>
@@ -563,11 +563,11 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>New 3DS 模式是什么？</summary>
-          <div class="a"><p>设置 → 系统 → 模拟 分组里有一个 <b>New 3DS 模式</b>开关：开启后，模拟主机会向游戏报告自己是 New 3DS。开关在重新加载游戏后生效，诊断导出也会记录该状态。</p></div>
+          <div class="a"><p>设置 → 系统 → 模拟 分组里有一个 <b>New 3DS 模式</b>开关：开启后，模拟主机会向游戏报告自己是 New 3DS。开关在重新加载游戏后生效，内部诊断报告也会记录该状态。</p></div>
         </details>
         <details>
           <summary>为什么没有 CPU JIT？</summary>
-          <div class="a"><p>iOS 不允许 JIT 编译的可执行内存，项目也刻意让发布路径保持 AOT：在电脑上产出原生 ARM64 代码，图形走 Metal。一旦检测到解释器，App 会拒绝启动。设置 → 调试页会显示 AOT 状态、覆盖率与解释执行/回退计数，诊断导出也包含同样内容。</p></div>
+          <div class="a"><p>iOS 不允许 JIT 编译的可执行内存，项目也刻意让发布路径保持 AOT：在电脑上产出原生 ARM64 代码，图形走 Metal。一旦检测到解释器，App 会拒绝启动。设置 → 调试页会显示 AOT 状态、覆盖率与解释执行/回退计数，内部诊断报告也包含同样内容（0.6.1 起无 UI 导出）。</p></div>
         </details>
         <details>
           <summary>启动器具体做了什么？</summary>
@@ -583,11 +583,11 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>App 会联网或收集数据吗？</summary>
-          <div class="a"><p>App 不收集、也不上传任何数据：没有统计、没有账号、没有追踪。在不使用本地联机时，它唯一的互联网请求是匿名检查 GitHub Releases 是否有新版本（Stable/Beta 通道，默认开启；可在 <b>设置 → 通用 → 检查更新</b> 关闭），不发送账号、令牌或使用数据，也不会上传你或你的游戏的任何信息；本地联机只使用本地网络（Bonjour 发现与你自己设备之间的 TCP 房间），不会把游戏数据发到互联网。诊断报告由你通过系统分享面板手动导出。国行 iPhone 首次出现文本输入时，系统可能弹出「允许无线数据」提示——这是已知的系统行为。选择「不允许」（或仅 Wi-Fi）后游戏与其它功能仍可正常使用；更新检查遵循该权限，重装后提示可能再次出现。</p></div>
+          <div class="a"><p>App 不收集、也不上传任何数据：没有统计、没有账号、没有追踪。在不使用本地联机时，它唯一的互联网请求是匿名检查 GitHub Releases 是否有新版本（Stable/Beta 通道，默认开启；可在 <b>设置 → 通用 → 检查更新</b> 关闭），不发送账号、令牌或使用数据，也不会上传你或你的游戏的任何信息；本地联机只使用本地网络（Bonjour 发现与你自己设备之间的 TCP 房间），不会把游戏数据发到互联网。内部日志留在设备的 <code>Documents/logs</code> 中，不会上传。国行 iPhone 首次出现文本输入时，系统可能弹出「允许无线数据」提示——这是已知的系统行为。选择「不允许」（或仅 Wi-Fi）后游戏与其它功能仍可正常使用；更新检查遵循该权限，重装后提示可能再次出现。</p></div>
         </details>
         <details>
           <summary>存档与游戏数据存在哪里？</summary>
-          <div class="a"><p>推送的游戏数据位于 <code>Documents/Games/&lt;TITLEID&gt;/</code>，可在「文件」App 中看到；单游戏 IPA 也可以把 update/DLC 数据嵌入已签名 App 内部，原地读取，并在安装新构建时替换。存档与存档状态位于 App 容器。重新部署或覆盖更新会保留它们；彻底卸载才会清除 App 数据，电脑上的 ROM 不受影响。诊断导出写入 <code>Documents/Diagnostics/</code>（保留最近五份）。</p></div>
+          <div class="a"><p>推送的游戏数据位于 <code>Documents/Games/&lt;TITLEID&gt;/</code>，可在「文件」App 中看到；单游戏 IPA 也可以把 update/DLC 数据嵌入已签名 App 内部，原地读取，并在安装新构建时替换。存档与存档状态位于 App 容器。重新部署或覆盖更新会保留它们；彻底卸载才会清除 App 数据，电脑上的 ROM 不受影响。0.6.1 起不再提供 App 内诊断/日志导出；内部日志保留在 <code>Documents/logs</code>（<code>latest.log</code> 与 <code>previous.log</code>），供 QA 与排障使用，不会上传。</p></div>
         </details>
         <details>
           <summary>如何从旧版本升级？</summary>
@@ -624,7 +624,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="panel">
         <div>
           <h2>自备游戏，开始游玩。</h2>
-          <p>3ds2apple 现已提供 Windows、macOS 与 Linux 版本。完整指南、诊断流程与全部已知限制都在 README 里。</p>
+          <p>3ds2apple 现已提供 Windows、macOS 与 Linux 版本。完整指南、问题反馈说明与全部已知限制都在 README 里。</p>
         </div>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.1" rel="noopener">获取 v0.6.1</a>
@@ -679,7 +679,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
     </div>
     <div class="legal">
       <p><strong>3ds2apple 是独立的开源项目。</strong>与 Nintendo 无任何隶属、背书或赞助关系。Nintendo 3DS 是 Nintendo Co., Ltd. 的商标。本项目不附带任何 Nintendo ROM、解密密钥、BIOS、系统文件、字体、游戏资源或游戏画面截图。请只使用你合法拥有并自行导出的游戏；本项目不提供 ROM 下载或盗版支持。</p>
-      <p>本项目自 0.6.1 起以 GPL-3.0-or-later 授权；0.6.0 及以前版本为 Apache-2.0（文本保留在 licenses/Apache-2.0.txt）。第三方组件、GPLv3 合规与 Azahar/Citra 来源记录见 THIRD_PARTY_LICENSES.md、THIRD_PARTY.md 与 NOTICE。本站是纯静态 HTML/CSS 页面：没有 Cookie、没有统计、没有追踪、没有 CDN，也不发起任何外部请求。引用文字可按 CC BY 4.0 使用；截图与 App 图标为项目自有的合成素材。</p>
+      <p>本项目自 0.6.1 起以 GPL-3.0-or-later 授权；0.6.0 及以前版本为 Apache-2.0（文本保留在 licenses/Apache-2.0.txt）。第三方组件、GPLv3 合规与 Azahar/Citra 来源记录见 THIRD_PARTY_LICENSES.md、THIRD_PARTY.md 与 NOTICE。iOS App 的 About 页与 Windows、Linux、macOS 启动器的 About 页均声明 0.6.1 起为 GPL-3.0-or-later 并附旧版 Apache-2.0 说明，链接许可证、GPL 合规记录、第三方声明、项目声明与 Apache-2.0 文本；App 与启动器的版权字段均带有 GPL-3.0-or-later 声明。本站是纯静态 HTML/CSS 页面：没有 Cookie、没有统计、没有追踪、没有 CDN，也不发起任何外部请求。引用文字可按 CC BY 4.0 使用；截图与 App 图标为项目自有的合成素材。</p>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · 维护者 HFYKratos</span>

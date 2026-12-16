@@ -135,8 +135,8 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: 游戏内诊断（可选）/ In-game diagnostics (optional)
-      description: App 能跑起来时，在 设置 → 调试 / Settings → Debug 点 Export logs 导出诊断 .txt（同页 Copy diagnostics path 复制 Documents/Diagnostics/ 路径，Copy diagnostics summary 复制可粘贴的简短摘要）；完整报告在 App 的 Files/3ds2apple/Documents/Diagnostics/，也可用 devpush get 拉取。纯文本，含 AOT/GPU/设备/皮肤/设置与日志，不含 Apple ID/UDID/序列号。/ If the app runs, export the diagnostics .txt with Export logs in Settings → Debug (the same page has Copy diagnostics path for the Documents/Diagnostics/ path and Copy diagnostics summary for a short pasteable summary); the full report is in the app's Files/3ds2apple/Documents/Diagnostics/ and can also be pulled with devpush get. Plain text with AOT/GPU/device/skins/settings/logs, no Apple ID, UDID or serial number.
+      label: 游戏内日志（仅维护者或 QA 要求时）（可选）/ In-game logs (only when maintainers/QA ask) (optional)
+      description: 0.6.1 起 App 内不再提供 Export logs / Copy diagnostics 等诊断导出；内部日志留在 App 的 Documents/logs（latest.log、previous.log），由维护者/QA 在需要时指引获取（Files App 或 devpush）。纯文本不含 Apple ID/UDID/序列号。请勿在此粘贴大段日志，除非维护者/QA 要求。/ 0.6.1 removed the in-app diagnostics/log export (no Export logs / Copy diagnostics controls); internal logs stay in the app's Documents/logs (latest.log, previous.log) and are collected only with maintainer/QA guidance (Files app or devpush). They contain no Apple ID, UDID or serial number. Do not paste large logs here unless maintainers/QA ask.
       render: text
 
   - type: checkboxes

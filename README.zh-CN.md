@@ -68,7 +68,7 @@
   <tr>
     <td align="center" width="25%">✏️<br><b>游戏内编辑按键布局</b><br><sub>暂停后在画面上拖动按键，点中央「完成」保存；支持逐键显隐、10%–200% 大小与透明度。</sub></td>
     <td align="center" width="25%">💾<br><b>存档与即时存档</b><br><sub>电池存档保存在 App 容器内，每款游戏三个即时存档槽，存档管理器可导出与导入存档，以及按代码逐条开关的自备 Citra/Azahar 金手指文件。</sub></td>
-    <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速保存与快速加载、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及一键导出诊断。</sub></td>
+    <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速保存与快速加载、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及保留在 <code>Documents/logs</code> 供 QA/排障使用的内部日志（0.6.1 起不再提供 App 内诊断/日志导出）。</sub></td>
     <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.7 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；两种格式都可选择携带该游戏已解密的 update/DLC 数据——.32a 以 schema v2 载荷保存，单游戏 IPA 则嵌入已签名的 App 内；高级 AOT 构建选项位于设置页。</sub></td>
   </tr>
   <tr>
@@ -119,7 +119,7 @@
 - **不透明绘制排序**——在同一批次内按从前到后的顺序绘制不透明内容。
 - **收窄渲染屏障**——切换渲染目标后把屏障收窄到附件阶段。
 
-这些开关只影响 GPU 路径：走软件 PICA200 渲染器时它们不会被读取，也不会有任何变化。如果某款游戏出现画面差异，逐项关闭开关即可定位；**重置**会把六个开关全部恢复为关闭。诊断报告会记录本次会话实际开启的开关。
+这些开关只影响 GPU 路径：走软件 PICA200 渲染器时它们不会被读取，也不会有任何变化。如果某款游戏出现画面差异，逐项关闭开关即可定位；**重置**会把六个开关全部恢复为关闭。内部诊断报告会记录本次会话实际开启的开关。
 
 与这六个开关分开，**GPU 顶点着色**（设置 → 图形）默认开启：顶点阶段由 GPU 执行，是重场景的最快路径，画面保持一致。该选项在游戏加载时读取一次，改动后需重启 App；若某款游戏出现画面差异可以关闭。
 
@@ -176,7 +176,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–8x；暂停时生效，改完无需重启游戏）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**自定义纹理**（子菜单列出已安装替换纹理包的游戏，各带启用开关与空态提示）、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关；不再提供 9x/10x，已保存的 9x/10x 会自动迁移到 8x（稳定性考虑）。
 - **游戏手柄**——**自动映射手柄**应用标准布局；也可通过**绑定**面板逐项录制每个按键、方向摇杆与 C 摇杆方向、十字方向键方向与 L/R/ZL/ZR（按下或移动以进行输入，清除解除绑定），热键覆盖交换上下屏、关闭游戏、暂停/继续、快速保存、快速加载、Turbo（切换/按住）与**组合键**，组合键触发的按键在「配置组合键」中选择。
 - **布局**——**屏幕方向**（自动 / 纵向 / 横向）、**横向屏幕布局**、**顺时针旋转屏幕**（与游戏内菜单同一开关）、**纵向屏幕布局**、**小屏幕位置**、**横向自定义布局**与**纵向自定义布局**；皮肤管理是独立的顶层设置分类，不再是布局页的一行；**交换上下屏**已从该页移出，但仍保留在游戏内菜单、热键与按游戏覆盖中。
-- **调试**——AOT 状态、代码覆盖率与解释执行/回退计数，新增**每条消息都刷新日志输出**（每条会话日志即时落盘）；诊断导出包含同样的 AOT 数据，只能解释运行的游戏会以红色错误拒绝启动。
+- **调试**——AOT 状态、代码覆盖率与解释执行/回退计数，新增**每条消息都刷新日志输出**（每条会话日志即时落盘）；内部诊断报告包含同样的 AOT 数据，只能解释运行的游戏会以红色错误拒绝启动。0.6.1 起不再提供 App 内诊断/日志导出，日志保留在 `Documents/logs` 供 QA/排障。
 - **按游戏设置（Per-Application Settings）**——按 title ID 覆盖屏幕旋转、上下屏交换、整数缩放、死区、控件外观与按键映射。
 - **存档管理器与存储**——Save Manager 覆盖游戏库中的每款游戏：把所选游戏的电池存档导出为 ZIP、导入 ZIP 或单个存档文件、删除单个文件（游戏运行期间禁用导入与删除）。Storage 页显示存档数据、旧版游戏文件、日志与管线缓存占用，并可在没有游戏运行时清空图形管线缓存。
 
@@ -369,7 +369,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### New 3DS 模式是什么？
 
-**设置 → 系统 → 模拟** 分组里有一个 **New 3DS 模式** 开关：开启后，模拟主机会向游戏报告自己是 New 3DS。开关在重新加载游戏后生效，诊断导出也会记录该状态。
+**设置 → 系统 → 模拟** 分组里有一个 **New 3DS 模式** 开关：开启后，模拟主机会向游戏报告自己是 New 3DS。开关在重新加载游戏后生效，内部诊断报告也会记录该状态。
 
 ## 法律与限制
 
@@ -492,7 +492,7 @@ Windows、macOS 与 Linux 都有启动器。在 Windows 与 macOS 上，导入�
 
 ### 游戏画面上的显示
 
-画面铺满整屏：没有标题栏、卡片边框或游戏名。游戏运行时隐藏系统状态栏（时间、电量、信号）；App 自己在画面上的元素只有可选的 **性能参数覆盖**（默认关闭，需手动开启；开启后贴画面最顶端、默认左上，默认只显示帧率一行，帧生成时间、速度、应用内存与可用内存需逐项开启）和虚拟按键（皮肤 HOME 槽位是 **设置** 按钮，打开游戏内菜单且不可隐藏，是游戏内唯一的菜单入口）。覆盖层在 **设置 → 布局 → 性能监控 → 性能参数覆盖** 里配置：总开关、覆盖背景、六个位置之一，以及显示哪些行；旧默认组合会在升级时一次性迁移到新默认，自定义设置保留；暂停菜单的 **虚拟按键选项** 卡也能开关它。其余信息都不画在画面上：AOT 状态、渲染路径、Metal HUD 状态和各阶段帧耗时只写入设备日志与诊断报告（设置里的「关于」页仍保留运行状态摘要供排查，但不会盖在游戏上）。
+画面铺满整屏：没有标题栏、卡片边框或游戏名。游戏运行时隐藏系统状态栏（时间、电量、信号）；App 自己在画面上的元素只有可选的 **性能参数覆盖**（默认关闭，需手动开启；开启后贴画面最顶端、默认左上，默认只显示帧率一行，帧生成时间、速度、应用内存与可用内存需逐项开启）和虚拟按键（皮肤 HOME 槽位是 **设置** 按钮，打开游戏内菜单且不可隐藏，是游戏内唯一的菜单入口）。覆盖层在 **设置 → 布局 → 性能监控 → 性能参数覆盖** 里配置：总开关、覆盖背景、六个位置之一，以及显示哪些行；旧默认组合会在升级时一次性迁移到新默认，自定义设置保留；暂停菜单的 **虚拟按键选项** 卡也能开关它。其余信息都不画在画面上：AOT 状态、渲染路径、Metal HUD 状态和各阶段帧耗时只写入内部设备日志（`Documents/logs`）与内部诊断报告（0.6.1 起无 App 内导出；设置里的「关于」页仍保留运行状态摘要供排查，但不会盖在游戏上）。
 
 设置页也已去掉旧的「Metal backend」信息行和「首次载入图形预热」开关：游戏加载完立即显示，运行库的管线缓存仍会让同一游戏的后续加载变快。Apple 自己的系统 Metal HUD 开关（GPU/FPS 浮层）自 0.1.6 起默认关闭，位于 设置 → 布局 → 性能监控。
 
@@ -538,14 +538,9 @@ licenses/          第三方许可文本（Impactor MIT、apple-codesign MPL-2.0
 
 欢迎提交 bug 与兼容性报告：从[兼容性报告模板](.github/ISSUE_TEMPLATE/compatibility-report.yml)开始（GitHub 会在 **New issue** 里提供）。请附上游戏名、16 位 title ID、区域与版本（base/update/DLC）、设备型号与 iOS 版本、使用的 3ds2apple 版本或 commit、AOT 状态、现象与复现步骤。**禁止**上传 ROM、解密密钥、BIOS/固件、生成的 C、含游戏画面的截图或录像、签名 IPA/pack、Apple 凭据或设备 UDID。
 
-每个版本都能从 **设置 → 调试 → 诊断** 导出诊断报告：**导出日志** 会写出报告与会话日志并打开系统分享面板；**复制诊断路径** 会把报告在 `Documents/Diagnostics/…` 的路径复制到剪贴板（没有报告时先导出一份）；**复制诊断摘要** 会复制一段简短的 `key=value` 文本，可直接粘贴到 issue。游戏内菜单的 **导出日志** 仍然可用，需要帧率/卡顿计数时用它（打开菜单会暂停帧循环）；设置页导出同样包含完整会话日志。每次导出都会写入 App 容器的 `Documents/Diagnostics/<时间戳>.txt`（保留最近 5 份）；该目录可在「文件」App 的「我的 iPhone → 3ds2apple → Diagnostics」看到，也可以用设备桥通过 USB 拉取：
+0.6.1 起不再提供 App 内诊断/日志导出：设置、游戏内菜单与错误页都不再有 **导出日志**、**复制诊断路径** 或 **复制诊断摘要**。内部日志仍写入 `Documents/logs`（`latest.log` 与 `previous.log`），供 QA 与排障使用，必要时由开发/QA 指引获取；内部诊断报告继续保留，但不再有 UI 导出。反馈卡顿或兼容性问题时，请说明游戏名与 title ID、现象与复现步骤、发生时机与场景（游戏 + 场景/菜单）、第二次运行是否更顺，以及使用的启动器链路与设置；需要时维护者或 QA 会向你索取内部日志。
 
-```bash
-devpush ls  --bundle-id com.kratos.3ds2apple --remote Documents/Diagnostics
-devpush get --bundle-id com.kratos.3ds2apple --remote Documents/Diagnostics/<时间戳>.txt --local diagnostics.txt
-```
-
-报告里包含 App 版本与 bundle、设备型号代码（例如 `iPhone10,3`）与 iOS build、GPU 名称、AOT 证明（`aot_percent`、`aot_fallbacks`）、渲染路径、帧率上限/快进/渲染分辨率设置、各阶段帧耗时、已安装皮肤、设置以及两次会话的 App 日志——不含 Apple ID、UDID、序列号、vendor identifier 或个性化设备名。0.1.1 起还会记录卡顿（`>33.3 ms` 帧）与严重卡顿（`>100 ms`）计数、每分钟次数、最差帧、按阶段归因和最近 20 条尖峰事件。如果是卡顿反馈（例如「大部分时间 57–60 fps 但偶发卡顿」），再说明发生的时机与场景（游戏 + 场景/菜单）、第二次运行是否更顺，以及使用的启动器链路与设置。**请附上诊断文件**——计数与尖峰就是测量数据，没有文件的卡顿反馈通常只会被要求补上文件。
+供 QA 与开发者参考：内部诊断报告（无 UI 导出）包含 App 版本与 bundle、设备型号代码（例如 `iPhone10,3`）与 iOS build、GPU 名称、AOT 证明（`aot_percent`、`aot_fallbacks`）、渲染路径、帧率上限/快进/渲染分辨率设置、各阶段帧耗时、已安装皮肤、设置以及两次会话的 App 日志——不含 Apple ID、UDID、序列号、vendor identifier 或个性化设备名；同时记录卡顿（`>33.3 ms` 帧）与严重卡顿（`>100 ms`）计数、每分钟次数、最差帧、按阶段归因和最近尖峰事件。内部日志与报告只留在设备上，不会上传。0.6.1 起用户没有可附上的诊断文件；仅在维护者/QA 要求时再提供内部日志。
 
 有 Mac + iPhone/iPad 的验证者尤其欢迎：[macOS 真机验收模板](.github/ISSUE_TEMPLATE/macos-acceptance.yml)会按 [launcher/macos/README.md](launcher/macos/README.md#real-device-acceptance) 的清单逐项收集结果（Xcode 签名、`devicectl` 安装、`devpush` 推送）。
 
@@ -558,10 +553,12 @@ devpush get --bundle-id com.kratos.3ds2apple --remote Documents/Diagnostics/<时
 
 ## 致谢
 
-3ds2apple 建立在开源工作之上：**Zakuro**（MIT，HLE 运行时与 PICA200 渲染器）、**3dsrecomp**（MIT，静态重编译器）、**MoltenVK**（Apache-2.0，Vulkan on Metal）、**Impactor**（MIT）与 **apple-codesign**（MPL-2.0，Windows 签名）、**pocket-native**（MIT，iOS 原生移植参考）、**Azahar Emulator**（GPL-3.0-or-later）与 **Citra Emulator Project**（0.6.1 起翻译其 NWM_UDS 实现），以及 LLVM 项目的编译工具链。也感谢所有在真机上测试构建的人。
+3ds2apple 建立在开源工作之上：**Zakuro**（MIT，HLE 运行时与 PICA200 渲染器）、**3dsrecomp**（MIT，静态重编译器）、**MoltenVK**（Apache-2.0，Vulkan on Metal）、**Impactor**（MIT）与 **apple-codesign**（MPL-2.0，Windows 签名）、**pocket-native**（MIT，iOS 原生移植参考）、**Azahar Emulator**（GPL-3.0-or-later）与 **Citra Emulator Project**（0.6.1 起翻译其 NWM_UDS 本地无线实现及相关服务 stub），以及 LLVM 项目的编译工具链。也感谢所有在真机上测试构建的人。
 
 ## 许可证与法律
 
 3ds2apple 自 0.6.1 起使用 **GPL-3.0-or-later** 许可（见 [LICENSE](LICENSE)）；**0.6.0 及以前为 Apache-2.0**，原始许可证保留在不可变的 tag 与发布资产中，Apache-2.0 文本也保存在 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)。它不含任何 Nintendo ROM、解密密钥、BIOS、系统文件、游戏资源或游戏画面截图，也不提供 ROM 下载或盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo、Apple 均无关联、未获赞助或背书。
 
-第三方组件及许可见 [THIRD_PARTY.md](THIRD_PARTY.md)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 与 [NOTICE](NOTICE)。Windows 启动器原样内置官方 Impactor v2.7.3 + plumesign 发布文件（MIT；其中内嵌的 apple-codesign 0.29.0 为 MPL-2.0），许可文本保存在 [licenses/impactor](licenses/impactor)；macOS 启动器改用 Xcode 签名，不内置 Impactor。iOS 壳模板与 macOS 启动器内嵌未修改的 MoltenVK 1.4.2 框架（Apache-2.0），其许可文本随每个发布包分发。自 0.6.1 起，NWM_UDS 层在 GPL-3.0-or-later 下翻译 Azahar/Citra 代码，版权、修改与对应源码记录见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+iOS App 的 About 页与 Windows、Linux、macOS 启动器的 About 页均声明 **0.6.1 起为 GPL-3.0-or-later** 并附旧版 Apache-2.0 说明，链接许可证、GPL 合规记录（[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)）、第三方声明（[THIRD_PARTY.md](THIRD_PARTY.md)）、项目声明（[NOTICE](NOTICE)）与 Apache-2.0 文本（[licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)）；App 包与启动器的版权字段均带有 GPL-3.0-or-later 声明。
+
+第三方组件及许可见 [THIRD_PARTY.md](THIRD_PARTY.md)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 与 [NOTICE](NOTICE)。Windows 启动器原样内置官方 Impactor v2.7.3 + plumesign 发布文件（MIT；其中内嵌的 apple-codesign 0.29.0 为 MPL-2.0），许可文本保存在 [licenses/impactor](licenses/impactor)；macOS 启动器改用 Xcode 签名，不内置 Impactor。iOS 壳模板与 macOS 启动器内嵌未修改的 MoltenVK 1.4.2 框架（Apache-2.0），其许可文本随每个发布包分发。自 0.6.1 起，本地无线 NWM_UDS 层及相关服务 stub 在 GPL-3.0-or-later 下翻译 Azahar/Citra 代码，版权、修改与对应源码记录见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
