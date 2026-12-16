@@ -349,8 +349,8 @@ Procedure (same scene, same duration, one profile per run)
      set Settings -> Performance -> Render resolution to 3x, let the same scene
      settle for ~10 s, then record for 60 s without touching the screen.
   2. Note the system Metal HUD's GPU time and fps (or take a screenshot with
-     the HUD on) AND export diagnostics (Settings -> More -> Export logs;
-     the file is also in Documents/Diagnostics and pullable with devpush get).
+     the HUD on) AND capture the app log (Documents/logs; pull it with
+     devpush get; 0.6.1 removed the in-app diagnostics/log export).
   3. Repeat for every profile in the same scene and order (background/exit the
      app between runs so the pipeline cache is warm from the second run on;
      report which run was cold).

@@ -10,11 +10,12 @@
 #   2) the manual refresh buttons are gone from the Home page and the Save
 #      Manager while the automatic rescans (launch / foreground / data change /
 #      pull-to-refresh) stay;
-#   3) the 0.1.7 Settings redesign keeps the Save Manager, diagnostics export and
-#      About entry points on the Debug / System pages with their accessibility
-#      identifiers, and the flat main page has no disclosure chevrons;
+#   3) the 0.1.7 Settings redesign keeps the Save Manager and About entry points
+#      on the Debug / System pages with their accessibility identifiers, and the
+#      flat main page has no disclosure chevrons; 0.6.1 removed the user-facing
+#      diagnostics/log export (the internal diagnostics report stays for QA);
 #   4) the library cards have no AOT badge any more (the AOT state stays in the
-#      log and the diagnostics export) and no visible "..." menu button.
+#      log and the internal diagnostics report) and no visible "..." menu button.
 #
 # Runs on a plain Linux host: no Xcode, no ROM, no game data. It reads only the
 # tracked Swift sources, the two Localizable.strings tables and the app README.
@@ -158,12 +159,12 @@ done
 
 section '0.1.7 Settings keeps the supporting rows (task-42)'
 check "Save Manager row identifier" contains "${SETTINGS_PAGES}" '"settings-save-manager"'
-check "Export logs row identifier" contains "${SETTINGS_PAGES}" '"settings-export-logs"'
+check "Export logs row is gone (0.6.1)" bash -c '! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift'
 check "About row identifier" contains "${SETTINGS_PAGES}" '"settings-about"'
 check "the settings main page has the category menu" contains "${SETTINGS}" 'SettingsCategory.allCases'
 check "the settings main page uses the iOS grouped style" bash -c '! grep -Fq -- "preferredColorScheme(.dark)" ios/app/Sources/SettingsView.swift && grep -Fq -- "listStyle(.insetGrouped)" ios/app/Sources/SettingsView.swift'
 check "the Debug page keeps the Save Manager link" contains "${SETTINGS_PAGES}" 'SaveManagerView(model: model, saveStates: model.saveStates)'
-check "the Debug page keeps the diagnostics export" contains "${SETTINGS_PAGES}" 'DiagnosticsExporter.write(model: model, settings: settings)'
+check "the Debug page no longer exports diagnostics (0.6.1)" bash -c '! grep -Fq -- "DiagnosticsExporter.write(model: model, settings: settings)" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-copy-diagnostics" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift'
 check "the settings main page has no disclosure chevrons" bash -c '! sed -n "/private struct SettingsMainRow/,/^}/p" ios/app/Sources/SettingsView.swift | grep -Fq -- "chevron"'
 
 section '0.1.7-beta2 settings layout (task-45)'

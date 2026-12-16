@@ -77,9 +77,10 @@ Options:
                        Default: removed afterwards when it is not gitignored,
                        so `git status` stays clean (XcodeGen regenerates it).
   --diag-local-play    Diagnostic build: compile the hidden Local Play test
-                       page (Settings -> Debug -> Local Play) into the app by
-                       defining THREEDS2APPLE_DIAG_LOCAL_PLAY. Never use this
-                       for a release shell.
+                       page into the app by defining
+                       THREEDS2APPLE_DIAG_LOCAL_PLAY (headless/QA hooks only;
+                       there is no Settings UI entry). Never use this for a
+                       release shell.
   -h, --help           Show this help and exit
 
 Outputs:

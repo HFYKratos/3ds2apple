@@ -204,9 +204,7 @@ check "Debug page keeps the Save Manager link" contains ios/app/Sources/Settings
 check "Debug page keeps its Save Manager identifier" contains ios/app/Sources/SettingsPages.swift 'settings-save-manager'
 check "Debug page links the CPU profiler" contains ios/app/Sources/SettingsPages.swift 'CPUProfilerView(model: model)'
 check "Debug page gives the CPU profiler row an identifier" contains ios/app/Sources/SettingsPages.swift 'settings-cpu-profiler'
-check "Debug page keeps the diagnostics export" contains ios/app/Sources/SettingsPages.swift 'DiagnosticsExporter.write(model: model, settings: settings)'
-check "Debug page keeps the export identifier" contains ios/app/Sources/SettingsPages.swift 'settings-export-logs'
-check "Debug page keeps the diagnostics hint identifier" contains ios/app/Sources/SettingsPages.swift 'settings-diagnostics-hint'
+check "Debug page has no diagnostics export (0.6.1)" bash -c '! grep -Fq -- "DiagnosticsExporter.write(model: model, settings: settings)" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-copy-diagnostics" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-diagnostics-hint" ios/app/Sources/SettingsPages.swift'
 check "About category opens the product page" contains ios/app/Sources/SettingsPages.swift 'AboutView(model: model)'
 # Localization tables and docs.
 for key in '"Performance monitoring"' '"Swap screens"' '"Check for updates"' '"Turbo limit"' '"Turbo speed"' '"Default speed"' '"Other"' '"Appearance"' '"AOT status"' '"Not measured"' '"Reset All Settings"'; do
@@ -260,7 +258,7 @@ check "Reset asks for confirmation first" contains ios/app/Sources/SettingsView.
 check "Reset tells the user to relaunch" contains ios/app/Sources/SettingsView.swift 'Quit and reopen 3ds2apple for the default settings to take effect.'
 check "Reset does not touch Documents data" contains ios/app/README.md 'Game data, battery saves and the diagnostics'
 # Every existing settings function keeps its accessibility identifier.
-for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-direction settings-rotate-clockwise settings-performance-overlay settings-system-metal-hud settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-export-logs settings-diagnostics-hint settings-clear-cache settings-about; do
+for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-direction settings-rotate-clockwise settings-performance-overlay settings-system-metal-hud settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-clear-cache settings-about; do
   check "settings identifier ${id} is preserved" grep -Fq -- "\"${id}\"" ios/app/Sources/SettingsPages.swift
 done
 # Localization tables and docs.
@@ -765,8 +763,8 @@ check "diagnostics export has the issue summary" \
   contains ios/app/Sources/DiagnosticsReport.swift 'static func issueSummary(model:'
 check "diagnostics names the GPU" contains ios/app/Sources/DiagnosticsReport.swift 'gpu_name='
 check "diagnostics names the device model" contains ios/app/Sources/DiagnosticsReport.swift 'device_identifier='
-check "Debug page offers the diagnostics copy rows" \
-  bash -c 'grep -q settings-copy-diagnostics-path ios/app/Sources/SettingsPages.swift && grep -q settings-copy-diagnostics-summary ios/app/Sources/SettingsPages.swift'
+check "Debug page has no diagnostics export/copy rows (0.6.1)" \
+  bash -c '! grep -Fq -- settings-export-logs ios/app/Sources/SettingsPages.swift && ! grep -Fq -- settings-copy-diagnostics ios/app/Sources/SettingsPages.swift && ! grep -Fq -- settings-diagnostics-hint ios/app/Sources/SettingsPages.swift'
 check "controller skin thumbnails have a planner" test -f ios/app/Sources/ControllerSkin/SkinThumbnailPlanner.swift
 check "controller skin rows render a thumbnail" contains ios/app/Sources/SkinSettingsView.swift 'skin-thumbnail-'
 check "controller skin rows show device and orientation badges" contains ios/app/Sources/SkinSettingsView.swift 'skin-badges-'
