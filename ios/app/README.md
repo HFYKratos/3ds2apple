@@ -35,7 +35,7 @@ views do not carry duplicated strings.
 | **Single-game launch** | Only in a single-game IPA (`autoLaunch`): this screen replaces Home. It runs the launch scan and starts its one game automatically; on a data problem it shows the error with **Try again**. There is no library and no import. |
 | **Home** | The library from the build's `GameCatalog.json`, joined with the game data pushed into `Documents/Games` (or the ROM embedded in a self-contained single-game IPA). Each card has a square art area at the icon's native 1:1 aspect: the game's own SMDH cover art (launcher-pushed `cover.png`, else the build's bundled cover, else the gradient placeholder) fills the square edge to edge with no inset frame (the gradient is only the placeholder when no cover is available), and a corner badge appears only when a game needs attention (**Checking** / **Data missing** / **Error**; a ready game has no AOT badge, since the app only runs AOT code and the AOT state stays in the internal log (`Documents/logs`) and the internal diagnostics report). Under the art the card is deliberately compact: the title for the app language (up to two lines, truncated), the publisher, then the pushed game size · last-played state. There is **no explanatory paragraph under the grid**. iPhone shows two columns, iPad three. Tapping a game starts it; a game without pushed data explains that the launcher must push it, a broken push lists the exact validation error. Pull-to-refresh rescans Documents, and the library also rescans at launch and when the app returns to the foreground; there is no refresh button. Long-pressing a card opens its context menu; **Delete Game** asks a second confirmation and then deletes the game (see "Deleting a game" below). The empty state explains the desktop launcher. No on-phone import. Settings entry. |
 | **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the split landscape / portrait screen layout choices, filling the whole screen, with the on-screen controls floating over the picture, the performance overlay (off by default; when enabled it sits at the very top edge of the picture, top left, with only the frame-rate line on — frame time, speed, app memory and available memory are opt-in) and the in-game menu. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off, only that button stays on screen (at its normal HOME-slot place). The game view hides the system status bar. There is no title bar or reserved control pad any more. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
-| **Settings** | A system-Settings-app style page (0.2.1): a large title, one inset-grouped card of nine category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
+| **Settings** | A system-Settings-app style page (0.2.1, extended in 0.6.1): a large title, one inset-grouped card of eleven category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Local Play (Experimental), Skin management, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
 | **About** | Product page: app icon, name, version and build, one-line positioning, project and licence links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices and Apache-2.0 (0.6.0 and earlier)), acknowledgements (including Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the legal notice (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the internal log (`Documents/logs`) and internal diagnostics report. |
 | **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Landscape screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
@@ -441,8 +441,11 @@ pages is our own. (Separately, since 0.6.1 the NWM_UDS layer in the Zakuro runti
 translates/ports Azahar/Citra code under GPL-3.0-or-later; see the Licence section
 and `THIRD_PARTY_LICENSES.md`.)
 
-**General / System / Camera / Gamepad / Graphics / Layout / Sound / Debug / Other:**
+**General / System / Camera / Gamepad / Local Play (Experimental) / Skin management / Graphics / Layout / Sound / Debug / Other:**
 
+**Local Play (Experimental)** and **Skin management** are top-level pages; Local Play is described in its own section below.
+
+- **Local Play (Experimental)**: see "Local Play (Experimental)" below.
 - **General** (0.2.1; two cards, rows in order: Run speed limit, Default speed,
   Turbo limit, Turbo speed · Check for updates, Update channel, Update status):
   **Run speed limit** (`settings.runSpeedLimit`, on by
@@ -545,6 +548,38 @@ menu's **Global Settings** row (the on-screen Settings button opens that menu
 first). The Debug page's CPU profiler and AOT rows are therefore reachable
 during play; the page says when no game is loaded and the profiler only samples a
 running game.
+
+## Local Play (Experimental)
+
+`Settings → Local Play (Experimental)` is a top-level page (next to Camera and Gamepad) for the
+local-network room feature. It uses automatic discovery/relay only — there is no manual IP:port
+entry, no port field, no nickname row and no Notes section (the page title keeps "Experimental").
+The first use shows a short purpose explanation before the local-network permission is requested.
+
+- **Current room** (always at the top): `Status` shows "Not in a room" or the live room state;
+  while a room is active it also shows the room name, the member rows with `Joined X/8`
+  (`local-play-capacity` plus one row per member), the relay role (this device is the relay, or
+  the device it is connected through) and **Leave room** / **Close room**. Returning from the
+  background closes the previous room with a notice and resumes discovery. The error card with
+  Retry sits right below.
+- **Create a room**: room name (prefilled `3ds2apple`), optional password and **Start Local
+  Play**; the footer says the room starts on this device. This device becomes the room's local
+  relay; nearby devices join from their Nearby rooms list.
+- **Nearby rooms**: each row shows the room name, the host's user name, `· Joined X/8`, a lock
+  when a password is required, `Active` when active and `Join` (or a red `Full` badge for a
+  full room, which is disabled); **Refresh** reloads; tapping a room joins it (password-protected
+  rooms ask for a password first).
+- **Local network permission**: checking / granted / denied / unknown with the system-settings
+  shortcut and **Check again**; the footer notes that iOS asks on the first room feature use.
+- **User name and capacity**: the nickname is always `Settings → System → User name` (empty falls
+  back to `player`); there is no nickname field here. A duplicate name gets a short automatic
+  4-hex suffix (for example `Name-A1B2`); the full-room error is "The room is full". Rooms hold
+  up to 8 people including the host (`ROOM_MAX_MEMBERS = 8`), advertise `mem`/`cap` in the
+  Bonjour TXT record and `maxMembers: 8` in the status JSON; the ninth person is refused.
+- **Privacy and diagnostics**: Local Play uses the local network only (Bonjour
+  `_3ds2apple-ldn._tcp` and a TCP room between the user's own devices; no relay servers,
+  accounts or internet traffic), and the page has no diagnostics/log export; internal logs stay
+  in `Documents/logs` for QA and troubleshooting.
 
 ## Display settings
 
@@ -1402,7 +1437,7 @@ than a request the app makes at that moment:
   permission to publish and browse its Bonjour service
   (`_3ds2apple-ldn._tcp`) and to open or join a plain TCP room between the
   user's own devices; nothing is sent to a relay server, an account service or
-  the internet, and the room address, nickname and password stay on the local
+  the internet, and the room name, user name and password stay on the local
   network (the password is an entry code, not encryption — the internet cannot
   reach a room). The iOS build starts this room code only while a Local Play
   room is active or being discovered; with Local Play unused the app makes no
