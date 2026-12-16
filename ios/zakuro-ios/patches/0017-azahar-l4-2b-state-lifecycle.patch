@@ -1,0 +1,332 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 5014bd7..8e531fc 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -298,8 +298,6 @@ pub struct UdsState {
+     beacons: VecDeque<Beacon>,
+     next_beacon: Option<u64>,
+     joining: Option<Joining>,
+-    /// node id -> mac for the NodeMap/status paths
+-    node_map: NodeMap,
+     /// outgoing secure-data sequence
+     secure_sequence: u16,
+     /// internal 802.11/EAPOL-style session phase; game-visible status stays in status
+@@ -353,6 +351,12 @@ pub struct UdsState {
+ }
+ 
+ impl UdsState {
++    /// NodeMap view derived from the projected peers (no separate node_map cache; the
++    /// authoritative map lives in azahar/node_info and peers are rebuilt from it).
++    fn node_map(&self) -> NodeMap {
++        NodeMap::from_peers(&self.peers)
++    }
++
+     fn network_id(&self) -> u32 {
+         self.network.get(0x18..0x1C).map_or(0, |id| u32::from_be_bytes(id.try_into().unwrap()))
+     }
+@@ -762,7 +766,9 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                     uds.network_id()
+                 );
+             }
+-            leave(system);
++            // 0017 (L4-2b): Azahar DestroyNetworkHLE clears node_map/binds/status but keeps
++            // node_info (and network_info); it does not use the custom Leave path.
++            destroy(system);
+             reply_result(system, buffer, command, 0);
+         }
+         // DisconnectNetwork, a host may not
+@@ -873,7 +879,14 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                 );
+             }
+             scan(system, pointer, size, mac);
+-            reply_result(system, buffer, command, 0);
++            // 0017 (L4-2b): Azahar reply is MakeBuilder(1, 2) + mapped buffer; the kernel
++            // translates the id to the caller's buffer address, so the game sees the request's
++            // mapped-buffer descriptor at word 2 and its buffer address at word 3.
++            let mapped_desc = word(system, 19);
++            buffer.set(&mut system.memory, 0, Header::new(command, 1, 2).0);
++            buffer.set(&mut system.memory, 1, 0);
++            buffer.set(&mut system.memory, 2, mapped_desc);
++            buffer.set(&mut system.memory, 3, pointer);
+             // the radio listens a while b4 it answers
+             let tick = system.cpu.cycles;
+             system.kernel.sleep_current(nanos_to_ticks(SCAN_NANOS), tick);
+@@ -899,16 +912,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                     // carries it. There is no immediate beacon here (golden pcap: first beacon
+                     // is scheduled, not sent by SetApplicationData).
+                     uds.network_ready = true;
+-                    let guest_macs: Vec<Mac> = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
+-                    let had_guests = !guest_macs.is_empty();
+-                    let guest_count = guest_macs.len();
+-                    let channel = uds.azahar.channel;
+-                    let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
+-                    frame.extend_from_slice(&uds.network);
+-                    drop(uds);
+-                    for mac in guest_macs {
+-                        send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
+-                    }
++                    // 0017 (L4-2b): no 0x88B6 writeback from SetApplicationData (Azahar only
++                    // stores appdata; the next scheduled beacon carries it). Guests already
++                    // have the network from scan/ConnectNetwork2; the HLE-only READY sync
++                    // remains as a join-time safety until W1 proves 0x88B6-free play.
++                    let guest_count = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).count();
++                    let had_guests = guest_count > 0;
+                     if trace_enabled() {
+                         // Kept for the 0016 marker contract: SetApplicationData now feeds the
+                         // next scheduled beacon (Begin + 102.4ms) instead of sending one here.
+@@ -1166,7 +1175,7 @@ fn signal_status(system: &mut System) {
+             uds.status.bitmask,
+             uds.link_phase,
+             uds.status_events,
+-            uds.node_map.bitmask(),
++            uds.node_map().bitmask(),
+             uds.association_id,
+             uds.node_map_generation,
+             uds.network_id()
+@@ -1267,7 +1276,6 @@ fn sync_azahar(system: &mut System) {
+     uds.network = session.network.raw().to_vec();
+     uds.host = if host == [0; 6] { None } else { Some(host) };
+     uds.peers = peers.clone();
+-    uds.node_map = NodeMap::from_peers(&peers);
+     uds.association_id = session.association_id;
+     uds.node_map_generation = session.node_map_generation;
+     uds.status = Status {
+@@ -1497,7 +1505,7 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+             let uds = &system.services.uds;
+             eprintln!(
+                 "[uds-trace] host eapol guest-joined status peers={} total={} changed=0x{:04X} bitmask=0x{:04X} node_map=0x{:04X} reason=eapol-node2",
+-                uds.peers.len(), uds.status.total, uds.status.changed, uds.status.bitmask, uds.node_map.bitmask()
++                uds.peers.len(), uds.status.total, uds.status.changed, uds.status.bitmask, uds.node_map().bitmask()
+             );
+         }
+         signal_status(system);
+@@ -1524,7 +1532,6 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     uds.status = Status { status: NOT_CONNECTED, ..Status::default() };
+     uds.binds.clear();
+     uds.beacons.clear();
+-    uds.node_map.clear();
+     uds.secure_sequence = 0;
+     uds.link_phase = LinkPhase::Disconnected;
+     uds.status_events = 0;
+@@ -1564,7 +1571,6 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     uds.status = Status { status: HOST, reason: ESTABLISHED, node_id: HOST_NODE, max, ..Status::default() };
+     let peers = uds.peers.clone();
+     uds.status.take_peers(&peers);
+-    uds.node_map = NodeMap::from_peers(&peers);
+     uds.association_id = HOST_NODE;
+     uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
+     uds.link_phase = LinkPhase::Hosting;
+@@ -1614,7 +1620,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     }
+     if trace_enabled() {
+         let uds = &system.services.uds;
+-        eprintln!("[uds-trace] auth stage=hosting network=0x{:08X} node_map=0x{:04X}", uds.network_id(), uds.node_map.bitmask());
++        eprintln!("[uds-trace] auth stage=hosting network=0x{:08X} node_map=0x{:04X}", uds.network_id(), uds.node_map().bitmask());
+     }
+     log::debug!("uds: hosting network {network_id:08X} for up to {max}");
+     // 0035: replay queued early Auth so a guest that clicked while the host was creating
+@@ -1726,7 +1732,6 @@ fn end(system: &mut System, status: u32, reason: u32) {
+     uds.peers.clear();
+     uds.host = None;
+     uds.next_beacon = None;
+-    uds.node_map.clear();
+     uds.network_ready = false;
+     uds.guest_network_pointer = 0;
+     uds.guest_held_176.clear();
+@@ -1760,13 +1765,61 @@ fn signal_and_clear_binds(system: &mut System) {
+     }
+ }
+ 
++/// Azahar DestroyNetworkHLE: host-only. Clears status/node_map/binds, unschedules beacons and
++/// drops channel_data, but keeps node_info/network_info (GetNodeInformation still answers for
++/// the old nodes after Destroy; node_id is carried in the cleared status).
++fn destroy(system: &mut System) {
++    let was = system.services.uds.status.status;
++    if let Some(joining) = system.services.uds.joining.take() {
++        system.kernel.signal_event(joining.event);
++        system.kernel.objects.release(joining.event);
++    }
++    signal_and_clear_binds(system);
++    let uds = &mut system.services.uds;
++    let node_id = uds.status.node_id;
++    uds.peers.clear();
++    uds.host = None;
++    uds.next_beacon = None;
++    uds.network_ready = false;
++    uds.real_guest = false;
++    uds.pre_guest_176_sent = false;
++    uds.pending_host_40 = None;
++    uds.guest_network_pointer = 0;
++    uds.guest_held_176.clear();
++    uds.guest_held_join.clear();
++    uds.guest_hold_deadline = 0;
++    uds.guest_network_ready_176 = false;
++    uds.guest_176_hold_done = false;
++    uds.guest_first_176_seen = false;
++    uds.guest_first_176_rewritten = false;
++    uds.guest_real_c2_seen = false;
++    uds.guest_join_flush_at = 0;
++    uds.guest_flush_join_now = false;
++    uds.guest_52_forwarded = 0;
++    let session = &mut uds.azahar;
++    session.map.clear();
++    session.conn_type = None;
++    session.association_id = 0;
++    // node_info (session.nodes), network_info (session.network + uds.network) and the title's
++    // own node stay; connection_status becomes NotConnected with node_id preserved.
++    session.status = crate::services::uds_azahar::identity::ConnectionStatus {
++        status: NOT_CONNECTED,
++        node_id,
++        ..Default::default()
++    };
++    uds.link_phase = LinkPhase::Disconnected;
++    uds.status = Status { status: NOT_CONNECTED, reason: 0, node_id, ..Status::default() };
++    if was != NOT_CONNECTED {
++        signal_status(system);
++    }
++}
++
+ /// Azahar ShutdownHLE: initialized=false, signal + clear channel_data, clear node_map.
+ /// connection_status / network_info / node_info are intentionally left as they were.
+ fn shutdown(system: &mut System) {
+     signal_and_clear_binds(system);
+     let uds = &mut system.services.uds;
+     uds.initialized = false;
+-    uds.node_map.clear();
+     uds.azahar.map.clear();
+ }
+ 
+@@ -1780,7 +1833,6 @@ fn drop_peer(system: &mut System, mac: Mac) {
+     }
+     let peers = uds.peers.clone();
+     uds.status.take_peers(&peers);
+-    uds.node_map = NodeMap::from_peers(&peers);
+     let total = uds.status.total;
+     if let Some(count) = uds.network.get_mut(0x1C) {
+         *count = total;
+@@ -2415,7 +2467,7 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+                 "[uds-trace] data rx accepted matched={} queued={} queues={queues:?} node_map=0x{:04X}",
+                 queues.len(),
+                 events.len(),
+-                uds.node_map.bitmask()
++                uds.node_map().bitmask()
+             );
+         }
+         for event in events {
+@@ -2444,12 +2496,11 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+                 return;
+             }
+             uds.peers = peers;
+-            uds.node_map = NodeMap::from_peers(&uds.peers);
+-            uds.link_phase = LinkPhase::Connected;
++                    uds.link_phase = LinkPhase::Connected;
+             let peers = uds.peers.clone();
+             uds.status.take_peers(&peers);
+             if trace_enabled() {
+-                eprintln!("[uds-trace] auth stage=node-map node_map=0x{:04X} peers={}", uds.node_map.bitmask(), uds.peers.len());
++                eprintln!("[uds-trace] auth stage=node-map node_map=0x{:04X} peers={}", uds.node_map().bitmask(), uds.peers.len());
+             }
+             signal_status(system);
+         }
+@@ -2594,6 +2645,12 @@ mod tests {
+         scan[5] = 0xFFFF;
+         scan.extend([0xABCD, 7, 0, 0, (0x1000 << 4) | 12, 0x0800_1000]);
+         assert_eq!(request(&mut client, &client_buffer, &scan), 0);
++        // 0017: Azahar MakeBuilder(1, 2) + mapped buffer (descriptor echoed, address translated)
++        let scan_header = client_buffer.header(&mut client.memory);
++        assert_eq!((scan_header.command_id(), scan_header.normal_params(), scan_header.translate_params()), (0x000F, 1, 2), "mapped-buffer reply header");
++        assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
++        assert_eq!(client_buffer.get(&mut client.memory, 2), (0x1000 << 4) | 12, "mapped-buffer descriptor echoed");
++        assert_eq!(client_buffer.get(&mut client.memory, 3), 0x0800_1000, "mapped-buffer address in translate reply");
+         let mut reply = vec![0u8; 0x400];
+         client.memory.read_bytes(0x0800_1000, &mut reply);
+         assert_eq!(u32::from_le_bytes(reply[8..12].try_into().unwrap()), 1, "one beacon");
+@@ -2937,8 +2994,8 @@ mod tests {
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+         assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
+-        assert_eq!(host.services.uds.node_map.bitmask(), 0b11);
+-        assert_eq!(client.services.uds.node_map.bitmask(), 0b11);
++        assert_eq!(host.services.uds.node_map().bitmask(), 0b11);
++        assert_eq!(client.services.uds.node_map().bitmask(), 0b11);
+         // 0038: warm-up first status only; later host status signals suppressed.
+         assert!(host.services.uds.status_events >= 1);
+         // Azahar guest completes on EAPoL Logoff: one completion event (connect) is enough here
+@@ -3133,7 +3190,7 @@ mod tests {
+         assert_eq!(host.services.uds.status.bitmask, 0b0011);
+         assert_eq!(host.services.uds.status.changed, 0b0010, "EAPoL changed_nodes bit2 only");
+         assert_eq!(host.services.uds.peers.len(), 2);
+-        assert_eq!(host.services.uds.node_map.bitmask(), 0b0011);
++        assert_eq!(host.services.uds.node_map().bitmask(), 0b0011);
+         assert_eq!(host.services.uds.status_events, 2, "Begin + one EAPoL event (READY adds none)");
+         assert!(host.services.uds.real_guest);
+         assert!(!client.services.uds.guest_first_176_seen, "no host c2 yet");
+@@ -3582,6 +3639,45 @@ mod tests {
+         assert!(!client.services.uds.guest_network_ready_176);
+     }
+ 
++    /// 0017: SetApplicationData no longer broadcasts the HLE-only 0x88B6 writeback; the guest's
++    /// ConnectNetwork2 buffer stays as it came from scan/READY while host appdata updates for
++    /// the next scheduled beacon (the join-time READY sync is retained until W1 validates
++    /// 0x88B6-free play).
++    #[test]
++    fn set_application_data_sends_no_0x88b6_writeback() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        initialize(&mut client, &client_buffer, 'C');
++        let host_mac = host.room.as_ref().unwrap().mac();
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        let mut before = vec![0u8; NETWORK_SIZE];
++        client.memory.read_bytes(0x0800_0000, &mut before);
++
++        let app = vec![0x5Au8; 200];
++        host.memory.write_bytes(0x0800_0900, &app);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0042, 200, Descriptor::static_buffer(200, 0), 0x0800_0900]), 0);
++        settle(&mut [&mut host, &mut client]);
++        let mut after = vec![0u8; NETWORK_SIZE];
++        client.memory.read_bytes(0x0800_0000, &mut after);
++        assert_eq!(after, before, "SetApplicationData must not send 0x88B6 / rewrite ConnectNetwork2 buffer");
++        assert_eq!(host.services.uds.azahar.network.application_data(), &app[..], "host appdata updated for next beacon");
++    }
++
+     /// 0073: 0x88B6 writes the post-Set network to the ConnectNetwork2 buffer (word 4), not the passphrase
+     #[test]
+     fn guest_network_pointer_writeback_targets_connect_network_buffer() {
+@@ -3886,10 +3982,19 @@ mod tests {
+         assert!(host.services.uds.binds.is_empty());
+         assert_eq!(host.services.uds.status.status, NOT_CONNECTED);
+         assert_eq!(host.services.uds.status.node_id, 1, "Destroy keeps node_id");
+-        // L4-1 keeps leave()/end()'s peer cleanup for now; Azahar retains node_info slots, which
+-        // the L4-2 single-state refactor will restore.
++        // 0017 (Azahar DestroyNetworkHLE): node_map/binds/status cleared, node_info and
++        // network_info retained; GetNodeInformation still answers for the old slots.
+         assert!(host.services.uds.peers.is_empty());
+-        assert_eq!(host.services.uds.node_map.bitmask(), 0);
++        assert_eq!(host.services.uds.node_map().bitmask(), 0);
++        assert_eq!(host.services.uds.azahar.map.entries().count(), 0, "Destroy clears node_map");
++        assert_eq!(host.services.uds.azahar.nodes.len(), 4, "Destroy keeps node_info slots");
++        assert_eq!(host.services.uds.network.len(), NETWORK_SIZE, "Destroy keeps network_info");
++        assert_eq!(request(&mut host, &host_buffer, &[0x000B_0000]), 0);
++        assert_eq!(host_buffer.get(&mut host.memory, 2), NOT_CONNECTED, "Destroy sets NotConnected");
++        assert_eq!(request(&mut host, &host_buffer, &[0x000D_0040, 1]), 0, "GetNodeInformation survives Destroy");
++        let node1: Vec<u8> = (0..10).flat_map(|i| host_buffer.get(&mut host.memory, 2 + i).to_le_bytes()).collect();
++        assert_eq!(u16::from_le_bytes([node1[0x20], node1[0x21]]), 1);
++        assert_eq!(u16::from_le_bytes([node1[8], node1[9]]), 'H' as u16);
+         drop(second);
+ 
+         let (first, second) = Link::pair();
