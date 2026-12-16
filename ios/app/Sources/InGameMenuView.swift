@@ -38,7 +38,7 @@
 //  recorded in TODO.md, not shown as a fake row.
 //
 //  Layout ideas only were taken from reference screenshots; all text/code here
-//  is ours and no GPL code/text is copied.
+//  is ours.
 //
 
 import SwiftUI

@@ -34,8 +34,6 @@
 "AOT: %@" = "AOT: %@";
 "About" = "About";
 "Acknowledgements" = "Acknowledgements";
-"Apache-2.0; the app ships without game data, so use only your own game dumps." = "Apache-2.0; the app ships without game data, so use only your own game dumps.";
-"Apache-2.0. 3ds2apple ships without game data; use only your own decrypted dumps. The app follows the system language: Simplified Chinese and English are included, and every other language uses English." = "Apache-2.0. 3ds2apple ships without game data; use only your own decrypted dumps. The app follows the system language: Simplified Chinese and English are included, and every other language uses English.";
 "App logs" = "App logs";
 "App storage" = "App storage";
 "Aspect ratio" = "Aspect ratio";
@@ -241,7 +239,6 @@
 "Slot %ld has no state file." = "Slot %ld has no state file.";
 "Slot %ld is too large to be a save state." = "Slot %ld is too large to be a save state.";
 "Slot %ld · %@" = "Slot %ld · %@";
-"Stable" = "Stable";
 "Start a game before loading a state." = "Start a game before loading a state.";
 "Start a game before saving a state." = "Start a game before saving a state.";
 "Start a game before using save states." = "Start a game before using save states.";
@@ -493,15 +490,19 @@
 "Issues" = "Issues";
 "README" = "README";
 "Third-party notices" = "Third-party notices";
+"GPL compliance" = "GPL compliance";
+"Project notices" = "Project notices";
+"Apache-2.0 (0.6.0 and earlier)" = "Apache-2.0 (0.6.0 and earlier)";
 "FPS" = "FPS";
 "Legal" = "Legal";
 "This app ships without any game data: no ROMs, decryption keys, system files or game assets. Use only game dumps you made from your own console." = "This app ships without any game data: no ROMs, decryption keys, system files or game assets. Use only game dumps you made from your own console.";
-"3ds2apple is free and open source under the Apache-2.0 licence; the bundled third-party components keep their own licences." = "3ds2apple is free and open source under the Apache-2.0 licence; the bundled third-party components keep their own licences.";
+"Copyright 2026 Kratos huang and the 3ds2apple contributors. 3ds2apple is free and open source under GPL-3.0-or-later from 0.6.1 (releases 0.6.0 and earlier: Apache-2.0); you may convey it under the terms of the GPL-3.0-or-later. There is no warranty for the app, to the extent permitted by law. The full licence text is linked from this page; third-party components keep their own licences." = "Copyright 2026 Kratos huang and the 3ds2apple contributors. 3ds2apple is free and open source under GPL-3.0-or-later from 0.6.1 (releases 0.6.0 and earlier: Apache-2.0); you may convey it under the terms of the GPL-3.0-or-later. There is no warranty for the app, to the extent permitted by law. The full licence text is linked from this page; third-party components keep their own licences.";
+"The Azahar/Citra-derived code is licensed GPL-3.0-or-later; see THIRD_PARTY_LICENSES.md for its copyright notices, ported files, modifications and build instructions. The complete corresponding source is https://github.com/HFYKratos/3ds2apple at the matching release tag; see NOTICE and THIRD_PARTY.md for third-party notices." = "The Azahar/Citra-derived code is licensed GPL-3.0-or-later; see THIRD_PARTY_LICENSES.md for its copyright notices, ported files, modifications and build instructions. The complete corresponding source is https://github.com/HFYKratos/3ds2apple at the matching release tag; see NOTICE and THIRD_PARTY.md for third-party notices.";
 "idevice (MIT): usbmuxd / AFC device bridge used by tools/devpush." = "idevice (MIT): usbmuxd / AFC device bridge used by tools/devpush.";
 "LLVM/Clang/LLD 23.1.7 (Apache-2.0 with LLVM exception): local GamePack build on Windows and Linux." = "LLVM/Clang/LLD 23.1.7 (Apache-2.0 with LLVM exception): local GamePack build on Windows and Linux.";
 "Impactor / plumesign (MIT): signing and install on Windows." = "Impactor / plumesign (MIT): signing and install on Windows.";
 "Avalonia 12 / .NET 10 (MIT): Windows launcher UI and runtime." = "Avalonia 12 / .NET 10 (MIT): Windows launcher UI and runtime.";
-"Azahar / Citra (GPL, behaviour reference only): emulation semantics references; no GPL code is linked into this app." = "Azahar / Citra (GPL, behaviour reference only): emulation semantics references; no GPL code is linked into this app.";
+"Azahar / Citra (GPL-3.0-or-later): the NWM_UDS local-wireless layer is translated/ported from Azahar (commit 73a6ea1) and Citra, modified for 3ds2apple. Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project." = "Azahar / Citra (GPL-3.0-or-later): the NWM_UDS local-wireless layer is translated/ported from Azahar (commit 73a6ea1) and Citra, modified for 3ds2apple. Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.";
 
 /* --- 0.1.2 Save Manager: game picker (save-manager scope) ------------------ */
 
