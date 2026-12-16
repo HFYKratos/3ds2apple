@@ -1,0 +1,509 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index e440189..c2f9576 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -60,9 +60,9 @@ const FIRST_TAG_DATA: usize = 0xFA;
+ // the results the console gives
+ /// How long a host may wait for its first guest before the host-ready event fires anyway.
+ const HOST_READY_GRACE_NANOS: u64 = 30_000_000_000;
+-/// 0073: how long a guest's ConnectNetwork2 completion waits for the host's network-ready 176
+-/// (peer-count >= 2) before falling back to the pre-0073 immediate completion.
+-const GUEST_NETWORK_176_WAIT_NANOS: u64 = 500_000_000;
++/// 0074: how long pre-Set host 176s are held back from the guest before falling back to the
++/// pre-0074 delivery (deliver the held 176s; the game then answers with 52=1 as in 0072).
++const GUEST_176_HOLD_NANOS: u64 = 500_000_000;
+ const TOO_LARGE: u32 = 1001;
+ const NOT_AUTHORIZED: u32 = 1002;
+ const OUT_OF_MEMORY: u32 = 1011;
+@@ -351,12 +351,14 @@ pub struct UdsState {
+     network_ready: bool,
+     /// guest: game-memory pointer of the network buffer passed to ConnectNetwork2 (word 4; 0042/0073 post-Set appdata writeback target)
+     guest_network_pointer: u32,
+-    /// 0073: guest ConnectNetwork2 success is deferred until the host's network-ready 176 arrives
+-    guest_join_deferred: bool,
+-    /// 0073: cpu-cycle deadline for the deferred ConnectNetwork2 completion (fallback)
+-    guest_join_deadline: u64,
+-    /// 0073: guest has received the host's network-ready 176 (peer count >= 2) for this join
++    /// 0074: pre-Set host 176s (peer count < 2) held at the guest delivery layer
++    guest_held_176: Vec<(Mac, u32, u8, u16, u16, Vec<u8>)>,
++    /// 0074: cpu-cycle deadline for delivering the held pre-Set 176s (fallback)
++    guest_hold_deadline: u64,
++    /// 0074: guest has delivered the host's network-ready 176 (peer count >= 2) to the game
+     guest_network_ready_176: bool,
++    /// 0074: 500ms fallback fired; later 176s are delivered normally (pre-0074 path)
++    guest_176_hold_done: bool,
+     /// 0073: number of guest 52 join requests forwarded to the host in this join (later duplicates suppressed)
+     guest_52_forwarded: u32,
+     /// guest: last 52B keepalive emitted by the game (template for 0043 fast keepalive)
+@@ -1321,69 +1323,8 @@ fn finish_azahar_join(system: &mut System) {
+         session.network.set_total_nodes(session.status.total);
+     }
+     sync_azahar(system);
+-    if system.services.uds.joining.is_none() || system.services.uds.guest_join_deferred {
+-        return;
+-    }
+-    // 0073: tell the host HLE that this guest is fully CLIENT before its ConnectNetwork2 returns;
+-    // the host game starts, calls SetApplicationData and broadcasts its post-Set 176s. The guest
+-    // keeps waiting (below) until the network-ready 176 (count>=2) is queued, so its first app
+-    // handshake runs against the post-Set hall with a single 52 (Azahar P3/P4 parity).
+-    let host = system.services.uds.azahar.network.host_mac();
+-    let channel = system.services.uds.azahar.channel;
+-    if host != [0; 6] {
+-        send_air(system, AzWifiPacket::new(AzPacketType::Data, ready_frame(), [0; 6], host, channel));
+-        if trace_enabled() {
+-            eprintln!("[uds-trace] guest ready sent host={}", mac_text(&host));
+-        }
+-    }
+-    if system.services.uds.guest_network_ready_176 {
+-        complete_guest_join(system, "network-176-already-seen");
+-        return;
+-    }
+-    let now = system.cpu.cycles;
+-    let until = system.services.uds.joining.as_ref().map_or(u64::MAX, |joining| joining.until);
+-    let deadline = (now + nanos_to_ticks(GUEST_NETWORK_176_WAIT_NANOS)).min(until);
+-    let uds = &mut system.services.uds;
+-    uds.guest_join_deferred = true;
+-    uds.guest_join_deadline = deadline;
+-    if trace_enabled() {
+-        eprintln!("[uds-trace] guest join deferred waiting host network-ready 176 deadline={deadline}");
+-    }
+-}
+-
+-/// 0073: completes the guest's pending ConnectNetwork2 (reply + join event + status signal).
+-fn complete_guest_join(system: &mut System, reason: &str) {
+-    let Some(joining) = system.services.uds.joining.take() else {
+-        let uds = &mut system.services.uds;
+-        uds.guest_join_deferred = false;
+-        uds.guest_join_deadline = 0;
+-        return;
+-    };
+     let uds = &mut system.services.uds;
+-    uds.guest_join_deferred = false;
+-    uds.guest_join_deadline = 0;
+-    // 0073: when the network-ready 176 releases the guest, drop any stale pre-Set 176 (count < 2)
+-    // queued while the join was deferred, so the game's first 176 is the post-Set network-ready one
+-    // (Azahar P3/P4 parity). A fallback keeps them and follows the pre-0073 path.
+-    if uds.guest_network_ready_176 {
+-        let mut dropped = 0usize;
+-        for bind in uds.binds.iter_mut() {
+-            bind.queue.retain(|(_, payload)| {
+-                let keep = !(payload.len() == 176 && !host_network_ready_176(payload));
+-                if !keep {
+-                    dropped += 1;
+-                }
+-                keep
+-            });
+-        }
+-        let before_pending = uds.pending_data.len();
+-        uds.pending_data
+-            .retain(|data| !secure_decode(&data.payload).is_some_and(|(_, plain)| plain.len() == 176 && !host_network_ready_176(&plain)));
+-        dropped += before_pending - uds.pending_data.len();
+-        if dropped > 0 && trace_enabled() {
+-            eprintln!("[uds-trace] guest deferred pre-Set 176 withheld count={dropped} (network-ready 176 queued)");
+-        }
+-    }
++    let Some(joining) = uds.joining.take() else { return };
+     let node_id = uds.status.node_id;
+     let tls = system.kernel.thread(joining.thread).tls;
+     CommandBuffer::new(tls).reply(&mut system.memory, 0x001E, &[]);
+@@ -1392,47 +1333,34 @@ fn complete_guest_join(system: &mut System, reason: &str) {
+     log::info!("uds: Azahar joined as node {node_id}");
+     if trace_enabled() {
+         eprintln!(
+-            "[uds-trace] connect success node={node_id} state={} peers={} network=0x{:08X} reason={reason}",
+-            system.services.uds.status.status,
+-            system.services.uds.peers.len(),
+-            system.services.uds.network_id()
++            "[uds-trace] connect success node={node_id} state={} peers={} network=0x{:08X}",
++            uds.status.status,
++            uds.peers.len(),
++            uds.network_id()
+         );
+     }
+     signal_status(system);
+     flush_pending_data(system);
++    // 0074: tell the host HLE that this guest is fully CLIENT; the host game is started only now
++    // and broadcasts its 176s. The guest keeps running (ConnectNetwork2 already returned); its HLE
++    // holds pre-Set 176s until the network-ready one arrives (see deliver_data_frame).
++    let host = system.services.uds.azahar.network.host_mac();
++    let channel = system.services.uds.azahar.channel;
++    if host != [0; 6] {
++        send_air(system, AzWifiPacket::new(AzPacketType::Data, ready_frame(), [0; 6], host, channel));
++        if trace_enabled() {
++            eprintln!("[uds-trace] guest ready sent host={}", mac_text(&host));
++        }
++    }
+ }
+ 
+-/// 0073: the host's network-ready 176 carries the post-Set 2-node hall state (count field >= 2).
+-fn host_network_ready_176(payload: &[u8]) -> bool {
+-    payload.len() == 176 && u32::from_le_bytes(payload[44..48].try_into().unwrap_or([0; 4])) >= 2
++/// 0074: host 176 payloads carry the peer count at +44 (1 = pre-Set, >= 2 = network-ready).
++fn guest_176_count(payload: &[u8]) -> u32 {
++    payload.get(44..48).map_or(0, |bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
+ }
+ 
+-/// 0073: notes the host's network-ready 176 and releases a deferred ConnectNetwork2.
+-fn mark_guest_network_ready_176(system: &mut System, from: Mac, payload: &[u8]) {
+-    if !host_network_ready_176(payload) {
+-        return;
+-    }
+-    let uds = &mut system.services.uds;
+-    if uds.status.status != CLIENT || uds.host != Some(from) {
+-        return;
+-    }
+-    let count = u32::from_le_bytes(payload[44..48].try_into().unwrap_or([0; 4]));
+-    let first = !uds.guest_network_ready_176;
+-    if first {
+-        uds.guest_network_ready_176 = true;
+-    }
+-    let deferred = uds.guest_join_deferred;
+-    let after_52 = uds.guest_52_forwarded > 0;
+-    if trace_enabled() {
+-        if first {
+-            eprintln!("[uds-trace] guest network-ready 176 count={count} deferred={deferred}");
+-        } else if after_52 {
+-            eprintln!("[uds-trace] guest extra network-ready 176 count={count} after 52 (no re-join)");
+-        }
+-    }
+-    if first && deferred {
+-        complete_guest_join(system, "network-176");
+-    }
++fn host_network_ready_176(payload: &[u8]) -> bool {
++    payload.len() == 176 && guest_176_count(payload) >= 2
+ }
+ 
+ const READY_ETHER_TYPE: u16 = 0x88B5;
+@@ -1846,9 +1774,10 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+     uds.link_phase = LinkPhase::Authenticating;
+     uds.joining = Some(Joining { thread, event, until: tick + wait, spectator });
+     uds.guest_network_pointer = network_pointer;
+-    uds.guest_join_deferred = false;
+-    uds.guest_join_deadline = 0;
++    uds.guest_held_176.clear();
++    uds.guest_hold_deadline = 0;
+     uds.guest_network_ready_176 = false;
++    uds.guest_176_hold_done = false;
+     uds.guest_52_forwarded = 0;
+     uds.last_guest_52.clear();
+     uds.last_guest_112.clear();
+@@ -1911,9 +1840,10 @@ fn end(system: &mut System, status: u32, reason: u32) {
+     uds.host_defer_until = 0;
+     uds.stale_host_appdata = false;
+     uds.guest_network_pointer = 0;
+-    uds.guest_join_deferred = false;
+-    uds.guest_join_deadline = 0;
++    uds.guest_held_176.clear();
++    uds.guest_hold_deadline = 0;
+     uds.guest_network_ready_176 = false;
++    uds.guest_176_hold_done = false;
+     uds.guest_52_forwarded = 0;
+     uds.azahar.end();
+     uds.link_phase = LinkPhase::Disconnected;
+@@ -2259,12 +2189,23 @@ pub fn tick(system: &mut System) {
+         }
+         send_air(system, packet);
+     }
+-    let fallback = system.services.uds.guest_join_deferred && now >= system.services.uds.guest_join_deadline;
+-    if fallback {
++    let held_fallback = {
++        let uds = &system.services.uds;
++        !uds.guest_held_176.is_empty() && !uds.guest_network_ready_176 && !uds.guest_176_hold_done && now >= uds.guest_hold_deadline
++    };
++    if held_fallback {
++        let held: Vec<(Mac, u32, u8, u16, u16, Vec<u8>)> = {
++            let uds = &mut system.services.uds;
++            uds.guest_176_hold_done = true;
++            uds.guest_hold_deadline = 0;
++            std::mem::take(&mut uds.guest_held_176)
++        };
+         if trace_enabled() {
+-            eprintln!("[uds-trace] guest join deferred fallback timeout (no host network-ready 176)");
++            eprintln!("[uds-trace] guest 176 hold fallback count={} (no network-ready 176)", held.len());
++        }
++        for (from, network_id, channel, node, to, payload) in held {
++            deliver_data_frame(system, from, network_id, channel, node, to, payload);
+         }
+-        complete_guest_join(system, "fallback");
+     }
+     if system.services.uds.joining.as_ref().is_some_and(|joining| joining.until <= now) {
+         log::info!("uds: the host never answered");
+@@ -2452,6 +2393,7 @@ fn fast_guest_112(system: &mut System, host_mac: Mac, channel: u8) {
+ }
+ 
+ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel: u8, node: u16, to: u16, payload: Vec<u8>) {
++        let now = system.cpu.cycles;
+         if trace_enabled() {
+             let uds = &system.services.uds;
+             eprintln!(
+@@ -2522,6 +2464,44 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+             }
+             return;
+         }
++        // 0074: hold pre-Set host 176s (peer count < 2) at the guest delivery layer until the
++        // network-ready 176 arrives. The guest already completed ConnectNetwork2 + GetStatus/
++        // GetNodeInfo, so a fresh network-ready 176 triggers a prompt single 52 (0073 r1 delivered
++        // it in the connect-success batch, where the game consumed it without sending 52 until the
++        // next 176). The 500ms fallback delivers the held pre-Set 176s (0072 path); later 176s are
++        // dropped so a host retry cannot trigger a second 52 / 48 close.
++        if uds.status.status == CLIENT && uds.host == Some(from) && game_payload.len() == 176 && !uds.guest_176_hold_done {
++            let count = guest_176_count(&game_payload);
++            if uds.guest_network_ready_176 {
++                if trace_enabled() {
++                    eprintln!("[uds-trace] guest duplicate 176 suppressed count={count} (network-ready already delivered)");
++                }
++                return;
++            }
++            if host_network_ready_176(&game_payload) {
++                let withheld = uds.guest_held_176.len();
++                uds.guest_held_176.clear();
++                uds.guest_hold_deadline = 0;
++                uds.guest_network_ready_176 = true;
++                if trace_enabled() {
++                    eprintln!("[uds-trace] guest network-ready 176 count={count} delivered; guest withheld pre-Set 176 count={withheld}");
++                }
++            } else {
++                if uds.guest_held_176.len() >= 8 {
++                    uds.guest_held_176.remove(0);
++                }
++                if uds.guest_held_176.is_empty() {
++                    uds.guest_hold_deadline = now + nanos_to_ticks(GUEST_176_HOLD_NANOS);
++                }
++                uds.guest_held_176.push((from, network_id, channel, node, to, payload));
++                let held = uds.guest_held_176.len();
++                let deadline = uds.guest_hold_deadline;
++                if trace_enabled() {
++                    eprintln!("[uds-trace] guest pre-Set 176 held count={count} held={held} deadline={deadline}");
++                }
++                return;
++            }
++        }
+         trace_payload("game rx", &game_payload);
+         if trace_enabled() {
+             eprintln!(
+@@ -2540,7 +2520,6 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+                 eprintln!("[uds-trace] pending data queued reason=no-bind channel={channel} bytes={}", payload.len());
+             }
+             queue_pending_data(system, from, network_id, channel, node, to, payload);
+-            mark_guest_network_ready_176(system, from, &game_payload);
+             return;
+         }
+         let mut events = Vec::new();
+@@ -2564,7 +2543,6 @@ fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel:
+         for event in events {
+             system.kernel.signal_event(event);
+         }
+-        mark_guest_network_ready_176(system, from, &game_payload);
+     
+ }
+ 
+@@ -2778,12 +2756,6 @@ mod tests {
+         }
+     }
+ 
+-    /// 0073: lets a deferred ConnectNetwork2 fall back when no host network-ready 176 is driven
+-    fn expire_guest_join_gate(system: &mut System) {
+-        system.cpu.cycles += nanos_to_ticks(GUEST_NETWORK_176_WAIT_NANOS) + 1;
+-        tick(system);
+-    }
+-
+     /// 0073: host 176 payload carrying the peer-count field at +44 (1 = pre-Set, 2 = network-ready)
+     fn host_176(count: u32) -> Vec<u8> {
+         let mut payload = vec![0u8; 176];
+@@ -2887,7 +2859,6 @@ mod tests {
+         request(&mut client, &client_buffer, &connect);
+         assert_eq!(client.services.uds.status.status, CONNECTING);
+         settle(&mut [&mut host, &mut client]);
+-        expire_guest_join_gate(&mut client);
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client.services.uds.status.node_id, 2);
+         assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 succeeded");
+@@ -2949,7 +2920,6 @@ mod tests {
+         client.memory.write_bytes(0x0800_0200, b"password");
+         request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+         settle(&mut [&mut host, &mut client]);
+-        expire_guest_join_gate(&mut client);
+         assert!(!host.services.uds.defer_host_ready, "host-ready after guest READY");
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.status.total, 2);
+@@ -2982,7 +2952,6 @@ mod tests {
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host_set_appdata(&mut host, &host_buffer, 0x5A);
+         settle(&mut [&mut host, &mut client]);
+-        expire_guest_join_gate(&mut client);
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(client.services.uds.status.status, CLIENT, "early Auth replayed and guest connected");
+         assert_eq!(host.services.uds.status.total, 2);
+@@ -3188,7 +3157,6 @@ mod tests {
+         request(&mut client, &client_buffer, &connect);
+         assert_eq!(client.services.uds.link_phase, LinkPhase::Authenticating);
+         settle(&mut [&mut host, &mut client]);
+-        expire_guest_join_gate(&mut client);
+         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+         assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
+         assert_eq!(host.services.uds.node_map.bitmask(), 0b11);
+@@ -3244,7 +3212,6 @@ mod tests {
+         assert_eq!(client.services.uds.pending_data.len(), 1, "early Data is buffered while CONNECTING");
+ 
+         settle(&mut [&mut host, &mut client]);
+-        expire_guest_join_gate(&mut client);
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client.services.uds.pending_data.len(), 0);
+         assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
+@@ -3327,7 +3294,6 @@ mod tests {
+         }
+         assert_eq!(client.services.uds.pending_data.len(), 1, "current-Join data buffered");
+         settle(&mut [&mut host, &mut client]);
+-        expire_guest_join_gate(&mut client);
+         assert_eq!(client.services.uds.status.status, CLIENT);
+         assert_eq!(client.services.uds.pending_data.len(), 0);
+         assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
+@@ -3384,17 +3350,17 @@ mod tests {
+         assert_eq!(u16::from_le_bytes([out[0x20], out[0x21]]), 2);
+     }
+ 
+-    /// 0073: guest keeps ConnectNetwork2 pending until the host's network-ready 176 (count>=2)
+-    /// arrives, then gets both 176s queued and forwards only the first 52; a second 52 is dropped.
++    /// 0074: ConnectNetwork2 returns immediately; pre-Set host 176s are held at the delivery layer
++    /// until the first network-ready 176 (count>=2), which is delivered immediately. The guest then
++    /// sends one 52; duplicate host 176s and duplicate guest 52s are suppressed.
+     #[test]
+-    fn guest_waits_for_host_network_ready_176_and_sends_single_52() {
++    fn guest_holds_preset_176_until_network_ready_and_sends_single_52() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+         initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut client, &client_buffer, 'C');
+         let host_mac = host.room.as_ref().unwrap().mac();
+-        let client_mac = client.room.as_ref().unwrap().mac();
+         let mut network = vec![0u8; NETWORK_SIZE];
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
+@@ -3413,24 +3379,27 @@ mod tests {
+         request(&mut client, &client_buffer, &connect);
+         settle(&mut [&mut host, &mut client]);
+         assert_eq!(client.services.uds.status.status, CLIENT);
+-        assert!(client.services.uds.guest_join_deferred, "ConnectNetwork2 waits for the host network-ready 176");
+-        assert_ne!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 not completed before the 176");
+-        assert!(!host.services.uds.defer_host_ready, "READY still starts the host game");
++        assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 returns immediately (0072 timing)");
++        assert!(!host.services.uds.defer_host_ready, "READY starts the host game");
++        assert!(!client.services.uds.guest_network_ready_176);
+ 
+-        // the stale pre-Set 176 (count=1) alone must not release the guest
++        // pre-Set 176s (count=1) are held at the delivery layer and do not enter the bind queue
+         host_send_176(&mut host, &host_buffer, 0x0800_0800, &host_176(1));
+         settle(&mut [&mut host, &mut client]);
+-        assert!(client.services.uds.guest_join_deferred, "count=1 176 keeps the gate closed");
+-        assert_ne!(client_buffer.get(&mut client.memory, 1), 0);
+-        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 1, "pre-Set 176 queued while deferred");
++        assert_eq!(client.services.uds.guest_held_176.len(), 1, "count=1 176 held");
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 0, "held 176 not in bind queue");
++        assert!(!client.services.uds.guest_network_ready_176);
++        host_send_176(&mut host, &host_buffer, 0x0800_0840, &host_176(1));
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.guest_held_176.len(), 2, "both pre-Set 176s held");
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 0);
+ 
+-        // the network-ready 176 (count=2) releases ConnectNetwork2; the stale count=1 176 is dropped
+-        // so the game's first 176 is the post-Set one (Azahar parity)
++        // the first network-ready 176 (count=2) is delivered immediately; held pre-Set 176s are withheld
+         host_send_176(&mut host, &host_buffer, 0x0800_0900, &host_176(2));
+         settle(&mut [&mut host, &mut client]);
+-        assert!(!client.services.uds.guest_join_deferred);
+-        assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 succeeded on network-ready 176");
+-        assert_eq!(client.services.uds.guest_network_ready_176, true);
++        assert!(client.services.uds.guest_network_ready_176);
++        assert!(client.services.uds.guest_held_176.is_empty(), "held pre-Set 176s dropped on network-ready");
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 1, "only the network-ready 176 queued");
+         let pull = |system: &mut System, buffer: &CommandBuffer| {
+             assert_eq!(request(system, buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
+             let (size, from) = (buffer.get(&mut system.memory, 2), buffer.get(&mut system.memory, 3));
+@@ -3438,13 +3407,17 @@ mod tests {
+             system.memory.read_bytes(0x0800_3000, &mut data);
+             (data, from)
+         };
+-        let (first_176, from1) = pull(&mut client, &client_buffer);
+-        assert_eq!(first_176.len(), 176);
++        let (ready_176, from1) = pull(&mut client, &client_buffer);
++        assert_eq!(ready_176.len(), 176);
+         assert_eq!(from1, 1);
+-        assert_eq!(u32::from_le_bytes(first_176[44..48].try_into().unwrap()), 2, "network-ready 176 delivered first; stale count=1 withheld");
+-        assert_eq!(pull(&mut client, &client_buffer).0, Vec::<u8>::new(), "stale pre-Set 176 dropped on release");
++        assert_eq!(u32::from_le_bytes(ready_176[44..48].try_into().unwrap()), 2, "network-ready 176 delivered; pre-Set 176s withheld");
++        assert_eq!(pull(&mut client, &client_buffer).0, Vec::<u8>::new());
++
++        // later/duplicate 176s are suppressed, before and after the guest's 52
++        host_send_176(&mut host, &host_buffer, 0x0800_0940, &host_176(2));
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 0, "duplicate 176 suppressed");
+ 
+-        // guest sends its 52 once; a second 52 is suppressed before reaching the host
+         let mut guest52 = vec![0u8; 52];
+         guest52[0..4].copy_from_slice(&0x32AB_9864u32.to_be_bytes());
+         guest52[4..8].copy_from_slice(&[1, 1, 0, 0]);
+@@ -3453,6 +3426,9 @@ mod tests {
+         client.memory.write_bytes(0x0800_0A00, &guest52);
+         assert_eq!(request(&mut client, &client_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 52, 0, Descriptor::static_buffer(52, 0), 0x0800_0A00]), 0);
+         assert_eq!(client.services.uds.guest_52_forwarded, 1);
++        host_send_176(&mut host, &host_buffer, 0x0800_0980, &host_176(2));
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 0, "duplicate 176 after 52 still suppressed");
+         assert_eq!(request(&mut client, &client_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 52, 0, Descriptor::static_buffer(52, 0), 0x0800_0A00]), 0);
+         assert_eq!(client.services.uds.guest_52_forwarded, 2, "second 52 suppressed");
+         settle(&mut [&mut host, &mut client]);
+@@ -3460,12 +3436,11 @@ mod tests {
+         assert_eq!(host_52.len(), 52, "host receives only the first guest 52");
+         assert_eq!(from_guest, 2);
+         assert_eq!(pull(&mut host, &host_buffer).0, Vec::<u8>::new(), "no duplicate 52 reaches the host");
+-        let _ = client_mac;
+     }
+ 
+-    /// 0073: without a network-ready 176 the deferred ConnectNetwork2 falls back (no hang)
++    /// 0074: without a network-ready 176 the held pre-Set 176s are delivered after 500ms (0072 path)
+     #[test]
+-    fn guest_join_fallback_completes_without_network_ready_176() {
++    fn guest_176_hold_fallback_delivers_preset_176() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+@@ -3486,19 +3461,28 @@ mod tests {
+         client.memory.write_bytes(0x0800_0200, b"password");
+         request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
+         settle(&mut [&mut host, &mut client]);
+-        assert!(client.services.uds.guest_join_deferred);
++        assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "ConnectNetwork2 immediate");
+         host_send_176(&mut host, &host_buffer, 0x0800_0800, &host_176(1));
+         settle(&mut [&mut host, &mut client]);
+-        assert!(client.services.uds.guest_join_deferred, "no network-ready 176 yet");
+-        let join_event = client.services.uds.joining.as_ref().unwrap().event;
+-        expire_guest_join_gate(&mut client);
+-        assert!(!client.services.uds.guest_join_deferred, "fallback releases ConnectNetwork2");
+-        assert!(client.services.uds.joining.is_none());
+-        assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
+-        assert_ne!(join_event.0, 0, "join event was allocated");
+-        assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(client.services.uds.guest_held_176.len(), 1);
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 0);
++        assert!(!client.services.uds.guest_176_hold_done);
++
++        client.cpu.cycles += nanos_to_ticks(GUEST_176_HOLD_NANOS) + 1;
++        tick(&mut client);
++        assert!(client.services.uds.guest_176_hold_done, "fallback fires after 500ms");
++        assert!(client.services.uds.guest_held_176.is_empty());
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 1, "held pre-Set 176 delivered on fallback");
+         assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
+-        assert_eq!(client_buffer.get(&mut client.memory, 2), 176, "fallback keeps the queued pre-Set 176 (pre-0073 path)");
++        assert_eq!(client_buffer.get(&mut client.memory, 2), 176);
++        let mut data = vec![0u8; 176];
++        client.memory.read_bytes(0x0800_3000, &mut data);
++        assert_eq!(u32::from_le_bytes(data[44..48].try_into().unwrap()), 1, "fallback delivers the held pre-Set (count=1) 176");
++
++        // after fallback later 176s flow normally again (pre-0074 path)
++        host_send_176(&mut host, &host_buffer, 0x0800_0900, &host_176(2));
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.binds.iter().map(|bind| bind.queue.len()).sum::<usize>(), 1, "post-fallback 176 delivered normally");
+     }
+ 
+     /// 0073: 0x88B6 writes the post-Set network to the ConnectNetwork2 buffer (word 4), not the passphrase
