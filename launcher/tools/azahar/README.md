@@ -1,10 +1,10 @@
 # Azahar L3 diag-shell automation (`launcher/tools/azahar/`)
 
-> 2026-12-16 · launcher · 0075+ diag 构建/签名/验证一条命令流水线；**默认 MHXX-only**（只注入 MHXX `0004000000197100` 一个游戏），`--mode 5game` 保留给常规 5-game/正式门。
+> 2026-12-16 · launcher · diag 构建/签名/验证一条命令流水线。**面向前 `round = patch group 号`**：当前 **0015**（0010–0015 合并后的全栈基线 = 新 UI + L4-1；L4-2 起从 **0016**）；历史 0073–0080 expect 已归档（pre-consolidation 80 组方案，仅 `c1fbe44`）。**默认 MHXX-only**（只注入 MHXX `0004000000197100` 一个游戏），`--mode 5game` 保留给常规 5-game/正式门。
 
 ## 为什么
 
-- 0075 起测试迭代只需 MHXX 一个游戏：打包/安装更快、证据更小（同基线实测 MHXX-only unsigned ≈186 MB / signed ≈190 MB，5-game ≈352 MB / 369 MB）。
+- MHXX-only 测试迭代只需 MHXX 一个游戏：打包/安装更快、证据更小（同基线实测 MHXX-only unsigned ≈186 MB / signed ≈190 MB，5-game ≈352 MB / 369 MB）。2026-12-16 起 0010–0015 合并为六个功能大类、round 号 = group 号（当前 0015；L4-2 从 0016）。
 - 每轮不再手写 `verify_<NNNN>.py` 或长提示：一个 expect 描述（或 CLI 标记参数）+ 一条命令完成 clean reset VM → strict static lib → diag app/package → scp → plumesign 签名 → strings/verify → README/证据 → VM shutdown。
 - 最终 0.6.1 发布门/正式 QA 仍可用 `--mode 5game` 或正常发布流程；本工具不改变产品代码/版本/发布门。
 
@@ -16,9 +16,17 @@
 | `vm-round-stage.sh` | 在 macOS VM 上执行（由编排器 scp）：clean reset Zakuro tree、R 切 base、`ZAKURO_STRICT_PATCHES=1` static lib、diag app、按 mode 注入资产/GPL、修 Info、package unsigned IPA；任何 strict/patch/blob/plist/package/manifest 不符立即失败。 |
 | `verify_uds_ipa.py` | 通用验证器（不每轮重写）：unsigned 源资产/catalog/GPL、signed 嵌套重签结构、strings new/retained/gone/literals、profile、CodeResources、`VERIFY_OK`。支持 `--phase pre-sign` 预检与 `--no-write`。 |
 | `render_evidence.py` | 生成 `game-pack-manifest.txt` 与 `README.md`。 |
-| `selftest.sh` | 离线自测：语法、0073/0074 回归、plan、可选合成 MHXX 夹具 pre-sign/full + 负例（不启 VM/不签名）。 |
-| `rounds/<NNNN>.json` | 每轮 expect 回归样例（`0073.json`、`0074.json`），可直接复跑验证旧壳。 |
-| `rounds/README.md` | expect JSON 字段说明与新增轮次步骤。 |
+| `selftest.sh` | 离线自测：语法、当前 round（默认 0015）plan/PLUMESIGN 解析、现有 0015 evidence 回归（若存在）、可选合成 MHXX 夹具 pre-sign/full + 负例（不启 VM/不签名）。 |
+| `rounds/<NNNN>.json` | 每轮 expect（`<NNNN>` = patch group 号）：`0015.json` 为 consolidated 基线；历史 `0073–0080` 已归档到 `rounds/archive/pre-consolidation/`。 |
+| `rounds/README.md` | expect JSON 字段说明、新编号规则（round=group 号）与新增轮次步骤（如 0016）。 |
+
+## 轮次编号（2026-12-16 patch consolidation 后）
+
+- **`round` = 当前 patch group 号（4 位）**：`rounds/<NNNN>.json` ↔ `ios/zakuro-ios/patches/<NNNN>-*.patch` + `GROUPS.md` row NNNN + `T1_<NNNN>`。
+- 合并后 **15** 个 group：`0001–0009` 原样 + `0010–0015` 六个功能大类（0010 protocol-foundation、0011 auth-identity-services、0012 azahar-l1-l3、0013 azahar-readiness-route、0014 azahar-clean-route-p1a、0015 frd-l4-1+dead-code cleanup）。
+- **`0015`** = consolidated 全栈（新 UI + L4-1）基线；**L4-2 起从 `0016`**（新 patch、GROUPS row 16、T1_16）。
+- **历史 0073–0080**（旧 80 组编号）expect 已归档 `rounds/archive/pre-consolidation/`：只对应 pre-consolidation commit `c1fbe44` 与既有 evidence；**不要用于 post-consolidation build**。
+- 0015 expect：`total_groups=15`、`t1=T1_15`、`patch=ios/zakuro-ios/patches/0015-frd-l4-1.patch`；markers 与 0080 相同（new 20 / retained 36 / gone 42 / literals 1；仅 T1/uds blob/round 号变化）。
 
 ## 每条轮次只需 1–2 条命令
 
@@ -26,28 +34,28 @@
 
 ```bash
 cd /home/kratos/project/3ds2apple
-launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/0075.json
+launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/0015.json
 # 之后随时复跑验证：
-launcher/tools/azahar/azahar-round.sh verify --round 0075
+launcher/tools/azahar/azahar-round.sh verify --round 0015
 ```
 
 ### 方式 B：CLI 参数（不用先写 JSON）
 
 ```bash
-launcher/tools/azahar/azahar-round.sh build --round 0075 \
+launcher/tools/azahar/azahar-round.sh build --round 0016 \
   --new-markers 'marker A|marker B' \
   --gone-markers 'removed marker C' \
-  --retain-from 0074 \
-  --qa-focus-file /mnt/data/tmp/task0075/qa-focus.txt
+  --retain-from 0015 \
+  --qa-focus-file /mnt/data/tmp/task0016/qa-focus.txt
 ```
-- 默认 `--mode mhxx`（MHXX-only）；`--retain-from 0074` 自动继承 0074 的 retained+new 标记（被 `--new-markers`/`--gone-markers` 覆盖的除外）。
+- 默认 `--mode mhxx`（MHXX-only）；`--retain-from 0015` 自动继承 0015 的 retained+new 标记（被 `--new-markers`/`--gone-markers` 覆盖的除外）。
 - 特殊计数用 `--literal 'name=spec'`（如 `--literal 'connect success node=>=1'`；`name=1` 为精确值）。
 - `--qa-focus-file` 每行一条，写入证据 README §6 给 qa。
 
 ### 只做 preflight / T1 校验（不碰 VM）
 
 ```bash
-launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds/0075.json
+launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds/0015.json
 ```
 输出 `PLAN_OK`；不启动 VM、不签名。
 
@@ -55,7 +63,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 
 - host：`git`、`python3`、`ssh/scp/socat`、`openssl`、`ss`、`tar`、`sha256sum`；`~/.ssh/3ds2apple_macos`；`plumesign-linux-x86_64`（查找顺序：`AZAHAR_PLUMESIGN` 环境变量 → 当前 repo → 主仓；worktree 运行会自动回退主仓的 gitignored vendor 二进制，主仓路径由 `git --git-common-dir` 推导，可用 `AZAHAR_MAIN_REPO` 覆盖）。
 - VM（main 仓 `macOS/`，worktree 运行自动回退到主仓）：`macOS/scripts/boot-macos-tahoe.sh`、`~/task35/R`、`~/vm-build/zakuro-0029`、`~/task65-assets`（5-game GameCatalog/GamePacks/Covers）、`~/vm-build-assets/MoltenVK.framework`、xcodegen/rust/Xcode 26.6。
-- base commit 必须含该轮 patch + GROUPS row + T1（`--base-commit` 默认当前 `HEAD`）；gpu 的 strict 参考树（`/mnt/data/tmp/uds-<round>-work`）存在时自动 materialize 校验 T1；不存在则告警但仍强制 strict log + `uds.rs` after-blob 校验。
+- base commit 必须含该轮 patch + GROUPS row + T1（`--base-commit` 默认当前 `HEAD`）；post-consolidation 合并后 patch 总数 = **15**（0015 时 GROUPS row 15、T1_15、`total_groups=15`）；后续 L4-2 新 group 0016+ 依次递增。gpu 的 strict 参考树（`/mnt/data/tmp/uds-<round>-work`）存在时自动 materialize 校验 T1；不存在则告警但仍强制 strict log + `uds.rs` after-blob 校验。
 - **不安装设备、不碰手机、不 tag/Release/上传**；默认结束/失败都会 shutdown VM 并写 `vm-shutdown.txt`（`--keep-vm` 可保留调试）。
 
 ## 流程（`build`）
@@ -64,7 +72,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 2. **boot/reuse VM**：若 VM 已 SSH-ready 则复用；否则 `boot-macos-tahoe.sh` + SSH 轮询；OpenCore `Failed to start image - Already started` 或超时会自动 quit/pkill 重启，最多 3 次。
 3. **bundle**：`git branch -f ldn<round>-sync <base>` + `git bundle create` → scp VM `~/ldn<round>.bundle`。
 4. **filter-catalog**：从 VM `~/task65-assets/GameCatalog.json` 取 5-game catalog，按 mode 选取标题（mhxx → `0004000000197100`；5game → 全部 5 个），紧凑 JSON 生成 `GameCatalog.json`（mhxx 343 B）并写 `catalog_sha256` 到 expect。
-5. **vm-build**：VM 上 `vm-round-stage.sh`：clean reset → R checkout base → patch sha/GROUPS/count 核对 → strict static lib（日志必须恰好 `<N> applied, 0 already applied, 0 failed`；`applied:` 行数==N；`uds.rs` blob==after-prefix）→ 记录 lib size/sha → diag app → 注入所选 packs/covers（整包拷贝 `~/task65-assets` 的对应条目）+ catalog + 4 根 GPL 文本 + `licenses/` → `PlistBuddy Delete :NSBonjourServices:1` + Python 断言 Info/catalog → package（MoltenVK / `--require-moltenvk`，校验 log `CATALOG: games=N;`、manifest sha/bytes）→ 写 `source-hashes.txt`。
+5. **vm-build**：VM 上 `vm-round-stage.sh`：clean reset → R checkout base → patch sha/GROUPS/count 核对 → strict static lib（日志必须恰好 `<N> applied, 0 already applied, 0 failed`；0015 时 N=15；`applied:` 行数==N；`uds.rs` blob==after-prefix）→ 记录 lib size/sha → diag app → 注入所选 packs/covers（整包拷贝 `~/task65-assets` 的对应条目）+ catalog + 4 根 GPL 文本 + `licenses/` → `PlistBuddy Delete :NSBonjourServices:1` + Python 断言 Info/catalog → package（MoltenVK / `--require-moltenvk`，校验 log `CATALOG: games=N;`、manifest sha/bytes）→ 写 `source-hashes.txt`。
 6. **transfer**：scp unsigned IPA / manifest / 3 个 log / source-hashes 到 evidence；`git archive <base>` 取 GPL 文本（保证与 build base 一致）；复制 expect/verify 脚本；`pack-source-hashes.txt`。
 7. **precheck**：`verify_uds_ipa.py --phase pre-sign`（unsigned：Info/catalog/packs/strings/GPL/covers；不通过则**不签名**）。
 8. **sign**：host plumesign，`--apple-id --custom-identifier com.kratos.3ds2apple`，`TMPDIR=/mnt/data/tmp/task<round>-stage`，`ulimit -c 0`；`sign.log` + `Saved signed package` 校验。
@@ -74,7 +82,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 ## 输出
 
 - evidence 目录：`/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace/`
-  - MHXX-only（默认）：`build-mhxx-azahar-<round>/`，IPA `3ds2apple-qa-0.6.1-azahar-<round>-mhxx.ipa` / `...-mhxx-signed.ipa`
+  - MHXX-only（默认）：`build-mhxx-azahar-<round>/`，IPA `3ds2apple-qa-0.6.1-azahar-<round>-mhxx.ipa` / `...-mhxx-signed.ipa`（如 `build-mhxx-azahar-0015/`；旧 `0073–0080` evidence 只读保留）
   - 5-game：`build-5game-azahar-<round>/`，IPA `...-<round>-5game.ipa` / `...-5game-signed.ipa`
 - 文件：unsigned/signed IPA、`verify-uds.txt`、`verify-precheck.txt`、`verify_uds_ipa.py`、`render_evidence.py`、`expect.json`、`profile-summary.txt`、`sha256.txt`、`sha256-unsigned.txt`、`manifest.json`、`GameCatalog.json`、`game-pack-manifest.txt`、`pack-source-hashes.txt`、`<round>-{zakuro,diag,package}*.log`、`sign.log`、`vm-stage.log`、`vm-shutdown.txt`、`README.md`、GPL 11 文件（`LICENSE`/`NOTICE`/`THIRD_PARTY.md`/`THIRD_PARTY_LICENSES.md`/`licenses/`）。
 - 临时：`/mnt/data/tmp/task<round>/`（bundle、expect、logs、summary）；`/mnt/data/tmp/task<round>-stage/`（签名临时，结束清理）。
@@ -96,12 +104,12 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 
 ## 回归/自测（2026-12-16，纯本地、未启动 VM）
 
-复跑：`launcher/tools/azahar/selftest.sh [--mhxx-fixture DIR --ref-ipa FILE]`。其中包含**临时 git worktree 的 PLUMESIGN 解析检查**（worktree 无 gitignored plumesign → 回退主仓；`AZAHAR_PLUMESIGN` 覆盖；非法覆盖被拒绝）；该检查运行的是 HEAD 里的工具，因此改完工具先 commit 再跑。
+复跑：`launcher/tools/azahar/selftest.sh [--round NNNN] [--skip-plan] [--skip-evidence] [--mhxx-fixture DIR --ref-ipa FILE]`（默认 round **0015**）。包含：当前 round expect 的 `plan`（T1/PLUMESIGN，不触 VM）、临时 git worktree 的 PLUMESIGN 解析检查（worktree 无 gitignored plumesign → 回退主仓；`AZAHAR_PLUMESIGN` 覆盖；非法覆盖被拒绝）、若 `build-*-azahar-0015/` 存在则 `verify --no-write` 回归、可选合成 MHXX 夹具 pre-sign/full + 负例。worktree 检查运行 HEAD 里的工具，改完工具先 commit 再跑。
 
-- `verify_uds_ipa.py --round 0074 --no-write` / `--round 0073 --no-write`：复现既有证据 **VERIFY_OK True**（5-game 回归）。
-- 合成 MHXX-only 夹具（由 0074 unsigned 去掉其余 4 游戏 + 过滤 catalog，再 host plumesign 真签；证据 `/mnt/data/tmp/azahar-selftest/build-mhxx-azahar-9999/`，私有自测，不交付）：pre-sign + full 均 **VERIFY_OK True**；unsigned 186,022,334 B / signed 190,469,436 B；`render_evidence.py` 生成的 README/manifest 已核对。
+- 归档旧证据回归（显式；仅对应 pre-consolidation 80 组证据）：`python3 launcher/tools/azahar/verify_uds_ipa.py --round 0074 --expect launcher/tools/azahar/rounds/archive/pre-consolidation/0074.json --no-write`（0073 同理）；默认 selftest 不再依赖 0073/0074。
+- 合成 MHXX-only 夹具（历史夹具由 pre-consolidation 0074 unsigned 去掉其余 4 游戏 + 过滤 catalog，再 host plumesign 真签；证据 `/mnt/data/tmp/azahar-selftest/build-mhxx-azahar-9999/`，私有自测，不交付）：pre-sign + full 均 **VERIFY_OK True**；unsigned 186,022,334 B / signed 190,469,436 B；`render_evidence.py` 生成的 README/manifest 已核对。
 - 负例：expect 加入不存在的 marker → exit 1、`VERIFY_OK False`、FAIL 明确列出。
-- `azahar-round.sh plan --expect rounds/0074.json`：T1 参考树校验通过、`PLAN_OK`，VM 未启动（plan 全程不触 VM）。
+- `azahar-round.sh plan --expect rounds/0015.json`：T1_15 参考树校验通过、`PLAN_OK`，VM 未启动（plan 全程不触 VM）。
 
 ## 失败处理/回滚
 
@@ -110,7 +118,7 @@ launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds
 - `plumesign missing/not executable` / `AZAHAR_PLUMESIGN is not executable`：检查 `AZAHAR_PLUMESIGN` 是否指向可执行文件，或主仓 `launcher/linux/vendor/plumesign-linux-x86_64` 是否存在（worktree 运行会自动回退主仓，无需手工复制）。
 - precheck 失败：不签名。签名后 verify 失败：不交付、`VERIFY_OK False`；用 `--keep-vm` 重跑时 VM 可复用。
 - 重跑同一轮：`--force` 会把旧 evidence 移到 `build-*-azahar-<round>.bak-<UTC>/`（不删除，供参考轮比对）。
-- 回退给 qa：此前各轮 signed 壳同级目录（`build-5game-azahar-0074/`、`build-mhxx-azahar-.../`）；A/B Documents 保留。
+- 回退给 qa：此前各轮 signed 壳同级目录（`build-mhxx-azahar-0080/`、`build-mhxx-azahar-0015/`、旧 `build-5game-azahar-0074/` 等）；A/B Documents 保留。
 
 ## 约束
 

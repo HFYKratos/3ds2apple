@@ -1,30 +1,37 @@
 # Azahar round expect specs
 
-`rounds/<NNNN>.json` 是 `verify_uds_ipa.py` 与 `azahar-round.sh build --expect` 的输入。`0073.json` / `0074.json` 是既有壳的回归样例（可 `--no-write` 复跑）。
+`rounds/<NNNN>.json` 是 `verify_uds_ipa.py` 与 `azahar-round.sh build --expect` 的输入。
 
-## 最小字段
+## 编号规则（2026-12-16 patch consolidation 之后）
+
+- **`<NNNN>` = 当前 patch group 号（4 位）**，与 `ios/zakuro-ios/patches/<NNNN>-*.patch`、`GROUPS.md` 的 row NNNN、`T1_<NNNN>` 一一对应。
+- 合并后共 **15** 个 group：`0001–0009` 原样 + `0010–0015` 六个功能大类（0010 protocol-foundation、0011 auth-identity-services、0012 azahar-l1-l3、0013 azahar-readiness-route、0014 azahar-clean-route-p1a、0015 frd-l4-1+dead-code cleanup）。
+- **`0015.json`**：consolidated 全栈（新 UI + L4-1）基线；**后续 L4-2 从 `0016.json` 开始**（新 patch `0016-*.patch`、GROUPS row 16、T1_16）。
+- **历史 0073–0080**（旧的 80 组编号方案）已归档到 `rounds/archive/pre-consolidation/`，不再作为默认可运行 expect；它们只对应 pre-consolidation 的 commit **`c1fbe44`** 与既有 evidence 目录（`build-*-azahar-0073…0080/`）。需要复跑归档样例时显式传 `--expect`（见下）。
+
+## 最小字段（以 `0015.json` 为例）
 
 ```json
 {
   "schema": 1,
-  "round": "0075",
+  "round": "0015",
   "mode": "mhxx",
-  "base_commit": "<merged 0075 commit sha>",
+  "base_commit": "<合并 0010–0015 后的 main commit sha>",
   "patch": {
-    "file": "ios/zakuro-ios/patches/0075-<name>.patch",
+    "file": "ios/zakuro-ios/patches/0015-frd-l4-1.patch",
     "sha256": "<patch sha256>",
-    "lines": 123,
-    "total_groups": 75,
-    "t1": "<T1_75>"
+    "lines": 2127,
+    "total_groups": 15,
+    "t1": "<T1_15>"
   },
   "titles": ["0004000000197100"],
   "markers": {
     "new": { "<new marker>": ">=1" },
     "retained": { "<kept marker>": 1 },
     "gone": { "<removed marker>": 0 },
-    "literals": { "connect success node=": ">=1" }
+    "literals": { "connect success node=": 1 }
   },
-  "ref_rounds": ["0074", "0073", "0072"],
+  "ref_rounds": ["0080", "0079", "0078", "0077"],
   "profile": { "device_count": 2, "require_same_devices_as_ref": true },
   "qa_focus": ["QA bullet 1", "QA bullet 2"]
 }
@@ -32,27 +39,23 @@
 
 - `catalog_sha256`、`source_5game_catalog_sha256` 由 `azahar-round.sh` 在构建时写入并覆盖；手写 expect 可省略。
 - `markers` 的 spec：整数 = 精确次数；字符串 `>=N`/`<=N`/`>N`/`<N`/`N`；`new` 默认 `>=1`、`retained` 默认 1、`gone`/`literals` 默认 0（以显式写出的值为准）。
-- `ref_rounds` 留空时验证器自动找 evidence root 下最近的 `build-{-mhxx,-5game}-azahar-*` signed IPA；`0075+` 建议列 `["0074","0073","0072"]` 以固定参考。先用 `--expect` 跑 `plan` 查看自动发现/报错。
+- `ref_rounds` 留空时验证器自动找 evidence root 下最近的 `build-{-mhxx,-5game}-azahar-*` signed IPA；**0015+ 建议固定列 `["0080","0079","0078","0077"]`**（旧壳仍保留作为 profile/size 参考）。
 - `licenses` 可省略（默认 11 个 GPL/第三方文本）；`require_ref` 默认 true。
 - `qa_focus` 会渲染到证据 README §6；`marker_notes` 渲染到 §4 下方。
+- 归档 expect 运行示例（仅当对应旧 evidence 存在）：
+  `python3 launcher/tools/azahar/verify_uds_ipa.py --round 0074 --expect launcher/tools/azahar/rounds/archive/pre-consolidation/0074.json --no-write`
 
-## 新增一轮
+## 新增一轮（如 L4-2 → 0016）
 
-最快方式：用 CLI 生成/构建（构建时会把解析后的 expect 保存到 evidence/`expect.json`），随后把它复制为 `rounds/<round>.json` 固化：
+1. gpu 交付新 group：`ios/zakuro-ios/patches/0016-<name>.patch` + GROUPS row 16 + T1_16 + T1 参考树（`/mnt/data/tmp/uds-0016-work`）。
+2. 建 worktree（base=合并后 main）→ 复制 `rounds/0015.json` 为 `rounds/0016.json`：
+   - `round`=0016、`base_commit`=合并后 main、`patch.{file,sha256,lines,total_groups,t1}` 换成 0016、`total_groups`=16；
+   - `markers.new` = 0016 新增 trace；`gone` 加上 0016 移除的旧串；`retained` = 上一轮 `retained`+`new` 去掉已 `gone`（0015 的 `new` 20 项已有精确计数，可直接转 `retained`）；
+   - `ref_rounds` = `["0015","0080",…]`；`qa_focus` 按 gpu README 验收观察点；`marker_notes` 说明变化。
+3. 本地 commit → `plan --expect rounds/0016.json`（不启 VM）→ `build --expect`（VM clean reset、strict 16/16、T1_16、verify OK、VM shutdown）→ 证据 `build-mhxx-azahar-0016/`。
+4. `rounds/0016.json` 交 Lead 合并。
 
-```bash
-cp /mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace/build-mhxx-azahar-0075/expect.json \
-   launcher/tools/azahar/rounds/0075.json
-```
+## 归档 / 历史
 
-或直接复制上轮 JSON 修改：
-1. `round`/`base_commit`/`patch.{file,sha256,lines,total_groups,t1}` 换成本轮；
-2. `markers.new` 换成本轮 gpu README 的新增 trace 标记；`markers.gone` 加上本轮移除的旧标记；`markers.retained` 保留仍应存在的标记（可直接从上一轮 `retained`+`new` 复制，排除已 `gone`）；
-3. `titles`：mhxx 保持 `["0004000000197100"]`；5game 用 5 个 titleID；
-4. `qa_focus` 按 gpu README 的验收观察点逐条写；
-5. 先 `plan --expect rounds/0075.json`（不启 VM），再 `build --expect ...`。
-
-## 已有样例
-
-- `0073.json`：5-game，`markers.new`=7 个 0073 标记；`literals`：`connect success node=`=2、`network-176`=2、`network-176-already-seen`=1；参考 0072。
-- `0074.json`：5-game，`markers.new`=6 个 0074 标记；`gone` 含 0073 deferred/withheld/fallback/extra/network-176 与 0072 deprecated；`literals`：`connect success node=`>=1；`marker_notes` 记录 0074 的 connect-success 字面量合并（1 次）原因。
+- `rounds/archive/pre-consolidation/`：`0073.json`–`0080.json` + 旧版 README（pre-consolidation 80 组方案，commit `c1fbe44`）；**不要**在 post-consolidation main 上按这些 expect 直接跑 `build`。
+- 旧证据/build（`build-*-azahar-0073…0080/`、0079/0080 壳）保留只读，作为行为/尺寸参考。

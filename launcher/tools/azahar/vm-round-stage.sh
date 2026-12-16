@@ -3,6 +3,10 @@
 #
 # Does: clean reset Zakuro build tree -> sync ~/task35/R to the base commit ->
 # strict static lib build -> diag app build -> inject selected assets (mhxx or 5game)
+#
+# Post-consolidation (2026-12-16): round == patch group number; 0015+ means
+# TOTAL=15 for round 0015 (0001-0009 + 0010-0015 six feature groups); strict log
+# must read "[patches] 15 applied, 0 already applied, 0 failed".
 # + GPL texts + Info fix -> package unsigned IPA.
 #
 # Prints machine-readable "KV key=value" lines consumed by azahar-round.sh.
@@ -28,8 +32,8 @@ MOLTENVK_DIR="$HOME/vm-build-assets/MoltenVK.framework"
 usage() {
   cat <<'EOF'
 Usage (on macOS VM, invoked by azahar-round.sh):
-  bash ~/task<round>/vm-round-stage.sh --round NNNN --base COMMIT --total N \
-    --patch-sha SHA --patch-after-prefix HEX --label mhxx|5game --task-dir DIR \
+  bash ~/task<round>/vm-round-stage.sh --round 0015 --base COMMIT --total 15 \
+    --patch-sha SHA --patch-after-prefix c246296 --label mhxx --task-dir DIR \
     --out-dir DIR --ipa-name NAME --catalog-file PATH --payload-titles T1[,T2...]
 EOF
 }

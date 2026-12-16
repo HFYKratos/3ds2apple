@@ -2,10 +2,15 @@
 # azahar-round.sh — one-command build/sign/verify pipeline for 0.6.1 Azahar L3
 # diag shells (MHXX-only by default; --mode 5game for the regular 5-game shell).
 #
-#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0075.json
-#   azahar-round.sh build --round 0075 --new-markers "a|b" --gone-markers "c|d" --retain-from 0074
-#   azahar-round.sh verify --round 0075
-#   azahar-round.sh plan --round 0075 ...      # preflight only, no VM touched
+#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0015.json
+#   azahar-round.sh build --round 0016 --new-markers "a|b" --gone-markers "c|d" --retain-from 0015
+#   azahar-round.sh verify --round 0015
+#   azahar-round.sh plan --round 0015 ...      # preflight only, no VM touched
+#
+# Post-consolidation (2026-12-16): round number == current patch group number
+# (0001-0015; 0010-0015 are six feature groups; round 0015 = UI+L4-1 baseline;
+# L4-2+ start at 0016). Pre-consolidation expects 0073-0080 are archived under
+# launcher/tools/azahar/rounds/archive/pre-consolidation/.
 #
 # Pipeline (host orchestrator):
 #   preflight -> boot/reuse macOS VM -> clean reset VM tree + strict static lib
@@ -72,8 +77,9 @@ Usage:
   azahar-round.sh help
 
 Build inputs (either an expect JSON or CLI flags):
-  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0074.json).
-  --round NNNN           Round, e.g. 0075 (patch 0075-*.patch).
+  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0015.json).
+  --round NNNN           Round = patch group number, e.g. 0015 (patch 0015-*.patch;
+                         post-consolidation 0001-0015; L4-2+ from 0016).
   --mode mhxx|5game      Default mhxx (MHXX-only); 5game for regular 5-game shell.
   --base-commit SHA      default: current git HEAD (must be in repo history).
   --patch FILE           default: auto-discover ios/zakuro-ios/patches/<round>-*.patch at base.
@@ -81,7 +87,8 @@ Build inputs (either an expect JSON or CLI flags):
   --total N              default: count of *.patch in patches/ at base.
   --patch-sha SHA        default: compute sha256 of patch at base.
   --new-markers "A|B"    markers that must appear (>=1) in the main binary.
-  --gone-markers "C|D"   markers that must be 0 (0072 deprecated set is always added).
+  --gone-markers "C|D"   markers that must be 0 (CLI mode adds the legacy 0072 deprecated
+                         set; expect files carry explicit markers).
   --retain-from ROUND    reuse retained+new markers from rounds/<round>.json (or evidence expect).
   --retained-markers "E|F"  extra markers expected exactly once.
   --literal "name=spec"  extra count rule, e.g. --literal "connect success node=>=1"; repeatable.
@@ -106,9 +113,10 @@ Environment:
   fall back to the main checkout automatically.
 
 Typical round (one command):
-  launcher/tools/azahar/azahar-round.sh build --round 0075 --t1 <sha> \
-      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0074 \
-      --qa-focus-file /mnt/data/tmp/task0075/qa-focus.txt
+  launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/0015.json
+  launcher/tools/azahar/azahar-round.sh build --round 0016 --t1 <sha> \
+      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0015 \
+      --qa-focus-file /mnt/data/tmp/task0016/qa-focus.txt
 
 After build: signed IPA, verify-uds.txt (VERIFY_OK True), README.md in evidence dir;
 final summary lines are printed and appended to <task-dir>/summary.txt.
@@ -320,7 +328,7 @@ PY
   if [[ -n "$NEW_MARKERS$GONE_MARKERS$RETAINED_MARKERS$RETAIN_FROM" ]]; then die "use either --expect or marker CLI flags"; fi
 else
   [[ -n "$ROUND" ]] || die "--round is required (or pass --expect FILE)"
-  [[ "$ROUND" =~ ^[0-9]{4}$ ]] || die "--round must be 4 digits (e.g. 0075)"
+  [[ "$ROUND" =~ ^[0-9]{4}$ ]] || die "--round must be 4 digits (e.g. 0015)"
 fi
 
 if [[ -z "$BASE" ]]; then BASE="$(git_repo rev-parse HEAD)"; fi
@@ -359,6 +367,17 @@ GROUPS_MD=$(git_repo show "$BASE:ios/zakuro-ios/patches/GROUPS.md")
 GROUPS_ROW_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "^\| $ROW \| $ROUND-" | head -1 || true)
 [[ -n "$GROUPS_ROW_FOUND" ]] || die "GROUPS.md row $ROW ($ROUND) missing at base $BASE"
 T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW=[0-9a-f]{40}" | head -1 | cut -d= -f2 || true)
+# Post-consolidation GROUPS.md (0010-0015): the boundary T1 lives in the
+# 6th column of the mapping table row ("| 15 | 0015-... | ... | `T1hash` | ...")
+# and/or as "T1_<row> = `hash`"; fall back to those formats when the legacy
+# inline "T1_<row>=<hash>" form is absent.
+if [[ -z "$T1_FOUND" ]]; then
+  T1_FOUND=$(printf '%s
+' "$GROUPS_ROW_FOUND" | awk -F'|' '{print $6}' | grep -oE '[0-9a-f]{40}' | head -1 || true)
+fi
+if [[ -z "$T1_FOUND" ]]; then
+  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "T1_$ROW[[:space:]]*=" | grep -oE '[0-9a-f]{40}' | head -1 || true)
+fi
 AFTER_PREFIX=$(parse_patch_after_prefix "$PATCH_TEXT" || true)
 
 if [[ -n "$PATCH_SHA_OPT" && "$PATCH_SHA_OPT" != "$PATCH_SHA_FOUND" ]]; then die "--patch-sha $PATCH_SHA_OPT != computed $PATCH_SHA_FOUND"; fi
@@ -399,6 +418,9 @@ else
 import json, pathlib, sys
 task = pathlib.Path(sys.argv[1])
 round_id, mode, base, patch_rel, patch_sha, total, t1, patch_lines, titles, retain_path = sys.argv[2:12]
+# CLI-mode legacy defaults (pre-consolidation 0072 baseline). Expect files (0015+)
+# carry explicit new/retained/gone/literals; these are only used when building from
+# --new-markers/--retain-from CLI flags without --expect.
 DEPRECATED = {
     "warmup host status peers=": 0, "placeholder=": 0, "guest_52_seen": 0,
     "guest READY: node2 hidden": 0, "first guest 52": 0,

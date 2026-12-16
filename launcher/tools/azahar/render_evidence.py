@@ -74,7 +74,7 @@ def main():
     src_commit = exp.get("base_commit", "")
     total = patch.get("total_groups", "?")
     audit = ""
-    start = verify_txt.find("-- 0074+ marker audit")
+    start = verify_txt.find("-- marker audit")
     end = verify_txt.find("-- GamePack / cover audit")
     if start >= 0 and end > start:
         audit = verify_txt[start:end].strip()
