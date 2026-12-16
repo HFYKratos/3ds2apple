@@ -36,13 +36,13 @@
 //! {"schema":2,
 //!  "state":"off|hosting|joining|connected|failed|roomLost",
 //!  "role":"none|host|guest",
-//!  "room":{"name":"…","port":24873,"protocol":1,"passwordRequired":false},
+//!  "room":{"name":"…","port":24873,"protocol":1,"passwordRequired":false,"maxMembers":8},
 //!  "address":"192.168.1.11:24873",
 //!  "members":[{"nickname":"…","game":"…","mac":"02:5A:4B:00:00:01"}],
 //!  "error":{"kind":"none|permissionDenied|unreachable|timeout|refusedVersion|refusedPassword|refusedFull|refusedNickname|badAddress|portInUse|roomLost|internal","message":"…"},
 //!  "elapsedMs":0,
 //!  "relay":{"running":false,"port":0,"name":"","passwordRequired":false,
-//!           "hasMembers":false,"members":0,"owned":false,"hostFlag":false},
+//!           "hasMembers":false,"members":0,"owned":false,"hostFlag":false,"maxMembers":8},
 //!  "echo":{"sent":0,"received":0,"verified":0,"bytes":0}}
 //! ```
 //!
@@ -76,8 +76,10 @@ use zakuro_core::System;
 /// unreachable host ends with the same answer from both sides.
 pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How many members a room takes: the room's own maximum.
-const ROOM_MAX_MEMBERS: usize = 16;
+/// How many members a room takes, the host included (host + 7 guests). The
+/// room server refuses the 9th member with "the room is full", which
+/// `classify_room_error` reports as `RefusedFull` ("refusedFull" in status).
+const ROOM_MAX_MEMBERS: usize = 8;
 
 /// The room protocol the app speaks. Must equal `room.rs`'s private `VERSION`
 /// (pinned Zakuro 14e5786: `const VERSION: u32 = 1`); the room server refuses a
@@ -495,7 +497,7 @@ fn status_json(session: Option<&Session>, relay: Option<&RelayView>, now: Instan
     out.push_str(",\"room\":{\"name\":");
     crate::push_json_string(&mut out, &room_name);
     out.push_str(&format!(
-        ",\"port\":{port},\"protocol\":{protocol},\"passwordRequired\":{password_required}}}"
+        ",\"port\":{port},\"protocol\":{protocol},\"passwordRequired\":{password_required},\"maxMembers\":{ROOM_MAX_MEMBERS}}}"
     ));
     out.push_str(",\"address\":");
     crate::push_json_string(&mut out, &address);
@@ -539,7 +541,7 @@ fn status_json(session: Option<&Session>, relay: Option<&RelayView>, now: Instan
     out.push_str(",\"hasMembers\":");
     out.push_str(if relay_has_members { "true" } else { "false" });
     out.push_str(&format!(
-        ",\"members\":{relay_members},\"owned\":{},\"hostFlag\":{}",
+        ",\"members\":{relay_members},\"owned\":{},\"hostFlag\":{},\"maxMembers\":{ROOM_MAX_MEMBERS}",
         if relay_running { "true" } else { "false" },
         if relay_host_flag { "true" } else { "false" }
     ));
@@ -1049,6 +1051,18 @@ mod tests {
         digits.parse().expect("the relay members count is a number")
     }
 
+    /// The `room` object of the status document, up to the `address` field.
+    fn room_json_slice() -> String {
+        let json = status();
+        let marker = "\"room\":";
+        let start = json.find(marker).expect("status has a room object") + marker.len();
+        let tail = &json[start..];
+        let end = tail
+            .find(",\"address\":")
+            .expect("the room object precedes address");
+        tail[..end].to_owned()
+    }
+
     fn reset() {
         zk_room_leave();
         zk_relay_stop();
@@ -1078,7 +1092,7 @@ mod tests {
         assert!(json.contains("\"role\":\"none\""), "{json}");
         assert!(
             json.contains(
-                "\"room\":{\"name\":\"\",\"port\":0,\"protocol\":1,\"passwordRequired\":false}"
+                "\"room\":{\"name\":\"\",\"port\":0,\"protocol\":1,\"passwordRequired\":false,\"maxMembers\":8}"
             ),
             "{json}"
         );
@@ -1520,6 +1534,107 @@ mod tests {
         );
         assert!(link().is_none());
         assert_eq!(zk_relay_stop(), 0);
+    }
+
+    /// Room capacity is 8 members including the host: host + 7 guests fill it,
+    /// and the 9th join is refused with "the room is full" (RefusedFull).
+    #[test]
+    fn room_capacity_is_eight_including_host() {
+        let _guard = guard();
+        reset();
+        assert_eq!(ROOM_MAX_MEMBERS, 8, "host + 7 guests");
+        assert_eq!(
+            zk_room_host(
+                0,
+                c("Capacity Room").as_ptr(),
+                c("").as_ptr(),
+                c("Host").as_ptr()
+            ),
+            0
+        );
+        let json = wait_for_status("\"nickname\":\"Host\"");
+        println!("ROOM_CAPACITY_JSON_HOST={json}");
+        assert!(room_json_slice().contains("\"maxMembers\":8"), "{json}");
+        assert!(relay_json_slice().contains("\"maxMembers\":8"), "{json}");
+        let address = format!("127.0.0.1:{}", port_from_status());
+        let mut guests = Vec::new();
+        for index in 2..=8 {
+            let guest = Connection::join(&address, &format!("Guest{index}"), "")
+                .unwrap_or_else(|error| panic!("guest {index} should fit: {error}"));
+            guests.push(guest);
+        }
+        let json = wait_for_status("\"nickname\":\"Guest8\"");
+        println!("ROOM_CAPACITY_JSON_FULL_HOST={json}");
+        assert_eq!(
+            json.matches("\"mac\":").count(),
+            8,
+            "host + 7 guests in room.members: {json}"
+        );
+        assert_eq!(json.matches("\"nickname\":").count(), 8, "{json}");
+        let error = Connection::join(&address, "Guest9", "")
+            .err()
+            .expect("a ninth member must be refused");
+        assert!(error.contains("room is full"), "unexpected error: {error}");
+        assert_eq!(classify_room_error(&error), ErrorKind::RefusedFull);
+        assert!(link().is_some(), "the host link stays attached");
+        drop(guests);
+        reset();
+        assert!(status().contains("\"state\":\"off\""), "{}", status());
+    }
+
+    /// The app-side guest join of a full room lands in status as
+    /// state=failed / kind=refusedFull / "the room is full" and attaches no Link.
+    #[test]
+    fn full_room_guest_join_is_reported_as_refused_full() {
+        let _guard = guard();
+        reset();
+        let (server, address) = external_room("Full Room", "");
+        let mut seats = Vec::new();
+        for index in 1..=8 {
+            seats.push(
+                Connection::join(&address, &format!("Guest{index}"), "")
+                    .unwrap_or_else(|error| panic!("seat {index} should fit: {error}")),
+            );
+        }
+        assert_eq!(
+            zk_room_join(c(&address).as_ptr(), c("").as_ptr(), c("Guest9").as_ptr()),
+            0
+        );
+        let json = wait_for_status("\"kind\":\"refusedFull\"");
+        println!("ROOM_CAPACITY_JSON_FULL_GUEST={json}");
+        assert!(json.contains("\"state\":\"failed\""), "{json}");
+        assert!(json.contains("\"role\":\"guest\""), "{json}");
+        assert!(json.contains("the room is full"), "{json}");
+        assert!(json.contains("\"maxMembers\":8"), "{json}");
+        assert!(link().is_none(), "a refused guest gets no link");
+        reset();
+        drop(seats);
+        drop(server);
+    }
+
+    /// Off, hosting and relay-only status documents all carry maxMembers=8 in
+    /// both the room and relay objects (additive schema-2 fields).
+    #[test]
+    fn status_json_reports_max_members_for_room_and_relay() {
+        let _guard = guard();
+        reset();
+        let off = status();
+        println!("ROOM_CAPACITY_JSON_OFF={off}");
+        assert!(room_json_slice().contains("\"maxMembers\":8"), "{off}");
+        assert!(relay_json_slice().contains("\"maxMembers\":8"), "{off}");
+        assert!(off.contains("\"relay\":{\"running\":false"), "{off}");
+        assert!(
+            zk_relay_start(0, c("Capacity Relay").as_ptr(), c("").as_ptr()) > 0,
+            "{}",
+            last_error()
+        );
+        let relay = status();
+        println!("ROOM_CAPACITY_JSON_RELAY={relay}");
+        assert!(room_json_slice().contains("\"maxMembers\":8"), "{relay}");
+        assert!(relay_json_slice().contains("\"maxMembers\":8"), "{relay}");
+        assert!(relay.contains("\"relay\":{\"running\":true"), "{relay}");
+        assert_eq!(zk_relay_stop(), 0);
+        reset();
     }
 
     #[test]
