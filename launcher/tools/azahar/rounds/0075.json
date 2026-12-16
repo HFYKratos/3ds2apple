@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "round": "0075",
+  "mode": "mhxx",
+  "base_commit": "bc1a81bb64d9054298319763a0e45bde1b9885ee",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0075-azahar-early-52-c1-hold-40-112.patch",
+    "sha256": "bbcc25561f0168663043feff0392941424aec0c37e515ae70386b99137f7c1a9",
+    "lines": 402,
+    "total_groups": 75,
+    "t1": "e6c9bac4bf35174165a969684839c2652128e111"
+  },
+  "titles": [
+    "0004000000197100"
+  ],
+  "catalog_sha256": "fc3790c14f2c35bbfbd86d5926bef5f3e0ec6ca9d2be106fe8f9c1b0045cd462",
+  "source_5game_catalog_sha256": "790e432432e6dc95bc5269f8017378e3bbed14f1615bd4dcde7a3f2ce25bf400",
+  "markers": {
+    "new": {
+      "guest first pre-Set 176 delivered count=": ">=1",
+      "guest host 40/112 held len=": ">=1",
+      "guest held join response flushed count=": ">=1",
+      "guest hold fallback held_176=": ">=1",
+      "guest network-ready 176 count=": ">=1",
+      "guest withheld pre-Set 176 count=": ">=1",
+      "guest duplicate 176 suppressed": ">=1",
+      "guest ready sent host=": ">=1"
+    },
+    "retained": {
+      "guest pre-Set 176 held count=": 1,
+      "guest duplicate 52 suppressed": 1,
+      "guest fast 112 disabled": 1,
+      "guest fast keepalive disabled": 1,
+      "host begin waiting_guest_ready": 1,
+      "host appdata deferred at READY": 1,
+      "host post-set flush beacon_len=": 1,
+      "drop pre-guest 176 for unconnected guest": 1,
+      "host 40 buffered until 112": 1,
+      "host 40 burst-before-112": 1,
+      "host ready guest-joined status": 1,
+      "reason=guest-ready": 1,
+      "auth node2 guest-joined": 1,
+      "real_guest=": 1,
+      "queued=": 1
+    },
+    "gone": {
+      "guest 176 hold fallback count=": 0,
+      "guest join deferred waiting host network-ready 176": 0,
+      "guest deferred pre-Set 176 withheld": 0,
+      "guest join deferred fallback timeout": 0,
+      "guest extra network-ready 176": 0,
+      "guest join deferred": 0,
+      "reason=network-176": 0,
+      "network-176": 0,
+      "network-176-already-seen": 0,
+      "reason={reason}": 0,
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0
+    },
+    "literals": {
+      "connect success node=": ">=1"
+    }
+  },
+  "ref_rounds": [
+    "0074",
+    "0073",
+    "0072"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  },
+  "require_ref": true,
+  "marker_notes": [
+    "0075 trace 行合并：`guest network-ready 176 count=`、`guest withheld pre-Set 176 count=`、`guest held join response flushed count=` 在同一行（计数各 1）；`guest pre-Set 176 held count=` 为首 176 之后 c1 重发的 hold（保留）。",
+    "`guest 176 hold fallback count=` 被 `guest hold fallback held_176=` 取代（gone）；fallback 正常路径不应触发。",
+    "`connect success node=` 源码 host/guest 2 处但 0075 与 0074 相同格式串，rustc 合并字面量 → 二进制 1 次；expect 用 `>=1`（非缺失）。",
+    "`guest duplicate 52 suppressed` 与 `guest duplicate 176 suppressed` 保留（单次 52 / 重复 176 抑制）。"
+  ],
+  "qa_focus": [
+    "覆盖安装保留 A/B Documents；`ZK_UDS_TRACE=1 ZK_UDS_DUMP=1`；同 Wi-Fi/LP connected；A 解锁亮屏、B 自动锁定=永不；不锁机。",
+    "host-alone 不回归：B 单机建房 ~4s / beacon 339 / 无 pre-guest 176/48 / 无 Eject（host 侧未改）。",
+    "fast-fresh r3（A 早搜索、B 只创建一次、A 见 hall 立刻 Join）：A 即时 `connect success`（无 reason=）→ `guest first pre-Set 176 delivered count=1` → A tx52(+28=1) 应在首 176 交付后 ~5–10ms → tx112；host 40/112 到达时 `guest host 40/112 held len=40/112`（不入 bind、不触发 game rx）；若 c1 重发 → `guest pre-Set 176 held count=`。",
+    "首个 c2 176 到达：`guest network-ready 176 count=2 delivered; guest withheld pre-Set 176 count=N; guest held join response flushed count=2` → 同 tick 按序 `game rx len=176`(c2) → `game rx len=40` → `game rx len=112` → 期望 A 回 40+268（非 36）；若 A 在 c2 后发第二 52 → `guest duplicate 52 suppressed`；后续重复 176 → `guest duplicate 176 suppressed`。",
+    "B：首 176 后 ~+15–30ms 收到 52(c1) → 期待 GetApplicationData + tx40/tx112（**不再 48**）；随后 c2 176 与 A 40/268；期望 B 40/268（Azahar parity）而非 48/close。",
+    "正常不应出现：`guest hold fallback held_176=`、B 48/`0113` close、Eject、第二次 A 52 到达 B；A 进大厅与 20s 观察属额外观察（20s 保活本身属 task-5，不阻塞 0075）。"
+  ]
+}
