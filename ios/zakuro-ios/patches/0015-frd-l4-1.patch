@@ -11,10 +11,10 @@ index d79c2be..9d01be9 100644
  
      /// stereo samples played since the last call, at AUDIO_SAMPLE_RATE
 diff --git a/crates/zakuro-core/src/services/frd.rs b/crates/zakuro-core/src/services/frd.rs
-index f8455fd..2de3469 100644
+index a94747e..2de3469 100644
 --- a/crates/zakuro-core/src/services/frd.rs
 +++ b/crates/zakuro-core/src/services/frd.rs
-@@ -1,74 +1,130 @@
+@@ -1,69 +1,193 @@
 -//! frd:u, the friend list and this console's own friend details
 -//! the console keeps them itself and answers offline too, as one that never logged in and has no friends (relatable)
 -//! whatever needs the servers gets the offline reply
@@ -24,7 +24,8 @@ index f8455fd..2de3469 100644
 +//! 0x001C UnscrambleLocalFriendCode and the other static-buffer stubs keep the 0079 behaviour that
 +//! made the MHXX host create a hall (G1/G2); 0x0003 Login now resolves the caller's event and signals
 +//! it after Azahar's 500ms login delay.
-+
+ 
+-use zakuro_common::result::errors;
 +use serde::{Deserialize, Serialize};
  
  use crate::kernel::ipc::{CommandBuffer, Header};
@@ -32,13 +33,13 @@ index f8455fd..2de3469 100644
 +use crate::kernel::object::{KObject, ObjectId};
 +use crate::kernel::thread::nanos_to_ticks;
 +use crate::services::mii_selector;
- use crate::services::uds::{reply_static, trace_enabled};
++use crate::services::uds::{reply_static, trace_enabled};
  use crate::System;
  
 -/// the platform a profile names, the 3DS
 -const PLATFORM_CTR: u32 = 2;
- /// upper bound on list counts a title can ask FRD to fill; keeps a bad/odd count from allocating huge buffers
- const MAX_LIST: u32 = 0x100;
++/// upper bound on list counts a title can ask FRD to fill; keeps a bad/odd count from allocating huge buffers
++const MAX_LIST: u32 = 0x100;
 +/// Azahar FRD::Login schedules the login event 500ms later (`frd.cpp:255-274`).
 +const LOGIN_DELAY_NANOS: u64 = 500_000_000;
 +
@@ -78,19 +79,14 @@ index f8455fd..2de3469 100644
  
  pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
      let command = header.command_id();
--    // 0079 (P1b, Azahar FRD parity): Azahar implements these with a static-buffer reply that is a
--    // ResultSuccess + zero-filled output buffer. 0x001C UnscrambleLocalFriendCode is the command the
--    // host game calls while creating a hall: the 0078 build fell through to offline() and answered
--    // NOT_CONNECTED, and the host destroyed the network 144ms later (G1). Match frd.cpp's zero-stub
--    // semantics here; input codes are intentionally not read/decoded (Azahar's stub doesn't either).
+-    let (region, language) = (system.config.region, system.config.language);
 +    // 0079 (P1b, Azahar FRD parity): commands that answer with a static buffer. Azahar's FRD
 +    // implementations for these are stubs returning ResultSuccess with zero-filled output;
 +    // 0x001C UnscrambleLocalFriendCode is the one the host game calls during hall creation.
 +    // Match frd.cpp's zero-stub semantics here; input codes are intentionally not decoded.
-     if frd_static_reply(system, buffer, command) {
-         return true;
-     }
--    let (region, language) = (system.config.region, system.config.language);
++    if frd_static_reply(system, buffer, command) {
++        return true;
++    }
 +    // 0x0003 Login: pop the caller's event object, keep it alive, signal it after 500ms.
 +    if command == 0x0003 {
 +        if let Some(object) = find_event_handle(system, buffer, header) {
@@ -132,6 +128,8 @@ index f8455fd..2de3469 100644
 -            let first = region as u32 | country << 8 | (language as u32) << 24;
 -            buffer.reply(memory, command, &[first, PLATFORM_CTR]);
 -        }
+-        // GetMyPresence, into a static buffer that stays as it is
+-        0x0008 => buffer.reply(memory, command, &[]),
 -        // GetMyScreenName, the user's name in eleven UTF 16 units
 +        // GetMyPreference: is_public=1, show_game=1, show_history=0 (frd.cpp:178-192).
 +        0x0006 => buffer.reply(memory, command, &[1, 1, 0]),
@@ -158,10 +156,9 @@ index f8455fd..2de3469 100644
 -        0x000E => buffer.reply(memory, command, &[0]),
 -        // GetMyComment
 -        0x000F => buffer.reply(memory, command, &[0; 9]),
--        // GetEventNotification, none
--        0x0022 => buffer.reply(memory, command, &[0]),
--        // friend lookups by key (GetFriendProfile/GetFriendAttributeFlags are answered w/ static
--        // buffers in frd_static_reply above); the rest have no friends to name, success w/ no data
+-        // GetFriendKeyList and GetEventNotification, none
+-        0x0011 | 0x0022 => buffer.reply(memory, command, &[0]),
+-        // lookups on friends the title names, it has none to name
 +        // GetMyMii: the console's standard Mii (ChecksummedMiiData 0x60 bytes), same source as MiiSelector.
 +        0x000A => {
 +            let mii = mii_selector::result(&system.config);
@@ -183,18 +180,25 @@ index f8455fd..2de3469 100644
          0x0012..=0x001A => buffer.reply(memory, command, &[]),
 -        // IsIncludedInFriendList
 -        0x001B => buffer.reply(memory, command, &[0]),
+-        // GetLastResponseResult, what the last request to the servers got
+-        0x0023 => buffer.reply(memory, command, &[errors::NOT_CONNECTED.0]),
 -        // ResultToErrorCode, no code to show
 -        0x0027 => buffer.reply(memory, command, &[0]),
 +        // IsIncludedInFriendList (nullptr), GetEventNotification (nullptr), ResultToErrorCode
 +        // (nullptr) and GetLastResponseResult (result only) are all plain success in Azahar.
 +        0x001B | 0x0022 | 0x0023 | 0x0027 => buffer.reply(memory, command, &[]),
-         // Azahar's ServiceFramework answers unimplemented FRD commands with plain success
-         // (ReportUnimplementedFunction): never fall through to offline()/NOT_CONNECTED here.
-         _ => {
-@@ -81,6 +137,22 @@ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bo
-     true
- }
- 
++        // Azahar's ServiceFramework answers unimplemented FRD commands with plain success
++        // (ReportUnimplementedFunction): never fall through to offline()/NOT_CONNECTED here.
++        _ => {
++            if trace_enabled() {
++                eprintln!("[uds-trace] frd command 0x{command:04X} -> success stub (Azahar ReportUnimplementedFunction)");
++            }
++            buffer.reply(memory, command, &[])
++        }
++    }
++    true
++}
++
 +/// Finds a resolvable Event handle among the request's parameter words. FRD::Login's request is
 +/// `event` (handle descriptor + handle value); scanning for the first word that resolves to an
 +/// Event works for both normal-parameter and translate-parameter handle encodings.
@@ -211,11 +215,46 @@ index f8455fd..2de3469 100644
 +    None
 +}
 +
- /// static-buffer FRD commands: Azahar implements these as ResultSuccess + zero-filled static buffer 0.
- /// Counts come from the title's request; an invalid/oversized count is clamped to MAX_LIST.
- fn frd_static_reply(system: &mut System, buffer: &CommandBuffer, command: u16) -> bool {
++/// static-buffer FRD commands: Azahar implements these as ResultSuccess + zero-filled static buffer 0.
++/// Counts come from the title's request; an invalid/oversized count is clamped to MAX_LIST.
++fn frd_static_reply(system: &mut System, buffer: &CommandBuffer, command: u16) -> bool {
++    let count = |system: &mut System, index: u32| buffer.get(&mut system.memory, index).min(MAX_LIST) as usize;
++    let (words, length, label): (Vec<u32>, usize, &str) = match command {
++        // GetMyPresence: sizeof(MyPresence) = 0x12C zero bytes
++        0x0008 => (Vec::new(), 0x12C, "GetMyPresence"),
++        // GetFriendKeyList(unknown, max_friends): 0 friends + FriendKey[count] (16 bytes each) zeros
++        0x0011 => {
++            let n = count(system, 2);
++            (vec![0], n * 16, "GetFriendKeyList")
++        }
++        // GetFriendProfile(count, keys[]): Profile[count] (8 bytes each) zeros
++        0x0015 => {
++            let n = count(system, 1);
++            (Vec::new(), n * 8, "GetFriendProfile")
++        }
++        // GetFriendAttributeFlags(count, keys[]): one byte per friend zeros
++        0x0017 => {
++            let n = count(system, 1);
++            (Vec::new(), n, "GetFriendAttributeFlags")
++        }
++        // UnscrambleLocalFriendCode(count, scrambled[12*count]): count * 8 zero bytes
++        0x001C => {
++            let n = count(system, 1);
++            (Vec::new(), n * 8, "UnscrambleLocalFriendCode")
++        }
+         _ => return false,
++    };
++    let destination = reply_static(system, buffer, command, &words, &[], length);
++    if trace_enabled() {
++        eprintln!(
++            "[uds-trace] frd {label} out_bytes={length} dst=0x{destination:08X} result=0 (Azahar stub success+zeros)"
++        );
+     }
++    log::debug!("frd: {label} -> {length} zero bytes (Azahar stub)");
+     true
+ }
 diff --git a/crates/zakuro-core/src/services/mod.rs b/crates/zakuro-core/src/services/mod.rs
-index 6f1429a..93c2861 100644
+index c2c66e3..93c2861 100644
 --- a/crates/zakuro-core/src/services/mod.rs
 +++ b/crates/zakuro-core/src/services/mod.rs
 @@ -32,7 +32,6 @@ mod soc;
@@ -234,7 +273,105 @@ index 6f1429a..93c2861 100644
      /// commands we logged as unimplemented, so the log stays readable and the diagnostics overlay can show what a
      /// title's actually asking for
      pub unimplemented: BTreeMap<(String, u16), u32>,
-@@ -541,4 +541,117 @@ pub(crate) mod tests {
+@@ -264,13 +264,14 @@ pub(crate) mod tests {
+     }
+ 
+     /// what needs the servers keeps its explicit "not connected"
++    /// (frd:u is now an Azahar-parity local success stub, so use a service that really needs the network)
+     #[test]
+     fn other_network_services_report_not_connected() {
+         let (mut system, buffer) = system_with_thread();
+-        // frd:u Login
+-        buffer.set(&mut system.memory, 0, Header::new(0x0003, 0, 2).0);
++        // nim:aoc Initialize
++        buffer.set(&mut system.memory, 0, Header::new(0x0001, 0, 0).0);
+ 
+-        handle_request(&mut system, Target::service("frd:u".into(), 0));
++        handle_request(&mut system, Target::service("nim:aoc".into(), 0));
+ 
+         assert_eq!(
+             buffer.get(&mut system.memory, 1),
+@@ -306,6 +307,79 @@ pub(crate) mod tests {
+         assert_eq!(buffer.get(&mut system.memory, 2), 0);
+     }
+ 
++    /// 0079 (P1b): Azahar FRD::UnscrambleLocalFriendCode is a success stub: count + 12*count
++    /// scrambled bytes in, 8*count zero bytes in output static buffer 0. G1 (0078) host game
++    /// called frd:u 0x001C during hall creation, got NOT_CONNECTED from offline(), and destroyed
++    /// the network 144ms later.
++    #[test]
++    fn frd_unscramble_local_friend_code_stubs_success_with_zeroes() {
++        use crate::kernel::ipc::Descriptor;
++        use zakuro_common::memory_map::TLS_IPC_STATIC_BUFFERS;
++
++        let (mut system, buffer) = system_with_thread();
++        let tls = system.kernel.current().unwrap().tls;
++        let page = tls & !0xFFF;
++        let out_ptr = page + 0xC00;
++        let in_ptr = page + 0x800;
++        system.memory.write_bytes(tls + TLS_IPC_STATIC_BUFFERS, &Descriptor::static_buffer(16, 0).to_le_bytes());
++        system.memory.write_bytes(tls + TLS_IPC_STATIC_BUFFERS + 4, &out_ptr.to_le_bytes());
++        system.memory.write_bytes(in_ptr, &[0xAB; 24]);
++        system.memory.write_bytes(out_ptr, &[0xEE; 16]);
++        // UnscrambleLocalFriendCode(count=2, scrambled[2*12], out[2*8])
++        buffer.set(&mut system.memory, 0, Header::new(0x001C, 3, 2).0);
++        buffer.set(&mut system.memory, 1, 2);
++        buffer.set(&mut system.memory, 2, Descriptor::static_buffer(24, 1));
++        buffer.set(&mut system.memory, 3, in_ptr);
++
++        handle_request(&mut system, Target::service("frd:u".into(), 0));
++
++        assert_eq!(buffer.header(&mut system.memory), Header::new(0x001C, 1, 2));
++        assert_eq!(buffer.get(&mut system.memory, 1), 0, "ResultSuccess, not NOT_CONNECTED");
++        assert_eq!(buffer.get(&mut system.memory, 2), Descriptor::static_buffer(16, 0), "out static buffer descriptor");
++        assert_eq!(buffer.get(&mut system.memory, 3), out_ptr);
++        let mut out = [0u8; 16];
++        system.memory.read_bytes(out_ptr, &mut out);
++        assert_eq!(out, [0u8; 16], "8*count zero bytes");
++        assert!(system.services.unimplemented.is_empty(), "not logged as offline/unimplemented");
++    }
++
++    /// 0079 (P1b): the other static-buffer FRD commands (and every unimplemented FRD command) answer
++    /// success like Azahar's stubs instead of falling through to offline() NOT_CONNECTED.
++    #[test]
++    fn frd_static_buffers_and_unknown_commands_stub_success() {
++        use crate::kernel::ipc::Descriptor;
++        use zakuro_common::memory_map::TLS_IPC_STATIC_BUFFERS;
++
++        let (mut system, buffer) = system_with_thread();
++        let tls = system.kernel.current().unwrap().tls;
++        let page = tls & !0xFFF;
++        let out_ptr = page + 0xC00;
++
++        // GetMyPresence: 0x12C zero bytes in static buffer 0
++        system.memory.write_bytes(tls + TLS_IPC_STATIC_BUFFERS, &Descriptor::static_buffer(0x12C, 0).to_le_bytes());
++        system.memory.write_bytes(tls + TLS_IPC_STATIC_BUFFERS + 4, &out_ptr.to_le_bytes());
++        system.memory.write_bytes(out_ptr, &[0xEE; 0x12C]);
++        buffer.set(&mut system.memory, 0, Header::new(0x0008, 0, 2).0);
++        handle_request(&mut system, Target::service("frd:u".into(), 0));
++        assert_eq!(buffer.get(&mut system.memory, 1), 0);
++        assert_eq!(buffer.header(&mut system.memory), Header::new(0x0008, 1, 2));
++        let mut presence = [0u8; 0x12C];
++        system.memory.read_bytes(out_ptr, &mut presence);
++        assert_eq!(presence, [0u8; 0x12C]);
++
++        // an unimplemented FRD command (0x001D UpdateGameModeDescription) is a plain success in Azahar
++        buffer.set(&mut system.memory, 0, Header::new(0x001D, 1, 0).0);
++        buffer.set(&mut system.memory, 1, 0);
++        handle_request(&mut system, Target::service("frd:u".into(), 0));
++        assert_eq!(buffer.get(&mut system.memory, 1), 0, "unimplemented FRD command stubs success");
++
++        // GetLastResponseResult (0x0023) is a plain success too (was NOT_CONNECTED before 0079)
++        buffer.set(&mut system.memory, 0, Header::new(0x0023, 0, 0).0);
++        handle_request(&mut system, Target::service("frd:u".into(), 0));
++        assert_eq!(buffer.get(&mut system.memory, 1), 0);
++        assert!(system.services.unimplemented.is_empty());
++    }
++
+     /// titles wait on the infrared link's events, they have to be real ones even w/ nothing to link to
+     #[test]
+     fn infrared_events_are_real_handles() {
+@@ -467,4 +541,117 @@ pub(crate) mod tests {
          system.memory.read_bytes(page + 0xC00, &mut answer);
          assert_eq!(answer, mii_selector::result(&system.config));
      }
@@ -371,7 +508,7 @@ index 8585d68..833fb95 100644
  }
  
 diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
-index b2277d5..0fb5728 100644
+index 6209638..c246296 100644
 --- a/crates/zakuro-core/src/services/uds.rs
 +++ b/crates/zakuro-core/src/services/uds.rs
 @@ -58,8 +58,6 @@ const NINTENDO_OUI: [u8; 3] = [0x00, 0x1F, 0x32];
@@ -437,7 +574,7 @@ index b2277d5..0fb5728 100644
  /// internal node-id -> MAC map, the NWM_UDS NodeMap's game-visible part
  #[derive(Debug, Clone, Serialize, Deserialize)]
  struct NodeMap {
-@@ -293,6 +264,8 @@ struct Joining {
+@@ -293,14 +264,14 @@ struct Joining {
      event: ObjectId,
      until: u64,
      spectator: bool,
@@ -446,7 +583,26 @@ index b2277d5..0fb5728 100644
  }
  
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-@@ -328,8 +301,6 @@ pub struct UdsState {
+ enum LinkPhase {
+     Disconnected,
+     Authenticating,
+-    Associating,
+-    Eapol,
+     Connected,
+     Hosting,
+ }
+@@ -318,18 +289,15 @@ pub struct UdsState {
+     /// the console's own node, as its title describes it
+     node: Vec<u8>,
+     status: Status,
+-    /// the network hosted or joined, the host's addr, and the passphrase a host takes
++    /// the network hosted or joined and the host's addr
+     network: Vec<u8>,
+     host: Option<Mac>,
+-    passphrase: Vec<u8>,
+     /// the nodes in it, the host first
+     peers: Vec<Peer>,
+     binds: Vec<Bind>,
      beacons: VecDeque<Beacon>,
      next_beacon: Option<u64>,
      joining: Option<Joining>,
@@ -455,7 +611,7 @@ index b2277d5..0fb5728 100644
      /// node id -> mac for the NodeMap/status paths
      node_map: NodeMap,
      /// outgoing secure-data sequence
-@@ -376,24 +347,12 @@ pub struct UdsState {
+@@ -376,24 +344,12 @@ pub struct UdsState {
      guest_flush_join_now: bool,
      /// 0073: number of guest 52 join requests forwarded to the host in this join (later duplicates suppressed)
      guest_52_forwarded: u32,
@@ -480,7 +636,16 @@ index b2277d5..0fb5728 100644
  }
  
  impl UdsState {
-@@ -461,16 +420,8 @@ fn trace_command_name(command: u16) -> &'static str {
+@@ -415,7 +371,7 @@ impl UdsState {
+ // Arguments are summarised (ids/sizes/state/counts), never payload bytes or
+ // passphrases. Keep this block independent of the UDS protocol logic.
+ 
+-fn trace_enabled() -> bool {
++pub(crate) fn trace_enabled() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| {
+         std::env::var("ZK_UDS_TRACE")
+@@ -461,16 +417,8 @@ fn trace_command_name(command: u16) -> &'static str {
  
  fn trace_wireless_name(message: &Wireless) -> &'static str {
      match message {
@@ -497,7 +662,7 @@ index b2277d5..0fb5728 100644
          Wireless::Air { .. } => "Air",
          Wireless::DlpOffer(_) => "DlpOffer",
          Wireless::DlpJoin { .. } => "DlpJoin",
-@@ -582,17 +533,6 @@ fn trace_tx(system: &System, to: Mac, message: &Wireless, body_len: usize) {
+@@ -582,17 +530,6 @@ fn trace_tx(system: &System, to: Mac, message: &Wireless, body_len: usize) {
      }
      let uds = &system.services.uds;
      let target = if to == BROADCAST { "broadcast".to_owned() } else { mac_text(&to) };
@@ -515,7 +680,7 @@ index b2277d5..0fb5728 100644
      eprintln!(
          "[uds-trace] tx wireless={} to={} bytes={body_len} state={} node={} peers={} beacons={} network=0x{:08X}",
          trace_wireless_name(message),
-@@ -750,12 +690,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -750,12 +687,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              buffer.set(&mut system.memory, 2, Descriptor::handles(1));
              buffer.set(&mut system.memory, 3, handle);
          }
@@ -537,7 +702,7 @@ index b2277d5..0fb5728 100644
                      uds.status.status,
                      uds.status.node_id,
                      uds.peers.len(),
-@@ -763,14 +709,34 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -763,14 +706,34 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
                      uds.beacons.len()
                  );
              }
@@ -578,7 +743,7 @@ index b2277d5..0fb5728 100644
          // CreateNetwork2(passphrase size, network, passphrase)
          0x001D => {
              let pointer = word(system, 3);
-@@ -780,8 +746,6 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -780,8 +743,6 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let passphrase = read(system, pointer, size);
              let code = host(system, network, passphrase);
              reply_result(system, buffer, command, code);
@@ -587,7 +752,7 @@ index b2277d5..0fb5728 100644
          }
          // DestroyNetwork
          0x0008 => {
-@@ -826,39 +790,41 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -826,39 +787,41 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          // EjectClient(node)
          0x0005 => {
              let node_id = word(system, 1) as u16;
@@ -649,7 +814,7 @@ index b2277d5..0fb5728 100644
              reply_result(system, buffer, command, 0);
          }
          // GetConnectionStatus, the changes it reports get told only once
-@@ -868,20 +834,20 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -868,20 +831,20 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              system.services.uds.azahar.status.changed = 0;
              buffer.reply(&mut system.memory, command, &status.words());
          }
@@ -680,7 +845,7 @@ index b2277d5..0fb5728 100644
                      trace_node_info("node info", &node);
                      let words: Vec<u32> = node.chunks(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect();
                      buffer.reply(&mut system.memory, command, &words);
-@@ -894,6 +860,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -894,6 +857,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let size = word(system, 1);
              let mac: Vec<u8> = [4, 5].iter().flat_map(|&i| word(system, i).to_le_bytes()).take(6).collect();
              let pointer = word(system, 20);
@@ -693,7 +858,7 @@ index b2277d5..0fb5728 100644
              scan(system, pointer, size, mac.try_into().unwrap());
              reply_result(system, buffer, command, 0);
              // the radio listens a while b4 it answers
-@@ -911,46 +883,39 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -911,46 +880,39 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let data = read(system, pointer, size);
              let uds = &mut system.services.uds;
              if uds.network.len() == NETWORK_SIZE {
@@ -745,9 +910,6 @@ index b2277d5..0fb5728 100644
 -                        drop(uds);
 -                        if let Some(beacon) = beacon {
 -                            send_air(system, beacon);
--                        }
--                        for mac in guest_macs {
--                            send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
 +                    for mac in guest_macs {
 +                        send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
 +                    }
@@ -755,6 +917,9 @@ index b2277d5..0fb5728 100644
 +                        if beacon_len > 0 {
 +                            eprintln!("[uds-trace] host network ready appdata_len={size} beacon_len={beacon_len}");
                          }
+-                        for mac in guest_macs {
+-                            send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], mac, channel));
+-                        }
 -                        if trace_enabled() {
 -                            if beacon_len > 0 {
 -                                eprintln!("[uds-trace] host network ready appdata_len={size} beacon_len={beacon_len}");
@@ -771,7 +936,7 @@ index b2277d5..0fb5728 100644
                          }
                      }
                  }
-@@ -1008,11 +973,22 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1008,11 +970,22 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          // Unbind(bind id)
          0x0013 => {
              let id = word(system, 1);
@@ -795,7 +960,7 @@ index b2277d5..0fb5728 100644
          }
          // PullPacket(bind id, buffer words, buffer size)
          0x0014 => {
-@@ -1076,7 +1052,9 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1076,7 +1049,9 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          // GetChannel
          0x001A => {
              let uds = &system.services.uds;
@@ -806,7 +971,7 @@ index b2277d5..0fb5728 100644
              buffer.reply(&mut system.memory, command, &[channel as u32]);
          }
          // ConnectNetwork2(type, passphrase size, network, passphrase), returns once the host answers
-@@ -1090,7 +1068,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1090,7 +1065,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let network = read(system, network_pointer, NETWORK_SIZE);
              let pointer = word(system, 6);
              let passphrase = read(system, pointer, size);
@@ -815,7 +980,7 @@ index b2277d5..0fb5728 100644
          }
          // DecryptBeaconData/GetNodeInformationList(network, tag 0, tag 1), the nodes a beacon lists
          0x000E | 0x001F => {
-@@ -1116,8 +1094,11 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1116,8 +1091,11 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          0x0006 | 0x0015 | 0x0016 | 0x0018 | 0x0019 | 0x001C | 0x0020 | 0x0021 | 0x0022 => {
              reply_result(system, buffer, command, 0);
          }
@@ -829,7 +994,7 @@ index b2277d5..0fb5728 100644
      }
      true
  }
-@@ -1162,7 +1143,7 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
+@@ -1162,7 +1140,7 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
      node.resize(NODE_SIZE, 0);
      node[0x20..0x22].copy_from_slice(&peer.node_id.to_le_bytes());
      // 0064/0062b: normalize node2 friend high node-id bits to 2 on every GetNodeInfo path
@@ -838,7 +1003,7 @@ index b2277d5..0fb5728 100644
      if peer.node_id == 2 && node.len() >= 8 {
          let low = u64::from_le_bytes(node[0..8].try_into().unwrap()) & 0xFFFF_FFFF;
          node[0..8].copy_from_slice(&((2u64 << 40) | low).to_le_bytes());
-@@ -1170,6 +1151,19 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
+@@ -1170,6 +1148,19 @@ fn node_bytes(peer: &Peer) -> Vec<u8> {
      node
  }
  
@@ -858,7 +1023,7 @@ index b2277d5..0fb5728 100644
  fn signal_status(system: &mut System) {
      system.services.uds.status_events = system.services.uds.status_events.wrapping_add(1);
      if trace_enabled() {
-@@ -1337,7 +1331,7 @@ fn finish_azahar_join(system: &mut System) {
+@@ -1337,7 +1328,7 @@ fn finish_azahar_join(system: &mut System) {
      let Some(joining) = uds.joining.take() else { return };
      let node_id = uds.status.node_id;
      let tls = system.kernel.thread(joining.thread).tls;
@@ -867,7 +1032,7 @@ index b2277d5..0fb5728 100644
      system.kernel.signal_event(joining.event);
      system.kernel.objects.release(joining.event);
      log::info!("uds: Azahar joined as node {node_id}");
-@@ -1509,15 +1503,7 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+@@ -1509,15 +1500,7 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
      if packet.kind == AzPacketType::Data && packet.data.len() >= 8 {
          let ether_type = u16::from_be_bytes([packet.data[6], packet.data[7]]);
          if ether_type == 0x876D {
@@ -884,7 +1049,7 @@ index b2277d5..0fb5728 100644
                  let network_id = system.services.uds.network_id();
                  deliver_data_frame(system, from, network_id, packet.channel, header.source, header.destination, packet.data.clone());
              } else if trace_enabled() {
-@@ -1574,53 +1560,13 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+@@ -1574,53 +1557,13 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
      uds.association_id = 0;
      uds.node_map_generation = 0;
      uds.network_ready = false;
@@ -938,7 +1103,7 @@ index b2277d5..0fb5728 100644
  /// puts a network up, the console is its host and first node
  fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
      let Some(mac) = system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()) else {
-@@ -1628,10 +1574,6 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+@@ -1628,10 +1571,6 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
      };
      sync_shared_page_mac(system);
      let max = network[0x1D].clamp(2, MAX_NODES as u8);
@@ -949,7 +1114,20 @@ index b2277d5..0fb5728 100644
      network[0..6].copy_from_slice(&mac);
      if network[6] == 0 {
          network[6] = DEFAULT_CHANNEL;
-@@ -1656,20 +1598,12 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+@@ -1642,11 +1581,11 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     network[0x1D] = max;
+     network[0x3F] = network[0x3F].min(APPLICATION_DATA as u8);
+     let tick = system.cpu.cycles;
++    let passphrase_len = passphrase.len();
+     let uds = &mut system.services.uds;
+     let me = Peer { node_id: HOST_NODE, mac, node: uds.node.clone() };
+     uds.peers = vec![me];
+     uds.network = network;
+-    uds.passphrase = passphrase;
+     uds.host = Some(mac);
+     uds.status = Status { status: HOST, reason: ESTABLISHED, node_id: HOST_NODE, max, ..Status::default() };
+     let peers = uds.peers.clone();
+@@ -1656,20 +1595,12 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
      uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
      uds.link_phase = LinkPhase::Hosting;
      uds.next_beacon = Some(tick);
@@ -972,7 +1150,16 @@ index b2277d5..0fb5728 100644
      let network_id = uds.network_id();
      let az_network = AzNetworkInfo::from_raw(&uds.network);
      let az_packets = uds.azahar.begin_hosting(az_network);
-@@ -1723,7 +1657,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+@@ -1700,7 +1631,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+             uds.network_id(),
+             uds.network.get(6).copied().unwrap_or(0),
+             max,
+-            uds.passphrase.len(),
++            passphrase_len,
+             uds.peers.len()
+         );
+         trace_host_info(&uds.network);
+@@ -1723,7 +1654,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
  }
  
  /// asks the host of a network to let the console in, the title waits till it answers or JOIN_NANOS go by
@@ -981,7 +1168,7 @@ index b2277d5..0fb5728 100644
      let host: Mac = network[0..6].try_into().unwrap();
      let network_id = u32::from_be_bytes(network[0x18..0x1C].try_into().unwrap());
      if trace_enabled() {
-@@ -1734,7 +1668,7 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+@@ -1734,7 +1665,7 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
          );
      }
      // what the title finds if the host never answers
@@ -990,7 +1177,7 @@ index b2277d5..0fb5728 100644
      let Some(thread) = system.kernel.current_thread else { return };
      if system.room.as_ref().is_none_or(|room| !room.open()) {
          return;
-@@ -1758,7 +1692,7 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+@@ -1758,7 +1689,7 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
      uds.host = Some(host);
      uds.status.status = CONNECTING;
      uds.link_phase = LinkPhase::Authenticating;
@@ -999,7 +1186,7 @@ index b2277d5..0fb5728 100644
      uds.guest_network_pointer = network_pointer;
      uds.guest_held_176.clear();
      uds.guest_held_join.clear();
-@@ -1771,10 +1705,6 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+@@ -1771,11 +1702,6 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
      uds.guest_join_flush_at = 0;
      uds.guest_flush_join_now = false;
      uds.guest_52_forwarded = 0;
@@ -1007,10 +1194,11 @@ index b2277d5..0fb5728 100644
 -    uds.last_guest_112.clear();
 -    uds.fast_keepalive_sent = false;
 -    uds.fast_112_sent = false;
-     uds.passphrase = passphrase;
+-    uds.passphrase = passphrase;
      let az_network = AzNetworkInfo::from_raw(&network);
      let conn_type = if spectator { AzConnectionType::Spectator } else { AzConnectionType::Client };
-@@ -1821,16 +1751,15 @@ fn end(system: &mut System, status: u32, reason: u32) {
+     let mut az_packets = uds.azahar.connect(az_network, conn_type, host);
+@@ -1821,16 +1747,14 @@ fn end(system: &mut System, status: u32, reason: u32) {
          system.kernel.signal_event(joining.event);
          system.kernel.objects.release(joining.event);
      }
@@ -1020,7 +1208,7 @@ index b2277d5..0fb5728 100644
      uds.peers.clear();
      uds.host = None;
      uds.next_beacon = None;
-     uds.passphrase.clear();
+-    uds.passphrase.clear();
      uds.node_map.clear();
 -    uds.defer_host_ready = false;
      uds.network_ready = false;
@@ -1029,7 +1217,7 @@ index b2277d5..0fb5728 100644
      uds.guest_network_pointer = 0;
      uds.guest_held_176.clear();
      uds.guest_held_join.clear();
-@@ -1845,9 +1774,6 @@ fn end(system: &mut System, status: u32, reason: u32) {
+@@ -1845,9 +1769,6 @@ fn end(system: &mut System, status: u32, reason: u32) {
      uds.guest_52_forwarded = 0;
      uds.azahar.end();
      uds.link_phase = LinkPhase::Disconnected;
@@ -1039,7 +1227,7 @@ index b2277d5..0fb5728 100644
      let node_id = uds.status.node_id;
      uds.status = Status { status, reason, node_id, ..Status::default() };
      if was != status {
-@@ -1855,6 +1781,27 @@ fn end(system: &mut System, status: u32, reason: u32) {
+@@ -1855,6 +1776,27 @@ fn end(system: &mut System, status: u32, reason: u32) {
      }
  }
  
@@ -1067,7 +1255,7 @@ index b2277d5..0fb5728 100644
  /// a node leaves the network the console hosts
  fn drop_peer(system: &mut System, mac: Mac) {
      let uds = &mut system.services.uds;
-@@ -1960,7 +1907,6 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+@@ -1948,7 +1890,6 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
                  }
              }
              uds.guest_52_forwarded = 1;
@@ -1075,7 +1263,7 @@ index b2277d5..0fb5728 100644
          } else {
              uds.guest_52_forwarded = uds.guest_52_forwarded.saturating_add(1);
              let accelerate = uds.guest_real_c2_seen && !uds.guest_held_join.is_empty() && uds.guest_join_flush_at != 0;
-@@ -2001,12 +1947,6 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+@@ -1989,12 +1930,6 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
          }
      }
      let uds = &mut system.services.uds;
@@ -1088,7 +1276,7 @@ index b2277d5..0fb5728 100644
      let sequence = uds.secure_sequence;
      uds.secure_sequence = uds.secure_sequence.wrapping_add(1);
      let header = SecureDataHeader { source, destination, channel, sequence, management: false };
-@@ -2162,18 +2102,6 @@ pub fn tick(system: &mut System) {
+@@ -2150,18 +2085,6 @@ pub fn tick(system: &mut System) {
                      }
                  }
              }
@@ -1107,7 +1295,7 @@ index b2277d5..0fb5728 100644
              Ok(_) => {}
              Err(error) => log::warn!("uds: {} sent something unreadable, {error}", mac_text(&from)),
          }
-@@ -2271,70 +2199,6 @@ pub fn tick(system: &mut System) {
+@@ -2259,70 +2182,6 @@ pub fn tick(system: &mut System) {
      system.services.uds.pending_air.retain(|(_, _, at)| now.saturating_sub(*at) <= wait);
  }
  
@@ -1178,7 +1366,7 @@ index b2277d5..0fb5728 100644
  /// keeps host data that arrived before this guest was ready; replayed after CLIENT/Bind
  fn queue_pending_data(system: &mut System, from: Mac, network_id: u32, channel: u8, node: u16, to: u16, payload: Vec<u8>) {
      let now = system.cpu.cycles;
-@@ -2369,79 +2233,6 @@ fn flush_pending_data(system: &mut System) {
+@@ -2357,79 +2216,6 @@ fn flush_pending_data(system: &mut System) {
      }
  }
  
@@ -1258,7 +1446,7 @@ index b2277d5..0fb5728 100644
  fn deliver_data_frame(system: &mut System, from: Mac, network_id: u32, channel: u8, node: u16, to: u16, mut payload: Vec<u8>) {
          let now = system.cpu.cycles;
          if trace_enabled() {
-@@ -2691,119 +2482,6 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+@@ -2679,119 +2465,6 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
              }
              return;
          }
@@ -1378,7 +1566,7 @@ index b2277d5..0fb5728 100644
          Wireless::Peers(peers) => {
              let uds = &mut system.services.uds;
              if !matches!(status, CLIENT | SPECTATOR) || uds.host != Some(from) {
-@@ -2840,7 +2518,6 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+@@ -2828,7 +2501,6 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
                  _ => {}
              }
          }
@@ -1386,7 +1574,7 @@ index b2277d5..0fb5728 100644
          // the dlp service's, see tick
          _ => {}
      }
-@@ -3057,7 +2734,6 @@ mod tests {
+@@ -3045,7 +2717,6 @@ mod tests {
          let passphrase = Descriptor::static_buffer(8, 0);
          assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
          host_set_appdata(&mut host, &host_buffer, 0x5A);
@@ -1394,7 +1582,7 @@ index b2277d5..0fb5728 100644
          assert_eq!(host.services.uds.status_events, 1, "0078 (P1a): one Begin host-ready status event");
  
          // fresh guest clicks the current hall after BeginHosting
-@@ -3066,13 +2742,11 @@ mod tests {
+@@ -3054,13 +2725,11 @@ mod tests {
          client.memory.write_bytes(0x0800_0200, b"password");
          request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
          settle(&mut [&mut host, &mut client]);
@@ -1408,7 +1596,7 @@ index b2277d5..0fb5728 100644
      }
  
      /// 0035: an Authentication that arrived while B was creating is queued and replayed at BeginHosting
-@@ -3102,7 +2776,6 @@ mod tests {
+@@ -3090,7 +2759,6 @@ mod tests {
          assert_eq!(host.services.uds.status.status, HOST);
          assert_eq!(client.services.uds.status.status, CLIENT, "early Auth replayed and guest connected");
          assert_eq!(host.services.uds.status.total, 2);
@@ -1416,7 +1604,7 @@ index b2277d5..0fb5728 100644
          assert_eq!(host.services.uds.pending_air.len(), 0);
      }
  
-@@ -3383,7 +3056,6 @@ mod tests {
+@@ -3371,7 +3039,6 @@ mod tests {
          let passphrase = Descriptor::static_buffer(8, 0);
          assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
          assert_eq!(host.services.uds.status.status, HOST);
@@ -1424,7 +1612,7 @@ index b2277d5..0fb5728 100644
          assert_eq!(host.services.uds.status_events, 1, "P1a: exactly one Begin host-ready event");
          assert_eq!(host.services.uds.status.total, 1);
          assert_eq!(host.services.uds.status.bitmask, 0b0001);
-@@ -3439,7 +3111,6 @@ mod tests {
+@@ -3427,7 +3094,6 @@ mod tests {
          assert_eq!(host.services.uds.status.status, HOST, "host-alone stays Host");
          assert_eq!(host.services.uds.peers.len(), 1);
          assert_eq!(host.services.uds.status_events, events_before, "no spurious status events while alone");
@@ -1432,7 +1620,7 @@ index b2277d5..0fb5728 100644
          assert!(host.services.uds.joining.is_none());
          drop(second);
      }
-@@ -3653,34 +3324,6 @@ mod tests {
+@@ -3641,34 +3307,6 @@ mod tests {
          assert_eq!(request(&mut system, &buffer, &words), zakuro_common::result::errors::UDS_WIRELESS_OFF.0);
      }
  
@@ -1467,7 +1655,7 @@ index b2277d5..0fb5728 100644
      #[test]
      fn node_bytes_normalizes_node2_friend_high_bits() {
          let mut raw = vec![0u8; 0x28];
-@@ -3990,4 +3633,307 @@ mod tests {
+@@ -3978,4 +3616,307 @@ mod tests {
          client.memory.read_bytes(0x0800_0208, &mut adjacent);
          assert!(adjacent.iter().all(|&byte| byte == 0), "no 264-byte overwrite past the passphrase");
      }
@@ -1776,10 +1964,10 @@ index b2277d5..0fb5728 100644
 +
  }
 diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
-index cdac4c8..c4412e5 100644
+index 1228d2d..7fd439e 100644
 --- a/crates/zakuro-core/src/services/uds_azahar/session.rs
 +++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
-@@ -144,15 +144,6 @@ impl Session {
+@@ -138,15 +138,6 @@ impl Session {
          WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
      }
  

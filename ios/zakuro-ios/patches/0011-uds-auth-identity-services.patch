@@ -1,0 +1,894 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index b883996..f08cb3d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4697,6 +4697,7 @@ dependencies = [
+  "recomp-abi",
+  "serde",
+  "sha1",
++ "sha2",
+  "symphonia-codec-aac",
+  "symphonia-core",
+  "thiserror 2.0.20",
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+index ba4ea11..782942b 100644
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -34,7 +34,7 @@ fn invalid_handle(system: &mut System, handle: u32, what: &str) -> u32 {
+ /// ones that map memory, start or end threads or the process,
+ /// reach services (they load code) or aren't implemented stop the code and the step runs them
+ pub fn in_place(number: u32) -> bool {
+-    matches!(number, 0x02 | 0x0A..=0x0C | 0x11 | 0x13..=0x1D | 0x21..=0x25 | 0x27 | 0x28 | 0x2A | 0x2B | 0x35 | 0x37..=0x3A | 0x3D | 0x54..=0x56)
++    matches!(number, 0x02 | 0x0A..=0x0C | 0x11 | 0x13..=0x1D | 0x21..=0x25 | 0x27 | 0x28 | 0x29 | 0x2A | 0x2B | 0x35 | 0x37..=0x3A | 0x3D | 0x54..=0x56)
+ }
+ 
+ /// runs one supervisor call
+@@ -85,6 +85,7 @@ pub fn dispatch(system: &mut System, number: u32) {
+         0x25 => wait_synchronization_n(system),
+         0x27 => duplicate_handle(system),
+         0x28 => get_system_tick(system),
++        0x29 => get_handle_info(system),
+         0x2A => get_system_info(system),
+         0x2B => get_process_info(system),
+         0x2D => connect_to_port(system),
+@@ -1011,6 +1012,33 @@ fn get_system_info(system: &mut System) {
+     system.cpu.regs[2] = (value >> 32) as u32;
+ }
+ 
++/// svcGetHandleInfo, r0 = out pointer, r1 = handle, r2 = type
++fn get_handle_info(system: &mut System) {
++    let out = system.cpu.regs[0];
++    let handle = system.cpu.regs[1];
++    let kind = system.cpu.regs[2];
++    let Some(object) = system.kernel.resolve(handle) else {
++        system.cpu.regs[0] = errors::INVALID_HANDLE.0;
++        return;
++    };
++    let value: i64 = match kind {
++        // KPROCESS_ELAPSED_TICKS: our process has existed since boot
++        0 => 0,
++        // REFERENCE_COUNT
++        1 => system.kernel.objects.refcount(object) as i64,
++        // STUBBED_1 / STUBBED_2
++        2 | 0x32107 => 0,
++        _ => {
++            system.cpu.regs[0] = errors::INVALID_ENUM_VALUE.0;
++            return;
++        }
++    };
++    if out != 0 {
++        system.memory.write_bytes(out, &value.to_le_bytes());
++    }
++    system.cpu.regs[0] = 0;
++}
++
+ /// svcGetProcessInfo, r1 = process handle, r2 = type
+ fn get_process_info(system: &mut System) {
+     let kind = system.cpu.regs[2];
+@@ -1199,6 +1227,32 @@ mod tests {
+         assert_eq!(system.memory.mapping_at(HEAP_VADDR + 0x2000).unwrap().paddr, heap + 0x2000);
+     }
+ 
++    /// svcGetHandleInfo(0x29) reports process/refcount info and rejects bad inputs
++    #[test]
++    fn get_handle_info_covers_process_and_errors() {
++        let mut system = System::new(crate::Config::default());
++        system.cpu.regs[0] = 0; // out pointer zero -> skip write
++        system.cpu.regs[1] = CURRENT_PROCESS;
++        system.cpu.regs[2] = 0;
++        dispatch(&mut system, 0x29);
++        assert_eq!(system.cpu.regs[0], 0, "type 0 succeeds");
++        system.cpu.regs[0] = 0;
++        system.cpu.regs[1] = CURRENT_PROCESS;
++        system.cpu.regs[2] = 1;
++        dispatch(&mut system, 0x29);
++        assert_eq!(system.cpu.regs[0], 0, "type 1 succeeds");
++        system.cpu.regs[0] = 0;
++        system.cpu.regs[1] = CURRENT_PROCESS;
++        system.cpu.regs[2] = 0x77;
++        dispatch(&mut system, 0x29);
++        assert_eq!(system.cpu.regs[0], errors::INVALID_ENUM_VALUE.0, "bad type rejected");
++        system.cpu.regs[0] = 0;
++        system.cpu.regs[1] = 0xDEAD_BEEF;
++        system.cpu.regs[2] = 0;
++        dispatch(&mut system, 0x29);
++        assert_eq!(system.cpu.regs[0], errors::INVALID_HANDLE.0, "bad handle rejected");
++    }
++
+     /// a title whose code is in the system region can still ask for linear DMA
+     /// memory bigger than that region (0x3063000 is one observed request); it
+     /// comes from the application region, where the console's linear heap is
+diff --git a/crates/zakuro-core/src/services/cfg.rs b/crates/zakuro-core/src/services/cfg.rs
+index bbc016d..e31966d 100644
+--- a/crates/zakuro-core/src/services/cfg.rs
++++ b/crates/zakuro-core/src/services/cfg.rs
+@@ -96,13 +96,31 @@ fn country(system: &System) -> u8 {
+     }
+ }
+ 
++/// the console's local-wireless number: the ap's configured value, or, for the
++/// default placeholder shared by cloned profiles, a per-room-MAC derived id
++pub(crate) fn local_console_id(system: &System) -> u64 {
++    const DEFAULT_CONSOLE_ID: u64 = 0x5A4B_0000_0000_0001;
++    if system.config.console_id != DEFAULT_CONSOLE_ID {
++        return system.config.console_id;
++    }
++    let mac = system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()).unwrap_or(system.config.mac);
++    let mut seed = [0u8; 8];
++    seed[..6].copy_from_slice(&mac);
++    u64::from_le_bytes(seed) | 1
++}
++
+ /// writes one config block into guest memory
+ fn write_config_block(system: &mut System, block_id: u32, out: u32, size: u32) {
+     let mut data = vec![0u8; size as usize];
+     match block_id {
+-        // the console's own number, local wireless tells consoles apart by it
++        // the console's own number, local wireless tells consoles apart by it;
++        // cloned profiles share the placeholder id, so derive a per-MAC one
+         0x0009_0000 => {
+-            let id = system.config.console_id.to_le_bytes();
++            let id = local_console_id(system);
++            if std::env::var_os("ZK_UDS_TRACE").is_some() {
++                eprintln!("[uds-trace] cfg console id=0x{id:016X} room_mac={}", system.room.as_ref().filter(|room| room.open()).map_or("none".to_owned(), |room| room.mac().iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(":")));
++            }
++            let id = id.to_le_bytes();
+             let length = data.len().min(id.len());
+             data[..length].copy_from_slice(&id[..length]);
+         }
+@@ -177,6 +195,32 @@ mod tests {
+         assert_eq!(region_for_product_code(""), REGION_USA);
+     }
+ 
++    /// default placeholder console ids are separated per room MAC
++    #[test]
++    fn local_console_id_is_unique_per_room_mac() {
++        let mut config = crate::Config::default();
++        config.console_id = 0x5A4B_0000_0000_0001;
++        let (first, second) = crate::room::Link::pair();
++        let mut a = System::new(config.clone());
++        let mut b = System::new(config);
++        let mac_a = first.mac();
++        let mac_b = second.mac();
++        a.room = Some(first);
++        b.room = Some(second);
++        let id_a = local_console_id(&a);
++        let id_b = local_console_id(&b);
++        assert_ne!(id_a, id_b);
++        let mut seed = [0u8; 8];
++        seed[..6].copy_from_slice(&mac_a);
++        assert_eq!(id_a, u64::from_le_bytes(seed) | 1);
++        seed[..6].copy_from_slice(&mac_b);
++        assert_eq!(id_b, u64::from_le_bytes(seed) | 1);
++
++        let mut custom = crate::Config::default();
++        custom.console_id = 0x1122_3344_5566_7789;
++        assert_eq!(local_console_id(&System::new(custom)), 0x1122_3344_5566_7789);
++    }
++
+     /// the birthday and country cfg hands the titles come from the app's
+     /// settings, w/ the region's country when the app picked none
+     #[test]
+diff --git a/crates/zakuro-core/src/services/mod.rs b/crates/zakuro-core/src/services/mod.rs
+index 6d1b00c..5d6d31c 100644
+--- a/crates/zakuro-core/src/services/mod.rs
++++ b/crates/zakuro-core/src/services/mod.rs
+@@ -28,8 +28,10 @@ pub mod shared_font;
+ pub mod host_archive;
+ pub mod srv;
+ pub mod system_archives;
++mod soc;
+ pub mod uds;
+ mod uds_beacon_crypto;
++mod uds_eapol;
+ mod uds_ccmp;
+ pub mod y2r;
+ 
+@@ -124,6 +126,7 @@ pub fn handle_request(system: &mut System, target: Target) {
+         "cam:u" | "cam:s" => cam::handle(system, &buffer, header),
+         "mic:u" => mic::handle(system, &buffer, header),
+         "nwm::UDS" => uds::handle(system, &buffer, header),
++        "nwm::SOC" => soc::handle(system, &buffer, header),
+         "dlp:SRVR" => dlp::handle(system, &buffer, header),
+         _ => misc::handle(system, &buffer, header, &name),
+     };
+@@ -143,6 +146,7 @@ fn is_network_service(name: &str) -> bool {
+         name,
+         "frd:u" | "frd:a"
+             | "nwm::UDS"
++            | "nwm::SOC"
+             | "dlp:SRVR"
+             | "http:C"
+             | "ssl:C"
+diff --git a/crates/zakuro-core/src/services/soc.rs b/crates/zakuro-core/src/services/soc.rs
+new file mode 100644
+index 0000000..8585d68
+--- /dev/null
++++ b/crates/zakuro-core/src/services/soc.rs
+@@ -0,0 +1,44 @@
++//! nwm::SOC, the local-wireless MAC query (GetMACAddress)
++
++use crate::kernel::ipc::{CommandBuffer, Header};
++use crate::System;
++
++/// the MAC local wireless uses: the open room's MAC, else the configured console MAC
++pub(crate) fn local_mac(system: &System) -> [u8; 6] {
++    system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()).unwrap_or(system.config.mac)
++}
++
++pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
++    match header.command_id() {
++        // GetMACAddress(size): result + static buffer of size bytes carrying the MAC first
++        0x0008 => {
++            let size = buffer.get(&mut system.memory, 1) as usize;
++            let mac = local_mac(system);
++            let mut data = vec![0u8; size];
++            let copied = size.min(mac.len());
++            data[..copied].copy_from_slice(&mac[..copied]);
++            crate::services::uds::reply_static(system, buffer, 0x0008, &[], &data, size);
++            true
++        }
++        _ => false,
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn local_mac_follows_room_and_config() {
++        let system = System::new(crate::Config::default());
++        let configured = system.config.mac;
++        assert_eq!(local_mac(&system), configured);
++
++        let (first, second) = crate::room::Link::pair();
++        let mut system = System::new(crate::Config::default());
++        let mac = first.mac();
++        system.room = Some(first);
++        assert_eq!(local_mac(&system), mac);
++        drop(second);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index a7d3072..4883163 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -77,6 +77,12 @@ pub(crate) enum Wireless {
+     Refused,
+     /// who's in the network now, whenever that changes
+     Peers(Vec<Peer>),
++    /// EAPoL Start association request carrying the title's NodeInfo
++    EapolStart { frame: Vec<u8> },
++    /// EAPoL Logoff from the host with the assigned node id and current nodes
++    EapolLogoff { frame: Vec<u8> },
++    /// explicit NodeMap update (node bitmask + list)
++    NodeMap { bitmask: u16, peers: Vec<Peer> },
+     /// a client leaves, or the host ends the network or kicks a client
+     Leave,
+     /// data for a node of a network, or for all of them
+@@ -252,32 +258,37 @@ impl NodeMap {
+     }
+ }
+ 
+-/// the internal HLE-to-HLE secure data envelope; game payload stays byte-identical
++/// the internal HLE-to-HLE secure data envelope; game payload stays byte-identical.
++/// LLC is 8 bytes (SNAP + EtherType SecureData 0x876D); SecureDataHeader is 14 bytes,
++/// matching the NWM layout; CCMP (L=2, M=8) authenticates LLC+header.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ struct SecureDataHeader {
+     source: u16,
+     destination: u16,
+     channel: u8,
+-    flags: u8,
+     sequence: u16,
+     management: bool,
+ }
+ 
+-const LLC_HEADER: [u8; 4] = [0xAA, 0xAA, 0x03, 0x00];
+-const SECURE_HEADER_SIZE: usize = 12;
++const LLC_HEADER: [u8; 8] = [0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00, 0x87, 0x6D];
++const SECURE_HEADER_SIZE: usize = 14;
+ const SECURE_MIC_SIZE: usize = 8;
+ const SECURE_OVERHEAD: usize = LLC_HEADER.len() + SECURE_HEADER_SIZE + SECURE_MIC_SIZE;
+ const SECURE_KEY: [u8; 16] = *b"3ds2apple-uds-v1";
+ 
+ impl SecureDataHeader {
+-    fn encode(&self) -> [u8; SECURE_HEADER_SIZE] {
++    fn encode(&self, payload_len: usize) -> [u8; SECURE_HEADER_SIZE] {
+         let mut out = [0u8; SECURE_HEADER_SIZE];
+-        out[0..2].copy_from_slice(&self.source.to_le_bytes());
+-        out[2..4].copy_from_slice(&self.destination.to_le_bytes());
+-        out[4] = self.channel;
+-        out[5] = self.flags;
+-        out[6..8].copy_from_slice(&self.sequence.to_le_bytes());
+-        out[8] = self.management as u8;
++        let protocol_size = (payload_len + SECURE_HEADER_SIZE) as u16;
++        let securedata_size = protocol_size.wrapping_sub(4);
++        out[0..2].copy_from_slice(&protocol_size.to_be_bytes());
++        out[2..4].copy_from_slice(&[0, 0]);
++        out[4..6].copy_from_slice(&securedata_size.to_be_bytes());
++        out[6] = self.management as u8;
++        out[7] = self.channel;
++        out[8..10].copy_from_slice(&self.sequence.to_be_bytes());
++        out[10..12].copy_from_slice(&self.destination.to_be_bytes());
++        out[12..14].copy_from_slice(&self.source.to_be_bytes());
+         out
+     }
+ 
+@@ -285,15 +296,30 @@ impl SecureDataHeader {
+         if bytes.len() != SECURE_HEADER_SIZE {
+             return None;
+         }
++        let protocol_size = u16::from_be_bytes([bytes[0], bytes[1]]);
++        let securedata_size = u16::from_be_bytes([bytes[4], bytes[5]]);
++        if protocol_size < SECURE_HEADER_SIZE as u16 || securedata_size != protocol_size - 4 {
++            return None;
++        }
+         Some(Self {
+-            source: u16::from_le_bytes([bytes[0], bytes[1]]),
+-            destination: u16::from_le_bytes([bytes[2], bytes[3]]),
+-            channel: bytes[4],
+-            flags: bytes[5],
+-            sequence: u16::from_le_bytes([bytes[6], bytes[7]]),
+-            management: bytes[8] != 0,
++            management: bytes[6] != 0,
++            channel: bytes[7],
++            sequence: u16::from_be_bytes([bytes[8], bytes[9]]),
++            destination: u16::from_be_bytes([bytes[10], bytes[11]]),
++            source: u16::from_be_bytes([bytes[12], bytes[13]]),
+         })
+     }
++
++    fn payload_len(&self, bytes: &[u8]) -> Option<usize> {
++        if bytes.len() != SECURE_HEADER_SIZE {
++            return None;
++        }
++        let protocol_size = u16::from_be_bytes([bytes[0], bytes[1]]) as usize;
++        if protocol_size < SECURE_HEADER_SIZE {
++            return None;
++        }
++        Some(protocol_size - SECURE_HEADER_SIZE)
++    }
+ }
+ 
+ fn secure_nonce(header: &SecureDataHeader) -> [u8; 13] {
+@@ -301,26 +327,25 @@ fn secure_nonce(header: &SecureDataHeader) -> [u8; 13] {
+     nonce[1..3].copy_from_slice(&header.source.to_le_bytes());
+     nonce[3..5].copy_from_slice(&header.destination.to_le_bytes());
+     nonce[5] = header.channel;
+-    nonce[6] = header.flags;
++    nonce[6] = header.management as u8;
+     nonce[7..9].copy_from_slice(&header.sequence.to_le_bytes());
+-    nonce[9] = header.management as u8;
+     nonce
+ }
+ 
+-fn secure_aad(header: &SecureDataHeader) -> [u8; 16] {
+-    let mut aad = [0u8; 16];
+-    aad[..4].copy_from_slice(&LLC_HEADER);
+-    aad[4..].copy_from_slice(&header.encode());
++fn secure_aad(header: &SecureDataHeader, payload_len: usize) -> [u8; 22] {
++    let mut aad = [0u8; 22];
++    aad[..8].copy_from_slice(&LLC_HEADER);
++    aad[8..].copy_from_slice(&header.encode(payload_len));
+     aad
+ }
+ 
+ fn secure_encode(header: SecureDataHeader, payload: &[u8]) -> Vec<u8> {
+     let nonce = secure_nonce(&header);
+-    let aad = secure_aad(&header);
++    let aad = secure_aad(&header, payload.len());
+     let body = crate::services::uds_ccmp::encrypt(&SECURE_KEY, &nonce, &aad, payload);
+     let mut out = Vec::with_capacity(SECURE_OVERHEAD + payload.len());
+     out.extend_from_slice(&LLC_HEADER);
+-    out.extend_from_slice(&header.encode());
++    out.extend_from_slice(&header.encode(payload.len()));
+     out.extend_from_slice(&body);
+     out
+ }
+@@ -330,11 +355,19 @@ fn secure_decode(frame: &[u8]) -> Option<(SecureDataHeader, Vec<u8>)> {
+         return None;
+     }
+     let header_start = LLC_HEADER.len();
+-    let header = SecureDataHeader::decode(&frame[header_start..header_start + SECURE_HEADER_SIZE])?;
++    let header_bytes = &frame[header_start..header_start + SECURE_HEADER_SIZE];
++    let header = SecureDataHeader::decode(header_bytes)?;
++    let payload_len = header.payload_len(header_bytes)?;
++    if frame.len() != LLC_HEADER.len() + SECURE_HEADER_SIZE + payload_len + SECURE_MIC_SIZE {
++        return None;
++    }
+     let nonce = secure_nonce(&header);
+-    let aad = secure_aad(&header);
++    let aad = secure_aad(&header, payload_len);
+     let body = &frame[header_start + SECURE_HEADER_SIZE..];
+     let payload = crate::services::uds_ccmp::decrypt(&SECURE_KEY, &nonce, &aad, body)?;
++    if payload.len() != payload_len {
++        return None;
++    }
+     Some((header, payload))
+ }
+ 
+@@ -404,6 +437,10 @@ pub struct UdsState {
+     status_events: u64,
+     /// host data received before CLIENT or before a matching Bind
+     pending_data: VecDeque<PendingData>,
++    /// EAPoL association id assigned by the host
++    association_id: u16,
++    /// incremented on each NodeMap/association refresh
++    node_map_generation: u32,
+ }
+ 
+ impl UdsState {
+@@ -476,6 +513,9 @@ fn trace_wireless_name(message: &Wireless) -> &'static str {
+         Wireless::Welcome { .. } => "Welcome",
+         Wireless::Refused => "Refused",
+         Wireless::Peers(_) => "Peers",
++        Wireless::EapolStart { .. } => "EapolStart",
++        Wireless::EapolLogoff { .. } => "EapolLogoff",
++        Wireless::NodeMap { .. } => "NodeMap",
+         Wireless::Leave => "Leave",
+         Wireless::Data { .. } => "Data",
+         Wireless::DlpOffer(_) => "DlpOffer",
+@@ -615,6 +655,33 @@ fn trace_hex(bytes: &[u8]) -> String {
+     bytes.iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join("")
+ }
+ 
++fn trace_node_info(label: &str, node: &[u8]) {
++    if !trace_enabled() || node.len() < 0x22 {
++        return;
++    }
++    let friend = u64::from_le_bytes(node[0..8].try_into().unwrap());
++    let name: String = (0..10)
++        .map(|i| u16::from_le_bytes([node[8 + i * 2], node[9 + i * 2]]))
++        .filter(|&unit| unit != 0)
++        .filter_map(|unit| char::from_u32(unit as u32))
++        .collect();
++    let id = u16::from_le_bytes([node[0x20], node[0x21]]);
++    eprintln!("[uds-trace] {label} id={id} friend=0x{friend:016X} name={name}");
++}
++
++fn trace_node_list(nodes: &[u8]) {
++    if !trace_enabled() {
++        return;
++    }
++    let mut ids = Vec::new();
++    for chunk in nodes.chunks_exact(NODE_SIZE) {
++        let id = u16::from_le_bytes([chunk[0x20], chunk[0x21]]);
++        if id != 0 {
++            ids.push(id);
++        }
++    }
++    eprintln!("[uds-trace] decrypt node list count={} ids={ids:?}", ids.len());
++}
+ fn trace_payload(kind: &str, bytes: &[u8]) {
+     if !trace_enabled() {
+         return;
+@@ -754,6 +821,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let passphrase = read(system, pointer, size);
+             let code = host(system, network, passphrase);
+             reply_result(system, buffer, command, code);
++            if code == 0 {
++                // host-ready signal after BeginHosting returns, even with no guest yet;
++                // otherwise the title can treat a lone host as failed and Destroy in ~0.2s
++                let uds = &system.services.uds;
++                if trace_enabled() {
++                    eprintln!(
++                        "[uds-trace] host ready signal event={:?} state={} peers={} events={} node_map=0x{:04X}",
++                        uds.status_event, uds.status.status, uds.peers.len(), uds.status_events, uds.node_map.bitmask()
++                    );
++                }
++                signal_status(system);
++            }
+         }
+         // DestroyNetwork
+         0x0008 => {
+@@ -847,6 +926,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             match system.services.uds.peers.iter().find(|peer| peer.node_id == node_id) {
+                 Some(peer) => {
+                     let node = node_bytes(peer);
++                    trace_node_info("node info", &node);
+                     let words: Vec<u32> = node.chunks(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect();
+                     buffer.reply(&mut system.memory, command, &words);
+                 }
+@@ -890,6 +970,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+                 return true;
+             }
+             let data = uds.network[0x40..0x40 + size].to_vec();
++            trace_payload("appdata", &data);
+             let destination = reply_static(system, buffer, command, &[size as u32], &data, data.len());
+             log::debug!("uds: the application data went to 0x{destination:08X}");
+         }
+@@ -1027,6 +1108,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             let (descriptor, pointer) = (word(system, 5), word(system, 6));
+             let second = tag(system, descriptor, pointer);
+             let nodes = beacon_nodes(&network, &first, &second);
++            trace_node_list(&nodes);
+             reply_static(system, buffer, command, &[], &nodes, nodes.len());
+         }
+         // the rest take settings no console here needs, SetMaxSendDelay, Flush, SetProbeResponseParam,
+@@ -1049,7 +1131,7 @@ fn reply_result(system: &mut System, buffer: &CommandBuffer, command: u16, code:
+ }
+ 
+ /// replies w/ words and bytes in the title's first static buffer, as many as length, zeroes past them, returns where the bytes went
+-fn reply_static(system: &mut System, buffer: &CommandBuffer, command: u16, words: &[u32], bytes: &[u8], length: usize) -> u32 {
++pub(crate) fn reply_static(system: &mut System, buffer: &CommandBuffer, command: u16, words: &[u32], bytes: &[u8], length: usize) -> u32 {
+     let tls = system.kernel.current().map_or(0, |thread| thread.tls);
+     let (destination, capacity) = buffer.static_buffer(&mut system.memory, tls, 0);
+     let length = length.min(capacity as usize);
+@@ -1087,7 +1169,7 @@ fn signal_status(system: &mut System) {
+     if trace_enabled() {
+         let uds = &system.services.uds;
+         eprintln!(
+-            "[uds-trace] signal_status event={:?} state={} reason={} node={} peers={} total={} changed=0x{:04X} bitmask=0x{:04X} phase={:?} events={} node_map=0x{:04X} network=0x{:08X}",
++            "[uds-trace] signal_status event={:?} state={} reason={} node={} peers={} total={} changed=0x{:04X} bitmask=0x{:04X} phase={:?} events={} node_map=0x{:04X} assoc={} gen={} network=0x{:08X}",
+             uds.status_event,
+             uds.status.status,
+             uds.status.reason,
+@@ -1099,6 +1181,8 @@ fn signal_status(system: &mut System) {
+             uds.link_phase,
+             uds.status_events,
+             uds.node_map.bitmask(),
++            uds.association_id,
++            uds.node_map_generation,
+             uds.network_id()
+         );
+     }
+@@ -1143,6 +1227,7 @@ fn sync_shared_page_mac(system: &mut System) {
+ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     leave(system);
+     sync_shared_page_mac(system);
++    trace_node_info("initialize node", &node);
+     let event = match system.services.uds.status_event {
+         Some(event) => event,
+         None => {
+@@ -1163,6 +1248,8 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     uds.secure_sequence = 0;
+     uds.link_phase = LinkPhase::Disconnected;
+     uds.status_events = 0;
++    uds.association_id = 0;
++    uds.node_map_generation = 0;
+     event
+ }
+ 
+@@ -1193,6 +1280,8 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     let peers = uds.peers.clone();
+     uds.status.take_peers(&peers);
+     uds.node_map = NodeMap::from_peers(&peers);
++    uds.association_id = HOST_NODE;
++    uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
+     uds.link_phase = LinkPhase::Hosting;
+     uds.next_beacon = Some(tick);
+     if trace_enabled() {
+@@ -1249,7 +1338,9 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+         }
+     }
+     let node = system.services.uds.node.clone();
+-    send(system, host, &Wireless::Join { network_id, spectator, passphrase, node });
++    send(system, host, &Wireless::Join { network_id, spectator, passphrase, node: node.clone() });
++    let start = crate::services::uds_eapol::start_frame(0, if spectator { 2 } else { 1 }, &node);
++    send(system, host, &Wireless::EapolStart { frame: start });
+     let event = system.kernel.objects.insert(KObject::Event(crate::kernel::sync::Event::new(ResetType::OneShot, "UDS join")));
+     system.kernel.objects.add_ref(event);
+     let tick = system.cpu.cycles;
+@@ -1372,14 +1463,7 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+     let uds = &mut system.services.uds;
+     let sequence = uds.secure_sequence;
+     uds.secure_sequence = uds.secure_sequence.wrapping_add(1);
+-    let header = SecureDataHeader {
+-        source,
+-        destination,
+-        channel,
+-        flags,
+-        sequence,
+-        management: false,
+-    };
++    let header = SecureDataHeader { source, destination, channel, sequence, management: false };
+     let frame = secure_encode(header, &game_payload);
+     if trace_enabled() {
+         eprintln!(
+@@ -1604,8 +1688,19 @@ fn accept_join(system: &mut System, from: Mac, network_id: u32, spectator: bool,
+     }
+     log::info!("uds: {} joined as node {node_id}", mac_text(&from));
+     log::info!("uds: node map now 0x{:04X}", uds.node_map.bitmask());
+-    let welcome = Wireless::Welcome { node_id, network: uds.network.clone(), peers: uds.peers.clone() };
++    uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
++    let peers = uds.peers.clone();
++    let nodes: Vec<Vec<u8>> = peers.iter().map(node_bytes).collect();
++    let bitmask = uds.node_map.bitmask();
++    let (total, max) = (uds.status.total, uds.status.max);
++    let welcome = Wireless::Welcome { node_id, network: uds.network.clone(), peers: peers.clone() };
+     send(system, from, &welcome);
++    let logoff = crate::services::uds_eapol::logoff_frame(node_id, &from, &nodes, total, max);
++    send(system, from, &Wireless::EapolLogoff { frame: logoff });
++    let nodemap = Wireless::NodeMap { bitmask, peers: peers.clone() };
++    for peer in peers.iter().filter(|peer| peer.node_id != HOST_NODE) {
++        send(system, peer.mac, &nodemap);
++    }
+     tell_peers(system);
+     signal_status(system);
+ }
+@@ -1728,6 +1823,51 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+                 end(system, NOT_CONNECTED, ESTABLISHED);
+             }
+         }
++        Wireless::EapolStart { frame } => {
++            if system.services.uds.status.status == HOST && system.services.uds.peers.iter().any(|peer| peer.mac == from) {
++                if let Some((association_id, connection_type, _node)) = crate::services::uds_eapol::parse_start(&frame) {
++                    let uds = &system.services.uds;
++                    let assigned = uds.peers.iter().find(|peer| peer.mac == from).map_or(HOST_NODE, |peer| peer.node_id);
++                    let nodes: Vec<Vec<u8>> = uds.peers.iter().map(node_bytes).collect();
++                    let logoff = crate::services::uds_eapol::logoff_frame(assigned, &from, &nodes, uds.status.total, uds.status.max);
++                    if trace_enabled() {
++                        eprintln!("[uds-trace] eapol start from={} assoc={} type={} -> logoff", mac_text(&from), association_id, connection_type);
++                    }
++                    send(system, from, &Wireless::EapolLogoff { frame: logoff });
++                }
++            }
++        }
++        Wireless::EapolLogoff { frame } => {
++            let uds = &mut system.services.uds;
++            if uds.host == Some(from) && matches!(uds.status.status, CONNECTING | CLIENT | SPECTATOR) {
++                if let Some((assigned, client_mac, connected, max, nodes)) = crate::services::uds_eapol::parse_logoff(&frame) {
++                    uds.association_id = assigned;
++                    uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
++                    if trace_enabled() {
++                        eprintln!(
++                            "[uds-trace] eapol logoff assigned={assigned} client={} connected={connected} max={max} nodes={} gen={}",
++                            mac_text(&client_mac),
++                            nodes.len(),
++                            uds.node_map_generation
++                        );
++                    }
++                }
++            }
++        }
++        Wireless::NodeMap { bitmask, peers } => {
++            let uds = &mut system.services.uds;
++            if uds.host == Some(from) && matches!(uds.status.status, CLIENT | SPECTATOR) {
++                uds.peers = peers;
++                uds.node_map = NodeMap::from_peers(&uds.peers);
++                uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
++                let peers = uds.peers.clone();
++                uds.status.take_peers(&peers);
++                if trace_enabled() {
++                    eprintln!("[uds-trace] node map rx bitmask=0x{:04X} peers={} gen={}", bitmask, uds.peers.len(), uds.node_map_generation);
++                }
++                signal_status(system);
++            }
++        }
+         Wireless::Peers(peers) => {
+             let uds = &mut system.services.uds;
+             if !matches!(status, CLIENT | SPECTATOR) || uds.host != Some(from) {
+@@ -1825,12 +1965,11 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+             trace_payload("game rx", &game_payload);
+             if trace_enabled() {
+                 eprintln!(
+-                    "[uds-trace] secure rx src={} dst={} channel={} seq={} flags={} plain={} wire={}",
++                    "[uds-trace] secure rx src={} dst={} channel={} seq={} plain={} wire={}",
+                     secure_header.source,
+                     secure_header.destination,
+                     secure_header.channel,
+                     secure_header.sequence,
+-                    secure_header.flags,
+                     game_payload.len(),
+                     payload.len()
+                 );
+@@ -2147,14 +2286,7 @@ mod tests {
+     /// the independent secure envelope must round-trip and reject tampering
+     #[test]
+     fn secure_data_round_trip_and_mic() {
+-        let header = SecureDataHeader {
+-            source: 2,
+-            destination: 1,
+-            channel: 0xF3,
+-            flags: 1,
+-            sequence: 7,
+-            management: false,
+-        };
++        let header = SecureDataHeader { source: 2, destination: 1, channel: 0xF3, sequence: 7, management: false };
+         let payload = b"the guest application payload";
+         let frame = secure_encode(header, payload);
+         assert!(frame.len() > payload.len());
+@@ -2167,6 +2299,23 @@ mod tests {
+         assert!(secure_decode(&tampered).is_none(), "MIC must reject a modified frame");
+     }
+ 
++    /// LLC is SNAP+SecureData (0x876D) and SecureDataHeader carries sizes/seq/node ids BE
++    #[test]
++    fn secure_llc_and_header_layout_contract() {
++        let header = SecureDataHeader { source: 2, destination: 1, channel: 0xF3, sequence: 7, management: false };
++        let payload = b"abc";
++        let frame = secure_encode(header, payload);
++        assert_eq!(&frame[..8], &[0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00, 0x87, 0x6D]);
++        assert_eq!(u16::from_be_bytes([frame[8], frame[9]]), (3 + 14) as u16);
++        assert_eq!(u16::from_be_bytes([frame[12], frame[13]]), (3 + 14 - 4) as u16);
++        assert_eq!(frame[14], 0);
++        assert_eq!(frame[15], 0xF3);
++        assert_eq!(u16::from_be_bytes([frame[16], frame[17]]), 7);
++        assert_eq!(u16::from_be_bytes([frame[18], frame[19]]), 1);
++        assert_eq!(u16::from_be_bytes([frame[20], frame[21]]), 2);
++        assert_eq!(frame.len(), 8 + 14 + 3 + 8);
++    }
++
+     #[test]
+     fn node_map_tracks_bits_and_macs() {
+         let mut map = NodeMap::default();
+@@ -2337,6 +2486,9 @@ mod tests {
+         assert!(host.services.uds.status_events >= 2);
+         assert!(client.services.uds.status_events >= 2);
+         assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(host.services.uds.association_id, HOST_NODE);
++        assert_eq!(client.services.uds.association_id, 2);
++        assert!(client.services.uds.node_map_generation > 0);
+     }
+ 
+     /// host Data that arrives while the guest is CONNECTING must be replayed after CLIENT/Bind
+@@ -2386,6 +2538,25 @@ mod tests {
+         assert_eq!(&data, b"early");
+     }
+ 
++    /// BeginHosting must signal a host-ready status event even when no guest is present
++    #[test]
++    fn host_begin_signals_host_ready_even_alone() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        initialize(&mut host, &host_buffer, 'H');
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        assert_eq!(host.services.uds.status.status, HOST);
++        assert_eq!(host.services.uds.peers.len(), 1);
++        assert!(host.services.uds.status_events >= 2, "host-ready event after BeginHosting");
++        drop(second);
++    }
++
+     /// stale pre-Join host data is dropped at Connect; current-Join early data is replayed
+     #[test]
+     fn stale_pre_join_data_is_discarded_fresh_replayed() {
+diff --git a/crates/zakuro-core/src/services/uds_eapol.rs b/crates/zakuro-core/src/services/uds_eapol.rs
+new file mode 100644
+index 0000000..d12ea99
+--- /dev/null
++++ b/crates/zakuro-core/src/services/uds_eapol.rs
+@@ -0,0 +1,136 @@
++// Independent NWM EAPoL association frames (Start/Logoff) for the HLE-to-HLE UDS session.
++// Layout follows the public NWM packet structures; no GPL code copied.
++
++pub const START_MAGIC: u16 = 0x201;
++pub const LOGOFF_MAGIC: u16 = 0x202;
++pub const NODE_LEN: usize = 0x28;
++pub const START_LEN: usize = 0x30;
++pub const LOGOFF_LEN: usize = 0x298;
++pub const MAX_NODES: usize = 16;
++
++fn put_node(out: &mut [u8], node: &[u8]) {
++    if out.len() < NODE_LEN {
++        return;
++    }
++    let mut raw = vec![0u8; 0x28];
++    let n = node.len().min(raw.len());
++    raw[..n].copy_from_slice(&node[..n]);
++    out[0..8].copy_from_slice(&u64::from_le_bytes(raw[0..8].try_into().unwrap()).to_be_bytes());
++    for i in 0..10 {
++        let unit = u16::from_le_bytes([raw[8 + i * 2], raw[9 + i * 2]]);
++        out[8 + i * 2..10 + i * 2].copy_from_slice(&unit.to_be_bytes());
++    }
++    let id = u16::from_le_bytes([raw[0x20], raw[0x21]]);
++    out[0x1C..0x1E].copy_from_slice(&id.to_be_bytes());
++}
++
++fn get_node(frame: &[u8]) -> Option<Vec<u8>> {
++    if frame.len() < NODE_LEN {
++        return None;
++    }
++    let mut raw = vec![0u8; 0x28];
++    raw[0..8].copy_from_slice(&u64::from_be_bytes(frame[0..8].try_into().unwrap()).to_le_bytes());
++    for i in 0..10 {
++        let unit = u16::from_be_bytes([frame[8 + i * 2], frame[9 + i * 2]]);
++        raw[8 + i * 2..10 + i * 2].copy_from_slice(&unit.to_le_bytes());
++    }
++    let id = u16::from_be_bytes([frame[0x1C], frame[0x1D]]);
++    raw[0x20..0x22].copy_from_slice(&id.to_le_bytes());
++    Some(raw)
++}
++
++/// EAPoL Start: magic, association id, connection type (LE u32), pad3, EAPoL NodeInfo.
++pub fn start_frame(association_id: u16, connection_type: u8, node: &[u8]) -> Vec<u8> {
++    let mut frame = vec![0u8; START_LEN];
++    frame[0..2].copy_from_slice(&START_MAGIC.to_be_bytes());
++    frame[2..4].copy_from_slice(&association_id.to_be_bytes());
++    frame[4..8].copy_from_slice(&(connection_type as u32).to_le_bytes());
++    put_node(&mut frame[8..8 + NODE_LEN], node);
++    frame
++}
++
++pub fn parse_start(frame: &[u8]) -> Option<(u16, u8, Vec<u8>)> {
++    if frame.len() != START_LEN || u16::from_be_bytes([frame[0], frame[1]]) != START_MAGIC {
++        return None;
++    }
++    let association_id = u16::from_be_bytes([frame[2], frame[3]]);
++    let connection_type = u32::from_le_bytes(frame[4..8].try_into().unwrap()) as u8;
++    let node = get_node(&frame[8..8 + NODE_LEN])?;
++    Some((association_id, connection_type, node))
++}
++
++/// EAPoL Logoff: magic, assigned node id, client MAC, counts, EAPoL node list (16x0x28).
++pub fn logoff_frame(assigned_node_id: u16, client_mac: &[u8; 6], nodes: &[Vec<u8>], connected: u8, max: u8) -> Vec<u8> {
++    let mut frame = vec![0u8; LOGOFF_LEN];
++    frame[0..2].copy_from_slice(&LOGOFF_MAGIC.to_be_bytes());
++    frame[4..6].copy_from_slice(&assigned_node_id.to_be_bytes());
++    frame[6..12].copy_from_slice(client_mac);
++    frame[18] = connected;
++    frame[19] = max;
++    for (index, node) in nodes.iter().take(MAX_NODES).enumerate() {
++        let start = 24 + index * NODE_LEN;
++        put_node(&mut frame[start..start + NODE_LEN], node);
++    }
++    frame
++}
++
++pub fn parse_logoff(frame: &[u8]) -> Option<(u16, [u8; 6], u8, u8, Vec<Vec<u8>>)> {
++    if frame.len() != LOGOFF_LEN || u16::from_be_bytes([frame[0], frame[1]]) != LOGOFF_MAGIC {
++        return None;
++    }
++    let assigned = u16::from_be_bytes([frame[4], frame[5]]);
++    let mut mac = [0u8; 6];
++    mac.copy_from_slice(&frame[6..12]);
++    let connected = frame[18];
++    let max = frame[19];
++    let mut nodes = Vec::new();
++    for index in 0..MAX_NODES {
++        let start = 24 + index * NODE_LEN;
++        let node = get_node(&frame[start..start + NODE_LEN])?;
++        let id = u16::from_le_bytes([node[0x20], node[0x21]]);
++        if id != 0 {
++            nodes.push(node);
++        }
++    }
++    Some((assigned, mac, connected, max, nodes))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn node(id: u16) -> Vec<u8> {
++        let mut raw = vec![0u8; 0x28];
++        raw[0..8].copy_from_slice(&0x1122_3344_5566_7788u64.to_le_bytes());
++        for i in 0..10 {
++            raw[8 + i * 2..10 + i * 2].copy_from_slice(&(0x0041 + i as u16).to_le_bytes());
++        }
++        raw[0x20..0x22].copy_from_slice(&id.to_le_bytes());
++        raw
++    }
++
++    #[test]
++    fn eapol_start_layout_round_trip() {
++        let frame = start_frame(7, 1, &node(2));
++        assert_eq!(frame.len(), START_LEN);
++        assert_eq!(&frame[0..2], &[0x02, 0x01]);
++        assert_eq!(u16::from_be_bytes([frame[2], frame[3]]), 7);
++        assert_eq!(u32::from_le_bytes(frame[4..8].try_into().unwrap()), 1);
++        let (assoc, kind, parsed) = parse_start(&frame).expect("start parses");
++        assert_eq!((assoc, kind), (7, 1));
++        assert_eq!(parsed, node(2));
++    }
++
++    #[test]
++    fn eapol_logoff_layout_round_trip() {
++        let mac = [2, 0x5A, 0x4B, 0, 0, 2];
++        let frame = logoff_frame(2, &mac, &[node(1), node(2)], 2, 4);
++        assert_eq!(frame.len(), LOGOFF_LEN);
++        assert_eq!(&frame[0..2], &[0x02, 0x02]);
++        let (assigned, parsed_mac, connected, max, nodes) = parse_logoff(&frame).expect("logoff parses");
++        assert_eq!(assigned, 2);
++        assert_eq!(parsed_mac, mac);
++        assert_eq!((connected, max), (2, 4));
++        assert_eq!(nodes, vec![node(1), node(2)]);
++    }
++}
