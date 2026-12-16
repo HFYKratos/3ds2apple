@@ -94,6 +94,25 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void AboutTextsStateTheGplLicenceWithTheHistoricalApacheNote()
+    {
+        foreach (var tag in new[] { LanguageCatalog.EnglishTag, LanguageCatalog.ChineseSimplifiedTag })
+        {
+            foreach (var key in new[] { "settings.aboutBody", "settings.aboutBodyLinux" })
+            {
+                var about = LanguageCatalog.Text(tag, key);
+                Assert.Contains("GPL-3.0-or-later", about);
+                Assert.Contains("0.6.0", about);
+                Assert.Contains("Apache-2.0", about);
+                Assert.Contains("THIRD_PARTY_LICENSES.md", about);
+                Assert.Contains("https://github.com/HFYKratos/3ds2apple", about);
+                Assert.DoesNotContain(" · Apache-2.0.", about);
+                Assert.DoesNotContain(" · Apache-2.0。", about);
+            }
+        }
+    }
+
+    [Fact]
     public void CardNotBuiltHintIsExactlyTwoLinesInBothLanguages()
     {
         const string chinese = "尚未构建——部署时可自动构建。\n可提前构建，构建后可导出GamePack和ipa文件。";

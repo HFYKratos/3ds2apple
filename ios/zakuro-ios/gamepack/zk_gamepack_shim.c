@@ -1,7 +1,10 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 Kratos huang and the 3ds2apple contributors.
+ *
  * zk_gamepack_shim.c - the C side of a per-game AOT GamePack dylib.
  *
- * Part of 3ds2apple (Apache-2.0). scripts/build-game-pack.sh compiles this file
+ * Part of 3ds2apple. scripts/build-game-pack.sh compiles this file
  * together with one game's 3dsrecomp-generated archive into
  * Frameworks/GamePack-<TITLE_ID>.dylib:
  *

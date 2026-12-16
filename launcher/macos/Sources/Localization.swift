@@ -810,10 +810,10 @@ struct LauncherStrings {
         logsRawNote = t("Logs are raw engineering output and are not translated.", "日志是原始工程输出，不做翻译。")
         aboutTitle = t("About", "关于")
         aboutBodyFormat = t(
-            "3ds2apple macOS launcher %@ - Apache-2.0. The launcher orchestrates the local AOT build, Xcode signing and the device bridge. It never bundles Impactor, ROMs or game data.",
-            "3ds2apple macOS 启动器 %@ - Apache-2.0。启动器负责调度本机 AOT 构建、Xcode 签名与设备桥。它不捆绑 Impactor、ROM 或游戏数据。"
+            "3ds2apple macOS launcher %@ - GPL-3.0-or-later (0.6.0 and earlier: Apache-2.0). The launcher orchestrates the local AOT build, Xcode signing and the device bridge. It embeds the unmodified MoltenVK 1.4.2 framework (Apache-2.0); local builds use 3dsrecomp (MIT) and Xcode's toolchain. It never bundles Impactor, ROMs or game data. Full licence texts and corresponding source: LICENSE, NOTICE and THIRD_PARTY_LICENSES.md in the package; https://github.com/HFYKratos/3ds2apple.",
+            "3ds2apple macOS 启动器 %@ - GPL-3.0-or-later（0.6.0 及更早版本：Apache-2.0）。启动器负责调度本机 AOT 构建、Xcode 签名与设备桥。它内嵌未修改的 MoltenVK 1.4.2 框架（Apache-2.0）；本机构建使用 3dsrecomp（MIT）与 Xcode 工具链。它不捆绑 Impactor、ROM 或游戏数据。完整许可文本与对应源码见包内 LICENSE、NOTICE、THIRD_PARTY_LICENSES.md 及 https://github.com/HFYKratos/3ds2apple。"
         )
-        aboutLicense = t("License: Apache-2.0. No ROMs, keys or game data are included.", "许可证：Apache-2.0。不包含 ROM、密钥或游戏数据。")
+        aboutLicense = t("License: GPL-3.0-or-later (0.6.0 and earlier: Apache-2.0). No ROMs, keys or game data are included.", "许可证：GPL-3.0-or-later（0.6.0 及更早版本：Apache-2.0）。不包含 ROM、密钥或游戏数据。")
         aboutIconCaption = t("Same icon as the iPhone/iPad shell app", "与 iPhone/iPad 外壳 App 使用同一图标")
         aboutVersionFormat = t("Version %@ (%@)", "版本 %@ (%@)")
 

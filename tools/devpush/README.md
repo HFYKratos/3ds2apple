@@ -82,6 +82,8 @@ map, so launcher tests can simulate an installed shell version without an iPhone
 
 ## License
 
-Apache-2.0 (this repository). The service usage pattern (house_arrest
-VendContainer + AFC, installation_proxy) follows S2Arm's s2ap-devpush
-(Apache-2.0); see NOTICE. No Apple ID handling, no custom signing.
+GPL-3.0-or-later from 0.6.1, same as the repository (0.6.0 and earlier releases
+were Apache-2.0; see LICENSE and THIRD_PARTY_LICENSES.md). The service usage
+pattern (house_arrest VendContainer + AFC, installation_proxy) follows S2Arm's
+s2a-devpush (Apache-2.0); the idevice dependency is MIT. See NOTICE. No Apple ID
+handling, no custom signing.

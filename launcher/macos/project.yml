@@ -62,7 +62,7 @@ targets:
         LSMinimumSystemVersion: "13.0"
         LSApplicationCategoryType: "public.app-category.utilities"
         NSHighResolutionCapable: true
-        NSHumanReadableCopyright: "Copyright 2026 3ds2apple contributors. Apache-2.0."
+        NSHumanReadableCopyright: "Copyright 2026 Kratos huang and the 3ds2apple contributors. GPL-3.0-or-later."
     settings:
       base:
         PRODUCT_NAME: "3ds2apple-launcher"

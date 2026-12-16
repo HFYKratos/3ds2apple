@@ -1,6 +1,7 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * assert.h - minimal C assert for the winbuild cross toolchain.
- * Part of 3ds2apple (Apache-2.0); hand-written from ISO C.
+ * Part of 3ds2apple (GPL-3.0-or-later); hand-written from ISO C.
  * __assert_rtn is libSystem's Darwin assert hook (dynamic_lookup import).
  */
 #ifndef WINBUILD_DARWIN_STUB_ASSERT_H

@@ -1,6 +1,6 @@
 # winbuild — local GamePack cross-build with open-source LLVM + LLD (no macOS SDK)
 
-Part of 3ds2apple (Apache-2.0). Status: **in production** — proven on a Linux/WSL
+Part of 3ds2apple (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). Status: **in production** — proven on a Linux/WSL
 host (2026-11-14) and now the only GamePack build path of the Windows launcher,
 which runs the same official LLVM release and the same command lines (see below)
 and has been exercised end-to-end on Windows 11 for 0.1.0 (import, local compile,

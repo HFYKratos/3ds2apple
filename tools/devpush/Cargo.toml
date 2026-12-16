@@ -9,7 +9,7 @@
 name = "devpush"
 version = "0.2.2"
 edition = "2021"
-license = "Apache-2.0"
+license = "GPL-3.0-or-later"
 description = "3ds2apple device bridge: devices, install/uninstall, app-attr, put/get/ls/put-tar over usbmuxd"
 rust-version = "1.85"
 

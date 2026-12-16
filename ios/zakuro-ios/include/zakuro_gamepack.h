@@ -1,7 +1,10 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 Kratos huang and the 3ds2apple contributors.
+ *
  * zakuro_gamepack.h - per-game AOT GamePack C ABI, version 1.
  *
- * Part of 3ds2apple (Apache-2.0). The AOT-first desktop pipeline builds one
+ * Part of 3ds2apple. The AOT-first desktop pipeline builds one
  * dylib per game ("GamePack-<TITLE_ID>.dylib") that carries the game's
  * 3dsrecomp-generated AOT code. The shipping shell dlopen()s it from the app
  * bundle and calls the pack's registration hook; the pack hands the generated

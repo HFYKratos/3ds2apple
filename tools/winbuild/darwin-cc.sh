@@ -1,8 +1,10 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # darwin-cc.sh - CC wrapper: let a host tool compile C for arm64 iOS with
 # open-source LLVM/Clang and no Apple SDK.
 #
-# Part of 3ds2apple (Apache-2.0). Used by tools/winbuild/recomp-port.sh on
+# Part of 3ds2apple. Copyright 2026 Kratos huang and the 3ds2apple contributors.
+# Used by tools/winbuild/recomp-port.sh on
 # Linux/WSL/macOS: 3dsrecomp runs $CC with its own flags (-O2 -ffp-contract=off
 # -fno-math-errno -w -fPIC -fvisibility=hidden -c ...), and this wrapper adds the
 # arm64-apple-ios16.0 target plus the hand-written ISO C stubs. Windows does not

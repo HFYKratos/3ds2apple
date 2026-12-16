@@ -684,12 +684,15 @@ launcher error catalog (9120 / 9401 / 1100 / anisette / 2FA).
   a macOS host (the old Build Agent path was deleted on 2026-11-16).
 - **Lead**: THIRD_PARTY/NOTICE were already updated by task-16 for Impactor (MIT),
   apple-codesign (MPL-2.0), idevice (MIT) and S2Arm (Apache-2.0 reference); the
-  launcher's own licence texts live in vendor/impactor/.
+  bundled Impactor licence texts live in vendor/impactor/.
 
 ## Legal
 
-Only use ROMs you own and have decrypted yourself. This launcher does not provide,
-download or unlock games, keys, BIOS/firmware or Apple credentials. The bundled
-Impactor/plumesign are third-party tools distributed under their own licences; the
-composed app IPA is ROM-free (game data is pushed separately) and must not be
-redistributed with game data. See the project root NOTICE and THIRD_PARTY.md.
+3ds2apple is licensed under GPL-3.0-or-later from 0.6.1; releases 0.6.0 and earlier
+were published under Apache-2.0 (see the root `LICENSE`, `NOTICE`,
+`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`). Only use ROMs you own and
+have decrypted yourself. This launcher does not provide, download or unlock games,
+keys, BIOS/firmware or Apple credentials. The bundled Impactor/plumesign are
+third-party tools distributed under their own licences; the composed app IPA is
+ROM-free (game data is pushed separately) and must not be redistributed with game
+data. See the project root NOTICE, THIRD_PARTY.md and THIRD_PARTY_LICENSES.md.

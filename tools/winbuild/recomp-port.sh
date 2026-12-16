@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # recomp-port.sh - run 3dsrecomp on THIS host to turn a user ROM into generated
 # C and arm64 iOS objects, without a Mac and without Apple's SDK.
 #
-# Part of 3ds2apple (Apache-2.0). This is the "3dsrecomp on Windows/Linux" half
+# Part of 3ds2apple. Copyright 2026 Kratos huang and the 3ds2apple contributors.
+# This is the "3dsrecomp on Windows/Linux" half
 # of the local build: 3dsrecomp is a Rust CLI that works on Linux and Windows
 # (upstream README: any C compiler works; MinGW-w64's gcc or clang on Windows).
 # On Windows the launcher does not need this shell script: it sets

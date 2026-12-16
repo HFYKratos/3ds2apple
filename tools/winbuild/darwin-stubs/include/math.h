@@ -1,7 +1,8 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * math.h - minimal C math declarations for the winbuild cross toolchain.
  *
- * Part of 3ds2apple (Apache-2.0). Hand-written from the ISO C standard (C99 /
+ * Part of 3ds2apple (GPL-3.0-or-later). Hand-written from the ISO C standard (C99 /
  * C11 section 7.12) and the C99 float/long-double variants; NOT copied from
  * Apple's SDK, which must not be redistributed. Functions are undefined and
  * resolve from libSystem at dlopen() time through -undefined dynamic_lookup.
