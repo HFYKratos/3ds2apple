@@ -2,14 +2,17 @@
 
 This repository contains the iOS shell, the Zakuro C ABI crate, the desktop
 builder and the device bridge. Third-party source is fetched at build time and
-is not vendored here.
+is not vendored here, except for the GPL-3.0-or-later NWM_UDS layer translated
+from Azahar/Citra code into `crates/zakuro-core/src/services/uds_azahar/` (see
+the table below, `NOTICE` and `THIRD_PARTY_LICENSES.md`).
 
 ## Runtime and tooling
 
 | Component | License | Role |
 |---|---|---|
 | [Zakuro](https://github.com/fearkov/zakuro) | MIT | 3DS HLE runtime that runs AOT code without a CPU JIT; pinned at commit `14e5786` (2026-11-24) by `scripts/build-zakuro-ios.sh`, which also syncs the `recomp-abi` lock entry to the 3dsrecomp pin below |
-| [3dsrecomp](https://github.com/fearkov/3dsrecomp) | MIT (declared in Cargo.toml; no LICENSE file upstream — build tool only, never vendored) | ARM / Thumb / VFP → C static recompiler; pinned at commit `4b6de5d` (2026-11-19, interface ABI 8 / generation 6; generated code of ABI 4 and 5 still runs) |
+| [3dsrecomp](https://github.com/fearkov/3dsrecomp) | MIT (declared in Cargo.toml; no LICENSE file upstream — build tool only, never vendored) | ARM / Thumb / VFP → C static recompiler; pinned at commit `d143f2c` (2026-12-05, interface ABI 8 / generation 6; generated code of ABI 4 and 5 still runs) |
+| [Azahar](https://github.com/azahar-emu/azahar) / [Citra](https://github.com/citra-emu/citra) NWM_UDS | GPL-3.0-or-later | Since 0.6.1, the local-wireless NWM_UDS layer is translated/ported from Azahar (pinned commit `73a6ea19a970cba077a99fe9deedaef07f264089`, a Citra fork) into `crates/zakuro-core/src/services/uds_azahar/`; each ported file keeps its upstream copyright notice, SPDX tag and dated modification notice. Attribution, modification record, corresponding source and build instructions: `NOTICE` and `THIRD_PARTY_LICENSES.md`. Before 0.6.1 these projects were behaviour references only |
 | [amiitool](https://github.com/socram8888/amiitool) | MIT (Copyright (c) 2015-2017 Marcos Del Sol Vives; (c) 2016 javiMaD; (c) 2016 Michael Armbruster) | Amiibo tag crypto reference: the Rust implementation in crates/zakuro-core/src/amiibo.rs (Zakuro patch 0031) ports its tag layout, AES-CTR, SHA256-HMAC and keygen HMAC-DRBG algorithms; source not vendored, algorithm reference only |
 | [Pocket Native](https://github.com/whovian64/pocket-native) v0.6.1 | MIT | Zakuro + 3dsrecomp AOT fork, reference only (not vendored, linked or redistributed): static Linked integration, GLES rendering and per-game profile reference for the iOS port |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) 1.4.2 | Apache-2.0 | Vulkan → Metal compatibility layer for the PICA200 renderer. The pinned ios-arm64 dynamic framework (SHA-256 pinned in the shell template and the macOS launcher) is embedded in the iOS shell template and in the macOS launcher; a build/packaging input, not committed to git. 1.4.2 is the latest release (checked 2026-12-05); no upgrade is needed |
@@ -17,9 +20,9 @@ is not vendored here.
 | [LLVM/Clang/LLD](https://llvm.org) 23.1.7 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
 | [Impactor](https://github.com/claration/impactor) v2.7.3 + plumesign | MIT (Copyright 2025 Samara M) | Official signing/install tool bundled unmodified by the Windows launcher; SHA-256 pinned in launcher/windows/vendor/impactor/PINS.json |
 | [apple-codesign](https://github.com/claration/impactor/tree/v2.7.3/3rdparty/apple-codesign-0.29.0) 0.29.0 | MPL-2.0 | Code-signing engine embedded inside the official Impactor binary; MPL text kept in licenses/impactor/ |
-| [Avalonia](https://github.com/AvaloniaUI/Avalonia) 12.1.6 | MIT | .NET desktop UI framework used by the Windows launcher (launcher/windows, shipped self-contained) |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia) 12.2.1 | MIT | .NET desktop UI framework used by the Windows launcher (launcher/windows, shipped self-contained); the shared Core/Linux launcher uses the same 12.2.1 stack |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) 3.119.4 | MIT | 2D graphics (Skia) bindings used by the Windows launcher to scale the SMDH cover into the AppIcon PNGs of a single-game IPA; already a transitive dependency of Avalonia, pinned explicitly by the launcher Core project (launcher/windows, shipped self-contained) |
-| [.NET](https://github.com/dotnet/runtime) 10 | MIT | Runtime/SDK used by the Windows launcher and its self-contained Windows publish |
+| [.NET](https://github.com/dotnet/runtime) 10 (`net10.0`) | MIT | Runtime/SDK used by the Windows launcher and its self-contained Windows publish |
 
 The official Impactor/plumesign release files are downloaded from
 <https://github.com/claration/impactor/releases/tag/v2.7.3> at launcher
@@ -47,16 +50,22 @@ vendored or redistributed.
 ## License texts in the release packages
 
 Every release publishes three platform packages: the Windows x64 zip, the macOS universal zip and the Linux x86_64 tar.gz.
-From 0.1.1 on, each zip contains `LICENSE`, `NOTICE` and `THIRD_PARTY.md` at its
-archive root, byte-identical to the files in this repository; they are not
-published as separate release assets. The Windows launcher additionally embeds
-the same texts and the Impactor MIT / apple-codesign MPL-2.0 licence files in its
-self-contained payload and extracts them on first run. The macOS launcher `.app`
-is unchanged; the three project texts sit next to it at the zip root.
+From 0.1.1 on, each package contains `LICENSE`, `NOTICE` and `THIRD_PARTY.md`,
+byte-identical to the files in this repository; they are not published as
+separate release assets. The Windows launcher additionally embeds the same texts
+and the Impactor MIT / apple-codesign MPL-2.0 licence files in its self-contained
+payload and extracts them on first run. The macOS launcher `.app` is unchanged;
+the project texts sit next to it at the zip root.
 
-The GPL-2.0 and GPL-3.0 projects in the next table are read as architecture
-references only; no GPL code or text is copied into this repository or shipped in
-the packages.
+From 0.6.1 on, the project licence is GPL-3.0-or-later (releases 0.6.0 and
+earlier were Apache-2.0; that text is preserved at `licenses/Apache-2.0.txt`).
+From 0.6.1 on, each package also contains `THIRD_PARTY_LICENSES.md` and
+`licenses/Apache-2.0.txt` at its root (the Linux tar also carries the project
+texts under `licenses/`), and `LICENSE` is the GPL-3.0-or-later text. The GPLv3
+compliance record, corresponding-source and build information, and the
+Azahar/Citra attribution and modification record are in
+`THIRD_PARTY_LICENSES.md` and `NOTICE`.
+
 
 ## License texts of pinned upstream components
 
@@ -92,15 +101,17 @@ amiitool (<https://github.com/socram8888/amiitool>) is used as an algorithm
 reference only: its source is not vendored in this repository, and the port
 contains no amiibo keys or tag dumps.
 
-## Reference only (not linked into this project)
+## Behaviour references and ported GPL code
 
-| Component | License | Why it is referenced |
+Except for the Azahar/Citra NWM_UDS code described below, none of these projects' source is vendored, linked or redistributed.
+
+| Component | License | How it is used |
 |---|---|---|
-| [Azahar](https://github.com/azahar-emu/azahar) | GPLv3+ | 3DS HLE / GPU / service behaviour reference |
-| [Citra](https://github.com/citra-emu/citra) | GPLv2+ | PICA200 semantics and compatibility reference |
-| [TriAevum](https://github.com/coccofresco/TriAevum) | GPLv3 | Per-title pure-AOT reference |
+| [Azahar](https://github.com/azahar-emu/azahar) | GPL-3.0-or-later | Since 0.6.1, the NWM_UDS local-wireless layer is translated/ported layer by layer from Azahar (pinned commit `73a6ea19a970cba077a99fe9deedaef07f264089`) into `crates/zakuro-core/src/services/uds_azahar/`, with the upstream copyright notices, SPDX tags and dated modification notices in each source header. The attribution, modification record, corresponding source and build instructions are in `NOTICE` and `THIRD_PARTY_LICENSES.md`. Before 0.6.1 it was a 3DS HLE / GPU / service behaviour reference only. |
+| [Citra](https://github.com/citra-emu/citra) | GPL-3.0-or-later through Azahar (Azahar is a Citra fork; the ported files carry the Citra Emulator Project copyright) | Source of the Azahar NWM_UDS code ported since 0.6.1 (see above); PICA200 semantics and compatibility reference otherwise. |
+| [TriAevum](https://github.com/coccofresco/TriAevum) | GPLv3 | Per-title pure-AOT reference only (not copied) |
 | [nxnative](https://github.com/seedds/nxnative) | MIT | Same-ISA Switch → iOS pipeline and Metal platform-layer reference |
-| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) | Apache-2.0 | Same-ISA Switch → iOS build/launcher reference and the device-bridge API usage pattern (usbmuxd + house_arrest VendContainer/AFC + installation_proxy) |
+| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) | Apache-2.0 | Same-ISA Switch → iOS build/launcher reference, the device-bridge API usage pattern (usbmuxd + house_arrest VendContainer/AFC + installation_proxy) and a design reference for Local Play (not vendored) |
 
 ## Assets
 

@@ -21,7 +21,7 @@ audio, fast-forward, save data, diagnostics and settings. The app is organised
 as a home page, the running game, a settings page and a few supporting pages;
 a single-game IPA replaces the home page with the single-game launch screen.
 
-The shell ships as part of **3ds2apple 0.2.1**, the latest stable release.
+The shell ships as part of **3ds2apple**; 0.6.1 is in development on `main`, and 0.6.0 is the latest published release.
 
 The UI follows the system language: Simplified Chinese gets Chinese, every other
 language gets English. Static text lives in `Resources/<lang>.lproj/
@@ -37,7 +37,7 @@ views do not carry duplicated strings.
 | **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the split landscape / portrait screen layout choices, filling the whole screen, with the on-screen controls floating over the picture, the performance overlay (off by default; when enabled it sits at the very top edge of the picture, top left, with only the frame-rate line on — frame time, speed, app memory and available memory are opt-in) and the in-game menu. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off, only that button stays on screen (at its normal HOME-slot place). The game view hides the system status bar. There is no title bar or reserved control pad any more. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
 | **Settings** | A system-Settings-app style page (0.2.1): a large title, one inset-grouped card of nine category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
-| **About** | Product page: app icon, name, version and build, one-line positioning, links (repository, releases, issues, README, licence, third-party notices), acknowledgements and the legal notice. A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the log and the diagnostics. |
+| **About** | Product page: app icon, name, version and build, one-line positioning, project and licence links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices and Apache-2.0 (0.6.0 and earlier)), acknowledgements (including Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the legal notice (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the log and the diagnostics. |
 | **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Landscape screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Export logs / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
 
 Opening the in-game menu pauses emulation: the frame loop and the audio engine
@@ -436,8 +436,10 @@ current value - except the resolution choices, which stay an inline segmented
 picker because they read better side by side. There is no forced dark appearance:
 light/dark follow the system exactly like the rest of iOS. The page/category
 order and the General page order were sketched from reference screenshots of
-another emulator's settings app; every string and line of code is our own and
-that project's GPL code/text is not used (reference only).
+another emulator's settings app; every string and line of code in these settings
+pages is our own. (Separately, since 0.6.1 the NWM_UDS layer in the Zakuro runtime
+translates/ports Azahar/Citra code under GPL-3.0-or-later; see the Licence section
+and `THIRD_PARTY_LICENSES.md`.)
 
 **General / System / Camera / Gamepad / Graphics / Layout / Sound / Debug / Other:**
 
@@ -1204,7 +1206,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `SettingsPages.swift` | The Settings category pages and their shared system-Settings-app rows (`SettingsChoiceRow` pushes a radio selection page with the system blue checkmark; switches and sliders keep the system style; the resolution choices stay an inline segmented picker), with semantic colours so light/dark follow the system. General page order: the Speed card (Run speed limit, Default speed, Turbo limit, Turbo speed) then the Updates card (Check for updates, Update channel, Update status; the option set is unchanged). The main page categories are General, System, Camera, Gamepad, Skin management, Graphics, Layout (Screen direction, Landscape screen layout, Rotate screen clockwise, portrait layout, small-screen position, both custom layout pages and the Performance monitoring group; Swap screens is no longer on this page), Sound, Debug and Other (storage/version/language and the About page, moved from System). |
 | `CPUProfilerView.swift` | The debug CPU profiler page: starts guest-PC sampling while a game runs and lists hot spots. Diagnosis only. |
 | `SaveManagerView.swift` | Game picker over the library, the selected game's battery save list (export as ZIP, import, delete) and its instant save-state slots (delete offline; save/load while that game runs), with progress and errors; re-reads the selected game's files on open, on library changes and after actions (no refresh button). |
-| `AboutView.swift` | Product page: app icon, name, version/build, project links, acknowledgements and legal notice; a compact runtime status card only while a game is loaded. |
+| `AboutView.swift` | Product page: app icon, name, version/build, project links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices, Apache-2.0 (0.6.0 and earlier)), acknowledgements (including the Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the GPLv3 legal notice; a compact runtime status card only while a game is loaded. |
 | `AppSettings.swift` | Persisted settings model (separate landscape and portrait screen layout enums, screen direction, rotate-screen-clockwise, appearance, buffer size, frame cap, run speed limit, default/turbo playback speeds, Turbo limit, Check for updates, update channel, Metal HUD switch, the performance overlay settings (master switch, background, six positions and five line switches, migrated once from the old FPS switch and once to the opt-in frame-rate-only default; a custom combination is kept), analog deadzone, built-in control appearance, the physical-controller button map, the two next-launch experimental GPU switches, the per-orientation hidden-control rows (0.2.1-beta3 skin defaults - ZL/ZR/C-stick/Fast-forward/Swap screens hidden - with the beta1/beta2 hidden-set migration and the 0.2.1-beta5 cleanup that drops the Settings row from stored hidden sets) and the shipped-default control-layout migration (0.2.0, 0.2.1-beta1, 0.2.1-beta2, 0.2.1-beta3 and round-4 sources, applied in memory on load), per-row size scales and the per-title-ID presentation + Gamepad profile overrides) and the UserDefaults keys, including the round-1 single-choice migration (`migratedScreenLayouts`) and the render scale (1×–4×). |
 | `UpdateChecker.swift` | GitHub release checker for the General page and the daily background update notification: /releases request, Stable/Beta channel filtering, semver comparison with CFBundleShortVersionString, a 24-hour background throttle and a local notification via UNUserNotificationCenter (permission requested on first use, one notification per version). |
 | `DiagnosticsReport.swift` | Diagnostics report text, the shared diagnostics file type and screen geometry helpers. |
@@ -1384,16 +1386,26 @@ responder is the only place this app does it — iOS may show the one-time
 This is a known iOS permission prompt from UIKit's own text-input path rather
 than a request the app makes at that moment:
 
-- **The app's only network request is the update check.** `UpdateChecker.swift`
+- **The app's only internet request is the update check.** `UpdateChecker.swift`
   makes one anonymous HTTPS request to GitHub's public Releases API
   (`api.github.com/repos/HFYKratos/3ds2apple/releases`) when the General page
   opens and, when **Check for updates** is on (it is on by default), at most once
   per 24 hours from the background. The request carries no account, token,
   cookies, device identifier or usage data, and nothing about the library, saves
   or diagnostics is ever uploaded. With **Check for updates** off the app makes
-  no network requests; the rest of the app — game loading, game data, skins,
-  textures, cheats, amiibo, cameras and diagnostics — is local only. (Zakuro's
-  only TCP code is its desktop netplay room; the iOS build never starts it.)
+  no internet requests. The rest of the app — game loading, game data, skins,
+  textures, cheats, amiibo, cameras and diagnostics — is local only.
+- **Local Play uses the local network only.** When the user opens
+  **Settings → Local Play (Experimental)**, the app uses the local-network
+  permission to publish and browse its Bonjour service
+  (`_3ds2apple-ldn._tcp`) and to open or join a plain TCP room between the
+  user's own devices; nothing is sent to a relay server, an account service or
+  the internet, and the room address, nickname and password stay on the local
+  network (the password is an entry code, not encryption — the internet cannot
+  reach a room). The iOS build starts this room code only while a Local Play
+  room is active or being discovered; with Local Play unused the app makes no
+  local-network requests, and the update check above remains its only internet
+  request.
 - **The alert comes from UIKit's own text-input setup.** On China-region devices,
   making the text field the first responder starts
   `com.apple.assistant.dictation` and a `nw_path_evaluator_start` from
@@ -1410,9 +1422,22 @@ than a request the app makes at that moment:
 game, the 3DS keyboard overlay and every other feature keep working. Denying
 cellular data only keeps the update check from using the connection you deny:
 choose WLAN only and checks continue on Wi-Fi, or Don't Allow and the update
-check fails silently while everything else stays local. iOS may show the prompt
-again after reinstalling the app; it is a per-installation system permission,
-not an app setting.
+check fails silently while everything else stays local. Local Play is not
+affected by this cellular prompt: it uses the separate local-network permission
+and never leaves the local network. iOS may show the prompt again after
+reinstalling the app; it is a per-installation system permission, not an app
+setting.
+
+## Licence
+
+3ds2apple, including this iOS shell, is licensed under **GPL-3.0-or-later** from 0.6.1 (the full
+text is the repository's `LICENSE`); releases 0.6.0 and earlier were Apache-2.0, whose text is
+preserved at `licenses/Apache-2.0.txt`. From 0.6.1 the NWM_UDS layer in the Zakuro runtime contains
+code translated/ported from the Azahar Emulator and Citra Emulator Project under GPL-3.0-or-later;
+the upstream commit, ported files, modification record, corresponding source and build instructions
+are in `THIRD_PARTY_LICENSES.md` and `NOTICE`. Other third-party components keep their own licences
+(see `THIRD_PARTY.md`, `NOTICE` and `licenses/`). The About page links to the licence, the GPL
+compliance record, the third-party notices, the project notices and the historical Apache-2.0 text.
 
 ## ROM handling
 

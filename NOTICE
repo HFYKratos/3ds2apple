@@ -21,9 +21,9 @@ plus Azahar/Citra-derived NWM_UDS code (GPL-3.0-or-later, see below). It depends
 on third-party software, including Zakuro and 3dsrecomp (MIT), the idevice crate
 used by tools/devpush (MIT, https://github.com/jkcoxson/idevice, pinned commit
 d32c8189c51c2789496b0768039419c3705498c3, v0.1.68), and S2Arm (Apache-2.0) as
-the API-usage reference for the device bridge. See THIRD_PARTY.md for the full
-list and licence texts, and THIRD_PARTY_LICENSES.md for the GPLv3 compliance
-record.
+the API-usage reference for the device bridge and a design reference for Local
+Play. See THIRD_PARTY.md for the full list and licence texts, and
+THIRD_PARTY_LICENSES.md for the GPLv3 compliance record.
 
 Azahar / Citra NWM_UDS code (GPL-3.0-or-later). Since 0.6.1, the local-wireless
 NWM_UDS layer is translated/ported layer by layer from the Azahar Emulator
@@ -64,7 +64,7 @@ licenses/ from 0.6.1. See "License texts in the release packages" in
 THIRD_PARTY.md and THIRD_PARTY_LICENSES.md.
 
 The Windows single-file launcher is a self-contained .NET 10 application (MIT) using
-the Avalonia 12.1.6 UI framework (MIT), built only from the sources in this
+the Avalonia 12.2.1 UI framework (MIT), built only from the sources in this
 repository. The launcher embeds the project licence texts (LICENSE, NOTICE,
 THIRD_PARTY.md, THIRD_PARTY_LICENSES.md and the historical Apache-2.0 text at
 licenses/Apache-2.0.txt) and the relevant third-party licence files in its payload
