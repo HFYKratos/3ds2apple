@@ -6,7 +6,7 @@
 
 - **`<NNNN>` = 当前 patch group 号（4 位）**：与 `ios/zakuro-ios/patches/<NNNN>-*.patch`、`GROUPS.md` 的 row NNNN、`T1_<NNNN>` 一一对应。
 - 共 **12** 个 group：`0001–0009` 原样 + **三个联机补丁**：`0010-uds-protocol`（旧 0010–0017）、`0011-uds-auth-identity-services`（旧 0018–0024）、`0012-azahar-localplay`（旧 0025–0080 + 0016/0017/0018 + L4-3）。旧 `0013–0018` 已删除、不建 0019。
-- **`0012.json`**：当前 round（round=0012=mhxx；base=整合后 main；patch `0012-azahar-localplay.patch`；`total_groups=12`；`t1=T1_12`；markers **27/17/71/1**）。
+- **`0012.json`**：round 0012 基线（本机联机 L4-3；patch `0012-azahar-localplay.patch` 5783 行；T1_12 `1f0e545d…`；markers 27/17/71/1；IPA `e9abe6dd…`）；**`0012-l4-4.json`**：L4-4 产品修变体（同 group 12；patch 6596 行 `fdbf3a52…`；T1_12 `964dfb1d…`；markers 不变；T1 ref `uds-0012-l4-4-ref`）。
 - **`0013+` 留给未来新功能**：新增功能才加 group/patch；round 号与 group 号同步递增。
 - 变体 round 标签保留：`round="0012-ui"` 等（见下）；历史变体 `0018-ui` / `0015-ui2` 在 `archive/l4-2/`。
 - **历史/归档**（保留只读证据，不用于当前 main build）：
@@ -73,7 +73,7 @@ python3 launcher/tools/azahar/verify_uds_ipa.py --round 0074 --expect launcher/t
 ## 变体 round 标签（0012-ui 等；旧 0018-ui 历史同规则）
 
 - 同一 patch group 的 UI-only/修复壳可在 round 上加 `-<variant>` 后缀：`rounds/0012-ui.json`（`round="0012-ui"`，base=UI 修复合并后 main，patch/GROUPS/T1 仍为 group 12/0012/T1_12）。
-- 工具用**前 4 位 group 号**定位 patch/GROUPS/T1/T1-ref（`uds-0012-ref`），用**完整 label**命名 task/证据/IPA（`task0012-ui`、`build-mhxx-azahar-0012-ui/`、`...-0012-ui-mhxx-signed.ipa`）；`--round 0012-ui` 与 `--expect rounds/0012-ui.json` 均可。
+- 工具用**前 4 位 group 号**定位 patch/GROUPS/T1，用**完整 label**命名 task/证据/IPA（`task0012-l4-4`、`build-mhxx-azahar-0012-l4-4/`、`...-0012-l4-4-mhxx-signed.ipa`）；`--round 0012-ui` 与 `--expect ...` 均可。T1 ref 默认顺序：`uds-<full label>-ref`（如 `uds-0012-l4-4-ref`）→ `uds-<group>-ref`（`uds-0012-ref`）→ `-work`；也可 `--t1-ref-dir`。
 - 旧写法 `0015-ui2.json`（round=0015 + `--expect` + 独立 evidence-dir/复制改名）已归档 `archive/l4-2/`，仍支持。
 
 ## 归档 / 历史

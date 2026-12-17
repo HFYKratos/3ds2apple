@@ -105,7 +105,7 @@ Build options:
   --keep-vm              leave VM running after finish/failure (debug)
   --skip-sign            stop after unsigned IPA + pre-sign check (no plumesign)
   --dry-run / --plan     preflight + plan only; never boots VM, never signs
-  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<group>-ref if present, else -work)
+  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default uds-<round>-ref, uds-<group>-ref, -work)
   --no-t1-ref            skip T1 reference tree check
 
 Environment:
@@ -371,7 +371,7 @@ ROW=$((10#$ROUND_NUM))
 GROUPS_MD=$(git_repo show "$BASE:ios/zakuro-ios/patches/GROUPS.md")
 GROUPS_ROW_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "^\| $ROW \| $ROUND_NUM-" | head -1 || true)
 [[ -n "$GROUPS_ROW_FOUND" ]] || die "GROUPS.md row $ROW ($ROUND_NUM) missing at base $BASE"
-T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW=[0-9a-f]{40}" | head -1 | cut -d= -f2 || true)
+T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW=[0-9a-f]{40}" | tail -1 | cut -d= -f2 || true)
 # Post-consolidation GROUPS.md (0010-0015): boundary T1 lives in the 6th column
 # of the mapping table row ("| 15 | 0015-... | ... | `T1hash` | ...").
 if [[ -z "$T1_FOUND" ]]; then
@@ -381,11 +381,13 @@ fi
 # "T1_<row> = `hash`" form: require the hash right after '=' (a prose row
 # like "旧 T1_17 = 同值" must not borrow an earlier hash on the same line).
 if [[ -z "$T1_FOUND" ]]; then
-  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[[:space:]]*=[[:space:]]*[^0-9a-f]{0,4}[0-9a-f]{40}" | grep -oE '[0-9a-f]{40}' | head -1 || true)
+  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[[:space:]]*=[[:space:]]*[^0-9a-f]{0,4}[0-9a-f]{40}" | grep -oE '[0-9a-f]{40}' | tail -1 || true)
 fi
 # L4-2 rows (0016+): "T1_16 `...` -> **T1_17 `hash`**" (no '=' at all).
+# Use the LAST match: GROUPS lists historical boundary T1s first and the
+# current/final T1 for the row last (e.g. round 0012 baseline vs L4-4 final).
 if [[ -z "$T1_FOUND" ]]; then
-  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[^0-9a-f]{0,24}[0-9a-f]{40}" | head -1 | grep -oE '[0-9a-f]{40}' | head -1 || true)
+  T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[^0-9a-f]{0,24}[0-9a-f]{40}" | tail -1 | grep -oE '[0-9a-f]{40}' | tail -1 || true)
 fi
 AFTER_PREFIX=$(parse_patch_after_prefix "$PATCH_TEXT" || true)
 
@@ -504,7 +506,12 @@ if [[ "$NO_T1_REF" != 1 ]]; then
     # Prefer a pinned clean reference tree (<round>-ref); gpu's working tree
     # (<round>-work) may already carry the next round's patch once work starts
     # on 0017 while 0016 is still being built.
-    if [[ -d "/mnt/data/tmp/uds-$ROUND_NUM-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-ref"; else T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-work"; fi
+    # Prefer the full-label ref first (e.g. uds-0012-l4-4-ref for round 0012-l4-4),
+    # then the group ref (uds-0012-ref), then the -work fallbacks.
+    if [[ -d "/mnt/data/tmp/uds-$ROUND-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-ref"
+    elif [[ -d "/mnt/data/tmp/uds-$ROUND_NUM-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-ref"
+    elif [[ -d "/mnt/data/tmp/uds-$ROUND-work/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-work"
+    else T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-work"; fi
   fi
   if [[ -d "$T1_REF_DIR/.git" ]]; then
     REF_T1=$(compute_t1_ref "$T1_REF_DIR" 2>/dev/null || true)
