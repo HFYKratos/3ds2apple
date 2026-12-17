@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0012",
   "mode": "mhxx",
-  "base_commit": "4844ade2ec92b2167b36763a6dafb016c976693c",
+  "base_commit": "4c978c3a60fefb5c87ca139c91b749f11a3ccbf6",
   "date_utc": "2026-12-17",
   "patch": {
     "file": "ios/zakuro-ios/patches/0012-azahar-localplay.patch",
@@ -59,7 +59,7 @@
       "[uds-trace] host appdata synced len=": 1,
       "[uds-trace] host appdata applied pre-guest len=": 1,
       "[uds-trace] pull request bind=": 1,
-      "[uds-trace] pull reply bind=": 1,
+      "[uds-trace] pull reply bind=": 4,
       "[uds-trace] bind id=": 1,
       "[uds-trace] unbind id=": 1
     },
@@ -179,7 +179,8 @@
     "t1_ref": "/mnt/data/tmp/uds-0012-ref",
     "strict": "12 applied, 0 already applied, 0 failed",
     "markers": "new 27 / retained 17 / gone 71 / literals 1 (from azahar-patch-consolidation-2/markers-0012.json; verify on IPA; report differences before relaxing)",
-    "rollback": "0018-ui aea92092... (190,379,406 B); old evidence/rounds archived (rounds/archive/l4-2/)"
+    "rollback": "0018-ui aea92092... (190,379,406 B); old evidence/rounds archived (rounds/archive/l4-2/)",
+    "base_note": "base 4c978c3 = 4844ade consolidation + task-64 auto-start ghost fix (4 files +631/-16; LocalPlayTests 107)"
   },
   "l4_3": {
     "name": "L4-3 data plane/Bind/0x0014/0x0017/Deauth/leave-reconnect/multi-node + fallback removal",
@@ -199,8 +200,10 @@
   "marker_notes": [
     "round 0012 = L4-3 联机补丁整合：0001–0009 不动 + 0010-uds-protocol（2070 行 c40ce115…）+ 0011-uds-auth-identity-services（894 行 25aeaacd…）+ 0012-azahar-localplay（5783 行 fe2d6709…）；旧 0013–0018 删除、不建 0019；T1_12=1f0e545d…（== temp L4-3 T1_19）；uds blob 00b8cf3a…；strict 12/0/0。",
     "markers 新预期（IPA 实核，不放宽）：new 27 / retained 17 / gone 71 / literals 1。new 27 = 旧 new 20（frd/L4-1）+ 7 新数据面/Deauth 锚点（[uds-trace] data tx src=/data rx from=/data rx accepted channel=/data relay src=/deauth tx to=/deauth host removed from=/deauth guest from=）；retained 17 = 旧 retained 保留 7 + 10 个 [uds-trace] 锚点（guest synced/host auth/host eapol guest-joined status peers/host network ready/host appdata synced/host appdata applied pre-guest/pull request bind/pull reply bind/bind id/unbind id）；gone 71 = 旧 gone 42 + 29 旧 retained 移除（READY/0x88B5/guest ready/host ready sync/0072–0078/0035/early Auth/CCMP/pending/Peers/Leave 等）；literals connect success node=1。",
+    "IPA 实核计数：retained `[uds-trace] pull reply bind=` 显式=4（0012 patch 有 4 个确定性 trace 分支：invalid-state / too-large / size-from-queue_after / empty；其余 retained=1；new 27 全>=1、gone 71 全=0、literals connect success node==1；Lead+gpu 2026-12-17 确认）。",
     "L4-3 语义：数据面明文 LLC+14B SecureDataHeader+payload（seq=0，无 active CCMP/secure tx）；176 frame wire=198（tx bytes=217，旧 206/225）；52 frame 74B；Eject/Deauth/Disconnect/Destroy/重连/多节点 3–8；READY/0x0010 0x88B6/0072–0078/0035/early Auth/pre-guest 过滤/pending_data/Peers/Leave 删除；early 0x88B6 保留（EAPoL guest-joined 后、c2 前；documented deviation）；W2 期望 early 291 在 c2 前。",
     "历史：旧 rounds 0015–0018-ui 归档 rounds/archive/l4-2/（旧 base/T1 refs/evidence 保留；显式 --expect 可复跑）；旧 0080/0074 在 archive/pre-consolidation；0018-ui（aea92092…/190,379,406 B）为 L4-2 回退壳；旧 0013–0018 patch 仅 git 历史。",
-    "base 含 task-61（Nearby 容量刷新，LocalPlayTests 103）与 task-64（auto-start stale 修复，LocalPlayTests 新数）；task-64 未赶上则先报 Lead；构建时 LocalPlayTests 实际数记录在 localplay-0012/README。"
+    "base 含 task-61（Nearby 容量刷新，LocalPlayTests 103）与 task-64（auto-start stale 修复，LocalPlayTests 新数）；task-64 未赶上则先报 Lead；构建时 LocalPlayTests 实际数记录在 localplay-0012/README。",
+    "base = 4c978c3（4844ade 整合 + task-64 auto-start ghost 修复；LocalPlayTests 107）；构建记录实际测试数。"
   ]
 }
