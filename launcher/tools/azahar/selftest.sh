@@ -3,17 +3,17 @@
 #
 # Checks:
 #   1. bash/python syntax
-#   2. verifier regression on existing round-0015 evidence (if present)
-#   3. plan (preflight/T1) for the current round expect (default 0015), no VM touched
+#   2. verifier regression on existing round-0012 evidence (if present)
+#   3. plan (preflight/T1) for the current round expect (default 0012), no VM touched
 #   4. PLUMESIGN resolution from a temporary git worktree (main-repo fallback,
 #      explicit AZAHAR_PLUMESIGN override, invalid override rejected)
 #   5. optional synthetic MHXX-only fixture (--mhxx-fixture DIR --ref-ipa FILE):
 #      pre-sign + full verify + negative marker test
 #
-# Post-consolidation (2026-12-16): round number == patch group number (round 0015
-# is the consolidated UI+L4-1 baseline; L4-2+ start at 0016). Pre-consolidation
-# expects 0073–0080 are archived under rounds/archive/pre-consolidation/ and are
-# not used by default.
+# 12-group online consolidation (2026-12-17): round number == patch group number
+# (round 0012 is the consolidated UI+L4-3 baseline; new features start at 0013).
+# L4-2 expects 0015-0018-ui and pre-consolidation 0073-0080 are archived under
+# rounds/archive/ and are not used by default.
 #
 # Note: the worktree check runs the tools from a detached worktree at HEAD, so
 # commit your changes before running selftest. No VM/device/signing is touched.
@@ -23,7 +23,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace}"
-ROUND="${AZAHAR_SELFTEST_ROUND:-0015}"
+ROUND="${AZAHAR_SELFTEST_ROUND:-0012}"
 SKIP_PLAN=0; SKIP_EVIDENCE=0; MHXX_DIR=""; REF_IPA=""
 while [[ $# -gt 0 ]]; do
   case "$1" in

@@ -18,12 +18,9 @@
 #   0007-amiibo-nfc.patch                 amiibo/NFC live tag, decrypted dump, identity-only, decrypted-only (old 0031, 0033, 0037, 0038)
 #   0008-shared-font-home.patch          shared font path/CJK/user block, home symbol glyph (old 0034-0036, 0039)
 #   0009-runtime-kbr.patch                render-scale reload + AddressArbiter waiter cleanup (old 0040-0041)
-#   0010-uds-protocol-foundation.patch   NWM_UDS protocol foundation: diag trace, host lifecycle, CCMP secure/node, auth/beacon, payload trace, pending data, fresh session, beacon D2c (old 0010-0017)
-#   0011-uds-auth-identity-services.patch host-ready/LLC/EAPoL/NodeMap, friend seed, console id, nwm::SOC/report, Azahar L1/L2a/L2b/L3 net (old 0018-0028)
-#   0012-azahar-l1-l3.patch              Azahar L1-L3: stale-appdata/host-ready, guest ready, warmup/placeholder, identity, node2, network writeback, fast-injection cleanup (old 0029-0048)
-#   0013-azahar-readiness-route.patch    Azahar readiness/placeholder/route iterations: begin/ready/hall/first-176/52/node2 normalization, pre-set beacon, route flush (old 0049-0068)
-#   0014-azahar-clean-route-p1a.patch    Azahar clean handshake chain + P1a: host 40/112 burst, post-set hall first176 count1, guest network-ready 176/hold/synthetic c2/counter, real c2 before split, host lifecycle parity (old 0069-0078)
-#   0015-frd-l4-1.patch                  FRD 0x001C/static stubs/unknown success + L4-1 command/FRD semantics + dead-code cleanup (old 0079-0080; L4-2+ starts at 0016)
+#   0010-uds-protocol.patch              NWM_UDS protocol foundation: diag trace, host lifecycle, CCMP secure/node, auth/beacon, payload trace, pending data, fresh session, beacon D2c (old 0010-0017; L4-3 fallback deletions netted)
+#   0011-uds-auth-identity-services.patch host-ready/LLC/EAPoL/NodeMap, friend seed, console id, nwm::SOC/report (old 0018-0024)
+#   0012-azahar-localplay.patch          Azahar local play complete: L1-L3, readiness/route, P1a, FRD/L4-1, L4-2a/2b/2c, L4-3 data plane/Bind/0x0014/0x0017/Deauth/leave/reconnect/multi-node + fallback cleanup; early 0x88B6 documented deviation (old 0025-0080 + 0016/0017/0018 + L4-3; 2026-12-17 online consolidation: 12 groups; new features start at 0013)
 #
 # Application is idempotent: a patch already in the tree is reported and
 # skipped, so re-running a build script is safe even when the checkout was

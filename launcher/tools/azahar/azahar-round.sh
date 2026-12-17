@@ -2,15 +2,16 @@
 # azahar-round.sh — one-command build/sign/verify pipeline for 0.6.1 Azahar L3
 # diag shells (MHXX-only by default; --mode 5game for the regular 5-game shell).
 #
-#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0015.json
-#   azahar-round.sh build --round 0016 --new-markers "a|b" --gone-markers "c|d" --retain-from 0015
-#   azahar-round.sh verify --round 0015
-#   azahar-round.sh plan --round 0015 ...      # preflight only, no VM touched
+#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0012.json
+#   azahar-round.sh build --round 0013 --new-markers "a|b" --gone-markers "c|d" --retain-from 0012
+#   azahar-round.sh verify --round 0012
+#   azahar-round.sh plan --round 0012 ...      # preflight only, no VM touched
 #
-# Post-consolidation (2026-12-16): round number == current patch group number
-# (0001-0015; 0010-0015 are six feature groups; round 0015 = UI+L4-1 baseline;
-# L4-2+ start at 0016). Pre-consolidation expects 0073-0080 are archived under
-# launcher/tools/azahar/rounds/archive/pre-consolidation/.
+# 12-group online consolidation (2026-12-17): round number == current patch group
+# number (0001-0012; 0010=uds-protocol, 0011=uds-auth-identity-services,
+# 0012=azahar-localplay incl. L4-3; new features start at 0013; variant labels
+# like 0012-ui use the leading 4 digits as group). L4-2 expects 0015-0018-ui and
+# pre-consolidation 0073-0080 are archived under launcher/tools/azahar/rounds/archive/.
 #
 # Pipeline (host orchestrator):
 #   preflight -> boot/reuse macOS VM -> clean reset VM tree + strict static lib
@@ -77,10 +78,10 @@ Usage:
   azahar-round.sh help
 
 Build inputs (either an expect JSON or CLI flags):
-  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0015.json).
+  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0012.json).
   --round NNNN[-variant] Round = patch group number (leading 4 digits), optional -ui/-ui2
-                         variant suffix, e.g. 0018 or 0018-ui (patch 0018-*.patch,
-                         GROUPS row 18, T1_18; full label used for task/evidence/IPA).
+                         variant suffix, e.g. 0012 or 0012-ui (patch 0012-*.patch,
+                         GROUPS row 12, T1_12; full label used for task/evidence/IPA).
   --mode mhxx|5game      Default mhxx (MHXX-only); 5game for regular 5-game shell.
   --base-commit SHA      default: current git HEAD (must be in repo history).
   --patch FILE           default: auto-discover ios/zakuro-ios/patches/<round>-*.patch at base.
@@ -114,10 +115,10 @@ Environment:
   fall back to the main checkout automatically.
 
 Typical round (one command):
-  launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/0015.json
-  launcher/tools/azahar/azahar-round.sh build --round 0016 --t1 <sha> \
-      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0015 \
-      --qa-focus-file /mnt/data/tmp/task0016/qa-focus.txt
+  launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/0012.json
+  launcher/tools/azahar/azahar-round.sh build --round 0013 --t1 <sha> \
+      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0012 \
+      --qa-focus-file /mnt/data/tmp/task0013/qa-focus.txt
 
 After build: signed IPA, verify-uds.txt (VERIFY_OK True), README.md in evidence dir;
 final summary lines are printed and appended to <task-dir>/summary.txt.
