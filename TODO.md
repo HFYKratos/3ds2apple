@@ -1,51 +1,24 @@
 # TODO
 
-> 当前已发布：**0.6.0**（2026-12-07，tag v0.6.0 / GitHub Latest）。下一版本方向：**0.7**（本地多人研究/实验延续；见 .internal/0.6-plan.md 与本地多人报告）。
+> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。0.6.0 及更早见 GitHub Releases 与 git tag。下一版本方向待用户定；以下为 0.6.1 后技术债/候选（非承诺）。
 
-## 0.6.0 已发布（2026-12-07 归档）
+## 0.6.1 已发布（2026-12-17 归档）
 
-- [x] tag v0.6.0（annotated a11c6698…，发布提交 6f4bec5）+ GitHub Release Latest + 三资产
-- [x] 三资产：Windows 21d0f94b… 155,172,399 B；macOS 4dbcf11e… 6,654,445 B；Linux a64a7821… 205,907,537 B；shell 23478eda… 8,047,530 B（0.6.0/1/0.6.0）
-- [x] 发布门：verify-release 34/0、Windows native 47 PASS、macOS 287/287、Linux OK、P1-e PASS（含 documented limitations）
-- [x] P2 T2：双 WDA + 热点网络下房间/100×1KiB 双向 echo/前后台/断线 PASS（家庭 Wi-Fi 失败为 AP 隔离，非代码）
-- [x] docs/README 四语/Pages/press/sitemap/media-kit 0.6.0（12-07 上线）；CI Host self-checks 修复后 main 绿（85378ad）
-- [x] 发布后门：iOS 0.5.5→0.6 更新提示/通知 PASS；Linux/Windows/macOS 真实 0.5.5→0.6 自更新 PASS（证据 verification-0.6/post-release/）
+- [x] tag `v0.6.1`（annotated → main `595c4e3`）+ GitHub Release + 三资产 + Pages（日期 2026-12-17、媒体资料、下载链接）
+- [x] 三资产：Windows 155,533,968 `fb1beb2d…`；macOS 6,681,966 `be4f6b72…`；Linux 206,226,404 `74a30836…`；verify-release 40/0/0；Windows native 47 PASS；macOS 287/287；Linux self-test OK
+- [x] GPL-3.0-or-later（0.6.0 及以前 Apache-2.0）；NOTICE/THIRD_PARTY/LICENSES/About 更新；release notes 9,718 B/10 组
+- [x] Local Play 新 UI/容量 8 含主机/满员禁用与第 9 人拒绝/Nearby 自动刷新/auto-start ghost 修复；去手动 IP/端口/昵称编辑/Notes/诊断导出
+- [x] UDS/Azahar L4-1…L4-4（wire 对齐+golden、状态收敛、0x000F/0x0010/Destroy/scan、明文 seq=0 数据面、Bind/Pull/0x0014/0x0017、Eject/Disconnect/Destroy→Deauth、重连复用节点槽位、多设备同时加入 Logoff 定向、满房半开 Auth 清理）；保留最小 early 0x88B6 + CCMP 离线扩展（documented）
+- [x] 联机补丁整合：0001–0009 + `0010-uds-protocol` / `0011-uds-auth-identity-services` / `0012-azahar-localplay`（旧 0013–0018 仅 git 历史）
+- [x] 真机门：A-only G1 62.522s + 5min 长稳 300.869s；短 B S1 directed Logoff + S2 disconnect/重连；W1a/W1b 与 W2 S1–S4（容量 14/14、auto-start 9/9）PASS
+- [x] 发布后清理：旧 12-13 RC（未上传，备份已删，SHA 记录保留）、旧版本证据/发布物/中间构建、旧设计稿、旧本地分支、`/mnt/data/tmp` 清空；main 仅 main 分支；无 worktree；VM shutdown
 
-## 0.5.5 已发布（归档）
+## 0.6.1 后技术债 / 候选（非阻塞）
 
-- [x] LLVM/LLD 23.1.7 + 3dsrecomp d143f2c；AOT A/B 通过
-- [x] 全量 14 GamePack 重建（20 ROM 文件覆盖，4 update-aware，DLC 不建 AOT）
-- [x] Avalonia 12.2.1；SkiaSharp 3.119.4（4.x 推迟 0.6）
-- [x] 40 patches → 10 个逻辑 groups（0010 UDS trace，2026-12-14）；T0_9==T1_9，T1_10 仅 +trace；GROUPS.md
-- [x] 0.5.5 shell 7,904,862 / 242ef2b3…；5-game QA PASS；三资产 367,220,039 B
-- [x] tag v0.5.5 + GitHub Release + 三资产；Pages/media-kit 0.5.5
-- [x] 0.5.4 旧资产/证据/tmp/worktree 清理；agent 手册更新
-- [x] 发布后 CI fixture（LLVM 23.1.7）修正
-
-## 0.6 P0 发布工程（已完成）
-
-- [x] 当前文案 LLVM 23.1.6→23.1.7（iOS About/Localizable、NOTICE、builder/launcher README/tools）
-- [x] 0.6 shell 重建 + 三资产；About/NOTICE/THIRD_PARTY 一致
-- [x] 发布 preflight：旧 LLVM 版本/许可文本检查；tag CI 绿色
-- [x] pymobiledevice3 11.65→11.69；WDA profile 2026-12-11 前重签
-- [x] docs/README/Pages/media-kit 0.6；agent 手册清理旧路径
-- [x] 0.6 发布门（tag/Release 需用户批准）
-
-## 0.6 P1 主功能：DLC/update 随包（已完成）
-
-- [x] 设计稿：.32a v2 / single-game IPA 嵌入格式、manifest/GameInfo、哈希、旧 v1 兼容、大小/失败路径
-- [x] .32a v2：可选 update.cia + dlc/*.cia；导入/导出/部署推送；加密/损坏拒绝
-- [x] single-game IPA：嵌入 update/DLC 数据；app 启动发现/加载；无 launcher push
-- [x] 设备验收：Game data 页面、实际 update/DLC 游戏、体积/内存
-- [x] 错误路径：加密 update/DLC、DLC 与 base 不匹配、旧包兼容
-
-## 0.6 P2 本地多人早期测试（研究/实验完成，完整实现留 0.7）
-
-- [x] 参考 Azahar/Citra 公开文档/架构（0.6 阶段只读、不复制 GPL 代码/文本；0.6.1 起项目转 GPL-3.0-or-later，NWM_UDS 已按 GPLv3 逐层移植，见 NOTICE/THIRD_PARTY_LICENSES）：UDS/local wireless、HLE 服务边界、LAN/双设备拓扑
-- [x] 可行性报告 + 最小双客户端/双设备测试方案；iOS 本地网络权限/多播限制
-- [x] 若可行，最小握手原型（不承诺 0.6 完整联机）
-
-## 0.6 P3
-
-- [ ] SkiaSharp 4：等 Avalonia 支持 SkiaSharp 4 native 后评估
-- [ ] 完整 local multiplayer 实现留 0.7（0.6 已完成可行性研究 + diag 原型 + T1/T2 设备验证）
+- [ ] **L4-B（Azahar TODO 边界，可选）**：EjectSpectators stub、guest Deauth 处理、host Deauth 不广播 NodeMap、Destroy 3×Deauth、满房 Auth 拒绝包、passphrase/真实 CCMP 等（L4-A 已 documented deviation）
+- [ ] **early 0x88B6 调查**：guest ConnectNetwork2 buffer 来源/时序 trace（当前仅保留最小 early sync；host-alone 不触发；改 0012/T1 需重出壳/回归）
+- [ ] **代码清理**：8 项未用项 + `uds.rs:2813` 过时注释（`beacon.rs` MacAddress/NINTENDO_TAG_NETWORK_INFO；`transport.rs` BROADCAST_MAC；`uds.rs` FIRST_TAG_DATA/NodeMap::{clear,remove,count}/UdsState::connected/node_bytes/beacon）
+- [ ] **Windows VM native selftest 自动化**：ONSTART 不自动触发 → 需手动/QEMU monitor 登录（环境改进，非产品）
+- [ ] SkiaSharp 4 评估（等 Avalonia 支持后）
+- [ ] WDA profile 2026-12-23 到期前如需真机再重签（`tools/wda/README.md`、`verification-0.6.1/resign-20261217/`）
+- [ ] 0.7 / 新版本功能：由用户决定（P2P/AWDL/Multipeer 等早期研究已归档，不再作为 0.6.1 承诺）
