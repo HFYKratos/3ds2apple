@@ -606,10 +606,18 @@ index 8585d68..833fb95 100644
  }
  
 diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
-index 4883163..472fb54 100644
+index 4883163..5bbc717 100644
 --- a/crates/zakuro-core/src/services/uds.rs
 +++ b/crates/zakuro-core/src/services/uds.rs
-@@ -16,6 +16,11 @@ use crate::kernel::object::{KObject, ObjectId};
+@@ -8,7 +8,6 @@ use std::sync::OnceLock;
+ use std::time::Instant;
+ 
+ use serde::{Deserialize, Serialize};
+-use sha1::{Digest, Sha1};
+ use zakuro_common::result::{Level, Module, ResultCode, Summary};
+ 
+ use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
+@@ -16,6 +15,11 @@ use crate::kernel::object::{KObject, ObjectId};
  use crate::kernel::sync::ResetType;
  use crate::kernel::thread::{nanos_to_ticks, ThreadId};
  use crate::room::{Mac, BROADCAST};
@@ -617,11 +625,11 @@ index 4883163..472fb54 100644
 +use crate::services::uds_azahar::identity::{ConnectionType as AzConnectionType, NetworkInfo as AzNetworkInfo, NodeInfo as AzNodeInfo};
 +use crate::services::uds_azahar::session::Session as AzSession;
 +use crate::services::uds_azahar::wire::{PacketType as AzPacketType, WifiPacket as AzWifiPacket};
-+use crate::services::uds_azahar::data::{generate_data_payload, parse_secure_data_header, ETHER_TYPE_SECURE_DATA, LLC_HEADER_SIZE, SECURE_DATA_HEADER_SIZE};
++use crate::services::uds_azahar::data::{generate_data_payload, llc_header, parse_secure_data_header, SecureDataHeader, ETHER_TYPE_SECURE_DATA, LLC_HEADER_SIZE, SECURE_DATA_HEADER_SIZE};
  use crate::System;
  
  // what GetConnectionStatus says the console is
-@@ -41,8 +46,6 @@ const BEACON_NANOS: u64 = 102_400_000;
+@@ -41,16 +45,12 @@ const BEACON_NANOS: u64 = 102_400_000;
  const SCAN_NANOS: u64 = 300_000_000;
  /// joining waits this long for the host
  const JOIN_NANOS: u64 = 5_000_000_000;
@@ -630,7 +638,15 @@ index 4883163..472fb54 100644
  const MAX_BINDS: usize = 16;
  const MIN_RECEIVE_BUFFER: u32 = 0x5F4;
  const MAX_SEND: u32 = 0x5C6;
-@@ -58,6 +61,7 @@ const NOT_AUTHORIZED: u32 = 1002;
+ /// beacons kept between scans, one per host
+ const MAX_BEACONS: usize = 15;
+ const NINTENDO_OUI: [u8; 3] = [0x00, 0x1F, 0x32];
+-/// the encrypted data of a beacon gets split between two tags past this
+-const FIRST_TAG_DATA: usize = 0xFA;
+ 
+ // the results the console gives
+ const TOO_LARGE: u32 = 1001;
+@@ -58,6 +58,7 @@ const NOT_AUTHORIZED: u32 = 1002;
  const OUT_OF_MEMORY: u32 = 1011;
  const NOT_FOUND: u32 = 1018;
  const TIMEOUT: u32 = 1022;
@@ -638,7 +654,7 @@ index 4883163..472fb54 100644
  const WRONG_STATUS: u32 = 490;
  
  fn result(description: u32, summary: Summary, level: Level) -> u32 {
-@@ -67,26 +71,8 @@ fn result(description: u32, summary: Summary, level: Level) -> u32 {
+@@ -67,26 +68,8 @@ fn result(description: u32, summary: Summary, level: Level) -> u32 {
  /// what one console sends another thru the room
  #[derive(Debug, Serialize, Deserialize)]
  pub(crate) enum Wireless {
@@ -667,7 +683,7 @@ index 4883163..472fb54 100644
      /// a Download Play host's offer, every second while it takes guests
      DlpOffer(crate::services::dlp::Offer),
      /// a guest asks to take part, w/ its node
-@@ -187,8 +173,8 @@ struct Bind {
+@@ -187,8 +170,8 @@ struct Bind {
      /// the node it takes data from, any for BROADCAST_NODE
      from: u16,
      event: ObjectId,
@@ -678,7 +694,7 @@ index 4883163..472fb54 100644
  }
  
  #[derive(Debug, Serialize, Deserialize)]
-@@ -198,18 +184,6 @@ struct Beacon {
+@@ -198,18 +181,6 @@ struct Beacon {
      frame: Vec<u8>,
  }
  
@@ -697,10 +713,38 @@ index 4883163..472fb54 100644
  /// internal node-id -> MAC map, the NWM_UDS NodeMap's game-visible part
  #[derive(Debug, Clone, Serialize, Deserialize)]
  struct NodeMap {
-@@ -258,131 +232,6 @@ impl NodeMap {
-     }
+@@ -223,22 +194,12 @@ impl Default for NodeMap {
  }
  
+ impl NodeMap {
+-    fn clear(&mut self) {
+-        self.entries = [None; MAX_NODES];
+-    }
+-
+     fn insert(&mut self, node_id: u16, mac: Mac) {
+         if (1..=MAX_NODES as u16).contains(&node_id) {
+             self.entries[node_id as usize - 1] = Some(mac);
+         }
+     }
+ 
+-    fn remove(&mut self, node_id: u16) {
+-        if (1..=MAX_NODES as u16).contains(&node_id) {
+-            self.entries[node_id as usize - 1] = None;
+-        }
+-    }
+-
+     fn from_peers(peers: &[Peer]) -> Self {
+         let mut map = Self::default();
+         for peer in peers {
+@@ -253,134 +214,6 @@ impl NodeMap {
+         })
+     }
+ 
+-    fn count(&self) -> usize {
+-        self.entries.iter().filter(|entry| entry.is_some()).count()
+-    }
+-}
+-
 -/// the internal HLE-to-HLE secure data envelope; game payload stays byte-identical.
 -/// LLC is 8 bytes (SNAP + EtherType SecureData 0x876D); SecureDataHeader is 14 bytes,
 -/// matching the NWM layout; CCMP (L=2, M=8) authenticates LLC+header.
@@ -824,12 +868,10 @@ index 4883163..472fb54 100644
 -    node: u16,
 -    to: u16,
 -    payload: Vec<u8>,
--}
--
+ }
+ 
  /// a title waiting on ConnectNetwork2 for the host to answer
- #[derive(Debug, Serialize, Deserialize)]
- struct Joining {
-@@ -390,14 +239,14 @@ struct Joining {
+@@ -390,14 +223,14 @@ struct Joining {
      event: ObjectId,
      until: u64,
      spectator: bool,
@@ -846,7 +888,7 @@ index 4883163..472fb54 100644
      Connected,
      Hosting,
  }
-@@ -415,35 +264,41 @@ pub struct UdsState {
+@@ -415,42 +248,46 @@ pub struct UdsState {
      /// the console's own node, as its title describes it
      node: Vec<u8>,
      status: Status,
@@ -882,7 +924,8 @@ index 4883163..472fb54 100644
 +    /// host game has called SetApplicationData at least once for the current hall
 +    network_ready: bool,
 +    /// guest: ConnectNetwork2 network buffer (word 4); target of the minimal early 0x88B6
-+    /// network sync kept pending the L4-B ConnectNetwork2-buffer investigation (documented deviation)
++    /// network sync kept as a documented deviation after the 0.6.2 L4-B investigation (removal or
++    /// local writeback still needs B W1a/W1b proof)
 +    guest_network_pointer: u32,
 +    /// appdata of the last hosted network (kept for diagnostics)
 +    last_host_appdata: Vec<u8>,
@@ -898,7 +941,14 @@ index 4883163..472fb54 100644
      fn network_id(&self) -> u32 {
          self.network.get(0x18..0x1C).map_or(0, |id| u32::from_be_bytes(id.try_into().unwrap()))
      }
-@@ -462,7 +317,7 @@ impl UdsState {
+ 
+-    fn connected(&self) -> bool {
+-        matches!(self.status.status, HOST | CLIENT | SPECTATOR)
+-    }
+ }
+ 
+ 
+@@ -462,7 +299,7 @@ impl UdsState {
  // Arguments are summarised (ids/sizes/state/counts), never payload bytes or
  // passphrases. Keep this block independent of the UDS protocol logic.
  
@@ -907,7 +957,7 @@ index 4883163..472fb54 100644
      static ON: OnceLock<bool> = OnceLock::new();
      *ON.get_or_init(|| {
          std::env::var("ZK_UDS_TRACE")
-@@ -508,16 +363,7 @@ fn trace_command_name(command: u16) -> &'static str {
+@@ -508,16 +345,7 @@ fn trace_command_name(command: u16) -> &'static str {
  
  fn trace_wireless_name(message: &Wireless) -> &'static str {
      match message {
@@ -925,7 +975,7 @@ index 4883163..472fb54 100644
          Wireless::DlpOffer(_) => "DlpOffer",
          Wireless::DlpJoin { .. } => "DlpJoin",
          Wireless::DlpTaken { .. } => "DlpTaken",
-@@ -628,17 +474,6 @@ fn trace_tx(system: &System, to: Mac, message: &Wireless, body_len: usize) {
+@@ -628,17 +456,6 @@ fn trace_tx(system: &System, to: Mac, message: &Wireless, body_len: usize) {
      }
      let uds = &system.services.uds;
      let target = if to == BROADCAST { "broadcast".to_owned() } else { mac_text(&to) };
@@ -943,7 +993,7 @@ index 4883163..472fb54 100644
      eprintln!(
          "[uds-trace] tx wireless={} to={} bytes={body_len} state={} node={} peers={} beacons={} network=0x{:08X}",
          trace_wireless_name(message),
-@@ -693,6 +528,11 @@ fn trace_payload(kind: &str, bytes: &[u8]) {
+@@ -693,6 +510,11 @@ fn trace_payload(kind: &str, bytes: &[u8]) {
      }
      let prefix: Vec<String> = bytes.iter().take(16).map(|byte| format!("{byte:02X}")).collect();
      eprintln!("[uds-trace] {kind} len={} hash=0x{hash:016X} prefix={}", bytes.len(), prefix.join(""));
@@ -955,7 +1005,7 @@ index 4883163..472fb54 100644
  }
  
  fn trace_host_info(network: &[u8]) {
-@@ -791,12 +631,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -791,12 +613,18 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              buffer.set(&mut system.memory, 2, Descriptor::handles(1));
              buffer.set(&mut system.memory, 3, handle);
          }
@@ -977,7 +1027,7 @@ index 4883163..472fb54 100644
                      uds.status.status,
                      uds.status.node_id,
                      uds.peers.len(),
-@@ -804,14 +650,34 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -804,14 +632,34 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
                      uds.beacons.len()
                  );
              }
@@ -1018,7 +1068,7 @@ index 4883163..472fb54 100644
          // CreateNetwork2(passphrase size, network, passphrase)
          0x001D => {
              let pointer = word(system, 3);
-@@ -821,18 +687,6 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -821,18 +669,6 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let passphrase = read(system, pointer, size);
              let code = host(system, network, passphrase);
              reply_result(system, buffer, command, code);
@@ -1037,18 +1087,75 @@ index 4883163..472fb54 100644
          }
          // DestroyNetwork
          0x0008 => {
-@@ -852,7 +706,9 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -843,7 +679,7 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+             if trace_enabled() {
+                 let uds = &system.services.uds;
+                 eprintln!(
+-                    "[uds-trace] host destroy requested reason=game-command-0x0008 state={} node={} peers={} binds={} beacons={} network=0x{:08X}",
++                    "[uds-trace] host destroy requested reason=game-command-0x0008 state={} node={} peers={} binds={} beacons={} network=0x{:08X} deauth=3",
+                     uds.status.status,
+                     uds.status.node_id,
+                     uds.peers.len(),
+@@ -852,7 +688,57 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
                      uds.network_id()
                  );
              }
 -            leave(system);
++            // L4-B (Azahar TODO): DestroyNetworkHLE sends 3 Deauth packets before clearing the
++            // network. Guests handle them through the L4-B guest-Deauth extension (reply Deauth +
++            // disconnect); the host is NotConnected by the time their replies arrive, so those
++            // are ignored (host has no host MAC any more) and no state is resurrected.
++            let channel = system.services.uds.azahar.channel;
++            for _ in 0..3 {
++                send_deauth(system, BROADCAST, channel);
++            }
 +            // 0017 (L4-2b): Azahar DestroyNetworkHLE clears node_map/binds/status but keeps
 +            // node_info (and network_info); it does not use the custom Leave path.
 +            destroy(system);
++            reply_result(system, buffer, command, 0);
++        }
++        // EjectSpectators — L4-B (Azahar is a stub; 3dbrew documents the hardware behavior):
++        // host broadcasts a one-byte 0 UDS data packet on channel 0x104, then sets network
++        // attribute bit 0 (spectators not allowed) via UpdateNetworkAttribute(0x1, 1); new
++        // spectators are refused until the bit is cleared. No Deauth is sent. Non-host keeps
++        // Azahar's plain success no-op (documented L4-B extension; hardware only uses the host).
++        0x0006 => {
++            if system.services.uds.status.status == HOST {
++                let channel = system.services.uds.azahar.channel;
++                // The SecureData header's big-endian u16 data_channel at offset 6 is modelled by
++                // Azahar as is_management (high byte) + data_channel (low byte). Management
++                // channel 0x104 is therefore header bytes 0x01, 0x04: one payload byte 0, sent
++                // to broadcast (3dbrew NWMUDS:EjectSpectator). No game bind sees it; receivers'
++                // NWM handles the reserved channel (see deliver_secure_data).
++                let header = SecureDataHeader::for_payload(1, 0x04, BROADCAST_NODE, HOST_NODE, 0, true);
++                let mut frame = llc_header(ETHER_TYPE_SECURE_DATA).to_vec();
++                frame.extend_from_slice(&header.to_bytes());
++                frame.push(0);
++                send_air(system, AzWifiPacket::new(AzPacketType::Data, frame, [0; 6], BROADCAST, channel));
++                let attrs = update_network_attributes(system, 0x1, 1);
++                let removed = system.services.uds.azahar.eject_spectators();
++                if trace_enabled() {
++                    eprintln!("[uds-trace] eject spectators network_msg=0x104 attr=0x{attrs:04X} removed={removed}");
++                }
++            }
++            reply_result(system, buffer, command, 0);
++        }
++        // UpdateNetworkAttribute(bitmask, flag) — L4-B (3dbrew formula; Azahar stub). Host writes
++        // network_info+0x16; non-host keeps Azahar's plain success no-op. Bit 0 blocks new
++        // spectators (enforced at EAPoL/ConnectNetwork2); bit 0x2 is stored but not enforced yet.
++        0x0007 => {
++            if system.services.uds.status.status == HOST {
++                let bitmask = word(system, 1) as u16;
++                let flag = word(system, 2) as u8;
++                let attrs = update_network_attributes(system, bitmask, flag);
++                if trace_enabled() {
++                    eprintln!("[uds-trace] update network attributes bitmask=0x{bitmask:04X} flag={flag} attributes=0x{attrs:04X}");
++                }
++            }
              reply_result(system, buffer, command, 0);
          }
          // DisconnectNetwork, a host may not
-@@ -871,61 +727,85 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -871,44 +757,57 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
                  reply_result(system, buffer, command, result(WRONG_STATUS, Summary::InvalidState, Level::Status));
                  return true;
              }
@@ -1103,23 +1210,11 @@ index 4883163..472fb54 100644
 -            if let Some(peer) = peer {
 -                send(system, peer.mac, &Wireless::Leave);
 -                drop_peer(system, peer.mac);
-+            // L4-3 (Azahar EjectClientHLE): 0xFFFF sends 3 Deauth broadcasts; a specific node
-+            // gets 1 Deauth to its MAC; unknown node succeeds silently. Azahar does not remove
-+            // the node here: guests handle Deauth (L4-B extension) and reply Deauth, which the
-+            // host's HandleDeauthenticationFrame turns into remove_client/status (below).
-+            let channel = system.services.uds.azahar.channel;
-+            if node_id == BROADCAST_NODE {
-+                for _ in 0..3 {
-+                    send_deauth(system, BROADCAST, channel);
-+                }
-+            } else if let Some(peer) = peers.first() {
-+                send_deauth(system, peer.mac, channel);
-             }
-             reply_result(system, buffer, command, 0);
-         }
+-            }
+-            reply_result(system, buffer, command, 0);
+-        }
 -        // UpdateNetworkAttribute(bits, set)
-+        // UpdateNetworkAttribute: Azahar's handler is a stub and does not modify the network.
-         0x0007 => {
+-        0x0007 => {
 -            let (bits, set) = (word(system, 1) as u16, word(system, 2) & 0xFF != 0);
 -            let uds = &mut system.services.uds;
 -            if uds.status.status == HOST && uds.network.len() == NETWORK_SIZE {
@@ -1128,12 +1223,22 @@ index 4883163..472fb54 100644
 -                    attributes |= bits;
 -                } else {
 -                    attributes &= !bits;
--                }
++            // L4-3 (Azahar EjectClientHLE): 0xFFFF sends 3 Deauth broadcasts; a specific node
++            // gets 1 Deauth to its MAC; unknown node succeeds silently. Azahar does not remove
++            // the node here: guests handle Deauth (L4-B extension) and reply Deauth, which the
++            // host's HandleDeauthenticationFrame turns into remove_client/status (below).
++            let channel = system.services.uds.azahar.channel;
++            if node_id == BROADCAST_NODE {
++                for _ in 0..3 {
++                    send_deauth(system, BROADCAST, channel);
+                 }
 -                uds.network[0x16..0x18].copy_from_slice(&attributes.to_be_bytes());
--            }
++            } else if let Some(peer) = peers.first() {
++                send_deauth(system, peer.mac, channel);
+             }
              reply_result(system, buffer, command, 0);
          }
-         // GetConnectionStatus, the changes it reports get told only once
+@@ -916,16 +815,23 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          0x000B => {
              let status = system.services.uds.status;
              system.services.uds.status.changed = 0;
@@ -1162,7 +1267,7 @@ index 4883163..472fb54 100644
                      trace_node_info("node info", &node);
                      let words: Vec<u32> = node.chunks(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect();
                      buffer.reply(&mut system.memory, command, &words);
-@@ -936,10 +816,32 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -936,10 +842,32 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          // StartScan(size, scan input, comm id, id8, event, buffer)
          0x000F => {
              let size = word(system, 1);
@@ -1198,7 +1303,7 @@ index 4883163..472fb54 100644
              // the radio listens a while b4 it answers
              let tick = system.cpu.cycles;
              system.kernel.sleep_current(nanos_to_ticks(SCAN_NANOS), tick);
-@@ -957,6 +859,31 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -957,6 +885,31 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              if uds.network.len() == NETWORK_SIZE {
                  uds.network[0x3F] = size as u8;
                  uds.network[0x40..0x40 + size].copy_from_slice(&data);
@@ -1230,7 +1335,7 @@ index 4883163..472fb54 100644
              }
              reply_result(system, buffer, command, 0);
          }
-@@ -965,8 +892,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -965,8 +918,12 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let room = word(system, 1) as usize;
              let uds = &system.services.uds;
              let size = uds.network.get(0x3F).map_or(0, |&size| size as usize).min(APPLICATION_DATA);
@@ -1245,7 +1350,7 @@ index 4883163..472fb54 100644
                  return true;
              }
              let data = uds.network[0x40..0x40 + size].to_vec();
-@@ -996,12 +927,19 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -996,12 +953,19 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let event = system.kernel.objects.insert(KObject::Event(crate::kernel::sync::Event::new(ResetType::OneShot, "UDS bind")));
              // the service keeps it for the bind's whole life
              system.kernel.objects.add_ref(event);
@@ -1267,7 +1372,7 @@ index 4883163..472fb54 100644
              let handle = system.kernel.handles.create(&mut system.kernel.objects, event, "UDS bind event");
              buffer.set(&mut system.memory, 0, Header::new(command, 1, 2).0);
              buffer.set(&mut system.memory, 1, 0);
-@@ -1011,11 +949,22 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1011,11 +975,22 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          // Unbind(bind id)
          0x0013 => {
              let id = word(system, 1);
@@ -1291,7 +1396,7 @@ index 4883163..472fb54 100644
          }
          // PullPacket(bind id, buffer words, buffer size)
          0x0014 => {
-@@ -1023,34 +972,54 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1023,34 +998,54 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
              let room = (words.min(0x172) << 2) as usize;
              if trace_enabled() {
                  let uds = &system.services.uds;
@@ -1363,7 +1468,7 @@ index 4883163..472fb54 100644
                  }
                  None => {
                      if trace_enabled() {
-@@ -1079,18 +1048,23 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+@@ -1079,18 +1074,43 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
          // GetChannel
          0x001A => {
              let uds = &system.services.uds;
@@ -1387,12 +1492,36 @@ index 4883163..472fb54 100644
              let pointer = word(system, 6);
              let passphrase = read(system, pointer, size);
 -            join(system, buffer, network, passphrase, spectator);
++            if trace_enabled() {
++                let attrs = u16::from_be_bytes([network[0x16], network[0x17]]);
++                eprintln!(
++                    "[uds-trace] guest connect buffer total={} appdata={} attrs=0x{attrs:04X} pointer=0x{network_pointer:08X} spectator={spectator}",
++                    network[0x1C], network[0x3F]
++                );
++            }
++            if spectator {
++                let attrs = u16::from_be_bytes([network[0x16], network[0x17]]);
++                // L4-B EjectSpectators: bit 0 of network attributes blocks new spectators until
++                // UpdateNetworkAttribute(0x1, 0); official user-processes return 0xE10113EA
++                // (Usage/WrongArgument/Uds/NOT_AUTHORIZED) before calling ConnectNetwork2.
++                if attrs & 0x1 != 0 {
++                    if trace_enabled() {
++                        eprintln!("[uds-trace] connect rejected reason=spectators-disallowed attrs=0x{attrs:04X}");
++                    }
++                    reply_result(system, buffer, command, result(NOT_AUTHORIZED, Summary::WrongArgument, Level::Usage));
++                    return true;
++                }
++            }
 +            join(system, buffer, 0x001E, network, passphrase, spectator, network_pointer);
          }
          // DecryptBeaconData/GetNodeInformationList(network, tag 0, tag 1), the nodes a beacon lists
          0x000E | 0x001F => {
-@@ -1116,8 +1090,11 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
-         0x0006 | 0x0015 | 0x0016 | 0x0018 | 0x0019 | 0x001C | 0x0020 | 0x0021 | 0x0022 => {
+@@ -1113,11 +1133,14 @@ fn handle_inner(system: &mut System, buffer: &CommandBuffer, header: Header) ->
+         }
+         // the rest take settings no console here needs, SetMaxSendDelay, Flush, SetProbeResponseParam,
+         // ScanOnConnection and the unnamed ones
+-        0x0006 | 0x0015 | 0x0016 | 0x0018 | 0x0019 | 0x001C | 0x0020 | 0x0021 | 0x0022 => {
++        0x0015 | 0x0016 | 0x0018 | 0x0019 | 0x001C | 0x0020 | 0x0021 | 0x0022 => {
              reply_result(system, buffer, command, 0);
          }
 -        0x0023 => buffer.reply(&mut system.memory, command, &[0]),
@@ -1405,7 +1534,22 @@ index 4883163..472fb54 100644
      }
      true
  }
-@@ -1180,7 +1157,7 @@ fn signal_status(system: &mut System) {
+@@ -1156,14 +1179,6 @@ fn read(system: &mut System, pointer: u32, size: usize) -> Vec<u8> {
+     bytes
+ }
+ 
+-/// the console's own node, w/ the id it has in the network
+-fn node_bytes(peer: &Peer) -> Vec<u8> {
+-    let mut node = peer.node.clone();
+-    node.resize(NODE_SIZE, 0);
+-    node[0x20..0x22].copy_from_slice(&peer.node_id.to_le_bytes());
+-    node
+-}
+-
+ fn signal_status(system: &mut System) {
+     system.services.uds.status_events = system.services.uds.status_events.wrapping_add(1);
+     if trace_enabled() {
+@@ -1180,7 +1195,7 @@ fn signal_status(system: &mut System) {
              uds.status.bitmask,
              uds.link_phase,
              uds.status_events,
@@ -1414,7 +1558,7 @@ index 4883163..472fb54 100644
              uds.association_id,
              uds.node_map_generation,
              uds.network_id()
-@@ -1224,6 +1201,241 @@ fn sync_shared_page_mac(system: &mut System) {
+@@ -1224,6 +1239,282 @@ fn sync_shared_page_mac(system: &mut System) {
      }
  }
  
@@ -1510,9 +1654,33 @@ index 4883163..472fb54 100644
 +    signal_status(system);
 +}
 +
++/// L4-B: 3dbrew UpdateNetworkAttribute semantics (Azahar's handler is a stub). `flag == 0`
++/// clears `bitmask` bits, non-zero sets them; unless `bitmask` includes 0x4, bit 0x4 is
++/// cleared before writing. The u16 lives at network_info+0x16 (big-endian) and is mirrored
++/// into the Azahar NetworkInfo used for beacons/scan/early sync.
++fn update_network_attributes(system: &mut System, bitmask: u16, flag: u8) -> u16 {
++    let uds = &mut system.services.uds;
++    if uds.network.len() < 0x18 {
++        return 0;
++    }
++    let mut attrs = u16::from_be_bytes([uds.network[0x16], uds.network[0x17]]);
++    if flag == 0 {
++        attrs &= !bitmask;
++    } else {
++        attrs |= bitmask;
++    }
++    if bitmask & 0x4 == 0 {
++        attrs &= !0x4;
++    }
++    uds.network[0x16..0x18].copy_from_slice(&attrs.to_be_bytes());
++    uds.azahar.network.set_attributes(attrs);
++    attrs
++}
++
 +/// Minimal HLE-only 0x88B6 network/appdata writeback for the host's current network. Kept as a
-+/// documented L4-3 deviation pending the L4-B guest ConnectNetwork2-buffer investigation; sent
-+/// once at EAPoL guest-joined before signal_status (host game c2).
++/// documented L4-3/L4-B deviation: the 0.6.2 investigation added guest connect-buffer and host
++/// early-sync trace plus an offline buffer test, but cannot prove removal or local writeback
++/// without B W1a/W1b; sent once at EAPoL guest-joined before signal_status (host game c2).
 +fn host_network_sync_frame(system: &mut System) -> (Vec<u8>, u8) {
 +    let uds = &mut system.services.uds;
 +    let app = uds.last_host_appdata.clone();
@@ -1532,11 +1700,11 @@ index 4883163..472fb54 100644
 +    if trace_enabled() {
 +        eprintln!("[uds-trace] air rx from={} kind={:?} len={}", mac_text(&from), packet.kind, packet.data.len());
 +    }
-+    // Minimal early 0x88B6 network sync (documented L4-3 deviation, pending L4-B): the MHXX
-+    // guest game only accepts c2 176 after its ConnectNetwork2 buffer carries the post-EAPoL
-+    // network (total_nodes=2 + appdata); 0017 W1a (no sync before c2) produced no 52, 0018
-+    // (early sync) passed W1a/W1b. Azahar itself has no such frame; L4-B investigates the
-+    // guest buffer difference before this can be removed.
++    // Minimal early 0x88B6 network sync (documented L4-3/L4-B deviation): the MHXX guest game
++    // only accepts c2 176 after its ConnectNetwork2 buffer carries the post-EAPoL network
++    // (total_nodes=2 + appdata); 0017 W1a (no sync before c2) produced no 52, 0018 (early sync)
++    // passed W1a/W1b. Azahar itself has no such frame. 0.6.2 adds guest-connect-buffer and
++    // host-early-sync trace + an offline buffer test; removal/local writeback still needs B.
 +    if packet.kind == AzPacketType::Data && packet.data.len() >= 8 + NETWORK_SIZE && u16::from_be_bytes([packet.data[6], packet.data[7]]) == 0x88B6 {
 +        let network = packet.data[8..8 + NETWORK_SIZE].to_vec();
 +        let game_pointer = {
@@ -1549,7 +1717,13 @@ index 4883163..472fb54 100644
 +            system.memory.write_bytes(game_pointer, &network);
 +        }
 +        if trace_enabled() {
-+            eprintln!("[uds-trace] guest appdata synced from={} len={} game_pointer=0x{game_pointer:08X}", mac_text(&from), network.len());
++            let total = network[0x1C];
++            let appdata = network[0x3F];
++            let attrs = u16::from_be_bytes([network[0x16], network[0x17]]);
++            eprintln!(
++                "[uds-trace] guest appdata synced from={} len={} game_pointer=0x{game_pointer:08X} total={total} appdata={appdata} attrs=0x{attrs:04X}",
++                mac_text(&from), network.len()
++            );
 +        }
 +        return;
 +    }
@@ -1594,6 +1768,9 @@ index 4883163..472fb54 100644
 +    }
 +    let is_deauth = packet.kind == AzPacketType::Deauthentication;
 +    let (outgoing, events) = system.services.uds.azahar.handle_packet(packet);
++    // L4-B: host HandleDeauthenticationFrame broadcasts a fresh NodeMap after removing a client;
++    // count it for the trace (the session still leaves spectators out of NodeMap).
++    let node_map_tx = outgoing.iter().filter(|packet| packet.kind == AzPacketType::NodeMap).count();
 +    for out in outgoing {
 +        send_air(system, out);
 +    }
@@ -1601,12 +1778,12 @@ index 4883163..472fb54 100644
 +        sync_azahar(system);
 +        let status = system.services.uds.status.status;
 +        if status == HOST {
-+            // Azahar HandleDeauthenticationFrame: remove_client + status event; it does not
-+            // broadcast a new NodeMap (Azahar TODO).
++            // L4-B (Azahar TODO): the session now also broadcasts a fresh NodeMap when a
++            // connected client is removed; the host trace records node_map_tx.
 +            if trace_enabled() {
 +                let uds = &system.services.uds;
 +                eprintln!(
-+                    "[uds-trace] deauth host removed from={} peers={} total={} changed=0x{:04X} bitmask=0x{:04X} node_map=0x{:04X}",
++                    "[uds-trace] deauth host removed from={} peers={} total={} changed=0x{:04X} bitmask=0x{:04X} node_map=0x{:04X} node_map_tx={node_map_tx}",
 +                    mac_text(&from), uds.peers.len(), uds.status.total, uds.status.changed, uds.status.bitmask, uds.node_map().bitmask()
 +                );
 +            }
@@ -1631,12 +1808,20 @@ index 4883163..472fb54 100644
 +        finish_azahar_join(system);
 +    } else if events.status {
 +        sync_azahar(system);
-+        // 0018 (kept as minimal early sync pending L4-B): after NodeMap/Logoff and before
++        // 0018 (kept as minimal early sync after the 0.6.2 L4-B probe): after NodeMap/Logoff and before
 +        // signal_status lets the host game send c2, sync the post-EAPoL network to the guest.
 +        if system.services.uds.status.status == HOST {
 +            let is_client = system.services.uds.azahar.map.get(&from).is_some_and(|entry| entry.connected && !entry.spec && entry.node_id != 0);
 +            if is_client {
 +                let (frame, channel) = host_network_sync_frame(system);
++                if trace_enabled() {
++                    let uds = &system.services.uds;
++                    let attrs = u16::from_be_bytes([uds.network[0x16], uds.network[0x17]]);
++                    eprintln!(
++                        "[uds-trace] host early sync to={} total={} appdata={} attrs=0x{attrs:04X} before_c2=true",
++                        mac_text(&from), uds.network[0x1C], uds.network[0x3F]
++                    );
++                }
 +                send_air(system, AzWifiPacket::new(AzPacketType::Data, frame, [0; 6], from, channel));
 +            }
 +        }
@@ -1656,7 +1841,7 @@ index 4883163..472fb54 100644
  fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
      leave(system);
      sync_shared_page_mac(system);
-@@ -1244,12 +1456,14 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+@@ -1244,12 +1535,14 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
      uds.status = Status { status: NOT_CONNECTED, ..Status::default() };
      uds.binds.clear();
      uds.beacons.clear();
@@ -1673,7 +1858,7 @@ index 4883163..472fb54 100644
      event
  }
  
-@@ -1270,49 +1484,69 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+@@ -1270,49 +1563,69 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
      network[0x1D] = max;
      network[0x3F] = network[0x3F].min(APPLICATION_DATA as u8);
      let tick = system.cpu.cycles;
@@ -1759,7 +1944,7 @@ index 4883163..472fb54 100644
      let host: Mac = network[0..6].try_into().unwrap();
      let network_id = u32::from_be_bytes(network[0x18..0x1C].try_into().unwrap());
      if trace_enabled() {
-@@ -1323,59 +1557,78 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
+@@ -1323,79 +1636,98 @@ fn join(system: &mut System, buffer: &CommandBuffer, network: Vec<u8>, passphras
          );
      }
      // what the title finds if the host never answers
@@ -1831,10 +2016,13 @@ index 4883163..472fb54 100644
 +fn send_deauth(system: &mut System, to: Mac, channel: u8) {
 +    if trace_enabled() {
 +        eprintln!("[uds-trace] deauth tx to={} channel={channel}", if to == BROADCAST { "broadcast".to_owned() } else { mac_text(&to) });
-+    }
+     }
+-    end(system, NOT_CONNECTED, system.services.uds.status.reason);
 +    send_air(system, AzWifiPacket::new(AzPacketType::Deauthentication, Vec::new(), [0; 6], to, channel));
-+}
-+
+ }
+ 
+-/// out of the network, w/ the reason given, and the title gets told
+-fn end(system: &mut System, status: u32, reason: u32) {
 +/// Guest-side DisconnectNetwork / received-Deauth cleanup (Azahar DisconnectNetworkHLE + L4-B
 +/// guest-Deauth extension): signal/clear binds, drop peers/host, clear node_map, preserve
 +/// node_id and network_info/node_info, signal status. The guest game can ConnectNetwork2 again.
@@ -1862,15 +2050,18 @@ index 4883163..472fb54 100644
 +    uds.status = Status { status: NOT_CONNECTED, reason, node_id, ..Status::default() };
 +    if was != NOT_CONNECTED {
 +        signal_status(system);
-     }
++    }
 +}
 +
 +/// resets the local network (initialize re-entry; no custom Leave/Peers wire in L4-3)
 +fn leave(system: &mut System) {
-     end(system, NOT_CONNECTED, system.services.uds.status.reason);
- }
- 
-@@ -1386,16 +1639,16 @@ fn end(system: &mut System, status: u32, reason: u32) {
++    end(system, NOT_CONNECTED, system.services.uds.status.reason);
++}
++
++/// out of the network, w/ the reason given, and the title gets told
++fn end(system: &mut System, status: u32, reason: u32) {
+     let was = system.services.uds.status.status;
+     if let Some(joining) = system.services.uds.joining.take() {
          system.kernel.signal_event(joining.event);
          system.kernel.objects.release(joining.event);
      }
@@ -1892,7 +2083,7 @@ index 4883163..472fb54 100644
      let node_id = uds.status.node_id;
      uds.status = Status { status, reason, node_id, ..Status::default() };
      if was != status {
-@@ -1403,33 +1656,61 @@ fn end(system: &mut System, status: u32, reason: u32) {
+@@ -1403,33 +1735,61 @@ fn end(system: &mut System, status: u32, reason: u32) {
      }
  }
  
@@ -1974,7 +2165,7 @@ index 4883163..472fb54 100644
  fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, pointer: u32) -> u32 {
      let uds = &system.services.uds;
      if !matches!(uds.status.status, HOST | CLIENT) {
-@@ -1441,6 +1722,9 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+@@ -1441,6 +1801,9 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
      if size > MAX_SEND {
          return result(TOO_LARGE, Summary::WrongArgument, Level::Usage);
      }
@@ -1984,7 +2175,7 @@ index 4883163..472fb54 100644
      let broadcast = to == BROADCAST_NODE || flags & 0x2 != 0;
      let mac = if broadcast {
          BROADCAST
-@@ -1455,28 +1739,21 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
+@@ -1455,28 +1818,21 @@ fn send_to(system: &mut System, to: u16, channel: u8, size: u32, flags: u8, poin
              None => return result(NOT_FOUND, Summary::WrongArgument, Level::Status),
          }
      };
@@ -2019,7 +2210,73 @@ index 4883163..472fb54 100644
  /// writes the beacons heard since the last scan (of any host or of the one asked for) into the title's buffer
  fn scan(system: &mut System, pointer: u32, size: u32, wanted: Mac) {
      let uds = &mut system.services.uds;
-@@ -1603,18 +1880,6 @@ pub fn tick(system: &mut System) {
+@@ -1513,65 +1869,6 @@ fn scan(system: &mut System, pointer: u32, size: u32, wanted: Mac) {
+     system.memory.write_bytes(pointer, &out);
+ }
+ 
+-/// a host's beacon, the way a title reads one out of a scan
+-/// the fixed fields of an 802.11 beacon, an SSID of eight zeroes, then Nintendo's tags, the network's and its nodes'
+-/// the nodes go in the clear, only GetNodeInformationList reads them
+-fn beacon(network: &[u8], peers: &[Peer]) -> Vec<u8> {
+-    let mut frame = Vec::with_capacity(0x200);
+-    // up for 15 minutes, every 100 time units, its capabilities
+-    frame.extend_from_slice(&900_000_000u64.to_le_bytes());
+-    frame.extend_from_slice(&100u16.to_le_bytes());
+-    frame.extend_from_slice(&0x0431u16.to_le_bytes());
+-    frame.extend_from_slice(&[0, 8, 0, 0, 0, 0, 0, 0, 0, 0]);
+-    frame.extend_from_slice(&[0xDD, 7, 0x00, 0x1F, 0x32, 20, 0x0A, 0x00, 0x00]);
+-
+-    // the network, from its OUI on, hashed w/ its hash zeroed
+-    let appdata = (network[0x3F] as usize).min(APPLICATION_DATA);
+-    let mut info = network[0x0C..0x0C + 0x1F].to_vec();
+-    info.extend_from_slice(&[0; 0x14]);
+-    info.push(appdata as u8);
+-    info.extend_from_slice(&network[0x40..0x40 + appdata]);
+-    let hash: [u8; 20] = Sha1::digest(&info).into();
+-    info[0x1F..0x33].copy_from_slice(&hash);
+-    frame.push(0xDD);
+-    frame.push(info.len() as u8);
+-    frame.extend_from_slice(&info);
+-
+-    // the nodes, host first, big endian like the console has them
+-    let max = (network[0x1D] as usize).min(MAX_NODES);
+-    let mut nodes = vec![0u8; 0x12];
+-    let mask = peers.iter().filter(|peer| (1..=max as u16).contains(&peer.node_id)).fold(0u16, |mask, peer| mask | 1 << (peer.node_id - 1));
+-    nodes[0x10..0x12].copy_from_slice(&mask.to_be_bytes());
+-    for index in 0..max {
+-        let mut entry = [0u8; 0x1E];
+-        if let Some(peer) = peers.iter().find(|peer| peer.node_id as usize == index + 1) {
+-            let node = node_bytes(peer);
+-            entry[0..8].copy_from_slice(&u64::from_le_bytes(node[0..8].try_into().unwrap()).to_be_bytes());
+-            for i in 0..10 {
+-                let unit = u16::from_le_bytes([node[8 + i * 2], node[9 + i * 2]]);
+-                entry[8 + i * 2..10 + i * 2].copy_from_slice(&unit.to_be_bytes());
+-            }
+-            entry[0x1C..0x1E].copy_from_slice(&peer.node_id.to_be_bytes());
+-        }
+-        nodes.extend_from_slice(&entry);
+-    }
+-    // D2c: node data is MD5-hashed and AES-CTR encrypted before tagging
+-    let mut sealed = nodes;
+-    crate::services::uds_beacon_crypto::seal_beacon_data(network, &mut sealed);
+-    for (kind, part) in [(24u8, &sealed[..sealed.len().min(FIRST_TAG_DATA)]), (25, &sealed[sealed.len().min(FIRST_TAG_DATA)..])] {
+-        if kind == 25 && part.is_empty() {
+-            break;
+-        }
+-        frame.push(0xDD);
+-        frame.push((4 + part.len()) as u8);
+-        frame.extend_from_slice(&NINTENDO_OUI);
+-        frame.push(kind);
+-        frame.extend_from_slice(part);
+-    }
+-    frame
+-}
+-
+-/// the nodes a beacon's tags list, sixteen NodeInfo little endian
+ fn beacon_nodes(network: &[u8], first: &[u8], second: &[u8]) -> Vec<u8> {
+     let mut data = first.get(4..).unwrap_or_default().to_vec();
+     data.extend_from_slice(second.get(4..).unwrap_or_default());
+@@ -1603,18 +1900,6 @@ pub fn tick(system: &mut System) {
          match postcard::from_bytes::<Wireless>(&body) {
              Ok(message) if message.download_play() => crate::services::dlp::take(system, from, message),
              Ok(message) if system.services.uds.initialized => take(system, from, message),
@@ -2038,7 +2295,7 @@ index 4883163..472fb54 100644
              Ok(_) => {}
              Err(error) => log::warn!("uds: {} sent something unreadable, {error}", mac_text(&from)),
          }
-@@ -1633,7 +1898,10 @@ pub fn tick(system: &mut System) {
+@@ -1633,7 +1918,10 @@ pub fn tick(system: &mut System) {
          let period = nanos_to_ticks(BEACON_NANOS);
          uds.next_beacon = Some(at + period * ((now - at) / period + 1));
          let channel = uds.network[6];
@@ -2050,7 +2307,7 @@ index 4883163..472fb54 100644
          trace_beacon_fields(&uds.network, &uds.peers, &frame);
          if trace_enabled() {
              eprintln!(
-@@ -1644,8 +1912,7 @@ pub fn tick(system: &mut System) {
+@@ -1644,8 +1932,7 @@ pub fn tick(system: &mut System) {
                  uds.network_id()
              );
          }
@@ -2060,7 +2317,7 @@ index 4883163..472fb54 100644
      }
      if system.services.uds.joining.as_ref().is_some_and(|joining| joining.until <= now) {
          log::info!("uds: the host never answered");
-@@ -1653,356 +1920,103 @@ pub fn tick(system: &mut System) {
+@@ -1653,356 +1940,121 @@ pub fn tick(system: &mut System) {
      }
  }
  
@@ -2069,11 +2326,6 @@ index 4883163..472fb54 100644
 -fn accept_join(system: &mut System, from: Mac, network_id: u32, spectator: bool, passphrase: Vec<u8>, node: Vec<u8>) {
 -    let uds = &system.services.uds;
 -    if uds.status.status != HOST {
--        return;
--    }
--    if network_id != uds.network_id() || passphrase != uds.passphrase {
--        log::info!("uds: {} asked to join with the wrong network or passphrase", mac_text(&from));
--        send(system, from, &Wireless::Refused);
 -        return;
 +/// Azahar HandleSecureDataPacket (L4-3): plaintext SecureData frames are routed by header
 +/// node ids and queued raw (LLC+SecureDataHeader+payload) in the channel's single bind; no
@@ -2087,6 +2339,15 @@ index 4883163..472fb54 100644
 +            uds.status.status, uds.status.node_id, uds.peers.len(), uds.binds.len()
 +        );
      }
+-    if network_id != uds.network_id() || passphrase != uds.passphrase {
+-        log::info!("uds: {} asked to join with the wrong network or passphrase", mac_text(&from));
+-        send(system, from, &Wireless::Refused);
++    let Some(header) = parse_secure_data_header(&packet.data) else {
++        if trace_enabled() {
++            eprintln!("[uds-trace] data rx dropped reason=bad-secure-header len={}", packet.data.len());
++        }
+         return;
+-    }
 -    let node_id = match uds.peers.iter().find(|peer| peer.mac == from) {
 -        Some(peer) => peer.node_id,
 -        None if spectator => 0,
@@ -2098,11 +2359,6 @@ index 4883163..472fb54 100644
 -                return;
 -            }
 -        },
-+    let Some(header) = parse_secure_data_header(&packet.data) else {
-+        if trace_enabled() {
-+            eprintln!("[uds-trace] data rx dropped reason=bad-secure-header len={}", packet.data.len());
-+        }
-+        return;
      };
 -    let uds = &mut system.services.uds;
 -    if !uds.peers.iter().any(|peer| peer.mac == from) && node_id != 0 {
@@ -2274,8 +2530,10 @@ index 4883163..472fb54 100644
 -                    }
 -                    send(system, from, &Wireless::EapolLogoff { frame: logoff });
 -                }
--            }
--        }
++                eprintln!("[uds-trace] data rx dropped reason=addressed-to-others src={} dst={}", header.source_node_id, header.destination_node_id);
+             }
++            return;
+         }
 -        Wireless::EapolLogoff { frame } => {
 -            let uds = &mut system.services.uds;
 -            if uds.host == Some(from) && matches!(uds.status.status, CONNECTING | CLIENT | SPECTATOR) {
@@ -2291,8 +2549,12 @@ index 4883163..472fb54 100644
 -                        );
 -                    }
 -                }
--            }
--        }
++        if is_host && header.destination_node_id != BROADCAST_NODE {
++            if trace_enabled() {
++                eprintln!("[uds-trace] data relay src={} dst={} channel={} bytes={}", header.source_node_id, header.destination_node_id, header.data_channel, packet.data.len());
+             }
++            send_air(system, AzWifiPacket::new(AzPacketType::Data, packet.data.clone(), [0; 6], BROADCAST, packet.channel));
+         }
 -        Wireless::NodeMap { bitmask, peers } => {
 -            let uds = &mut system.services.uds;
 -            if uds.host == Some(from) && matches!(uds.status.status, CLIENT | SPECTATOR) {
@@ -2301,11 +2563,26 @@ index 4883163..472fb54 100644
 -                uds.node_map_generation = uds.node_map_generation.wrapping_add(1);
 -                let peers = uds.peers.clone();
 -                uds.status.take_peers(&peers);
--                if trace_enabled() {
++        return;
++    }
++    if header.is_management != 0 {
++        // Reserved management channels are >255: in this Azahar-shaped header the big-endian
++        // u16 data channel at offset 6 is is_management (high byte) + data_channel (low byte).
++        // Channel 0x104 = (0x01, 0x04) is EjectSpectators' network message (3dbrew): the NWM
++        // module handles it internally, so a spectator disconnects itself (no Deauth; real
++        // spectators never send frames) and clients ignore it. Other management channels are
++        // still dropped.
++        if header.is_management == 0x01 && header.data_channel == 0x04 {
++            let status = system.services.uds.status.status;
++            if status == SPECTATOR {
+                 if trace_enabled() {
 -                    eprintln!("[uds-trace] node map rx bitmask=0x{:04X} peers={} gen={}", bitmask, uds.peers.len(), uds.node_map_generation);
--                }
++                    eprintln!("[uds-trace] eject spectators network_msg=0x104 guest={} action=disconnect", mac_text(&from));
+                 }
 -                signal_status(system);
-+                eprintln!("[uds-trace] data rx dropped reason=addressed-to-others src={} dst={}", header.source_node_id, header.destination_node_id);
++                guest_disconnect(system, LOST);
++            } else if trace_enabled() {
++                eprintln!("[uds-trace] eject spectators network_msg=0x104 guest={} action=ignore state={status}", mac_text(&from));
              }
 +            return;
          }
@@ -2319,14 +2596,11 @@ index 4883163..472fb54 100644
 -            uds.link_phase = LinkPhase::Connected;
 -            let peers = uds.peers.clone();
 -            uds.status.take_peers(&peers);
-+        if is_host && header.destination_node_id != BROADCAST_NODE {
-             if trace_enabled() {
+-            if trace_enabled() {
 -                eprintln!("[uds-trace] auth stage=node-map node_map=0x{:04X} peers={}", uds.node_map.bitmask(), uds.peers.len());
-+                eprintln!("[uds-trace] data relay src={} dst={} channel={} bytes={}", header.source_node_id, header.destination_node_id, header.data_channel, packet.data.len());
-             }
+-            }
 -            signal_status(system);
-+            send_air(system, AzWifiPacket::new(AzPacketType::Data, packet.data.clone(), [0; 6], BROADCAST, packet.channel));
-         }
+-        }
 -        Wireless::Leave => {
 -            if trace_enabled() {
 -                let uds = &system.services.uds;
@@ -2347,9 +2621,6 @@ index 4883163..472fb54 100644
 -                }
 -                _ => {}
 -            }
-+        return;
-+    }
-+    if header.is_management != 0 {
 +        if trace_enabled() {
 +            eprintln!("[uds-trace] data rx dropped reason=management");
          }
@@ -2494,7 +2765,15 @@ index 4883163..472fb54 100644
          }
          // the dlp service's, see tick
          _ => {}
-@@ -2036,6 +2050,13 @@ mod tests {
+@@ -2011,6 +2063,7 @@ fn take(system: &mut System, from: Mac, message: Wireless) {
+ 
+ #[cfg(test)]
+ mod tests {
++    use sha1::{Digest, Sha1};
+     use super::*;
+     use crate::room::Link;
+     use crate::services::tests::system_with_thread;
+@@ -2036,6 +2089,13 @@ mod tests {
          buffer.get(&mut system.memory, 1)
      }
  
@@ -2508,7 +2787,7 @@ index 4883163..472fb54 100644
      /// lets what was sent arrive and the consoles take it
      fn settle(consoles: &mut [&mut System]) {
          for _ in 0..20 {
-@@ -2046,6 +2067,35 @@ mod tests {
+@@ -2046,6 +2106,35 @@ mod tests {
          }
      }
  
@@ -2544,7 +2823,7 @@ index 4883163..472fb54 100644
      fn initialize(system: &mut System, buffer: &CommandBuffer, name: char) {
          let mut words = vec![0x001B_0302, 0x1000];
          let mut node = [0u8; 40];
-@@ -2075,9 +2125,12 @@ mod tests {
+@@ -2075,9 +2164,12 @@ mod tests {
          host.memory.write_bytes(0x0800_0200, b"password");
          let passphrase = Descriptor::static_buffer(8, 0);
          assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
@@ -2558,7 +2837,7 @@ index 4883163..472fb54 100644
          settle(&mut [&mut host, &mut client]);
          let mut scan = vec![0x000F_0404, 0x1000];
          scan.extend([0u32; 13]);
-@@ -2085,6 +2138,12 @@ mod tests {
+@@ -2085,6 +2177,12 @@ mod tests {
          scan[5] = 0xFFFF;
          scan.extend([0xABCD, 7, 0, 0, (0x1000 << 4) | 12, 0x0800_1000]);
          assert_eq!(request(&mut client, &client_buffer, &scan), 0);
@@ -2571,7 +2850,7 @@ index 4883163..472fb54 100644
          let mut reply = vec![0u8; 0x400];
          client.memory.read_bytes(0x0800_1000, &mut reply);
          assert_eq!(u32::from_le_bytes(reply[8..12].try_into().unwrap()), 1, "one beacon");
-@@ -2123,15 +2182,9 @@ mod tests {
+@@ -2123,15 +2221,9 @@ mod tests {
          assert_eq!(u16::from_le_bytes([nodes[8], nodes[9]]), 'H' as u16);
          assert_eq!(u16::from_le_bytes([nodes[0x20], nodes[0x21]]), 1);
  
@@ -2590,7 +2869,7 @@ index 4883163..472fb54 100644
          client.memory.write_bytes(0x0800_0200, b"password");
          let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
          request(&mut client, &client_buffer, &connect);
-@@ -2172,148 +2225,36 @@ mod tests {
+@@ -2172,458 +2264,1685 @@ mod tests {
          assert_eq!(client.services.uds.status.status, NOT_CONNECTED);
      }
  
@@ -2605,14 +2884,15 @@ index 4883163..472fb54 100644
          initialize(&mut host, &host_buffer, 'H');
          initialize(&mut client, &client_buffer, 'C');
 -
--        let mut network = vec![0u8; NETWORK_SIZE];
++        let host_mac = host.room.as_ref().unwrap().mac();
+         let mut network = vec![0u8; NETWORK_SIZE];
 -        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
 -        network[0x14] = 7;
--        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
--        network[0x1D] = 4;
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
 -
 -        // the guest asks before the host has put its network up
-         let host_mac = host.room.as_ref().unwrap().mac();
+-        let host_mac = host.room.as_ref().unwrap().mac();
 -        let join = Wireless::Join {
 -            network_id: 0x1122_3344,
 -            spectator: false,
@@ -2624,29 +2904,68 @@ index 4883163..472fb54 100644
 -        assert_eq!(host.services.uds.status.status, NOT_CONNECTED);
 -        assert_eq!(host.services.uds.pending_joins.len(), 1);
 -
--        host.memory.write_bytes(0x0800_0000, &network);
--        host.memory.write_bytes(0x0800_0200, b"password");
--        let passphrase = Descriptor::static_buffer(8, 0);
--        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
--        assert_eq!(host.services.uds.status.status, HOST);
--        assert_eq!(host.services.uds.status.total, 2);
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
++        assert_eq!(host.services.uds.status_events, 1, "0078 (P1a): one Begin host-ready status event");
++
++        // fresh guest clicks the current hall after BeginHosting
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
++        settle(&mut [&mut host, &mut client]);
++        assert!(host.services.uds.status_events >= 2, "Begin host-ready plus EAPoL node2 event");
+         assert_eq!(host.services.uds.status.status, HOST);
+         assert_eq!(host.services.uds.status.total, 2);
 -        assert!(host.services.uds.peers.iter().any(|peer| peer.node_id == 2 && peer.mac == client.room.as_ref().unwrap().mac()));
--    }
--
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
+     }
+ 
 -    /// an ask that arrives while UDS is uninitialized survives Initialize and is replayed at host begin
--    #[test]
+     #[test]
 -    fn join_before_initialize_is_replayed_after_initialize() {
 -        let (first, second) = Link::pair();
 -        let (mut host, host_buffer) = console(first);
 -        let (mut client, client_buffer) = console(second);
 -        initialize(&mut client, &client_buffer, 'C');
--
++    fn node_map_tracks_bits_and_macs() {
++        let mut map = NodeMap::default();
++        let first = [2, 0x5A, 0x4B, 0, 0, 1];
++        let second = [2, 0x5A, 0x4B, 0, 0, 2];
++        map.insert(1, first);
++        map.insert(2, second);
++        assert_eq!(map.bitmask(), 0b11);
++        assert_eq!(map.entries[0], Some(first));
++        assert_eq!(map.entries[1], Some(second));
++        map.insert(1, second);
++        assert_eq!(map.entries[0], Some(second), "insert overwrites a slot");
++        assert_eq!(map.bitmask(), 0b11);
++    }
++
+ 
++    /// D0 contract for the NetworkInfo layout used by the upcoming auth/beacon work
++    #[test]
++    fn network_info_layout_contract() {
          let mut network = vec![0u8; NETWORK_SIZE];
 -        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
 -        network[0x14] = 7;
++        network[6] = 11;
++        network[0x0C..0x0F].copy_from_slice(&NINTENDO_OUI);
++        network[0x0F] = 21;
          network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
          network[0x1D] = 4;
--
++        network[0x3F] = 200;
++        assert_eq!(network[6], 11);
++        assert_eq!(&network[0x0C..0x0F], &NINTENDO_OUI);
++        assert_eq!(u32::from_be_bytes(network[0x18..0x1C].try_into().unwrap()), 0x1122_3344);
++        assert_eq!(network[0x1D], 4);
++        assert_eq!(network[0x3F], 200);
++    }
+ 
 -        let host_mac = host.room.as_ref().unwrap().mac();
 -        let join = Wireless::Join {
 -            network_id: 0x1122_3344,
@@ -2658,10 +2977,29 @@ index 4883163..472fb54 100644
 -        settle(&mut [&mut host, &mut client]);
 -        assert!(!host.services.uds.initialized);
 -        assert_eq!(host.services.uds.pending_joins.len(), 1);
--
++    #[test]
++    fn shared_page_mac_syncs_to_room() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let room_mac = host.room.as_ref().unwrap().mac();
++        initialize(&mut host, &host_buffer, 'H');
++        let page = host.memory.phys.shared_page_mut();
++        assert_eq!(&page[0x60..0x66], &room_mac);
++        drop(second);
++    }
+ 
 -        // Initialize must not drop a join that arrived before the title was ready
--        initialize(&mut host, &host_buffer, 'H');
++    /// host NetworkInfo fields must match the room/shared-page identity
++    #[test]
++    fn host_network_info_alignment_contract() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let room_mac = host.room.as_ref().unwrap().mac();
+         initialize(&mut host, &host_buffer, 'H');
 -        assert_eq!(host.services.uds.pending_joins.len(), 1);
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
          host.memory.write_bytes(0x0800_0000, &network);
          host.memory.write_bytes(0x0800_0200, b"password");
          let passphrase = Descriptor::static_buffer(8, 0);
@@ -2669,25 +3007,35 @@ index 4883163..472fb54 100644
 -        assert_eq!(host.services.uds.status.status, HOST);
 -        assert_eq!(host.services.uds.status.total, 2);
 -        assert_eq!(host.services.uds.pending_joins.len(), 0);
--    }
--
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
++        let uds = &host.services.uds;
++        assert_eq!(&uds.network[0..6], &room_mac);
++        assert_eq!(&uds.network[0x0C..0x0F], &NINTENDO_OUI);
++        assert_eq!(uds.network[0x0F], 21);
++        assert_eq!(uds.network[6], DEFAULT_CHANNEL);
++        assert_eq!(uds.network[0x1D], 4);
++        let page_mac = host.memory.phys.shared_page_mut()[0x60..0x66].to_vec();
++        assert_eq!(page_mac, room_mac);
++        drop(second);
+     }
+ 
 -    /// a stale/wrong-passphrase early ask must not add a peer
--    #[test]
++    /// D2b2: internal auth/association/EAPOL phases, events and NodeMap stay coherent
+     #[test]
 -    fn wrong_passphrase_pending_join_is_refused() {
--        let (first, second) = Link::pair();
--        let (mut host, host_buffer) = console(first);
--        let (mut client, client_buffer) = console(second);
--        initialize(&mut host, &host_buffer, 'H');
--        initialize(&mut client, &client_buffer, 'C');
++    fn session_phase_events_and_node_map() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+         initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut client, &client_buffer, 'C');
 -
--        let mut network = vec![0u8; NETWORK_SIZE];
+         let mut network = vec![0u8; NETWORK_SIZE];
 -        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
 -        network[0x14] = 7;
--        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
--        network[0x1D] = 4;
-+        host_set_appdata(&mut host, &host_buffer, 0x5A);
-+        assert_eq!(host.services.uds.status_events, 1, "0078 (P1a): one Begin host-ready status event");
- 
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
+-
 -        let host_mac = host.room.as_ref().unwrap().mac();
 -        let join = Wireless::Join {
 -            network_id: 0x1122_3344,
@@ -2696,24 +3044,40 @@ index 4883163..472fb54 100644
 -            node: client.services.uds.node.clone(),
 -        };
 -        send(&mut client, host_mac, &join);
-+        // fresh guest clicks the current hall after BeginHosting
-+        network[0..6].copy_from_slice(&host_mac);
-+        client.memory.write_bytes(0x0800_0000, &network);
-+        client.memory.write_bytes(0x0800_0200, b"password");
-+        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
-         settle(&mut [&mut host, &mut client]);
+-        settle(&mut [&mut host, &mut client]);
 -        assert_eq!(host.services.uds.pending_joins.len(), 1);
 -
--        host.memory.write_bytes(0x0800_0000, &network);
--        host.memory.write_bytes(0x0800_0200, b"password");
--        let passphrase = Descriptor::static_buffer(8, 0);
--        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
-+        assert!(host.services.uds.status_events >= 2, "Begin host-ready plus EAPoL node2 event");
-         assert_eq!(host.services.uds.status.status, HOST);
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        assert_eq!(host.services.uds.status.status, HOST);
 -        assert_eq!(host.services.uds.status.total, 1);
 -        assert_eq!(host.services.uds.pending_joins.len(), 0);
--    }
--
++        host_set_appdata(&mut host, &host_buffer, 0x5A);
++        assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
++        network[0..6].copy_from_slice(&host.room.as_ref().unwrap().mac());
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
++        request(&mut client, &client_buffer, &connect);
++        assert_eq!(client.services.uds.link_phase, LinkPhase::Authenticating);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
++        assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
++        assert_eq!(host.services.uds.node_map().bitmask(), 0b11);
++        assert_eq!(client.services.uds.node_map().bitmask(), 0b11);
++        // 0038: warm-up first status only; later host status signals suppressed.
++        assert!(host.services.uds.status_events >= 1);
++        // Azahar guest completes on EAPoL Logoff: one completion event (connect) is enough here
++        assert!(client.services.uds.status_events >= 1);
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        // Azahar host records the latest assigned association id; guest got node 2
++        assert_eq!(host.services.uds.association_id, 2);
++        assert_eq!(client.services.uds.association_id, 2);
++        assert!(client.services.uds.node_map_generation > 0);
+     }
+ 
 -
 -    /// the independent secure envelope must round-trip and reject tampering
 -    #[test]
@@ -2732,7 +3096,8 @@ index 4883163..472fb54 100644
 -    }
 -
 -    /// LLC is SNAP+SecureData (0x876D) and SecureDataHeader carries sizes/seq/node ids BE
--    #[test]
++    /// w/o a room wireless is off like it was
+     #[test]
 -    fn secure_llc_and_header_layout_contract() {
 -        let header = SecureDataHeader { source: 2, destination: 1, channel: 0xF3, sequence: 7, management: false };
 -        let payload = b"abc";
@@ -2746,75 +3111,34 @@ index 4883163..472fb54 100644
 -        assert_eq!(u16::from_be_bytes([frame[18], frame[19]]), 1);
 -        assert_eq!(u16::from_be_bytes([frame[20], frame[21]]), 2);
 -        assert_eq!(frame.len(), 8 + 14 + 3 + 8);
-+        assert_eq!(host.services.uds.status.total, 2);
-+        assert_eq!(client.services.uds.status.status, CLIENT);
-+        assert_eq!(client_buffer.get(&mut client.memory, 1), 0);
-     }
- 
-     #[test]
-@@ -2445,6 +2386,7 @@ mod tests {
-         host.memory.write_bytes(0x0800_0200, b"password");
-         let passphrase = Descriptor::static_buffer(8, 0);
-         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
-+        host_set_appdata(&mut host, &host_buffer, 0x5A);
-         let uds = &host.services.uds;
-         assert_eq!(&uds.network[0..6], &room_mac);
-         assert_eq!(&uds.network[0x0C..0x0F], &NINTENDO_OUI);
-@@ -2471,6 +2413,7 @@ mod tests {
-         host.memory.write_bytes(0x0800_0200, b"password");
-         let passphrase = Descriptor::static_buffer(8, 0);
-         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
-+        host_set_appdata(&mut host, &host_buffer, 0x5A);
-         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
-         network[0..6].copy_from_slice(&host.room.as_ref().unwrap().mac());
-         client.memory.write_bytes(0x0800_0000, &network);
-@@ -2481,26 +2424,82 @@ mod tests {
-         settle(&mut [&mut host, &mut client]);
-         assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
-         assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
--        assert_eq!(host.services.uds.node_map.bitmask(), 0b11);
--        assert_eq!(client.services.uds.node_map.bitmask(), 0b11);
--        assert!(host.services.uds.status_events >= 2);
--        assert!(client.services.uds.status_events >= 2);
-+        assert_eq!(host.services.uds.node_map().bitmask(), 0b11);
-+        assert_eq!(client.services.uds.node_map().bitmask(), 0b11);
-+        // 0038: warm-up first status only; later host status signals suppressed.
-+        assert!(host.services.uds.status_events >= 1);
-+        // Azahar guest completes on EAPoL Logoff: one completion event (connect) is enough here
-+        assert!(client.services.uds.status_events >= 1);
-         assert_eq!(client.services.uds.status.status, CLIENT);
--        assert_eq!(host.services.uds.association_id, HOST_NODE);
-+        // Azahar host records the latest assigned association id; guest got node 2
-+        assert_eq!(host.services.uds.association_id, 2);
-         assert_eq!(client.services.uds.association_id, 2);
-         assert!(client.services.uds.node_map_generation > 0);
-     }
- 
--    /// host Data that arrives while the guest is CONNECTING must be replayed after CLIENT/Bind
-+    /// w/o a room wireless is off like it was
-+    #[test]
 +    fn no_room_is_wireless_off() {
 +        let (mut system, buffer) = system_with_thread();
 +        let mut words = vec![0x001B_0302, 0x1000];
 +        words.extend([0u32; 10]);
 +        words.extend([0x400, 0, 0]);
 +        assert_eq!(request(&mut system, &buffer, &words), zakuro_common::result::errors::UDS_WIRELESS_OFF.0);
-+    }
-+
-+    #[test]
-+    fn node_bytes_preserves_guest_seed_and_sets_slot_id() {
-+        let mut raw = vec![0u8; 0x28];
-+        raw[0..8].copy_from_slice(&0x0000_0400_004B_5A03u64.to_le_bytes());
-+        let peer = Peer { node_id: 2, mac: [2, 0x5A, 0x4B, 0, 0, 4], node: raw };
-+        let out = node_bytes(&peer);
-+        assert_eq!(u64::from_le_bytes(out[0..8].try_into().unwrap()), 0x0000_0400_004B_5A03);
-+        assert_eq!(u16::from_le_bytes([out[0x20], out[0x21]]), 2);
-+    }
-+
+     }
+ 
 +    /// 0016 (L4-2a): Azahar's GetApplicationData replies MakeBuilder(2, 2) even when the
 +    /// network has zero appdata (size word 0 + zero-length static buffer), matching the
 +    /// input_size=0 path; a too-small input also returns normal=2/translate=2 with size 0.
-+    #[test]
+     #[test]
+-    fn node_map_tracks_bits_and_macs() {
+-        let mut map = NodeMap::default();
+-        let first = [2, 0x5A, 0x4B, 0, 0, 1];
+-        let second = [2, 0x5A, 0x4B, 0, 0, 2];
+-        map.insert(1, first);
+-        map.insert(2, second);
+-        assert_eq!(map.bitmask(), 0b11);
+-        assert_eq!(map.count(), 2);
+-        assert_eq!(map.entries[0], Some(first));
+-        map.remove(1);
+-        assert_eq!(map.bitmask(), 0b10);
+-        assert_eq!(map.count(), 1);
+-        map.clear();
+-        assert_eq!(map.bitmask(), 0);
+-    }
+-
 +    fn get_application_data_edge_shapes_match_azahar() {
 +        let (first, _second) = Link::pair();
 +        let (mut host, host_buffer) = console(first);
@@ -2825,7 +3149,8 @@ index 4883163..472fb54 100644
 +        host.memory.write_bytes(0x0800_0200, b"password");
 +        let passphrase = Descriptor::static_buffer(8, 0);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
-+
+ 
+-    /// D0 contract for the NetworkInfo layout used by the upcoming auth/beacon work
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0011_0000, 0]), 0);
 +        let header = host_buffer.header(&mut host.memory);
 +        assert_eq!((header.normal_params(), header.translate_params()), (2, 2), "size=0 reply shape");
@@ -2847,52 +3172,37 @@ index 4883163..472fb54 100644
 +    /// touched only by the minimal early sync at EAPoL, while host appdata updates for the next
 +    /// scheduled beacon. This test changes appdata after join and checks no writeback occurs.
      #[test]
--    fn early_host_data_is_replayed_after_connect() {
+-    fn network_info_layout_contract() {
 +    fn set_application_data_sends_no_0x88b6_writeback() {
-         let (first, second) = Link::pair();
-         let (mut host, host_buffer) = console(first);
-         let (mut client, client_buffer) = console(second);
-         initialize(&mut host, &host_buffer, 'H');
-         initialize(&mut client, &client_buffer, 'C');
-         let host_mac = host.room.as_ref().unwrap().mac();
--
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        initialize(&mut client, &client_buffer, 'C');
++        let host_mac = host.room.as_ref().unwrap().mac();
          let mut network = vec![0u8; NETWORK_SIZE];
+-        network[6] = 11;
+-        network[0x0C..0x0F].copy_from_slice(&NINTENDO_OUI);
+-        network[0x0F] = 21;
          network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
          network[0x1D] = 4;
-@@ -2508,122 +2507,1173 @@ mod tests {
-         host.memory.write_bytes(0x0800_0200, b"password");
-         let passphrase = Descriptor::static_buffer(8, 0);
-         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
--
--        // guest binds and connects first; host Data then arrives while it is CONNECTING
--        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
+-        network[0x3F] = 200;
+-        assert_eq!(network[6], 11);
+-        assert_eq!(&network[0x0C..0x0F], &NINTENDO_OUI);
+-        assert_eq!(u32::from_be_bytes(network[0x18..0x1C].try_into().unwrap()), 0x1122_3344);
+-        assert_eq!(network[0x1D], 4);
+-        assert_eq!(network[0x3F], 200);
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
 +        host_set_appdata(&mut host, &host_buffer, 0x5A);
-         network[0..6].copy_from_slice(&host_mac);
-         client.memory.write_bytes(0x0800_0000, &network);
-         client.memory.write_bytes(0x0800_0200, b"password");
--        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
--        request(&mut client, &client_buffer, &connect);
--        assert_eq!(client.services.uds.status.status, CONNECTING);
--
--        host.memory.write_bytes(0x0800_0800, b"early");
--        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 5, 0, Descriptor::static_buffer(5, 0), 0x0800_0800]), 0);
--        for _ in 0..40 {
--            std::thread::sleep(std::time::Duration::from_millis(2));
--            tick(&mut client);
--            if !client.services.uds.pending_data.is_empty() {
--                break;
--            }
--        }
--        assert_eq!(client.services.uds.pending_data.len(), 1, "early Data is buffered while CONNECTING");
--
++        network[0..6].copy_from_slice(&host_mac);
++        client.memory.write_bytes(0x0800_0000, &network);
++        client.memory.write_bytes(0x0800_0200, b"password");
 +        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
-         settle(&mut [&mut host, &mut client]);
-         assert_eq!(client.services.uds.status.status, CLIENT);
--        assert_eq!(client.services.uds.pending_data.len(), 0);
--        assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
--        let mut data = vec![0u8; 5];
--        client.memory.read_bytes(0x0800_3000, &mut data);
--        assert_eq!(&data, b"early");
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.status.status, CLIENT);
 +        let mut before = vec![0u8; NETWORK_SIZE];
 +        client.memory.read_bytes(0x0800_0000, &mut before);
 +
@@ -2906,11 +3216,17 @@ index 4883163..472fb54 100644
 +        assert_eq!(host.services.uds.azahar.network.application_data(), &app[..], "host appdata updated for next beacon");
      }
  
--    /// BeginHosting must signal a host-ready status event even when no guest is present
+-    /// D0 contract for the NodeInfo layout the NodeMap/beacon work will rely on
 +    /// L4-3 (early sync): the 0x88B6 handler writes the post-EAPoL network to the
 +    /// ConnectNetwork2 buffer (word 4), never the passphrase buffer (word 6).
      #[test]
--    fn host_begin_signals_host_ready_even_alone() {
+-    fn node_info_layout_contract() {
+-        let mut node = [0u8; 40];
+-        node[0x20..0x22].copy_from_slice(&2u16.to_le_bytes());
+-        let peer = Peer { node_id: 2, mac: [2, 0x5A, 0x4B, 0, 0, 2], node: node.to_vec() };
+-        let bytes = node_bytes(&peer);
+-        assert_eq!(u16::from_le_bytes(bytes[0x20..0x22].try_into().unwrap()), 2);
+-        assert_eq!(bytes.len(), 0x28);
 +    fn guest_network_pointer_writeback_targets_connect_network_buffer() {
 +        let (first, second) = Link::pair();
 +        let (mut host, host_buffer) = console(first);
@@ -2955,22 +3271,20 @@ index 4883163..472fb54 100644
 +    /// alone; GetNodeInformation after Shutdown reports NotInitialized.
 +    #[test]
 +    fn l4_1_scrap_shutdown_and_bind_events() {
-         let (first, second) = Link::pair();
-         let (mut host, host_buffer) = console(first);
-         initialize(&mut host, &host_buffer, 'H');
-         let mut network = vec![0u8; NETWORK_SIZE];
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        initialize(&mut host, &host_buffer, 'H');
++        let mut network = vec![0u8; NETWORK_SIZE];
 +        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
 +        network[0x14] = 7;
-         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-         network[0x1D] = 4;
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
 +        network[6] = 11;
-         host.memory.write_bytes(0x0800_0000, &network);
-         host.memory.write_bytes(0x0800_0200, b"password");
-         let passphrase = Descriptor::static_buffer(8, 0);
-         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
-         assert_eq!(host.services.uds.status.status, HOST);
--        assert_eq!(host.services.uds.peers.len(), 1);
--        assert!(host.services.uds.status_events >= 2, "host-ready event after BeginHosting");
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        assert_eq!(host.services.uds.status.status, HOST);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
 +        let bind_object = host.kernel.resolve(host_buffer.get(&mut host.memory, 3)).expect("bind event handle");
 +        let signaled = |system: &System| matches!(system.kernel.objects.get(bind_object), Some(crate::kernel::object::KObject::Event(event)) if event.signaled);
@@ -2993,22 +3307,22 @@ index 4883163..472fb54 100644
 +            result(NOT_INITIALIZED, Summary::StatusChanged, Level::Status),
 +            "GetNodeInformation checks initialized (Azahar)"
 +        );
-         drop(second);
++        drop(second);
      }
  
--    /// stale pre-Join host data is dropped at Connect; current-Join early data is replayed
+-    /// D0 contract for the current beacon tags; encrypted tags are added in 0013
 +    /// L4-1: Unbind(0) is NotAuthorized/Usage; a valid Unbind signals the bind event and replies
 +    /// result + bind id + 3 zeros (5 normal words) like Azahar.
      #[test]
--    fn stale_pre_join_data_is_discarded_fresh_replayed() {
+-    fn beacon_tag_layout_contract() {
 +    fn l4_1_unbind_shape_and_signals_event() {
 +        let (first, second) = Link::pair();
 +        let (mut host, host_buffer) = console(first);
 +        initialize(&mut host, &host_buffer, 'H');
-+        let mut network = vec![0u8; NETWORK_SIZE];
+         let mut network = vec![0u8; NETWORK_SIZE];
 +        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
 +        network[0x1D] = 4;
-+        network[6] = 11;
+         network[6] = 11;
 +        host.memory.write_bytes(0x0800_0000, &network);
 +        host.memory.write_bytes(0x0800_0200, b"password");
 +        let passphrase = Descriptor::static_buffer(8, 0);
@@ -3034,19 +3348,27 @@ index 4883163..472fb54 100644
 +    /// 0x3C-byte NetworkInfo in normal words; 0x0009 completes with the 0x0009 reply code.
 +    #[test]
 +    fn l4_1_deprecated_begin_and_connect() {
-         let (first, second) = Link::pair();
-         let (mut host, host_buffer) = console(first);
-         let (mut client, client_buffer) = console(second);
-         initialize(&mut host, &host_buffer, 'H');
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
 +        initialize(&mut client, &client_buffer, 'C');
 +        let host_mac = host.room.as_ref().unwrap().mac();
 +        let mut network = vec![0u8; NETWORK_SIZE];
-+        network[0x0C..0x0F].copy_from_slice(&NINTENDO_OUI);
-+        network[0x0F] = 21;
+         network[0x0C..0x0F].copy_from_slice(&NINTENDO_OUI);
+         network[0x0F] = 21;
 +        network[0x10..0x14].copy_from_slice(&0xABCDu32.to_be_bytes());
 +        network[0x14] = 7;
-+        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-+        network[0x1D] = 4;
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
+-        let node = vec![0u8; 40];
+-        let peer = Peer { node_id: HOST_NODE, mac: [2, 0x5A, 0x4B, 0, 0, 1], node };
+-        let frame = beacon(&network, &[peer]);
+-        assert!(frame.len() >= 12 + 10);
+-        assert_eq!(frame[12], 0);
+-        assert_eq!(frame[13], 8);
+-        assert_eq!(frame[14..22], [0u8; 8]);
+-        assert!(frame.windows(2).any(|pair| pair == &[0xDD, 0x07]));
 +        network[6] = 11;
 +        let raw: Vec<u32> = network[..0x3C].chunks(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect();
 +        // BeginHostingNetwork (deprecated): network words 1-15, size w16, descriptor w17, pointer w18
@@ -3072,26 +3394,58 @@ index 4883163..472fb54 100644
 +        assert_eq!(host.services.uds.status.total, 2);
 +        assert_eq!(client_buffer.get(&mut client.memory, 1), 0, "0x0009 reply is success");
 +        assert_eq!(client_buffer.header(&mut client.memory).command_id(), 0x0009);
-+    }
-+
+     }
+ 
+-    /// D2c: the encrypted node tags decrypt back to the carried NodeInfo list
 +    /// L4-1: EjectClient follows Azahar's host-only / node-1 error codes; guest attempts fail with
 +    /// NotAuthorized/InvalidState/Usage; ejecting an unknown node succeeds; a real client is dropped.
-+    #[test]
+     #[test]
+-    fn beacon_node_list_decrypts_contract() {
 +    fn l4_1_eject_client_errors_and_drop() {
 +        let (first, second) = Link::pair();
 +        let (mut host, host_buffer) = console(first);
 +        let (mut client, client_buffer) = console(second);
 +        initialize(&mut host, &host_buffer, 'H');
 +        initialize(&mut client, &client_buffer, 'C');
-         let host_mac = host.room.as_ref().unwrap().mac();
++        let host_mac = host.room.as_ref().unwrap().mac();
          let mut network = vec![0u8; NETWORK_SIZE];
+-        network[0..6].copy_from_slice(&[2, 0x5A, 0x4B, 0, 0, 1]);
+-        network[6] = 11;
+-        network[0x0C..0x0F].copy_from_slice(&NINTENDO_OUI);
+-        network[0x0F] = 21;
+-        network[0x10..0x14].copy_from_slice(&0x0019_7110u32.to_le_bytes());
          network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
          network[0x1D] = 4;
+-        let mut host_node = vec![0u8; 40];
+-        host_node[0..8].copy_from_slice(&0x1122_3344_5566_7788u64.to_le_bytes());
+-        let host = Peer { node_id: 1, mac: network[0..6].try_into().unwrap(), node: host_node };
+-        let guest = Peer { node_id: 2, mac: [2, 0x5A, 0x4B, 0, 0, 2], node: vec![0u8; 40] };
+-        let frame = beacon(&network, &[host, guest]);
+-        let mut first = Vec::new();
+-        let mut second = Vec::new();
+-        for index in 0..frame.len().saturating_sub(5) {
+-            if frame[index..index + 3] == NINTENDO_OUI[..] {
+-                let kind = frame[index + 3];
+-                let length = frame[index - 1] as usize;
+-                if index + length <= frame.len() {
+-                    if kind == 24 {
+-                        first = frame[index..index + length].to_vec();
+-                    } else if kind == 25 {
+-                        second = frame[index..index + length].to_vec();
+-                    }
+-                }
+-            }
+-        }
+-        assert!(!first.is_empty(), "encrypted data0 tag present");
+-        let nodes = beacon_nodes(&network, &first, &second);
+-        assert_eq!(u16::from_le_bytes(nodes[0x20..0x22].try_into().unwrap()), 1);
+-        assert_eq!(u64::from_le_bytes(nodes[0..8].try_into().unwrap()), 0x1122_3344_5566_7788);
+-        assert_eq!(u16::from_le_bytes(nodes[NODE_SIZE + 0x20..NODE_SIZE + 0x22].try_into().unwrap()), 2);
 +        network[6] = 11;
-         host.memory.write_bytes(0x0800_0000, &network);
-         host.memory.write_bytes(0x0800_0200, b"password");
-         let passphrase = Descriptor::static_buffer(8, 0);
-         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
 +        host_set_appdata(&mut host, &host_buffer, 0x5A);
 +        network[0..6].copy_from_slice(&host_mac);
 +        client.memory.write_bytes(0x0800_0000, &network);
@@ -3111,31 +3465,24 @@ index 4883163..472fb54 100644
 +        assert_eq!(host.services.uds.peers.len(), 1);
 +        assert_eq!(host.services.uds.status.total, 1);
 +        assert_eq!(client.services.uds.status.status, NOT_CONNECTED);
-+    }
+     }
  
--        // stale host data while the guest has never initialized; it survives Initialize/shutdown...
--        host.memory.write_bytes(0x0800_0800, b"stale");
--        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 6, 0, Descriptor::static_buffer(6, 0), 0x0800_0800]), 0);
--        for _ in 0..40 {
--            std::thread::sleep(std::time::Duration::from_millis(2));
--            tick(&mut client);
--            if !client.services.uds.pending_data.is_empty() {
--                break;
--            }
--        }
--        assert_eq!(client.services.uds.pending_data.len(), 1);
--        end(&mut client, NOT_CONNECTED, ESTABLISHED);
+-    /// the shared page MAC must follow the room MAC once UDS initializes
 +    /// L4-1: GetChannel returns the radio channel whenever status != NotConnected (including
 +    /// Connecting); GetNodeInformation walks Azahar's slot table (current node before Begin,
 +    /// empty id-0 slots after Begin, NotFound for absent ids).
-+    #[test]
+     #[test]
+-    fn shared_page_mac_syncs_to_room() {
 +    fn l4_1_get_channel_and_node_info_slots() {
-+        let (first, second) = Link::pair();
-+        let (mut host, host_buffer) = console(first);
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+-        let room_mac = host.room.as_ref().unwrap().mac();
 +        let (mut client, client_buffer) = console(second);
-+        initialize(&mut host, &host_buffer, 'H');
-         initialize(&mut client, &client_buffer, 'C');
--        assert_eq!(client.services.uds.pending_data.len(), 1);
+         initialize(&mut host, &host_buffer, 'H');
+-        let page = host.memory.phys.shared_page_mut();
+-        assert_eq!(&page[0x60..0x66], &room_mac);
+-        drop(second);
++        initialize(&mut client, &client_buffer, 'C');
 +        let host_mac = host.room.as_ref().unwrap().mac();
 +        // Before Begin/Connect the slot table holds only the title's own node (id 0 from Initialize).
 +        assert_eq!(request(&mut client, &client_buffer, &[0x000D_0040, 0]), 0);
@@ -3177,39 +3524,54 @@ index 4883163..472fb54 100644
 +        assert_eq!(request(&mut client, &client_buffer, &[0x001A_0000]), 0);
 +        assert_eq!(client_buffer.get(&mut client.memory, 2), 11, "GetChannel(connecting)=11");
 +        assert_eq!(request(&mut client, &client_buffer, &[0x000D_0040, 1]), result(NOT_FOUND, Summary::WrongArgument, Level::Usage));
-+    }
-+
-+    /// L4-1: UpdateNetworkAttribute is an Azahar stub (network bytes unchanged); 0x000C/0x0023/
+     }
+ 
+-    /// host NetworkInfo fields must match the room/shared-page identity
++    /// L4-B: UpdateNetworkAttribute writes network_info+0x16 (3dbrew formula); 0x000C/0x0023/
 +    /// unknown commands answer a single success word instead of falling through to offline().
-+    #[test]
-+    fn l4_1_update_attribute_stub_and_unknown_shapes() {
-+        let (first, second) = Link::pair();
-+        let (mut host, host_buffer) = console(first);
-+        initialize(&mut host, &host_buffer, 'H');
-+        let mut network = vec![0u8; NETWORK_SIZE];
+     #[test]
+-    fn host_network_info_alignment_contract() {
++    fn l4_1_update_attribute_and_unknown_shapes() {
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+-        let room_mac = host.room.as_ref().unwrap().mac();
+         initialize(&mut host, &host_buffer, 'H');
+         let mut network = vec![0u8; NETWORK_SIZE];
 +        network[0x16..0x18].copy_from_slice(&0x0000u16.to_be_bytes());
-+        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-+        network[0x1D] = 4;
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
 +        network[6] = 11;
-+        host.memory.write_bytes(0x0800_0000, &network);
-+        host.memory.write_bytes(0x0800_0200, b"password");
-+        let passphrase = Descriptor::static_buffer(8, 0);
-+        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
-+        let before = host.services.uds.network.clone();
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        let uds = &host.services.uds;
+-        assert_eq!(&uds.network[0..6], &room_mac);
+-        assert_eq!(&uds.network[0x0C..0x0F], &NINTENDO_OUI);
+-        assert_eq!(uds.network[0x0F], 21);
+-        assert_eq!(uds.network[6], DEFAULT_CHANNEL);
+-        assert_eq!(uds.network[0x1D], 4);
+-        let page_mac = host.memory.phys.shared_page_mut()[0x60..0x66].to_vec();
+-        assert_eq!(page_mac, room_mac);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0003, 1]), 0);
-+        assert_eq!(host.services.uds.network, before, "UpdateNetworkAttribute does not mutate the network");
++        let attrs = u16::from_be_bytes([host.services.uds.network[0x16], host.services.uds.network[0x17]]);
++        assert_eq!(attrs, 0x0003, "UpdateNetworkAttribute sets network_info+0x16 (bit 0x4 cleared when not in bitmask)");
++        assert_eq!(host.services.uds.azahar.network.attributes(), 0x0003, "Azahar network_info mirror updated");
 +        for command in [0x000C, 0x0023, 0x00AA] {
 +            assert_eq!(request(&mut host, &host_buffer, &[command << 16]), 0, "0x{command:04X} success");
 +            let header = host_buffer.header(&mut host.memory);
 +            assert_eq!((header.command_id(), header.normal_params(), header.translate_params()), (command as u16, 1, 0), "0x{command:04X} plain success header");
 +        }
 +        assert!(host.services.unimplemented.is_empty(), "known/unknown UDS commands never hit offline");
-+        drop(second);
-+    }
-+
+         drop(second);
+     }
+ 
+-    /// D2b2: internal auth/association/EAPOL phases, events and NodeMap stay coherent
 +    /// L4-1: DestroyNetwork (0x0008) and DisconnectNetwork (0x000A) signal and clear binds like
-+    /// Azahar (via end()); Disconnect still uses the existing custom Leave wire until L4-3.
-+    #[test]
++    /// Azahar; Destroy sends 3 Deauth frames (L4-B), Disconnect sends a guest Deauth (L4-3) —
++    /// there is no custom Leave wire.
+     #[test]
+-    fn session_phase_events_and_node_map() {
 +    fn l4_1_destroy_and_disconnect_signal_binds() {
 +        let (first, second) = Link::pair();
 +        let (mut host, host_buffer) = console(first);
@@ -3244,30 +3606,43 @@ index 4883163..472fb54 100644
 +        assert_eq!(u16::from_le_bytes([node1[0x20], node1[0x21]]), 1);
 +        assert_eq!(u16::from_le_bytes([node1[8], node1[9]]), 'H' as u16);
 +        drop(second);
- 
--        // ...but a new Join discards it, so it never reaches the new session
-+        let (first, second) = Link::pair();
-+        let (mut host, host_buffer) = console(first);
-+        let (mut client, client_buffer) = console(second);
-+        initialize(&mut host, &host_buffer, 'H');
-+        initialize(&mut client, &client_buffer, 'C');
++
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+         initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut client, &client_buffer, 'C');
 +        let host_mac = host.room.as_ref().unwrap().mac();
-+        let mut network = vec![0u8; NETWORK_SIZE];
-+        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-+        network[0x1D] = 4;
+         let mut network = vec![0u8; NETWORK_SIZE];
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
 +        network[6] = 11;
-+        host.memory.write_bytes(0x0800_0000, &network);
-+        host.memory.write_bytes(0x0800_0200, b"password");
-+        let passphrase = Descriptor::static_buffer(8, 0);
-+        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+-        network[0..6].copy_from_slice(&host.room.as_ref().unwrap().mac());
 +        host_set_appdata(&mut host, &host_buffer, 0x5A);
 +        network[0..6].copy_from_slice(&host_mac);
-+        client.memory.write_bytes(0x0800_0000, &network);
-+        client.memory.write_bytes(0x0800_0200, b"password");
+         client.memory.write_bytes(0x0800_0000, &network);
+         client.memory.write_bytes(0x0800_0200, b"password");
+-        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
+-        request(&mut client, &client_buffer, &connect);
+-        assert_eq!(client.services.uds.link_phase, LinkPhase::Authenticating);
 +        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
-+        settle(&mut [&mut host, &mut client]);
-+        assert_eq!(client.services.uds.status.status, CLIENT);
-         assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
+         settle(&mut [&mut host, &mut client]);
+-        assert_eq!(host.services.uds.link_phase, LinkPhase::Hosting);
+-        assert_eq!(client.services.uds.link_phase, LinkPhase::Connected);
+-        assert_eq!(host.services.uds.node_map.bitmask(), 0b11);
+-        assert_eq!(client.services.uds.node_map.bitmask(), 0b11);
+-        assert!(host.services.uds.status_events >= 2);
+-        assert!(client.services.uds.status_events >= 2);
+         assert_eq!(client.services.uds.status.status, CLIENT);
+-        assert_eq!(host.services.uds.association_id, HOST_NODE);
+-        assert_eq!(client.services.uds.association_id, 2);
+-        assert!(client.services.uds.node_map_generation > 0);
++        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
 +        let bind_object = client.kernel.resolve(client_buffer.get(&mut client.memory, 3)).expect("client bind event");
 +        let client_event_signaled = |system: &System| matches!(system.kernel.objects.get(bind_object), Some(crate::kernel::object::KObject::Event(event)) if event.signaled);
 +        assert_eq!(request(&mut client, &client_buffer, &[0x000A_0000]), 0);
@@ -3278,38 +3653,55 @@ index 4883163..472fb54 100644
 +        settle(&mut [&mut host, &mut client]);
 +        assert_eq!(host.services.uds.peers.len(), 1, "host saw the client leave");
 +        assert_eq!(host.services.uds.status.total, 1);
-+    }
-+
+     }
+ 
+-    /// host Data that arrives while the guest is CONNECTING must be replayed after CLIENT/Bind
+-    #[test]
+-    fn early_host_data_is_replayed_after_connect() {
 +    /// helpers for L4-3 tests: start hosting + a fresh guest joins (plaintext data path)
 +    fn l43_host_and_guest() -> (System, CommandBuffer, System, CommandBuffer, Mac) {
-+        let (first, second) = Link::pair();
-+        let (mut host, host_buffer) = console(first);
-+        let (mut client, client_buffer) = console(second);
-+        initialize(&mut host, &host_buffer, 'H');
-+        initialize(&mut client, &client_buffer, 'C');
-+        let host_mac = host.room.as_ref().unwrap().mac();
-+        let mut network = vec![0u8; NETWORK_SIZE];
-+        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-+        network[0x1D] = 4;
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+         initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut client, &client_buffer, 'C');
+         let host_mac = host.room.as_ref().unwrap().mac();
+-
+         let mut network = vec![0u8; NETWORK_SIZE];
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
 +        network[6] = 11;
-+        host.memory.write_bytes(0x0800_0000, &network);
-+        host.memory.write_bytes(0x0800_0200, b"password");
-+        let passphrase = Descriptor::static_buffer(8, 0);
-+        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-
+-        // guest binds and connects first; host Data then arrives while it is CONNECTING
+-        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
 +        host_set_appdata(&mut host, &host_buffer, 0x5A);
          network[0..6].copy_from_slice(&host_mac);
          client.memory.write_bytes(0x0800_0000, &network);
          client.memory.write_bytes(0x0800_0200, b"password");
 -        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
 -        request(&mut client, &client_buffer, &connect);
--        assert_eq!(client.services.uds.pending_data.len(), 0, "stale data discarded at Join");
+-        assert_eq!(client.services.uds.status.status, CONNECTING);
 +        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
 +        settle(&mut [&mut host, &mut client]);
 +        assert_eq!(host.services.uds.status.status, HOST);
 +        assert_eq!(client.services.uds.status.status, CLIENT);
 +        (host, host_buffer, client, client_buffer, host_mac)
 +    }
-+
+ 
+-        host.memory.write_bytes(0x0800_0800, b"early");
+-        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 5, 0, Descriptor::static_buffer(5, 0), 0x0800_0800]), 0);
+-        for _ in 0..40 {
+-            std::thread::sleep(std::time::Duration::from_millis(2));
+-            tick(&mut client);
+-            if !client.services.uds.pending_data.is_empty() {
+-                break;
+-            }
+-        }
+-        assert_eq!(client.services.uds.pending_data.len(), 1, "early Data is buffered while CONNECTING");
 +    /// L4-3: SendTo builds Azahar's plaintext LLC+SecureDataHeader+payload (seq 0, no MIC);
 +    /// the receiver queues the raw frame in the channel's single bind; PullPacket parses it,
 +    /// returns size+u16 src and copies only the game payload; empty/too-large/bad-bind shapes.
@@ -3368,7 +3760,7 @@ index 4883163..472fb54 100644
 +        assert!(matches!(host.kernel.objects.get(second_event), Some(crate::kernel::object::KObject::Event(event)) if event.signaled));
 +        drop(second);
 +    }
-+
+ 
 +    /// L4-3: EjectClient sends Deauth (guest L4-B extension replies + drops); host's own
 +    /// HandleDeauthenticationFrame removes the node/status; no custom Leave/Peers wire remains.
 +    #[test]
@@ -3380,7 +3772,13 @@ index 4883163..472fb54 100644
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0005_0000, 99]), 0, "unknown node: silent success");
 +        assert_eq!(host.services.uds.peers.len(), 2);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0005_0000, 2]), 0);
-+        settle(&mut [&mut host, &mut client]);
+         settle(&mut [&mut host, &mut client]);
+-        assert_eq!(client.services.uds.status.status, CLIENT);
+-        assert_eq!(client.services.uds.pending_data.len(), 0);
+-        assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
+-        let mut data = vec![0u8; 5];
+-        client.memory.read_bytes(0x0800_3000, &mut data);
+-        assert_eq!(&data, b"early");
 +        assert_eq!(host.services.uds.peers.len(), 1, "host removed the ejected node after its Deauth reply");
 +        assert_eq!(host.services.uds.status.total, 1);
 +        assert_eq!(client.services.uds.status.status, NOT_CONNECTED);
@@ -3406,21 +3804,23 @@ index 4883163..472fb54 100644
 +        assert_eq!(host.services.uds.peers.len(), 1, "broadcast Eject removed the guest via Deauth");
 +        assert_eq!(host.services.uds.status.total, 1);
 +        assert_eq!(client.services.uds.status.status, NOT_CONNECTED);
-+    }
-+
+     }
+ 
+-    /// BeginHosting must signal a host-ready status event even when no guest is present
 +    /// L4-3: 0035 early-auth queue was removed per Azahar; an Authentication from before
 +    /// BeginHosting is dropped (no ghost node), and no custom Peers/Leave variant exists.
-+    #[test]
+     #[test]
+-    fn host_begin_signals_host_ready_even_alone() {
 +    fn l4_3_early_auth_before_host_begin_is_dropped() {
-+        let (first, second) = Link::pair();
-+        let (mut host, host_buffer) = console(first);
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
 +        let (mut client, client_buffer) = console(second);
-+        initialize(&mut host, &host_buffer, 'H');
+         initialize(&mut host, &host_buffer, 'H');
 +        initialize(&mut client, &client_buffer, 'C');
 +        let host_mac = host.room.as_ref().unwrap().mac();
-+        let mut network = vec![0u8; NETWORK_SIZE];
-+        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-+        network[0x1D] = 4;
+         let mut network = vec![0u8; NETWORK_SIZE];
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
 +        network[0..6].copy_from_slice(&host_mac);
 +        client.memory.write_bytes(0x0800_0000, &network);
 +        client.memory.write_bytes(0x0800_0200, b"password");
@@ -3431,39 +3831,54 @@ index 4883163..472fb54 100644
 +        assert_eq!(client.services.uds.status.status, CONNECTING);
 +        // Host begins later: the dropped Auth is not replayed (Azahar HandleAuthenticationFrame
 +        // ignores when not host); no ghost node is added.
-+        host.memory.write_bytes(0x0800_0000, &network);
-+        host.memory.write_bytes(0x0800_0200, b"password");
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+-        let passphrase = Descriptor::static_buffer(8, 0);
+-        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-        assert_eq!(host.services.uds.status.status, HOST);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, Descriptor::static_buffer(8, 0), 0x0800_0200]), 0);
 +        settle(&mut [&mut host, &mut client]);
-+        assert_eq!(host.services.uds.peers.len(), 1);
+         assert_eq!(host.services.uds.peers.len(), 1);
+-        assert!(host.services.uds.status_events >= 2, "host-ready event after BeginHosting");
+-        drop(second);
 +        assert_eq!(host.services.uds.status.total, 1);
-+    }
-+
+     }
+ 
+-    /// stale pre-Join host data is dropped at Connect; current-Join early data is replayed
 +    /// L4-3: minimal early 0x88B6 sync still updates the guest ConnectNetwork2 buffer
 +    /// (total_nodes=2 + host appdata) before the host game's c2; no READY frame is sent.
-+    #[test]
+     #[test]
+-    fn stale_pre_join_data_is_discarded_fresh_replayed() {
 +    fn l4_3_early_guest_sync_before_c2() {
-+        let (first, second) = Link::pair();
-+        let (mut host, host_buffer) = console(first);
-+        let (mut client, client_buffer) = console(second);
-+        initialize(&mut host, &host_buffer, 'H');
+         let (first, second) = Link::pair();
+         let (mut host, host_buffer) = console(first);
+         let (mut client, client_buffer) = console(second);
+         initialize(&mut host, &host_buffer, 'H');
 +        initialize(&mut client, &client_buffer, 'C');
-+        let host_mac = host.room.as_ref().unwrap().mac();
-+        let mut network = vec![0u8; NETWORK_SIZE];
-+        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
-+        network[0x1D] = 4;
+         let host_mac = host.room.as_ref().unwrap().mac();
+         let mut network = vec![0u8; NETWORK_SIZE];
+         network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
+         network[0x1D] = 4;
 +        network[6] = 11;
-+        host.memory.write_bytes(0x0800_0000, &network);
-+        host.memory.write_bytes(0x0800_0200, b"password");
-+        let passphrase = Descriptor::static_buffer(8, 0);
-+        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+         host.memory.write_bytes(0x0800_0000, &network);
+         host.memory.write_bytes(0x0800_0200, b"password");
+         let passphrase = Descriptor::static_buffer(8, 0);
+         assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
+-
+-        // stale host data while the guest has never initialized; it survives Initialize/shutdown...
+-        host.memory.write_bytes(0x0800_0800, b"stale");
+-        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 6, 0, Descriptor::static_buffer(6, 0), 0x0800_0800]), 0);
 +        let app = vec![0x5Au8; 200];
 +        host.memory.write_bytes(0x0800_0900, &app);
 +        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0042, 200, Descriptor::static_buffer(200, 0), 0x0800_0900]), 0);
++        // Offline equivalent of the L4-B guest-connect-buffer trace: the ConnectNetwork2 input is
++        // the scan-429 network (total_nodes=1, appdata=0); the early 0x88B6 frame carries the
++        // post-EAPoL network (total_nodes=2, appdata=200) before the host game's c2 is sent.
 +        let mut scan_network = network.clone();
 +        scan_network[0..6].copy_from_slice(&host_mac);
 +        scan_network[0x1C] = 1;
 +        scan_network[0x3F] = 0;
++        assert_eq!((scan_network[0x1C], scan_network[0x3F]), (1, 0), "scan-429 guest ConnectNetwork2 buffer input");
 +        client.memory.write_bytes(0x0800_0000, &scan_network);
 +        client.memory.write_bytes(0x0800_0200, b"password");
 +        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
@@ -3480,11 +3895,13 @@ index 4883163..472fb54 100644
 +        let mut after = vec![0u8; NETWORK_SIZE];
 +        client.memory.read_bytes(0x0800_0000, &mut after);
 +        assert_eq!(after, early, "c2 delivery does not rewrite the ConnectNetwork2 buffer");
++        assert_eq!(client.services.uds.azahar.network.total_nodes(), 2, "Azahar mirror sees the synced total");
++        assert_eq!(client.services.uds.azahar.network.application_data(), &app[..], "Azahar mirror sees the synced appdata");
++        // Trace (runtime, ZK_UDS_TRACE=1) records the same sequence:
++        // guest connect buffer total=1 appdata=0 -> host early sync total=2 appdata=200 before_c2=true
++        // -> guest appdata synced from=... total=2 appdata=200. The early sync is kept pending proof.
 +    }
- 
--        // host data sent after this Join is current-session data and must be replayed
--        host.memory.write_bytes(0x0800_0808, b"fresh");
--        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 5, 0, Descriptor::static_buffer(5, 0), 0x0800_0808]), 0);
++
 +    /// L4-3 data routing: management frames dropped; no-bind and wrong bind-from drop; a
 +    /// broadcast frame queues raw in the matching channel bind; a host relay does not queue.
 +    #[test]
@@ -3542,17 +3959,14 @@ index 4883163..472fb54 100644
 +                tick(system);
              }
          }
--        assert_eq!(client.services.uds.pending_data.len(), 1, "current-Join data buffered");
--        settle(&mut [&mut host, &mut client]);
--        assert_eq!(client.services.uds.status.status, CLIENT);
--        assert_eq!(client.services.uds.pending_data.len(), 0);
--        assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
--        let mut data = vec![0u8; 5];
--        client.memory.read_bytes(0x0800_3000, &mut data);
--        assert_eq!(&data, b"fresh");
-     }
+-        assert_eq!(client.services.uds.pending_data.len(), 1);
+-        end(&mut client, NOT_CONNECTED, ESTABLISHED);
+-        initialize(&mut client, &client_buffer, 'C');
+-        assert_eq!(client.services.uds.pending_data.len(), 1);
++    }
  
--    /// w/o a room wireless is off like it was
+-        // ...but a new Join discards it, so it never reaches the new session
+-        assert_eq!(request(&mut client, &client_buffer, &[0x0012_0100, 2, 0x5F4, 1, BROADCAST_NODE as u32]), 0);
 +    fn mesh_request(nodes: &mut [(System, CommandBuffer, Mac)], index: usize, words: &[u32]) -> u32 {
 +        let (system, buffer, _) = &mut nodes[index];
 +        request(system, buffer, words)
@@ -3563,7 +3977,12 @@ index 4883163..472fb54 100644
 +        network[0x18..0x1C].copy_from_slice(&0x5566_7788u32.to_be_bytes());
 +        network[0x1D] = max;
 +        network[6] = 11;
-+        network[0..6].copy_from_slice(&host_mac);
+         network[0..6].copy_from_slice(&host_mac);
+-        client.memory.write_bytes(0x0800_0000, &network);
+-        client.memory.write_bytes(0x0800_0200, b"password");
+-        let connect = [0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200];
+-        request(&mut client, &client_buffer, &connect);
+-        assert_eq!(client.services.uds.pending_data.len(), 0, "stale data discarded at Join");
 +        let guest_net = 0x0800_0000;
 +        let guest_pass = 0x0800_0200;
 +        for (system, buffer, _) in nodes.iter_mut() {
@@ -3573,17 +3992,14 @@ index 4883163..472fb54 100644
 +            request(system, buffer, &[0x001E_0084, kind, 8, Descriptor::static_buffer(0x108, 1), guest_net, Descriptor::static_buffer(8, 0), guest_pass]);
 +        }
 +    }
-+
+ 
+-        // host data sent after this Join is current-session data and must be replayed
+-        host.memory.write_bytes(0x0800_0808, b"fresh");
+-        assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 1, 4, 5, 0, Descriptor::static_buffer(5, 0), 0x0800_0808]), 0);
 +    /// L4-4: 4 consoles join (host + 3 guests); node ids 2/3/4; all guests receive c2/40/268
 +    /// and can exchange plaintext data; NodeMap guest-only counts; relay/broadcast; Eject one
 +    /// + reconnect reuses the freed lowest slot.
-     #[test]
--    fn no_room_is_wireless_off() {
--        let (mut system, buffer) = system_with_thread();
--        let mut words = vec![0x001B_0302, 0x1000];
--        words.extend([0u32; 10]);
--        words.extend([0x400, 0, 0]);
--        assert_eq!(request(&mut system, &buffer, &words), zakuro_common::result::errors::UDS_WIRELESS_OFF.0);
++    #[test]
 +    fn l4_4_mesh_multi_node_join_data_eject_reconnect() {
 +        let mut nodes = mesh_consoles(4);
 +        for (index, (system, buffer, _)) in nodes.iter_mut().enumerate() {
@@ -3710,9 +4126,10 @@ index 4883163..472fb54 100644
 +        assert_eq!(nodes[0].0.services.uds.status.total, 4);
 +    }
 +
-+    /// L4-4: spectator joins with type=2: no slot/total/bitmask/node_info, NodeMap excludes it,
-+    /// Logoff assigned=0, host broadcast data reaches it; EjectSpectators is the Azahar stub;
-+    /// EjectClient(0xFFFF) Deauth reaches both client and spectator and removes both.
++    /// L4-4 + L4-B: spectator joins with type=2: no slot/total/bitmask/node_info, NodeMap
++    /// excludes it, Logoff assigned=0, host broadcast data reaches it; EjectSpectators (0x0006,
++    /// L4-B) sends the channel-0x104 management message and disconnects the spectator without
++    /// touching the client; EjectClient(0xFFFF) then removes the remaining client.
 +    #[test]
 +    fn l4_4_mesh_spectator_join_data_and_eject() {
 +        let mut nodes = mesh_consoles(3);
@@ -3756,12 +4173,16 @@ index 4883163..472fb54 100644
 +            system.memory.read_bytes(0x0800_3000, &mut got);
 +            assert_eq!(got, payload, "spectator/client received host broadcast");
 +        }
-+        assert_eq!(mesh_request(&mut nodes, 0, &[0x0006_0000]), 0, "EjectSpectators stub success");
-+        assert_eq!(nodes[2].0.services.uds.status.status, SPECTATOR, "stub does not change spectator");
++        assert_eq!(mesh_request(&mut nodes, 0, &[0x0006_0000]), 0, "EjectSpectators success");
++        mesh_settle(&mut nodes);
++        assert_eq!(nodes[2].0.services.uds.status.status, NOT_CONNECTED, "EjectSpectators 0x104 message disconnects the spectator");
++        assert_eq!(nodes[1].0.services.uds.status.status, CLIENT, "EjectSpectators leaves the client connected");
++        assert_eq!(nodes[0].0.services.uds.status.total, 2, "spectator slot-less: total unchanged");
++        assert_eq!(nodes[0].0.services.uds.peers.len(), 2);
++        assert_eq!(u16::from_be_bytes([nodes[0].0.services.uds.network[0x16], nodes[0].0.services.uds.network[0x17]]), 0x0001, "spectators blocked attribute");
 +        assert_eq!(mesh_request(&mut nodes, 0, &[0x0005_0000, BROADCAST_NODE as u32]), 0);
 +        mesh_settle(&mut nodes);
 +        assert_eq!(nodes[1].0.services.uds.status.status, NOT_CONNECTED);
-+        assert_eq!(nodes[2].0.services.uds.status.status, NOT_CONNECTED, "spectator handles Deauth extension");
 +        assert_eq!(nodes[0].0.services.uds.status.total, 1);
 +        assert_eq!(nodes[0].0.services.uds.peers.len(), 1);
 +    }
@@ -4078,17 +4499,24 @@ index 4883163..472fb54 100644
 +        let mut pulled = 0u32;
 +        for round in 0..1000 {
 +            assert_eq!(request(&mut host, &host_buffer, &[0x0017_0182, 0, BROADCAST_NODE as u32, 0xF3, 4, 16, 0, Descriptor::static_buffer(16, 0), 0x0800_0800]), 0, "round {round}");
-+            for _ in 0..3 {
++            // The room Link hands packets over on a helper thread, so a loaded machine can
++            // take more than one 1ms sleep. PullPacket on an empty queue also returns success
++            // with size 0 (the old loop treated that as delivered); wait for the 16B frame.
++            let mut delivered = false;
++            for _ in 0..20 {
 +                std::thread::sleep(std::time::Duration::from_millis(1));
 +                tick(&mut host);
 +                tick(&mut guest);
-+                if request(&mut guest, &guest_buffer, &[0x0014_00C0, 7, 0x172, 0x172]) == 0 {
-+                    assert_eq!(guest_buffer.get(&mut guest.memory, 2), 16);
++                if request(&mut guest, &guest_buffer, &[0x0014_00C0, 7, 0x172, 0x172]) == 0
++                    && guest_buffer.get(&mut guest.memory, 2) == 16
++                {
 +                    assert_eq!(guest_buffer.get(&mut guest.memory, 3), 1);
 +                    pulled += 1;
++                    delivered = true;
 +                    break;
 +                }
 +            }
++            assert!(delivered, "round {round}: hall frame delivered within 20ms");
 +        }
 +        assert_eq!(pulled, 1000, "all hall rounds delivered");
 +        assert!(host.services.uds.binds.iter().all(|b| b.queue.is_empty()), "host bind queue empty after pulls");
@@ -4098,12 +4526,319 @@ index 4883163..472fb54 100644
 +        assert!(host.services.uds.status.bitmask.count_ones() == 2);
 +        let _ = guest_mac;
 +        let _ = host_mac;
++    }
++
++
++    // ---- L4-B offline helpers: active consoles + one non-ticked observer on the same mesh ----
++
++    fn mesh_init_active(nodes: &mut [(System, CommandBuffer, Mac)], active: usize) {
++        for (index, (system, buffer, _)) in nodes.iter_mut().take(active).enumerate() {
++            initialize(system, buffer, char::from(b'A' + index as u8));
++        }
++    }
++
++    fn mesh_settle_active(nodes: &mut [(System, CommandBuffer, Mac)], active: usize) {
+         for _ in 0..40 {
+-            std::thread::sleep(std::time::Duration::from_millis(2));
+-            tick(&mut client);
+-            if !client.services.uds.pending_data.is_empty() {
+-                break;
++            std::thread::sleep(std::time::Duration::from_millis(5));
++            for (system, _, _) in nodes.iter_mut().take(active) {
++                tick(system);
+             }
+         }
+-        assert_eq!(client.services.uds.pending_data.len(), 1, "current-Join data buffered");
+-        settle(&mut [&mut host, &mut client]);
+-        assert_eq!(client.services.uds.status.status, CLIENT);
+-        assert_eq!(client.services.uds.pending_data.len(), 0);
+-        assert_eq!(request(&mut client, &client_buffer, &[0x0014_00C0, 2, 0x172, 0x5C8]), 0);
+-        let mut data = vec![0u8; 5];
+-        client.memory.read_bytes(0x0800_3000, &mut data);
+-        assert_eq!(&data, b"fresh");
      }
+ 
+-    /// w/o a room wireless is off like it was
++    /// Drains the observer's room inbox into Azahar WifiPackets without ticking it, so tests
++    /// can count broadcasts (Deauth ×3, NodeMap, channel 0x104, early 0x88B6) exactly.
++    fn drain_air(system: &System) -> Vec<AzWifiPacket> {
++        let Some(room) = system.room.as_ref() else { return Vec::new(); };
++        room.receive()
++            .into_iter()
++            .filter_map(|(_, body)| match postcard::from_bytes::<Wireless>(&body) {
++                Ok(Wireless::Air { packet }) => postcard::from_bytes::<AzWifiPacket>(&packet).ok(),
++                _ => None,
++            })
++            .collect()
++    }
++
++    fn mesh_host_begin(nodes: &mut [(System, CommandBuffer, Mac)], active: usize) -> Mac {
++        let host_mac = nodes[0].2;
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x5566_7788u32.to_be_bytes());
++        network[0x1D] = 4;
++        network[6] = 11;
++        nodes[0].0.memory.write_bytes(0x0800_0000, &network);
++        nodes[0].0.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(
++            mesh_request(nodes, 0, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]),
++            0
++        );
++        assert_eq!(active, nodes.len() - 1, "observer is the last mesh console");
++        host_mac
++    }
++
++    fn mesh_set_host_appdata(nodes: &mut [(System, CommandBuffer, Mac)], app: &[u8]) {
++        nodes[0].0.memory.write_bytes(0x0800_0900, app);
++        assert_eq!(
++            mesh_request(
++                nodes,
++                0,
++                &[0x0010_0042, app.len() as u32, Descriptor::static_buffer(app.len() as u32, 0), 0x0800_0900]
++            ),
++            0
++        );
++    }
++
++    fn mesh_connect_with_attrs(
++        nodes: &mut [(System, CommandBuffer, Mac)],
++        host_mac: Mac,
++        max: u8,
++        spectator: bool,
++        attrs: u16,
++    ) -> u32 {
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x5566_7788u32.to_be_bytes());
++        network[0x1D] = max;
++        network[6] = 11;
++        network[0..6].copy_from_slice(&host_mac);
++        network[0x16..0x18].copy_from_slice(&attrs.to_be_bytes());
++        let guest_net = 0x0800_0000;
++        let guest_pass = 0x0800_0200;
++        let kind = if spectator { 2 } else { 1 };
++        let mut result = 0;
++        for (system, buffer, _) in nodes.iter_mut() {
++            system.memory.write_bytes(guest_net, &network);
++            system.memory.write_bytes(guest_pass, b"password");
++            result = request(
++                system,
++                buffer,
++                &[0x001E_0084, kind, 8, Descriptor::static_buffer(0x108, 1), guest_net, Descriptor::static_buffer(8, 0), guest_pass],
++            );
++        }
++        result
++    }
++
++    /// L4-B EjectSpectators (0x0006): host broadcasts the channel-0x104 management message with
++    /// one zero byte, sets network attribute bit 0, clears spec bookkeeping and disconnects the
++    /// spectator; the client stays; a blocked spectator gets 0xE10113EA until 0x0007 clears bit 0.
+     #[test]
+-    fn no_room_is_wireless_off() {
+-        let (mut system, buffer) = system_with_thread();
+-        let mut words = vec![0x001B_0302, 0x1000];
+-        words.extend([0u32; 10]);
+-        words.extend([0x400, 0, 0]);
+-        assert_eq!(request(&mut system, &buffer, &words), zakuro_common::result::errors::UDS_WIRELESS_OFF.0);
++    fn l4_b_mesh_eject_spectators_0x104_attr_block_and_rejoin() {
++        let mut nodes = mesh_consoles(5); // host, client, spec1, spec2, observer
++        let active = 4;
++        mesh_init_active(&mut nodes, active);
++        let host_mac = mesh_host_begin(&mut nodes, active);
++        mesh_set_host_appdata(&mut nodes, &vec![0x5A; 200]);
++        mesh_guest_connect(&mut nodes[1..2], host_mac, 4, false);
++        mesh_guest_connect(&mut nodes[2..3], host_mac, 4, true);
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!(nodes[1].0.services.uds.status.status, CLIENT);
++        assert_eq!(nodes[2].0.services.uds.status.status, SPECTATOR);
++        assert_eq!((nodes[0].0.services.uds.status.total, nodes[0].0.services.uds.status.bitmask), (2, 0b11));
++        assert_eq!(nodes[0].0.services.uds.azahar.map.entries().count(), 2, "client + spectator (host is not in its own NodeMap)");
++        let _ = drain_air(&nodes[4].0);
++
++        assert_eq!(mesh_request(&mut nodes, 0, &[0x0006_0000]), 0);
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!(nodes[2].0.services.uds.status.status, NOT_CONNECTED, "0x104 management message disconnects the spectator");
++        assert_eq!(nodes[1].0.services.uds.status.status, CLIENT, "EjectSpectators leaves the client connected");
++        {
++            let host = &nodes[0].0.services.uds;
++            assert_eq!(u16::from_be_bytes([host.network[0x16], host.network[0x17]]), 0x0001, "network_info+0x16 bit 0 set");
++            assert_eq!(host.azahar.network.attributes(), 0x0001, "beacon/scan mirror sees bit 0");
++            assert_eq!((host.status.total, host.status.bitmask), (2, 0b11), "spectator had no slot");
++            assert!(host.azahar.map.entries().all(|(_, entry)| !entry.spec), "spec bookkeeping cleared");
++            assert!(host.azahar.map.entries().any(|(_, entry)| entry.connected && !entry.spec && entry.node_id == 2));
++        }
++        let observed = drain_air(&nodes[4].0);
++        let eject_frames: Vec<_> = observed
++            .iter()
++            .filter(|packet| packet.kind == AzPacketType::Data)
++            .filter_map(|packet| parse_secure_data_header(&packet.data).map(|header| (packet, header)))
++            .filter(|(_, header)| header.is_management == 0x01 && header.data_channel == 0x04)
++            .collect();
++        assert_eq!(eject_frames.len(), 1, "one channel-0x104 network message from the host");
++        assert_eq!(eject_frames[0].1.source_node_id, HOST_NODE);
++        assert_eq!(eject_frames[0].1.destination_node_id, BROADCAST_NODE);
++        assert_eq!(&eject_frames[0].0.data[LLC_HEADER_SIZE + SECURE_DATA_HEADER_SIZE..], &[0], "single zero byte payload");
++        assert_eq!(eject_frames[0].0.destination, [0xFF; 6], "broadcast MAC");
++
++        // New spectator whose ConnectNetwork2 buffer carries the blocked attribute bit.
++        let rejected = mesh_connect_with_attrs(&mut nodes[3..4], host_mac, 4, true, 0x0001);
++        assert_eq!(rejected, 0xE101_13EA, "official user-process spectator error while spectators are blocked");
++        assert_eq!(nodes[3].0.services.uds.status.status, NOT_CONNECTED);
++
++        // UpdateNetworkAttribute(0x1, 0) clears bit 0; a fresh spectator joins without a slot.
++        assert_eq!(mesh_request(&mut nodes, 0, &[0x0007_0000, 0x0001, 0]), 0);
++        assert_eq!(u16::from_be_bytes([nodes[0].0.services.uds.network[0x16], nodes[0].0.services.uds.network[0x17]]), 0);
++        assert_eq!(mesh_connect_with_attrs(&mut nodes[3..4], host_mac, 4, true, 0), 0xC921_13FE, "ConnectNetwork2 replies its initial timeout and joins asynchronously");
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!(nodes[3].0.services.uds.status.status, SPECTATOR, "new spectator joins after bit 0 cleared");
++        assert_eq!(nodes[3].0.services.uds.status.node_id, 0);
++        assert_eq!((nodes[0].0.services.uds.status.total, nodes[0].0.services.uds.status.bitmask), (2, 0b11));
++        assert!(nodes[0].0.services.uds.azahar.map.entries().any(|(mac, entry)| *mac == nodes[3].2 && entry.spec && entry.connected));
++
++        // Non-host EjectSpectators keeps Azahar's success no-op (documented L4-B extension).
++        assert_eq!(mesh_request(&mut nodes, 3, &[0x0006_0000]), 0);
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!(u16::from_be_bytes([nodes[0].0.services.uds.network[0x16], nodes[0].0.services.uds.network[0x17]]), 0);
++        assert_eq!(nodes[3].0.services.uds.status.status, SPECTATOR);
++    }
++
++    /// L4-B UpdateNetworkAttribute (0x0007): 3dbrew formula over network_info+0x16.
++    #[test]
++    fn l4_b_update_network_attribute_formula() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        initialize(&mut host, &host_buffer, 'H');
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        network[6] = 11;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        let attrs = |system: &System| u16::from_be_bytes([system.services.uds.network[0x16], system.services.uds.network[0x17]]);
++        assert_eq!(attrs(&host), 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0003, 1]), 0);
++        assert_eq!(attrs(&host), 0x0003, "flag=1 ORs the bitmask");
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0001, 0]), 0);
++        assert_eq!(attrs(&host), 0x0002, "flag=0 clears the masked bits");
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0005, 1]), 0);
++        assert_eq!(attrs(&host), 0x0007, "bit 0x4 is kept when the input bitmask includes 0x4");
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0001, 1]), 0);
++        assert_eq!(attrs(&host), 0x0003, "bit 0x4 is cleared when the input bitmask omits 0x4");
++        assert_eq!(host.services.uds.azahar.network.attributes(), 0x0003, "Azahar mirror matches");
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0002, 0]), 0);
++        assert_eq!(attrs(&host), 0x0001);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0004, 1]), 0);
++        assert_eq!(attrs(&host), 0x0005, "flag=1 + bitmask 0x4 sets/keeps bit 0x4");
++        assert_eq!(request(&mut host, &host_buffer, &[0x0007_0000, 0x0002, 0]), 0);
++        assert_eq!(attrs(&host), 0x0001, "flag=0 clears bit 0x2; bitmask without 0x4 still clears bit 0x4");
++        drop(second);
+     }
++
++    /// L4-B host Deauth broadcasts a fresh NodeMap to the remaining clients (observer-counted).
++    #[test]
++    fn l4_b_mesh_host_deauth_broadcasts_node_map() {
++        let mut nodes = mesh_consoles(5); // host + 3 clients + observer
++        let active = 4;
++        mesh_init_active(&mut nodes, active);
++        let host_mac = mesh_host_begin(&mut nodes, active);
++        mesh_guest_connect(&mut nodes[1..4], host_mac, 4, false);
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!((nodes[0].0.services.uds.status.total, nodes[0].0.services.uds.status.bitmask), (4, 0b1111));
++        for index in 1..4 {
++            assert_eq!(nodes[index].0.services.uds.status.status, CLIENT, "guest {index} joined");
++        }
++        // Simultaneous joins are ordered by room arrival; find the guest that got node id 3
++        // instead of assuming a fixed index.
++        let removed_index = (1..4)
++            .find(|&index| nodes[index].0.services.uds.status.node_id == 3)
++            .expect("a guest owns node id 3");
++        let remaining: Vec<usize> = (1..4).filter(|&index| index != removed_index).collect();
++        let removed_mac = nodes[removed_index].2;
++        let _ = drain_air(&nodes[4].0);
++
++        assert_eq!(mesh_request(&mut nodes, 0, &[0x0005_0000, 3]), 0, "EjectClient node 3");
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!(nodes[removed_index].0.services.uds.status.status, NOT_CONNECTED);
++        for &index in &remaining {
++            assert_eq!(nodes[index].0.services.uds.status.status, CLIENT);
++        }
++        let host = &nodes[0].0.services.uds;
++        assert_eq!((host.status.total, host.status.bitmask), (3, 0b1011), "node3 cleared, node2/node4 kept");
++        assert!(host.azahar.map.get(&removed_mac).is_none());
++        for &index in &remaining {
++            let guest = &nodes[index].0.services.uds;
++            assert!(guest.azahar.map.get(&removed_mac).is_none(), "remaining guest dropped the removed node from its map");
++            assert!(guest.azahar.map.get(&nodes[index].2).is_some(), "guest keeps itself");
++        }
++        let observed = drain_air(&nodes[4].0);
++        let maps: Vec<_> = observed
++            .iter()
++            .filter(|packet| packet.kind == AzPacketType::NodeMap && packet.transmitter == host_mac)
++            .collect();
++        assert_eq!(maps.len(), 1, "one guest-only NodeMap after the client's Deauth");
++        assert_eq!(maps[0].data.len(), 8 + 2 * 8, "NodeMap carries the 2 remaining guests");
++        let count = u64::from_le_bytes(maps[0].data[0..8].try_into().unwrap()) as usize;
++        assert_eq!(count, 2);
++        let entries: Vec<([u8; 6], u16)> = (0..count)
++            .map(|index| {
++                let offset = 8 + index * 8;
++                let mac = maps[0].data[offset..offset + 6].try_into().unwrap();
++                let node_id = u16::from_le_bytes([maps[0].data[offset + 6], maps[0].data[offset + 7]]);
++                (mac, node_id)
++            })
++            .collect();
++        assert!(entries.iter().all(|(mac, _)| *mac != removed_mac), "removed node is absent from the broadcast NodeMap");
++        for &index in &remaining {
++            assert!(entries.iter().any(|(mac, _)| *mac == nodes[index].2), "remaining guest {index} is in the broadcast NodeMap");
++        }
++    }
++
++    /// L4-B Destroy (0x0008) sends exactly 3 broadcast Deauth frames before clearing, and all
++    /// active endpoints (2 clients + 1 spectator) disconnect; node_info/network_info survive.
++    #[test]
++    fn l4_b_mesh_destroy_sends_three_deauths_and_disconnects_all() {
++        let mut nodes = mesh_consoles(5); // host, 2 clients, spectator, observer
++        let active = 4;
++        mesh_init_active(&mut nodes, active);
++        let host_mac = mesh_host_begin(&mut nodes, active);
++        mesh_guest_connect(&mut nodes[1..3], host_mac, 4, false);
++        mesh_guest_connect(&mut nodes[3..4], host_mac, 4, true);
++        mesh_settle_active(&mut nodes, active);
++        assert_eq!(nodes[1].0.services.uds.status.status, CLIENT);
++        assert_eq!(nodes[2].0.services.uds.status.status, CLIENT);
++        assert_eq!(nodes[3].0.services.uds.status.status, SPECTATOR);
++        assert_eq!((nodes[0].0.services.uds.status.total, nodes[0].0.services.uds.status.bitmask), (3, 0b111));
++        assert_eq!(mesh_request(&mut nodes, 0, &[0x0012_0100, 7, 0x5F4, 0xF3, BROADCAST_NODE as u32]), 0);
++        let _ = drain_air(&nodes[4].0);
++
++        assert_eq!(mesh_request(&mut nodes, 0, &[0x0008_0000]), 0, "DestroyNetwork");
++        mesh_settle_active(&mut nodes, active);
++        let observed = drain_air(&nodes[4].0);
++        let host_deauths: Vec<_> = observed
++            .iter()
++            .filter(|packet| packet.kind == AzPacketType::Deauthentication && packet.transmitter == host_mac)
++            .collect();
++        assert_eq!(host_deauths.len(), 3, "Destroy sends 3 broadcast Deauth frames");
++        assert!(host_deauths.iter().all(|packet| packet.destination == [0xFF; 6] && packet.channel == 11));
++        for index in 0..active {
++            assert_eq!(nodes[index].0.services.uds.status.status, NOT_CONNECTED, "console {index} disconnected");
++        }
++        let host = &nodes[0].0.services.uds;
++        assert_eq!(host.status.node_id, 1, "Destroy keeps node_id");
++        assert_eq!(host.status.total, 0);
++        assert!(host.peers.is_empty());
++        assert!(host.binds.is_empty(), "Destroy signals/clears binds");
++        assert!(host.azahar.map.entries().all(|(_, entry)| !entry.connected));
++        assert_eq!(host.azahar.nodes.len(), 4, "node_info slots kept");
++        assert_eq!(host.network.len(), NETWORK_SIZE, "network_info kept");
++    }
 +
  }
 diff --git a/crates/zakuro-core/src/services/uds_azahar/beacon.rs b/crates/zakuro-core/src/services/uds_azahar/beacon.rs
 new file mode 100644
-index 0000000..fb3523f
+index 0000000..89057dd
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/uds_azahar/beacon.rs
 @@ -0,0 +1,310 @@
@@ -4120,7 +4855,6 @@ index 0000000..fb3523f
 +use crate::services::uds_beacon_crypto;
 +
 +use super::identity::{NodeInfo, NetworkInfo, NINTENDO_OUI};
-+use super::wire::MacAddress;
 +
 +pub const DEFAULT_NETWORK_UPTIME: u64 = 900_000_000;
 +pub const DEFAULT_BEACON_INTERVAL: u16 = 100;
@@ -4131,7 +4865,6 @@ index 0000000..fb3523f
 +pub const TAG_ID_SSID: u8 = 0;
 +pub const TAG_ID_VENDOR_SPECIFIC: u8 = 221;
 +pub const NINTENDO_TAG_DUMMY: u8 = 20;
-+pub const NINTENDO_TAG_NETWORK_INFO: u8 = 21;
 +pub const NINTENDO_TAG_ENCRYPTED_DATA0: u8 = 24;
 +pub const NINTENDO_TAG_ENCRYPTED_DATA1: u8 = 25;
 +
@@ -4232,6 +4965,7 @@ index 0000000..fb3523f
 +}
 +
 +/// Decrypts an encrypted BeaconData buffer and returns the BeaconNodeInfo entries.
++#[allow(dead_code)]
 +pub fn decrypt_beacon_data(network: &NetworkInfo, encrypted: &[u8]) -> Vec<Vec<u8>> {
 +    let mut buffer = encrypted.to_vec();
 +    uds_beacon_crypto::open_beacon_data(network.raw(), &mut buffer);
@@ -4261,6 +4995,7 @@ index 0000000..fb3523f
 +}
 +
 +/// Extracts encrypted data payloads from beacon tags (OUI+type+payload) for DecryptBeaconData.
++#[allow(dead_code)]
 +pub fn collect_encrypted_data(frame: &[u8]) -> (Vec<u8>, Vec<u8>) {
 +    let mut first = Vec::new();
 +    let mut second = Vec::new();
@@ -4325,7 +5060,7 @@ index 0000000..fb3523f
 +        // 200-byte appdata gives network tag total 254 / length 252, matching observed traces
 +        assert_eq!(frame[12 + 10 + 9 + 1], 252);
 +        assert_eq!(frame[12 + 10 + 9 + 2..12 + 10 + 9 + 5], NINTENDO_OUI);
-+        assert_eq!(frame[12 + 10 + 9 + 5], NINTENDO_TAG_NETWORK_INFO);
++        assert_eq!(frame[12 + 10 + 9 + 5], 21);
 +    }
 +
 +    #[test]
@@ -4831,15 +5566,20 @@ index 0000000..706574e
 +}
 diff --git a/crates/zakuro-core/src/services/uds_azahar/identity.rs b/crates/zakuro-core/src/services/uds_azahar/identity.rs
 new file mode 100644
-index 0000000..8f2c71d
+index 0000000..828c1d0
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/uds_azahar/identity.rs
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,348 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Ported from Azahar src/core/hle/service/nwm/nwm_uds.h (NetworkInfo, NodeInfo,
 +// ConnectionStatus, NodeMap) and uds_common.h (ConnectionType).
 +// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
 +// Modifications for 3ds2apple (2026-12-14): Rust translation; byte layouts preserved.
++
++// L4-B / 0.6.2-beta1: Azahar-parity NetworkInfo/NodeInfo/ConnectionStatus surface; some
++// accessors and constants are kept for translation fidelity and offline tests and are not
++// called by the active path. Silence dead_code for the preserved parity surface.
++#![allow(dead_code)]
 +
 +use std::collections::BTreeMap;
 +
@@ -4947,6 +5687,9 @@ index 0000000..8f2c71d
 +    }
 +    pub fn attributes(&self) -> u16 {
 +        u16::from_be_bytes(self.raw[0x16..0x18].try_into().unwrap())
++    }
++    pub fn set_attributes(&mut self, value: u16) {
++        self.raw[0x16..0x18].copy_from_slice(&value.to_be_bytes());
 +    }
 +    pub fn network_id(&self) -> u32 {
 +        u32::from_be_bytes(self.raw[0x18..0x1C].try_into().unwrap())
@@ -5201,10 +5944,10 @@ index 0000000..1aa1162
 +pub mod wire;
 diff --git a/crates/zakuro-core/src/services/uds_azahar/secure.rs b/crates/zakuro-core/src/services/uds_azahar/secure.rs
 new file mode 100644
-index 0000000..28b57fb
+index 0000000..f59cf99
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/uds_azahar/secure.rs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,166 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Ported from Azahar src/core/hle/service/nwm/uds_data.{h,cpp}:
 +// DOCUMENTED EXTENSION (not on the active L4-3 wire): LLCHeader + SecureDataHeader plus
@@ -5216,6 +5959,11 @@ index 0000000..28b57fb
 +// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
 +// Modifications for 3ds2apple (2026-12-14): Rust translation, AAD/nonce layout,
 +// CCMP integration, tests.
++//
++// L4-B / 0.6.2-beta1: this module is a DOCUMENTED EXTENSION kept for optional room-layer
++// encryption evaluation and offline tests; nothing on the active L4-3 wire calls it. Silence
++// dead_code here rather than delete the preserved reference surface.
++#![allow(dead_code)]
 +
 +use crate::services::uds_ccmp;
 +
@@ -5368,10 +6116,10 @@ index 0000000..28b57fb
 +}
 diff --git a/crates/zakuro-core/src/services/uds_azahar/session.rs b/crates/zakuro-core/src/services/uds_azahar/session.rs
 new file mode 100644
-index 0000000..2506db3
+index 0000000..e710223
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/uds_azahar/session.rs
-@@ -0,0 +1,823 @@
+@@ -0,0 +1,969 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Ported from Azahar src/core/hle/service/nwm/nwm_uds.cpp:
 +// NWM_UDS connection/auth/EAPoL/NodeMap/host-guest lifecycle handlers
@@ -5389,7 +6137,6 @@ index 0000000..2506db3
 +use super::wire::{MacAddress, PacketType, WifiPacket};
 +
 +pub const DEFAULT_CHANNEL: u8 = 11;
-+pub const DEFAULT_EXTRA_CAPABILITIES: u16 = 0x0431;
 +
 +#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 +pub struct SessionEvents {
@@ -5512,10 +6259,6 @@ index 0000000..2506db3
 +        WifiPacket::broadcast(PacketType::Beacon, frame, self.network.host_mac(), self.channel)
 +    }
 +
-+    fn node_id_for_mac(&self, mac: MacAddress) -> Option<u16> {
-+        self.map.get(&mac).map(|entry| entry.node_id)
-+    }
-+
 +    fn broadcast_node_map(&mut self) -> WifiPacket {
 +        let entries: Vec<(&MacAddress, &NodeMapEntry)> = self.map.entries().filter(|(_, entry)| entry.connected && !entry.spec).collect();
 +        let mut data = Vec::with_capacity(8 + entries.len() * 8);
@@ -5613,7 +6356,17 @@ index 0000000..2506db3
 +            PacketType::NodeMap => self.handle_node_map_packet(&packet),
 +            PacketType::Deauthentication => {
 +                if self.status.status == NetworkStatus::ConnectedAsHost as u32 {
++                    // L4-B (Azahar TODO): broadcast the new NodeMap after a connected client leaves
++                    // so the remaining clients drop it from their node_map. A spectator has no node
++                    // slot and never appears in NodeMap, so removing one needs no broadcast.
++                    let removed_client = self
++                        .map
++                        .get(&packet.transmitter)
++                        .is_some_and(|entry| entry.connected && !entry.spec && entry.node_id != 0);
 +                    self.remove_client(packet.transmitter);
++                    if removed_client {
++                        out.push(self.broadcast_node_map());
++                    }
 +                    events.status = true;
 +                } else if self.status.status == NetworkStatus::ConnectedAsClient as u32 || self.status.status == NetworkStatus::ConnectedAsSpectator as u32 {
 +                    self.status.status = NetworkStatus::NotConnected as u32;
@@ -5717,6 +6470,15 @@ index 0000000..2506db3
 +                node_id
 +            }
 +            ConnectionType::Spectator => {
++                // L4-B: EjectSpectators (0x0006) sets network attribute bit 0 (spectators not
++                // allowed) until UpdateNetworkAttribute(0x1, 0) clears it (3dbrew). The title's
++                // user-process also checks the bit before ConnectNetwork2; the module refuses
++                // here too, and drops the half-open Authentication map entry so a retry after
++                // the bit is cleared is authenticated again.
++                if self.network.attributes() & 0x1 != 0 {
++                    self.map.remove(&packet.transmitter);
++                    return;
++                }
 +                self.map.insert(packet.transmitter, NodeMapEntry { node_id: 0, connected: true, spec: true });
 +                node.network_node_id
 +            }
@@ -5740,6 +6502,24 @@ index 0000000..2506db3
 +            out.push(WifiPacket::new(PacketType::Data, logoff.clone(), self.network.host_mac(), mac, self.channel));
 +        }
 +        events.status = true;
++    }
++
++    /// L4-B EjectSpectators (0x0006) host bookkeeping: drop every spectator map entry. Real
++    /// spectators never send frames and the host cannot see them in hardware; in this Azahar-
++    /// shaped session we track them from EAPoL Start, so the host clears those entries when
++    /// ejecting. No node slot, total, bitmask or NodeMap changes; the network message on channel
++    /// 0x104 and the attributes bit are what the guest titles receive.
++    pub fn eject_spectators(&mut self) -> usize {
++        let specs: Vec<MacAddress> = self
++            .map
++            .entries()
++            .filter(|(_, entry)| entry.connected && entry.spec)
++            .map(|(mac, _)| *mac)
++            .collect();
++        for mac in &specs {
++            self.map.remove(mac);
++        }
++        specs.len()
 +    }
 +
 +    fn remove_client(&mut self, mac: MacAddress) {
@@ -6194,6 +6974,120 @@ index 0000000..2506db3
 +        }
 +    }
 +
++
++    /// L4-B: host Deauth of a connected client broadcasts a fresh guest-only NodeMap; a
++    /// spectator/unknown MAC removal sends none; total/bitmask/map stay coherent.
++    #[test]
++    fn l4_b_host_deauth_broadcasts_node_map() {
++        let host_mac = [2, 0x5A, 0x4B, 0, 0, 1];
++        let mut host = Session::default();
++        host.initialize(node(0, 0x1111));
++        host.begin_hosting(network(host_mac));
++        let mut clients = Vec::new();
++        for i in 0..3u8 {
++            let mac = [2, 0x5A, 0x4B, 0, 0, 2 + i];
++            let _ = host.handle_packet(WifiPacket::new(
++                PacketType::Authentication,
++                connection::authentication_frame(connection::AuthenticationSeq::Seq1),
++                mac,
++                host_mac,
++                11,
++            ));
++            let start = data::eapol_start_frame(1, ConnectionType::Client, &named(0, 0x1000 + i as u64, "G"));
++            let (out, events) = host.handle_packet(WifiPacket::new(PacketType::Data, start, mac, host_mac, 11));
++            assert!(events.status);
++            assert!(out.iter().any(|p| p.kind == PacketType::NodeMap));
++            clients.push(mac);
++        }
++        assert_eq!((host.status.total, host.status.bitmask), (4, 0b1111));
++        let deauth = |mac| WifiPacket::new(PacketType::Deauthentication, Vec::new(), mac, host_mac, 11);
++
++        let (out, events) = host.handle_packet(deauth(clients[1]));
++        assert!(events.status);
++        let maps: Vec<_> = out.iter().filter(|p| p.kind == PacketType::NodeMap).collect();
++        assert_eq!(maps.len(), 1, "one NodeMap broadcast when a connected client leaves");
++        assert_eq!(maps[0].data.len(), 8 + 2 * 8, "guest-only NodeMap carries the 2 remaining guests");
++        assert_eq!((host.status.total, host.status.bitmask), (3, 0b1011), "node3 slot cleared, node2/node4 kept");
++        assert!(host.map.get(&clients[1]).is_none());
++        assert!(host.map.get(&clients[0]).is_some() && host.map.get(&clients[2]).is_some());
++
++        let spec = [2, 0x5A, 0x4B, 0, 0, 9];
++        let _ = host.handle_packet(WifiPacket::new(
++            PacketType::Authentication,
++            connection::authentication_frame(connection::AuthenticationSeq::Seq1),
++            spec,
++            host_mac,
++            11,
++        ));
++        let spec_start = data::eapol_start_frame(1, ConnectionType::Spectator, &named(0, 0x2222, "Spec"));
++        let (out, _) = host.handle_packet(WifiPacket::new(PacketType::Data, spec_start, spec, host_mac, 11));
++        assert!(out.iter().all(|p| p.kind != PacketType::NodeMap), "spectators are not in NodeMap");
++        let (out, events) = host.handle_packet(deauth(spec));
++        assert!(events.status);
++        assert!(out.iter().all(|p| p.kind != PacketType::NodeMap), "spectator removal needs no NodeMap");
++        assert!(host.map.get(&spec).is_none());
++        assert_eq!((host.status.total, host.status.bitmask), (3, 0b1011), "spectator had no slot");
++        let (out, events) = host.handle_packet(deauth([2, 0x5A, 0x4B, 0, 0, 0xEE]));
++        assert!(events.status);
++        assert!(out.iter().all(|p| p.kind != PacketType::NodeMap), "unknown MAC sends no NodeMap");
++        assert_eq!((host.status.total, host.status.bitmask), (3, 0b1011));
++    }
++
++    /// L4-B: EjectSpectators sets attribute bit 0, blocking new spectator EAPoL (the half-open
++    /// Auth entry is dropped so a retry works once cleared); eject_spectators removes only
++    /// spectator map entries and leaves client/slot state alone.
++    #[test]
++    fn l4_b_spectator_attribute_block_and_eject_bookkeeping() {
++        let host_mac = [2, 0x5A, 0x4B, 0, 0, 1];
++        let mut host = Session::default();
++        host.initialize(node(0, 0x1111));
++        host.begin_hosting(network(host_mac));
++        let client_mac = [2, 0x5A, 0x4B, 0, 0, 2];
++        let _ = host.handle_packet(WifiPacket::new(
++            PacketType::Authentication,
++            connection::authentication_frame(connection::AuthenticationSeq::Seq1),
++            client_mac,
++            host_mac,
++            11,
++        ));
++        let client_start = data::eapol_start_frame(1, ConnectionType::Client, &named(0, 0x1111, "Client"));
++        let (out, _) = host.handle_packet(WifiPacket::new(PacketType::Data, client_start, client_mac, host_mac, 11));
++        assert!(out.iter().any(|p| p.kind == PacketType::NodeMap));
++        assert_eq!((host.status.total, host.status.bitmask), (2, 0b11));
++
++        host.network.set_attributes(0x1);
++        let spec_mac = [2, 0x5A, 0x4B, 0, 0, 7];
++        let auth = WifiPacket::new(
++            PacketType::Authentication,
++            connection::authentication_frame(connection::AuthenticationSeq::Seq1),
++            spec_mac,
++            host_mac,
++            11,
++        );
++        let (auth_out, _) = host.handle_packet(auth.clone());
++        assert_eq!(auth_out.len(), 2, "Authentication still answers while spectators are blocked");
++        let spec_start = data::eapol_start_frame(1, ConnectionType::Spectator, &named(0, 0x2222, "Spec"));
++        let (out, events) = host.handle_packet(WifiPacket::new(PacketType::Data, spec_start.clone(), spec_mac, host_mac, 11));
++        assert!(out.is_empty(), "blocked spectator gets no Logoff/NodeMap");
++        assert!(!events.status, "blocked spectator never becomes a node event");
++        assert!(host.map.get(&spec_mac).is_none(), "half-open Auth map entry is dropped for retry");
++        assert_eq!((host.status.total, host.status.bitmask), (2, 0b11));
++
++        host.network.set_attributes(0);
++        let (_, _) = host.handle_packet(auth);
++        let (out, events) = host.handle_packet(WifiPacket::new(PacketType::Data, spec_start, spec_mac, host_mac, 11));
++        assert!(events.status, "retry after clearing bit 0 succeeds");
++        assert!(out.iter().any(|p| p.kind == PacketType::Data), "Logoff goes to the spectator");
++        assert!(host.map.get(&spec_mac).is_some_and(|e| e.connected && e.spec));
++        assert_eq!((host.status.total, host.status.bitmask), (2, 0b11));
++
++        assert_eq!(host.eject_spectators(), 1, "one spectator entry cleared");
++        assert_eq!(host.eject_spectators(), 0, "idempotent");
++        assert!(host.map.get(&spec_mac).is_none());
++        assert!(host.map.get(&client_mac).is_some_and(|e| e.connected && !e.spec && e.node_id == 2));
++        assert_eq!((host.status.total, host.status.bitmask), (2, 0b11), "ejecting a spectator never touches a slot");
++    }
++
 +}
 diff --git a/crates/zakuro-core/src/services/uds_azahar/testdata/golden_assoc.hex b/crates/zakuro-core/src/services/uds_azahar/testdata/golden_assoc.hex
 new file mode 100644
@@ -6260,79 +7154,47 @@ index 0000000..1ee6e25
 +010000000000000058bda382cf450200
 diff --git a/crates/zakuro-core/src/services/uds_azahar/transport.rs b/crates/zakuro-core/src/services/uds_azahar/transport.rs
 new file mode 100644
-index 0000000..4ff81f9
+index 0000000..63a1564
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/uds_azahar/transport.rs
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,66 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Ported from Azahar NWM_UDS SendPacket/WifiPacket room transport semantics.
 +// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project.
 +// Modifications for 3ds2apple (2026-12-14): room Link is the WifiPacket transport.
-+
-+use crate::room::Link;
-+use crate::System;
-+
-+use super::wire::{MacAddress, WifiPacket, BROADCAST_MAC};
-+
-+/// The console's own MAC: the open room's MAC, otherwise the configured console MAC.
-+pub fn local_mac(system: &System) -> MacAddress {
-+    system.room.as_ref().filter(|room| room.open()).map(|room| room.mac()).unwrap_or(system.config.mac)
-+}
-+
-+/// Sends a WifiPacket to the room (broadcast or a destination MAC), filling the transmitter.
-+pub fn send_packet(system: &System, packet: &mut WifiPacket) {
-+    let mac = local_mac(system);
-+    packet.transmitter = mac;
-+    let Some(room) = &system.room else { return };
-+    if !room.open() {
-+        return;
-+    }
-+    match postcard::to_allocvec(packet) {
-+        Ok(body) => room.send(packet.destination, body),
-+        Err(error) => log::warn!("uds_azahar: could not encode WifiPacket: {error}"),
-+    }
-+}
-+
-+/// Receives all WifiPackets currently queued by the room.
-+pub fn receive_packets(system: &System) -> Vec<WifiPacket> {
-+    let Some(room) = &system.room else { return Vec::new() };
-+    let mut packets = Vec::new();
-+    for (_from, body) in room.receive() {
-+        match postcard::from_bytes::<WifiPacket>(&body) {
-+            Ok(packet) => packets.push(packet),
-+            Err(error) => log::debug!("uds_azahar: unreadable WifiPacket: {error}"),
-+        }
-+    }
-+    packets
-+}
-+
-+/// Tests use a direct Link pair without a full System room attach helper.
-+pub fn send_room(room: &Link, packet: &mut WifiPacket, mac: MacAddress) {
-+    packet.transmitter = mac;
-+    if let Ok(body) = postcard::to_allocvec(packet) {
-+        room.send(packet.destination, body);
-+    }
-+}
-+
-+pub fn receive_room(room: &Link) -> Vec<WifiPacket> {
-+    for _ in 0..20 {
-+        let packets: Vec<WifiPacket> = room
-+            .receive()
-+            .into_iter()
-+            .filter_map(|(_, body)| postcard::from_bytes::<WifiPacket>(&body).ok())
-+            .collect();
-+        if !packets.is_empty() {
-+            return packets;
-+        }
-+        std::thread::sleep(std::time::Duration::from_millis(2));
-+    }
-+    Vec::new()
-+}
++//
++// L4-B / 0.6.2-beta1: the old product helpers (local_mac/send_packet/receive_packets/
++// send_room/receive_room) were unused after L4-3 moved UDS onto room Link directly; they are
++// removed here, and the pair helpers live in the test module that still exercises the wire
++// encoding. No product behavior changes.
 +
 +#[cfg(test)]
 +mod tests {
-+    use super::*;
-+    use crate::services::uds_azahar::wire::PacketType;
++    use crate::room::Link;
++    use crate::services::uds_azahar::wire::{MacAddress, PacketType, WifiPacket, BROADCAST_MAC};
++
++    /// Tests use a direct Link pair without a full System room attach helper.
++    fn send_room(room: &Link, packet: &mut WifiPacket, mac: MacAddress) {
++        packet.transmitter = mac;
++        if let Ok(body) = postcard::to_allocvec(packet) {
++            room.send(packet.destination, body);
++        }
++    }
++
++    fn receive_room(room: &Link) -> Vec<WifiPacket> {
++        for _ in 0..20 {
++            let packets: Vec<WifiPacket> = room
++                .receive()
++                .into_iter()
++                .filter_map(|(_, body)| postcard::from_bytes::<WifiPacket>(&body).ok())
++                .collect();
++            if !packets.is_empty() {
++                return packets;
++            }
++            std::thread::sleep(std::time::Duration::from_millis(2));
++        }
++        Vec::new()
++    }
 +
 +    #[test]
 +    fn room_transport_round_trip() {
@@ -6452,6 +7314,21 @@ index 4664d21..dfc93ca 100644
      }
      ctr
  }
+diff --git a/crates/zakuro-core/src/services/uds_ccmp.rs b/crates/zakuro-core/src/services/uds_ccmp.rs
+index 4cc62fa..e3205a0 100644
+--- a/crates/zakuro-core/src/services/uds_ccmp.rs
++++ b/crates/zakuro-core/src/services/uds_ccmp.rs
+@@ -1,5 +1,10 @@
+ // Independent AES-128-CCMP (L=2, M=8, AAD) for the internal HLE-to-HLE UDS frame.
+ // This is not copied from GPL code; public AES/CCM primitives only.
++//
++// L4-B / 0.6.2-beta1: CCMP is a documented extension (not on the active L4-3 wire; the
++// beacon AES block uses aes128_encrypt_block). The CCMP reference helpers stay for offline
++// tests / optional evaluation, so silence dead_code for the unused ones.
++#![allow(dead_code)]
+ 
+ const S: [u8; 256] = [
+     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
 diff --git a/crates/zakuro-core/src/services/uds_eapol.rs b/crates/zakuro-core/src/services/uds_eapol.rs
 deleted file mode 100644
 index d12ea99..0000000
