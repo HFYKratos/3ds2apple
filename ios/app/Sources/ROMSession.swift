@@ -35,10 +35,11 @@
 //    runtimeQueue only; the main queue receives one immutable
 //    `FrameTimingSnapshot` for the diagnostics report;
 //  - free-run frames execute back-to-back on runtimeQueue (I3-T9): a frame
-//    schedules exactly one successor (immediately when it overran its 1/60 s
-//    slot, or with a delay up to that deadline when it finished early). The
-//    serial queue guarantees no overlap and the generation guard makes a
-//    queued frame a no-op once the loop is stopped;
+//    schedules exactly one successor (immediately while the loop is behind
+//    its 1/60 s timeline, or with a delay up to the next timeline tick when
+//    it is ahead; see FreeRunPacer.swift). The serial queue guarantees no
+//    overlap and the generation guard makes a queued frame a no-op once the
+//    loop is stopped;
 //  - the CADisplayLink fallback fires on the main thread and enqueues at most
 //    one frame at a time: a semaphore drops ticks while the previous frame is
 //    still running;
@@ -461,6 +462,17 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// `runtimeQueue`, so a frame that was queued before a stop/Unload can
     /// never touch a destroyed handle.
     private let freeRunState = FreeRunLoopState()
+    /// The free-run loop's 60 Hz timeline (FreeRunPacer.swift): the frames
+    /// after one that overran its slot start at once until the loop is back
+    /// on the timeline. runtimeQueue only.
+    private var freeRunPacer = FreeRunPacer()
+    /// The loop generation `freeRunPacer`'s timeline belongs to: a new loop
+    /// (start, or a rearm after a pause) starts a new timeline. Generations
+    /// start at 1, so 0 means none yet. runtimeQueue only.
+    private var freeRunPacerGeneration: UInt64 = 0
+    /// `freeRunPacer.timelineRestarts` as of the last perf line, so a restart
+    /// is logged once. runtimeQueue only.
+    private var loggedPacerRestarts: UInt64 = 0
     /// Fast-forward value requested in Settings (main queue only). Kept apart
     /// from `playbackSpeedState` so diagnostics can show both the requested and
     /// the effective speed after an automatic fallback.
@@ -2763,6 +2775,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     // longer than 1/60 s (e.g. the measured 22.6 ms Pokémon Y AOT frame) starts
     // the next frame immediately instead of waiting for a display tick, so the
     // loop runs at the real throughput (~44 fps) instead of a 30 fps multiple.
+    // The slots are a timeline (FreeRunPacer): frame n is due at t0 + n/60 s,
+    // so the short frames after a long one pay its overrun back. A title that
+    // draws every second frame (one retail title: ~30 ms, then ~3 ms) runs
+    // at 60 fps instead of losing the short frame's slot on every pair.
 
     /// CADisplayLink fallback rate. 60 reproduces the pre-I3-T9 behaviour; 120
     /// is the I3-T9 experiment (`preferredFramesPerSecond = 120`). 120 only
@@ -2822,7 +2838,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             // runtime queue after the previous one, so at most one frame is in
             // flight and at most one continuation is queued.
             scheduleFreeRunFrame(after: 0, generation: generation)
-            AppLog.log("[3ds2apple] frame loop started (free-run, cap %d fps)", cap)
+            AppLog.log("[3ds2apple] frame loop started (free-run, cap %d fps, timeline pacing)", cap)
         case .displayLink:
             startDisplayLinkOnMain()
             setFrameLoopLabels(isFreeRun: false, cap: frameRateCap.current)
@@ -2846,8 +2862,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Schedules exactly one free-run frame on the runtime queue. `delay` is 0
-    /// when the previous frame overran its slot (continue immediately) and
-    /// positive when it finished early (wait for the 60 Hz deadline). Called
+    /// when the loop is behind its timeline (continue immediately) and
+    /// positive when it is ahead (wait for the 60 Hz deadline). Called
     /// from the main queue for the first frame and from the runtime queue
     /// afterwards; it never blocks and never queues more than one frame.
     private func scheduleFreeRunFrame(after delay: TimeInterval, generation: UInt64) {
@@ -2873,6 +2889,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // A frame queued before a stop / Unload / destroy must do nothing.
         guard freeRunState.isCurrent(generation), system != nil else { return }
 
+        // A new loop (first start, or a rearm after a pause) starts a new
+        // timeline: the time the loop stood still is not a debt to pay back.
+        if freeRunPacerGeneration != generation {
+            freeRunPacer.reset()
+            freeRunPacerGeneration = generation
+        }
         let frameStart = FrameClock.now()
         let shouldContinue = renderFrame()
         // renderFrame() already stopped and destroyed the runtime on
@@ -2886,12 +2908,15 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // The answer (answerKeyboard) schedules the next frame on this queue.
         guard !keyboardPauseState.current else { return }
 
-        // 60 Hz cap (or the cap chosen in Settings): only the early part of the
-        // slot is waited out. A frame that overran its slot continues
-        // immediately (delay 0), which is what removes the CADisplayLink
-        // quantization.
+        // 60 Hz cap (or the cap chosen in Settings) on a timeline: the next
+        // frame is due one period after this one was due, not after it
+        // started. A frame that finished early waits for that tick; while the
+        // loop is behind (this frame or an earlier one overran) the next frame
+        // starts immediately (delay 0), which pays the overrun back and also
+        // removes the CADisplayLink quantization. FreeRunPacer drops a debt it
+        // cannot pay back (more than 4 periods) instead of fast-forwarding.
         let now = FrameClock.now()
-        let deadline = frameStart &+ freeRunPeriodTicks
+        let deadline = freeRunPacer.frameFinished(startedAt: frameStart, now: now, period: freeRunPeriodTicks)
         let rawDelay = deadline > now ? FrameClock.seconds(deadline - now) : 0
         // Aim slightly early so asyncAfter's wake-up latency lands on the
         // 60 Hz deadline instead of ~1 ms after it.
@@ -3580,6 +3605,14 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             stutter.topPhase.label
         )
         AppLog.log("[3ds2apple] %@", line)
+        let restarts = freeRunPacer.timelineRestarts
+        if restarts != loggedPacerRestarts {
+            loggedPacerRestarts = restarts
+            AppLog.log(
+                "[3ds2apple] pacer: timeline restarted %llu time(s) this session (fell more than %llu frames behind)",
+                restarts, FreeRunPacer.maxDebtPeriods
+            )
+        }
     }
 
     /// Handles zk_run_frame exit/fault: stops the loop, releases the handle and
