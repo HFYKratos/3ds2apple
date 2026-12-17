@@ -347,34 +347,28 @@ struct GameView: View {
             let contentH = max(contentRect.height, 1)
             let skinArtwork = isSkinArtworkActive(isLandscape)
             let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
-            let skinBackgroundLayout = skinArtwork
-                ? activeSkinBackgroundLayout(isLandscape, fullSize: fullSize)
-                : nil
             let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
             ZStack(alignment: .topLeading) {
                 // 0.6.2-beta1 safe-area layout: the picture, the controls, the
-                // skin item art/holes and the touch maps live in the safe-area
-                // content box; the black background and a skin's background
-                // artwork stay full-screen. The full background layer must sit
-                // ABOVE the opaque picture stage (normal skins punch holes at the
-                // content-box screen rectangles; translucent overlays keep alpha).
+                // whole skin (background art, item art, hit frames, outputFrames/
+                // holes and screens) and the touch maps live in the safe-area
+                // content box. Only the black window background stays full-screen.
+                // The skin background sits ABOVE the opaque picture stage (normal
+                // skins punch holes for the content-box screens; translucent
+                // overlays keep their alpha) and uses the same content layout as
+                // the items/screens so background art and foreground never drift
+                // (task-99: New Atomic landscape misalignment).
                 screenStage(isLandscape: isLandscape)
                     .frame(width: contentW, height: contentH)
                     .position(x: contentRect.midX, y: contentRect.midY)
                     .disabled(!isGameInputEnabled)
 
-                if skinArtwork, let contentLayout = skinLayout,
-                   let backgroundLayout = skinBackgroundLayout ?? skinLayout,
-                   let directory = skinDirectory {
-                    let contentHoles = SkinBackgroundComposition.holes(for: contentLayout)
-                    let backgroundHoles = skinBackgroundLayout == nil
-                        ? contentHoles
-                        : contentHoles.map { content.rectInFull($0) }
-                    skinBackgroundLayer(layout: backgroundLayout,
+                if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
+                    skinBackgroundLayer(layout: layout,
                                         packageDirectory: directory,
-                                        holes: backgroundHoles)
-                        .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
-                        .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                                        holes: SkinBackgroundComposition.holes(for: layout))
+                        .frame(width: contentW, height: contentH)
+                        .position(x: contentRect.midX, y: contentRect.midY)
                 }
 
                 Group {
@@ -461,8 +455,9 @@ struct GameView: View {
     // MARK: - Controller skin artwork (0.3.3 P1-B)
 
     /// The resolved skin layout for the current direction and the safe-area
-    /// content stage: used for screen placement, holes, item artwork, hit frames
-    /// and vector controls, so all of them align inside the content box.
+    /// content stage: used for background art, screen placement, holes, item
+    /// artwork, hit frames and vector controls, so the whole skin aligns inside
+    /// the content box (task-99).
     private func activeSkinArtworkLayout(_ isLandscape: Bool) -> SkinLayout? {
         let orientation = presentationOrientation(isLandscape)
         guard let identifier = settings.storedSkinIdentifier(for: orientation) else { return nil }
@@ -471,19 +466,6 @@ struct GameView: View {
         return ControllerSkins.shared.artworkLayout(identifier: identifier,
                                                     orientation: orientation,
                                                     stage: stage)
-    }
-
-    /// The same skin layout built against the full game window, drawn only as
-    /// the full-screen background artwork. Its holes are the content-box holes
-    /// offset into full-window coordinates (see gameContent).
-    private func activeSkinBackgroundLayout(_ isLandscape: Bool,
-                                            fullSize: CGSize) -> SkinLayout? {
-        let orientation = presentationOrientation(isLandscape)
-        guard let identifier = settings.storedSkinIdentifier(for: orientation),
-              fullSize.width >= 1, fullSize.height >= 1 else { return nil }
-        return ControllerSkins.shared.artworkLayout(identifier: identifier,
-                                                    orientation: orientation,
-                                                    stage: fullSize)
     }
 
     private func activeSkinInstalledSkin(_ isLandscape: Bool) -> SkinInstalledSkin? {
@@ -566,17 +548,17 @@ struct GameView: View {
         logSkinRendererDiagnostics(isLandscape: isLandscape)
     }
 
-    /// The skin background layer: below the picture for normal skins, above it
-    /// for translucent overlay skins. It shares the skin stage and opacity with
-    /// the item artwork layer.
+    /// The skin background layer: above the opaque picture stage for both normal
+    /// (holes punched) and translucent overlay skins. It shares the content-box
+    /// skin layout, stage and opacity with the item artwork layer (task-99).
     @ViewBuilder
     private func skinBackgroundLayer(layout: SkinLayout,
                                      packageDirectory: URL,
                                      holes: [CGRect]) -> some View {
         if let assetName = layout.backgroundAssetName {
-            // Full-window background artwork; the caller frames this at the full
-            // game-view size. Only its holes (offset into full-window coordinates)
-            // and the foreground items live in the safe-area content box.
+            // Content-box background artwork; the caller frames this at the
+            // content rect. Holes are content coordinates from the same layout,
+            // so background art, holes and the foreground items/screens align.
             SkinBackgroundLayerView(layout: layout,
                                     assetName: assetName,
                                     packageDirectory: packageDirectory,
@@ -666,8 +648,9 @@ struct GameView: View {
         }
         .background(Color.black)
         // 0.6.2-beta1: the picture stage is the safe-area content box; the caller
-        // frames it inside the full-window game view. The background/skin
-        // background stay edge-to-edge separately.
+        // frames it inside the full-window game view. Only the black window
+        // background stays edge-to-edge; the skin (background art included) is
+        // in the content box (task-99).
         .accessibilityIdentifier("screens-area")
     }
 
@@ -788,17 +771,17 @@ struct GameView: View {
 
     /// The point space the current direction is laid out in: the safe-area
     /// content box (window size minus the live safe-area insets). Screens, the
-    /// presenter/readback mapping, skin outputFrames/holes/item art/hit frames,
-    /// controls and touchscreen maps all use this stage; only the black
-    /// background and a skin's background artwork are full-window. Both a
-    /// selected skin and the app's own presets agree on this one box. Never use
+    /// presenter/readback mapping, the whole skin (background art, item art,
+    /// outputFrames/holes and hit frames), controls and touchscreen maps all use
+    /// this stage; only the black window background is full-window (task-99).
+    /// Both a selected skin and the app's own presets agree on this one box. Never use
     /// the measured GeometryReader frame here: it was inflated by the old
     /// safe-area expansion (0.5.1 beta4 device log: 375x856 / 856x375 instead of
     /// 375x812 / 812x375).
     /// The stage the screen geometry, the touchscreen mapping and the skin
-    /// outputFrames are normalized to: the safe-area content box (0.6.2-beta1),
-    /// not the full window. The background and skin background art remain
-    /// full-window.
+    /// outputFrames/background are normalized to: the safe-area content box
+    /// (0.6.2-beta1), not the full window. Only the black window background
+    /// remains full-window (task-99).
     private func presentationStage(_ isLandscape: Bool) -> CGSize {
         let orientation = presentationOrientation(isLandscape)
         let metrics = GameViewDeviceMetrics.current()
@@ -1622,8 +1605,8 @@ struct GameView: View {
 // MARK: - Skin artwork stage (0.3.3 P1-B)
 
 /// Legacy helper from the edge-to-edge era, kept unused: since 0.6.2-beta1 the
-/// picture/controls/skin item art live in the safe-area content box, while only
-/// the background layers (black and skin background artwork) stay edge-to-edge.
+/// picture, controls and whole skin (background art included) live in the
+/// safe-area content box; only the black window background stays edge-to-edge.
 private struct SkinEdgeToEdgeStageModifier: ViewModifier {
     let active: Bool
 

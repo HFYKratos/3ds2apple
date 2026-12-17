@@ -4,11 +4,12 @@
 //
 //  The safe-area content box inside the full game window (0.6.2-beta1).
 //
-//  The picture, the on-screen controls, the skin item art/holes and the
-//  touchscreen mapping all live in this box, so a notch or Dynamic Island never
-//  covers the top screen and landscape screens/controls stay clear of the
-//  sensor housing. The full-window background (black, and a skin's background
-//  artwork) may stay edge-to-edge; only the content is inset.
+//  The picture, the on-screen controls, the whole skin (background art, item
+//  art, holes and hit frames) and the touchscreen mapping all live in this box,
+//  so a notch or Dynamic Island never covers the top screen and landscape
+//  screens/controls/skins stay clear of the sensor housing. Only the black
+//  window background stays edge-to-edge; the whole skin is content-inset since
+//  task-99 (a full-window skin background drifted from the content-box items).
 //
 //  Pure Foundation/CoreGraphics so the box maths can be unit tested on the host
 //  (SettingsModelTests); GameViewDeviceMetrics supplies the live insets.
@@ -49,9 +50,9 @@ struct GameViewContentStage: Equatable {
     var size: CGSize { rect.size }
     var origin: CGPoint { rect.origin }
 
-    /// A content-coordinate rectangle expressed in full-window coordinates
-    /// (used to place skin background holes, which the full-screen background
-    /// layer punches out).
+    /// A content-coordinate rectangle expressed in full-window coordinates.
+    /// Kept as a general helper and unit-tested; since task-99 the skin
+    /// background layer and its holes stay in content coordinates.
     func rectInFull(_ contentRect: CGRect) -> CGRect {
         contentRect.offsetBy(dx: rect.minX, dy: rect.minY)
     }
