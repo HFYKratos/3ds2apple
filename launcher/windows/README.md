@@ -601,20 +601,28 @@ Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
   guest clean-folder `--self-test`, collects `SEED\result.log` and checks the gate
   (exit code 0, exact `SELF-TEST OK`, expected PASS/FAIL/WARN counts and version;
   for 0.6.1: **47 PASS / 0 FAIL / 0 WARN**, `3ds2apple-launcher-windows/0.6.1`).
-- Unattended by design: `install-task.cmd` (invoked from the answer file's specialize
-  pass, or once elevated via `fix-autorun.cmd` on an existing base disk) installs
-  AutoAdminLogon plus ONSTART (SYSTEM) and ONLOGON (tester) tasks that start
-  `C:\Windows\winvm-run-seed.cmd`, which waits for the SEED and runs
-  `D:\run-selftest.cmd`. No VNC login is needed.
+- Unattended target design: `install-task.cmd` (invoked from the answer file's
+  specialize pass, or once elevated via `fix-autorun.cmd` on an existing base
+  disk) installs AutoAdminLogon plus ONSTART (SYSTEM) and ONLOGON (tester) tasks
+  that start `C:\Windows\winvm-run-seed.cmd`, which waits for the SEED and runs
+  `D:\run-selftest.cmd`; the goal is no VNC login.
 - Fresh/unpatched base fallback: if no `result.log` appears, `winvm.sh` drives the
   QEMU monitor (HID-tablet wake, tester password, Win+R, `D:\run-selftest.cmd`).
   Use `--no-fallback` to disable it or `--fallback-delay S` to change the grace
   period (default 120 s). The tester password exists only in the local VM SEED
   answer file, never in this repository; the base disk/SEED/ISO stay out of git.
-- Verification evidence (task-96, 2026-12-17) is kept under
-  `/mnt/data/3ds2apple/verification-maintenance/winvm-selftest-auto/` on the build
-  host; one boot takes about 5-6 minutes on the unpatched fallback path and less
-  when the native autologon + tasks path is active.
+- **Task-96 status (2026-12-17, partial):** the root cause was found (the
+  specialize pass never called `install-task.cmd`; first-logon task creation was
+  denied for non-elevated `tester` yet logged as created; `LogonCount=2`
+  expired), and the fixes above are implemented on the maintainer host with a
+  pre-patch base-disk backup (`vm/win-base.pre-task96.qcow2`). The unattended
+  47 PASS run was **not yet verified** in that timebox: the monitor fallback
+  reached the password prompt but authentication stayed at `password incorrect`
+  (the credential extraction was fixed, but typing/focus still needs work). The
+  existing base disk therefore still needs one elevated `D:\fix-autorun.cmd`
+  maintenance boot (or a fresh install with the updated `autounattend.xml`)
+  before `selftest` is trusted unattended. Evidence + resume steps:
+  `/mnt/data/3ds2apple/verification-maintenance/winvm-selftest-auto/`.
 ## Build and test on Linux/WSL (what CI can do)
 
     export DOTNET_ROOT=$HOME/.dotnet10
