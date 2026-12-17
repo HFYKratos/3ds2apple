@@ -600,29 +600,35 @@ Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
   (release zip, `run-selftest.cmd`, `install-task.cmd`, `PINS.json`), waits for the
   guest clean-folder `--self-test`, collects `SEED\result.log` and checks the gate
   (exit code 0, exact `SELF-TEST OK`, expected PASS/FAIL/WARN counts and version;
-  for 0.6.1: **47 PASS / 0 FAIL / 0 WARN**, `3ds2apple-launcher-windows/0.6.1`).
-- Unattended target design: `install-task.cmd` (invoked from the answer file's
-  specialize pass, or once elevated via `fix-autorun.cmd` on an existing base
-  disk) installs AutoAdminLogon plus ONSTART (SYSTEM) and ONLOGON (tester) tasks
-  that start `C:\Windows\winvm-run-seed.cmd`, which waits for the SEED and runs
-  `D:\run-selftest.cmd`; the goal is no VNC login.
-- Fresh/unpatched base fallback: if no `result.log` appears, `winvm.sh` drives the
-  QEMU monitor (HID-tablet wake, tester password, Win+R, `D:\run-selftest.cmd`).
-  Use `--no-fallback` to disable it or `--fallback-delay S` to change the grace
-  period (default 120 s). The tester password exists only in the local VM SEED
-  answer file, never in this repository; the base disk/SEED/ISO stay out of git.
-- **Task-96 status (2026-12-17, partial):** the root cause was found (the
-  specialize pass never called `install-task.cmd`; first-logon task creation was
-  denied for non-elevated `tester` yet logged as created; `LogonCount=2`
-  expired), and the fixes above are implemented on the maintainer host with a
-  pre-patch base-disk backup (`vm/win-base.pre-task96.qcow2`). The unattended
-  47 PASS run was **not yet verified** in that timebox: the monitor fallback
-  reached the password prompt but authentication stayed at `password incorrect`
-  (the credential extraction was fixed, but typing/focus still needs work). The
-  existing base disk therefore still needs one elevated `D:\fix-autorun.cmd`
-  maintenance boot (or a fresh install with the updated `autounattend.xml`)
-  before `selftest` is trusted unattended. Evidence + resume steps:
-  `/mnt/data/3ds2apple/verification-maintenance/winvm-selftest-auto/`.
+  for 0.6.1 and 0.6.2: **47 PASS / 0 FAIL / 0 WARN**, `3ds2apple-launcher-windows/0.6.1` / `0.6.2`).
+- Unattended by design (verified 0.6.2): the installed base disk carries the
+  ONSTART task `3ds2apple-WinVM-SelfTest` (SYSTEM) that starts
+  `C:\Windows\winvm-run-seed.cmd` -> `D:\run-selftest.cmd`; it ran the full
+  clean-folder self-test as SYSTEM and shut the VM down with **no login input**
+  (0.6.2: **47 PASS / 0 FAIL / 0 WARN**, `SELF-TEST OK`, exit 0,
+  `3ds2apple-launcher-windows/0.6.2`). Slow boots (~3-5 min until Task Scheduler
+  starts the task) are normal on this image.
+- `install-task.cmd` (invoked from the answer file's specialize pass, or once
+  elevated via `fix-autorun.cmd`) installs AutoAdminLogon + ONSTART (SYSTEM) +
+  ONLOGON (tester) for fresh/unpatched base disks. `--fallback` additionally
+  enables an **opt-in** monitor-driven login fallback (HID wake, tester
+  password, Win+R, `D:\run-selftest.cmd`; `--fallback-delay S`, default 120 s);
+  it is OFF by default and experimental (an unpatched base needs
+  `fix-autorun.cmd` or `--fallback`). The tester password lives only in the
+  local VM SEED answer file, never in this repository; base disk/SEED/ISO stay
+  out of git.
+- **Task-96 outcome (2026-12-17, verified on the installed base):** the earlier
+  "base has no ONSTART task" finding was wrong - the base disk already had it
+  (as this README said). The task-96 rewrite of `run-selftest.cmd` put an
+  unescaped `(needs elevation)` in a WARN `echo` inside an `if ( ... )` block;
+  batch aborted with `此时不应有 rely` and left `C:\selftest.lock`, so both the
+  SYSTEM auto-run and manual runs failed. Fixed (parentheses removed); with a
+  fresh SEED the 0.6.2 native self-test then completed unattended as SYSTEM
+  (47 PASS, evidence `verification-0.6.2/beta1/windows/`; task-96 notes in
+  `verification-maintenance/winvm-selftest-auto/`). Do **not** edit the SEED
+  image while the VM is running - the guest keeps its cached FAT view (rebuild
+  the SEED instead). The fresh-install autounattend path is still untested
+  (requires a reinstall).
 ## Build and test on Linux/WSL (what CI can do)
 
     export DOTNET_ROOT=$HOME/.dotnet10
