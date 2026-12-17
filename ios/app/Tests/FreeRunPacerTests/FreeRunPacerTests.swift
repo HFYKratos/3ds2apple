@@ -107,7 +107,7 @@ func runFreeRunPacerTests() {
         let starts = simulate(costs: [22_600], frames: 301, pacer: &pacer)
         let old = simulateOldRule(costs: [22_600], frames: 301)
         tests.expect(abs(fps(starts) - fps(old)) < 0.01, "timeline \(fps(starts)) vs old \(fps(old))")
-        tests.expect(pacer.timelineRestarts > 0, "the debt is dropped instead of growing without bound")
+        tests.expect(pacer.timelineRestarts > 1, "the debt is dropped instead of growing without bound")
     }
 
     tests.test("a long hitch is dropped, not replayed as a burst") {
@@ -157,5 +157,80 @@ func runFreeRunPacerTests() {
         var pacer = FreeRunPacer()
         let starts = simulate(costs: [50_000, 10_000], frames: 301, period: period30, pacer: &pacer)
         tests.expect(abs(fps(starts) - 30) < 0.05, "fps \(fps(starts))")
+    }
+
+    tests.test("debt boundary: next frame exactly 4 periods late catches up, one tick more restarts") {
+        // First frame due at its start: next due = period; now = 5 periods is
+        // exactly 4 periods late for the next frame, so the timeline keeps it.
+        var pacer = FreeRunPacer()
+        let due = pacer.frameFinished(startedAt: 0, now: 5 * period60, period: period60)
+        tests.expectEqual(due, period60, "first frame still aims at its next slot")
+        tests.expectEqual(pacer.timelineRestarts, 0, "4 periods of debt is allowed")
+        var over = FreeRunPacer()
+        let restarted = over.frameFinished(startedAt: 0, now: 5 * period60 + 1, period: period60)
+        tests.expectEqual(restarted, 5 * period60 + 1, "one tick over restarts at now")
+        tests.expectEqual(over.timelineRestarts, 1, "the timeline restarted once")
+
+        // Same boundary once the timeline is running: next due = 2 * period;
+        // finishing at 6 * period is 4 periods late, +1 tick restarts.
+        var steady = FreeRunPacer()
+        _ = steady.frameFinished(startedAt: 0, now: 5_000, period: period60)
+        let steadyDue = steady.frameFinished(startedAt: period60, now: 6 * period60, period: period60)
+        tests.expectEqual(steadyDue, 2 * period60, "steady timeline keeps the next slot")
+        tests.expectEqual(steady.timelineRestarts, 0, "no restart at the boundary")
+        var steadyOver = FreeRunPacer()
+        _ = steadyOver.frameFinished(startedAt: 0, now: 5_000, period: period60)
+        let steadyRestart = steadyOver.frameFinished(startedAt: period60, now: 6 * period60 + 1, period: period60)
+        tests.expectEqual(steadyRestart, 6 * period60 + 1, "one tick over restarts at now")
+        tests.expectEqual(steadyOver.timelineRestarts, 1, "steady timeline restarted once")
+    }
+
+    tests.test("cap switch 60 -> 30 -> 60 applies from the next due slot") {
+        var pacer = FreeRunPacer()
+        // frame 0: 60 fps, starts at 0, finishes at 5 ms -> next due 16.667 ms
+        tests.expectEqual(pacer.frameFinished(startedAt: 0, now: 5_000, period: period60), period60)
+        // frame 1 starts at 16.667 ms with the cap now 30 fps -> next due
+        // 16.667 + 33.333 ms
+        tests.expectEqual(
+            pacer.frameFinished(startedAt: period60, now: period60 + 5_000, period: period30),
+            period60 + period30
+        )
+        // frame 2 starts there with the cap back to 60 fps -> next due 16.667 ms later
+        let start2 = period60 + period30
+        tests.expectEqual(
+            pacer.frameFinished(startedAt: start2, now: start2 + 5_000, period: period60),
+            start2 + period60
+        )
+        tests.expectEqual(pacer.timelineRestarts, 0, "cap changes are not restarts")
+    }
+
+    tests.test("restart anchors: a late-starting short frame keeps a full slot, an overrun restarts at now") {
+        var short = FreeRunPacer()
+        _ = short.frameFinished(startedAt: 0, now: 4_000, period: period60)
+        // Stale timeline (2 s without a reset), but this frame itself fits: the
+        // new timeline starts one period after this frame's start, not at now.
+        let shortDue = short.frameFinished(startedAt: 2_000_000, now: 2_004_000, period: period60)
+        tests.expectEqual(shortDue, 2_000_000 + period60, "late-starting short frame gets a full slot")
+        tests.expectEqual(short.timelineRestarts, 1, "one restart")
+
+        var long = FreeRunPacer()
+        _ = long.frameFinished(startedAt: 0, now: 4_000, period: period60)
+        // This frame itself overran its slot: the next frame starts at once.
+        let longDue = long.frameFinished(startedAt: 2_000_000, now: 2_350_000, period: period60)
+        tests.expectEqual(longDue, 2_350_000, "overrun restarts at now")
+        tests.expectEqual(long.timelineRestarts, 1, "one restart")
+    }
+
+    tests.test("timelineRestarts is cumulative over launches and reset() does not clear it") {
+        var pacer = FreeRunPacer()
+        _ = pacer.frameFinished(startedAt: 0, now: 5_000, period: period60)
+        _ = pacer.frameFinished(startedAt: 2_000_000, now: 2_350_000, period: period60)
+        tests.expectEqual(pacer.timelineRestarts, 1, "first restart")
+        pacer.reset()
+        _ = pacer.frameFinished(startedAt: 3_000_000, now: 3_350_000, period: period60)
+        tests.expectEqual(pacer.timelineRestarts, 2, "counts both restarts")
+        let due = pacer.frameFinished(startedAt: 3_350_000, now: 3_355_000, period: period60)
+        tests.expectEqual(due, 3_350_000 + period60, "clean frame after a restart starts a fresh timeline")
+        tests.expectEqual(pacer.timelineRestarts, 2, "no extra restart")
     }
 }

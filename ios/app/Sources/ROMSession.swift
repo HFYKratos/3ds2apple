@@ -471,7 +471,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// start at 1, so 0 means none yet. runtimeQueue only.
     private var freeRunPacerGeneration: UInt64 = 0
     /// `freeRunPacer.timelineRestarts` as of the last perf line, so a restart
-    /// is logged once. runtimeQueue only.
+    /// is logged once. The pacer count is cumulative over this launch, so the
+    /// log line says "this launch" too. runtimeQueue only.
     private var loggedPacerRestarts: UInt64 = 0
     /// Fast-forward value requested in Settings (main queue only). Kept apart
     /// from `playbackSpeedState` so diagnostics can show both the requested and
@@ -2906,6 +2907,11 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // A software-keyboard request stops the loop until it is answered: the
         // title is waiting on the applet, so further frames would only burn CPU.
         // The answer (answerKeyboard) schedules the next frame on this queue.
+        // The keyboard pause does not start a new loop generation, so the pacer
+        // treats the first resumed frame as a stale timeline: it restarts once
+        // (a fresh slot from that frame's start, or now if that frame itself
+        // overran), so there is no catch-up burst; see FreeRunPacer.timelineRestarts
+        // and the "this launch" perf log.
         guard !keyboardPauseState.current else { return }
 
         // 60 Hz cap (or the cap chosen in Settings) on a timeline: the next
@@ -2914,7 +2920,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // loop is behind (this frame or an earlier one overran) the next frame
         // starts immediately (delay 0), which pays the overrun back and also
         // removes the CADisplayLink quantization. FreeRunPacer drops a debt it
-        // cannot pay back (more than 4 periods) instead of fast-forwarding.
+        // cannot pay back (the next frame more than 4 periods late) instead of
+        // fast-forwarding.
         let now = FrameClock.now()
         let deadline = freeRunPacer.frameFinished(startedAt: frameStart, now: now, period: freeRunPeriodTicks)
         let rawDelay = deadline > now ? FrameClock.seconds(deadline - now) : 0
@@ -3609,7 +3616,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         if restarts != loggedPacerRestarts {
             loggedPacerRestarts = restarts
             AppLog.log(
-                "[3ds2apple] pacer: timeline restarted %llu time(s) this session (fell more than %llu frames behind)",
+                "[3ds2apple] pacer: timeline restarted %llu time(s) this launch (next frame more than %llu periods late)",
                 restarts, FreeRunPacer.maxDebtPeriods
             )
         }
