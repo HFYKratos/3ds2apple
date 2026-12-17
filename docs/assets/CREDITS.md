@@ -1,71 +1,53 @@
 # Media credits and provenance
 
-All images on this site, in the press kit and in the READMEs are **project-owned synthetic
-media or headless captures of the project's own launchers**. No commercial game screenshots,
-logos, box art, ROM data, save data or game assets appear anywhere, and no commercial game name
-is used in any filename, caption or alt text.
+All screenshots, marketing artwork and logos on this site, in the press kit and in the READMEs are **project-owned media, captures of the project's own launchers, or device captures of the app's own Settings / Local Play / Debug pages**. No commercial game screenshots, logos, box art, ROM data, save data, game assets, device owner names, Apple ID/Team ID details or commercial game names appear anywhere, and no commercial game name is used in a filename, caption or alt text.
 
-The portrait/landscape previews and the in-game/layout/overlay screenshots are the 0.2.1
-synthetic refresh. The launcher screenshots were refreshed for 0.3.1 (2026-11-28); the iOS Settings
-and Local Play/Debug captures were refreshed for 0.6.1 (2026-12-16), replacing the 0.3.1 iOS
-Settings captures; and the marketing artwork (hero, Open Graph card, social preview, demo poster and
-demo GIF) was rebuilt on 2026-11-28 from the compliant 0.2.1/0.3.1 captures. Every file is listed below.
+For 0.6.1 (released 2026-12-17) the media set was refreshed. The old 0.2.1 synthetic previews (in-game controls, layouts, overlay) and the 0.3.1 launcher captures were **retired and removed**, and the 0.6.1 iOS Settings set was re-captured in light appearance. The Windows 0.6.1 capture is not published (pending the rebuilt launcher capture); the macOS and Linux launcher captures are empty-library runs, safe Launcher updates / Language crops, or Linux synthetic Example Game / Second Example entries.
 
-## Sources
+## Current files → source
 
 | Committed file | Built from |
 |---|---|
-| docs/assets/portrait.png | out/sim-shots/20261125-0.2.1-final/01-preview-portrait.png (iOS Simulator synthetic preview, 1290x2796 -> 900x1951) |
-| docs/assets/landscape.png | out/sim-shots/20261125-0.2.1-final/02-preview-landscape.png (2796x1290 -> 1400x646) |
-| docs/assets/hero.png | marketing composite generated 2026-11-28 (1600x900) from the 0.3.1 Windows/Linux launcher captures and the synthetic portrait preview; no game imagery |
-| docs/assets/og.png | marketing Open Graph / Twitter card generated 2026-11-28 (1200x630) from the 0.3.1 Windows/macOS/Linux launcher captures and the synthetic portrait preview |
-| docs/assets/social-preview.png | repository social preview generated 2026-11-28 (1280x640) from the same current captures; upload manually in GitHub -> Settings -> Social preview (the API does not expose it) |
-| docs/assets/demo-poster.png | first frame of the 2026-11-28 demo loop (960x640): synthetic iPhone game view, wordmark and a 0.3.1 Windows launcher capture |
-| docs/assets/demo.gif | 4-slide slideshow rebuilt 2026-11-28 (960x640, ~6 s loop): iPhone game view + Windows launcher -> three-platform launchers -> iOS 26/27 grouped Settings device captures -> Metal/no-CPU-JIT path; synthetic and headless captures only |
-| docs/assets/screenshots/controls-*.png, layout-*.png, overlay-position.png, pause-virtual-controls.png, performance-overlay.png | 0.2.1 synthetic in-game / layout / overlay screenshots from out/sim-shots/20261125-0.2.1-final/ |
-| docs/assets/screenshots/ios-settings-root.png, ios-localplay-v2.png, ios-localplay-room-v2.png, ios-debug-v2.png | 0.6.1 device captures (iPhone10,3, iOS 16.7.16, 3ds2apple 0.6.1 0015-ui2 QA shell): the Settings root (with Local Play and Skin management), the Local Play page (Current room, Create a room, Nearby rooms, local-network permission), a Local Play current room (Joined 1/8, this device is the relay) and the Debug page (no diagnostics export) — Simplified Chinese system UI, app pages only. Downscaled to 800 px wide and palette-quantised. No game data. The 0.3.1 iOS Settings captures (old Settings root, System and Layout) were retired for 0.6.1. |
-| docs/assets/screenshots/windows-launcher-library-empty-en.png, -zh.png, windows-launcher-library-en.png | 0.3.1 Windows launcher (official `3ds2apple-0.3.1-windows-x64.zip`) under Wine + Xvfb with the developer `--ui-smoke` mode, light theme, deterministic synthetic fixtures (Example Game / Second Example). Downscaled/quantised; no ROM or game data. |
-| docs/assets/screenshots/macos-launcher-library-empty-dark-en.png, -light-en.png, macos-launcher-settings-dark-en.png | 0.3.1 macOS launcher (official `3ds2apple-0.3.1-macos-universal.zip`) headless SwiftUI SnapshotRenderer (`--screenshot-dir ... --mock`), downscaled to 1180 px and palette-quantised. The amber MOCK / DRY RUN badge is part of the headless fixture. Library/Deploy mock frames that embed commercial titles were excluded. |
-| docs/assets/screenshots/launcher-linux-library-en.png, -zh.png | 0.3.1 Linux launcher (published Linux `tar.gz`) headless `--ui-smoke` capture under Xvfb, isolated HOME and relative workspace; the bottom 44 px status strip was cropped (headless run has no device/sign-in). Synthetic demo entries only. |
-| docs/assets/readme-icon.png | original 3ds2apple app icon (project-owned, 1024x1024) |
-| docs/assets/logo-*.png, favicon*, apple-touch-icon.png | project-owned app icon variants |
+| `docs/assets/screenshots/ios-settings-root-0.6.1.png`, `ios-settings-general-0.6.1.png`, `ios-settings-graphics-0.6.1.png`, `ios-settings-layout-0.6.1.png`, `ios-settings-performance-overlay-0.6.1.png`, `ios-settings-skins-empty-0.6.1.png` | 0.6.1 device captures on iPhone X (iPhone10,3, iOS 16.7.16, 3ds2apple 0.6.1, light appearance, Simplified Chinese system UI) taken 2026-12-17; source set `verification-0.6.1/screenshots-0.6.1/iphone-x/` (800 px downscales + originals + accessibility-tree sources + capture log); no game data, no account/device-owner details |
+| `docs/assets/screenshots/ios-localplay-v2.png`, `ios-localplay-room-v2.png`, `ios-debug-v2.png` | 0.6.1 device captures from the 2026-12-16 QA set (Local Play page, Local Play current room, Debug; iPhone X, iOS 16.7.16, Simplified Chinese UI); no game data, no diagnostics export, no account/device-owner details |
+| `docs/assets/screenshots/macos-launcher-library-empty-light-en-0.6.1.png`, `macos-launcher-library-empty-dark-en-0.6.1.png` | 0.6.1 macOS launcher headless SnapshotRenderer empty-library captures (`MOCK / DRY RUN` fixture, 0 games; 2360×1320 → 1180×660, palette-quantised); no game entries or account/device-owner details |
+| `docs/assets/screenshots/macos-launcher-settings-updates-language-light-en-0.6.1.png`, `...-dark-en-0.6.1.png` | Safe crops of the 0.6.1 macOS launcher Settings window showing only **Launcher updates** (current version 0.6.1) and **Language** (1154×891); device name, Apple ID certificate/profile counts, Team ID and logs are outside the crop and are not published |
+| `docs/assets/screenshots/launcher-linux-library-demo-en-0.6.1.png`, `launcher-linux-library-demo-zh-0.6.1.png` | 0.6.1 Linux launcher `--ui-smoke` captures of the **synthetic** fixture library (Example Game / Second Example; synthetic title IDs `0004000000055E00` / `000400000011C500` and `/tmp/3ds2apple-ui-fixture` paths); no commercial game names, device owner names, certificates or account details; bottom 44 px status strip cropped |
+| `docs/assets/screenshots/launcher-linux-settings-updates-language-en-0.6.1.png`, `...-zh-0.6.1.png` | Safe crops of the 0.6.1 Linux launcher `--ui-smoke` Settings view showing only **Launcher updates** and **Language** (588×612); no device/account/log-path details |
+| `docs/assets/screenshots/launcher-linux-library-empty-en-0.6.1.png`, `launcher-linux-library-empty-zh-0.6.1.png` | 0.6.1 Linux launcher `--ui-smoke` empty-library captures (1240×776; bottom status strip cropped); no entries, paths or IDs |
+| `docs/assets/hero.png` (1600×900), `og.png` (1200×630), `social-preview.png` (1280×640) | Rebuilt 2026-12-17 from the 0.6.1 safe captures: iPhone Settings root and Local Play device captures, plus the empty-library macOS capture; dark grid, project-owned wordmark/icon, caption “no game data”; no game entries, commercial names or device-owner/account details |
+| `docs/assets/readme-icon.png`, `icon.png`, `logo-512.png`, `logo-256.png`, `logo-128.png`, `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | project-owned app icon variants |
 
-Captions and alt text state the capture generation (0.2.1 synthetic or 0.3.1 current) and mark
-headless mock captures as such.
+## Retired or not published in the 0.6.1 refresh
 
-## Why the images are synthetic
+| File(s) | Reason |
+|---|---|
+| `docs/assets/screenshots/layout-large.png`, `layout-side.png`, `layout-hybrid.png`, `controls-visibility.png`, `controls-size.png`, `controls-hidden.png`, `overlay-position.png`, `performance-overlay.png`, `pause-virtual-controls.png` | 0.2.1 synthetic Simulator previews; the pages now use 0.6.1 Settings/Layout/Graphics/Performance-overlay device captures |
+| `docs/assets/screenshots/windows-launcher-*.png`, `macos-launcher-library-empty-*.png`, `macos-launcher-settings-dark-en.png`, `launcher-linux-library-*.png` | 0.3.1 launcher captures / headless mock frames; replaced by the 0.6.1 macOS/Linux captures above (Windows 0.6.1 pending) |
+| `docs/assets/screenshots/ios-settings-root.png` | Replaced by the 2026-12-17 0.6.1 light root capture (`ios-settings-root-0.6.1.png`); the 0.3.1 iOS Settings captures were retired earlier |
+| `docs/assets/portrait.png`, `landscape.png`, `demo.gif`, `demo-poster.png` | 0.2.1/0.3.1-era synthetic preview and demo loop; removed, and the hero now uses the 0.6.1 marketing composite |
+| 0.6.1 iOS about/other captures (dark appearance) | Not published: the set was refreshed in light appearance except Local Play/Debug; the dark About/Other frames remain in QA evidence only |
+| macOS full 0.6.1 library/deploy/settings captures, Linux full library/settings captures | They contain commercial game names, a personal device name, Apple ID certificate/profile counts, Team ID, real title IDs or log/device paths; they are **not published** and are excluded from the public evidence set |
 
-The iOS in-game screenshots are Simulator captures of the app's preview test harness, not a game:
-the two "screens" are flat blue and purple grids labelled **TOP 400x240** and **BOTTOM 320x240**,
-with the control overlay, in-game menu and Settings UI. No ROM is loaded and no game data is
-rendered. The 0.6.1 captures are real device screenshots of the Settings root, Local Play and Debug pages
-(no game is loaded; the app's game library and in-game screens are deliberately not published
-because they would show the test game's cover art or picture). The launcher screenshots show the launchers' built-in synthetic demo
-entries or an empty library, never a real game.
+## Why the images are safe
 
-## How the media was produced
+- The iOS images are screenshots of the app's own Settings, Local Play and Debug pages with no game loaded. They show app UI, status bar and storage totals only; no ROM data, game art, game names, save thumbnails, device owner name, Apple ID, UDID or serial number appears. About/Other dark captures are not published.
+- macOS captures are either empty libraries or a crop restricted to Launcher updates + Language; the `MOCK / DRY RUN` badge is part of the headless fixture. Device name, Apple ID/Team ID/certificate counts and logs are outside the published frames.
+- Linux captures are empty libraries, Launcher updates + Language crops, or the **synthetic** Example Game / Second Example fixture (synthetic IDs and fixture paths only). No commercial names or account/device-owner details appear.
+- The marketing artwork is composed only from those safe captures plus the project icon and wordmark; captions state “no game data”.
+- No ROMs, decryption keys, BIOS, fonts, game assets, signed IPAs, generated C or gameplay screenshots are included.
 
-- Pillow (Python) composition, Lanczos resizing, rounded cards, shadows, captions and Open
-  Graph artwork for the 0.2.1 media set.
-- demo.gif: 960x640, 4 slides, per-slide captions, 128-colour palette, ~6 s loop (~370 KB);
-  hero/OG/social-preview are Pillow composites of the compliant captures above, exported as
-  8-bit PNG (no game imagery, no version-stamped copy).
-- New 0.3.1 captures: Windows launcher via Wine/Xvfb `--ui-smoke`; macOS launcher via the
-  headless SnapshotRenderer; iOS Settings via device screenshots; Linux launcher via Xvfb
-  `--ui-smoke`. They are downscaled and palette-quantised to keep the committed media set small.
+## Production
+
+- iOS: QA captures on iPhone X (0.6.1); 800 px wide, palette-quantised PNGs; sources and accessibility trees kept in `verification-0.6.1/screenshots-0.6.1/iphone-x/`.
+- Launchers: official 0.6.1 release assets; macOS headless SnapshotRenderer (mock/empty + settings crop), Linux `--ui-smoke` (fixture library, empty, settings crops); cropped/downscaled and palette-quantised.
+- Marketing: Pillow composite (dark grid, Noto Sans wordmark, rounded device/card frames) from the captures above; generated 2026-12-17.
 - No CDN, no external font, no tracker: system fonts only for the site.
 
 ## Licence and press use
 
-The app icon and these composite images are (c) 2026 3ds2apple contributors and covered by the
-repository's licence: GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier: Apache-2.0; text at
-`licenses/Apache-2.0.txt`). The `docs/press/media-kit.zip` in this repository is the 0.6.1 media
-kit, updated under GPL-3.0-or-later; the v0.6.0 kit remains in the immutable v0.6.0 tag and
-release. Press and reviewers may reuse them unmodified with credit to "3ds2apple (HFYKratos)" and
-must not imply endorsement by the project or by Nintendo.
+The app icon, screenshots and composite images are © 2026 3ds2apple contributors and covered by the repository licence: GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0; text at `licenses/Apache-2.0.txt`). Press and reviewers may reuse them unmodified with credit to “3ds2apple (HFYKratos)” and must not imply endorsement by the project or by Nintendo.
 
 ## Not included
 
-No Nintendo ROMs, decryption keys, BIOS, system files, fonts or game assets; no gameplay
-screenshots; no generated C; no signed IPA; no commercial game names. 3ds2apple is not
-affiliated with, endorsed by or sponsored by Nintendo.
+No Nintendo ROMs, decryption keys, BIOS, system files, fonts or game assets; no gameplay screenshots; no generated C; no signed IPA; no commercial game names, device owner names or account details. 3ds2apple is not affiliated with, endorsed by or sponsored by Nintendo.

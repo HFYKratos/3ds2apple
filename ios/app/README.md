@@ -581,6 +581,25 @@ The first use shows a short purpose explanation before the local-network permiss
   accounts or internet traffic), and the page has no diagnostics/log export; internal logs stay
   in `Documents/logs` for QA and troubleshooting.
 
+- **Auto-start, stale rooms and full-room retry**: entering the page ignores and hides stale
+  nearby-room candidates from devices that have left, so the app does not pick a dead room and
+  fail to connect. With no live room it falls back to hosting its own room (Joined 1/8); other
+  devices that open Local Play can then join (2/8). Leaving or closing returns to the idle/empty
+  state. When several devices join at once, leave notifications are sent only to the members
+  they concern, so a device still connecting no longer treats another guest's leave as its own;
+  a half-open join that never completes the handshake is cleaned up after a short timeout so a
+  waiting device can retry and join when a slot opens. A five-minute host-alone soak passed with
+  stable memory and no unexpected exits.
+- **Local-wireless protocol work (0.6.1)**: four rounds of work on the translated NWM_UDS layer
+  (L4-1 through L4-4): host/guest lifecycle parity; handshake, identity and beacon frames aligned
+  with reference captures; scan replies, SetAppData and Destroy semantics; a plaintext `seq=0`
+  data plane with per-channel Bind and Pull/SendTo; Deauth-based leave/eject/reconnect with node
+  slot reuse; and multi-device/full-room robustness. The layer is translated from Azahar/Citra
+  code under GPL-3.0-or-later; see `THIRD_PARTY_LICENSES.md`. All of the above is verified on
+  real devices, but Local Play remains experimental.
+- **User-facing summary**: the website's Local Play section and the 0.6.1 release notes mirror
+  this description; keep the three in sync when behaviour changes.
+
 ## Display settings
 
 | Setting | Values | Behaviour |

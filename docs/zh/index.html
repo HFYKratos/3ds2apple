@@ -68,6 +68,7 @@
     <nav class="site-nav" aria-label="主导航">
       <a href="#why">为何原生</a>
       <a href="#features">功能</a>
+      <a href="#localplay">本地联机</a>
       <a href="#layouts">屏幕布局</a>
       <a href="#controls">虚拟按键</a>
       <a href="#screens">截图</a>
@@ -110,11 +111,9 @@
           <li>自备游戏</li>
         </ul>
       </div>
-      <figure class="hero-media" data-gif data-pause-label="暂停预览" data-play-label="播放预览">
-        <img class="gif-anim" src="../assets/demo.gif" width="960" height="640" alt="合成动画预览：iPhone 游戏画面与虚拟按键、三平台启动器、分组设置页，以及 Metal 渲染路径。">
-        <img class="gif-still" src="../assets/demo-poster.png" width="960" height="640" alt="合成预览封面：iPhone 上的 App 画面、Windows 启动器与字标。" hidden>
-        <button class="gif-toggle" type="button" hidden>暂停预览</button>
-        <figcaption>合成预览与当前截图——App 预览仅含网格与控件标签，不含任何游戏数据。<span class="dim">动画幻灯片（6 秒循环）。</span></figcaption>
+      <figure class="hero-media">
+        <img src="../assets/hero.png" width="1600" height="900" alt="3ds2apple 0.6.1 主视觉：iPhone 上的 App 与 0.6.1 macOS、Linux 空库启动器截图，深色网格背景；不含游戏数据。">
+        <figcaption>0.6.1 真机截图与空库启动器截图——不包含游戏数据。</figcaption>
       </figure>
     </div>
   </section>
@@ -214,7 +213,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">功能</p>
         <h2>完整功能。</h2>
-        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片与实体摄像头实时画面、amiibo 加载、New 3DS 模式、最高 8 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC、可携带你自己 update/DLC 数据的构建包与单游戏 IPA、通过本地网络运行的实验性本地联机，以及包办整条流水线并保持自身更新的启动器。</p>
+        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片与实体摄像头实时画面、amiibo 加载、New 3DS 模式、最高 8 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC、可携带你自己 update/DLC 数据的构建包与单游戏 IPA、通过本地网络运行的实验性本地联机，以及包办整条流水线并保持自身更新的启动器。0.6.1 新增重新设计的本地联机（房间最多 8 人）与经真机验证的本地无线协议工作（L4-1 至 L4-4），以及六个实验性渲染器开关。</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -283,6 +282,11 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
           <p>顶点阶段改由 GPU 执行，是重场景的最快路径，默认开启且画面保持一致。该选项在游戏加载时读取，修改后需重启 App；如出现画面差异可在 设置 → 图形 中关闭。</p>
         </article>
         <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+          <h3>实验性渲染器开关</h3>
+          <p><b>设置 → 图形 → 渲染器优化</b> 里有六个改变 Vulkan/MoltenVK 渲染器绘制方式的实验性开关：<b>等价绘制跳过</b>、<b>重复截取跳过</b>、<b>渲染通道合并</b>、<b>快速图像清除</b>、<b>不透明绘制排序</b> 与 <b>收窄渲染屏障</b>。六个开关默认全部关闭，并且只在渲染器为一次游戏加载创建设备时读取一次，因此改动需强制退出并重启 App 才生效。它们只影响 GPU 路径——软件 PICA200 渲染器从不读取。若某款游戏出现画面差异，请逐项关闭排查；<b>重置</b> 会把六个开关全部恢复为关闭。</p>
+        </article>
+        <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
           <h3>分组设置与游戏内菜单</h3>
           <p>设置页采用 iOS 26/27 inset-grouped 分组——General、System、Camera、Gamepad、皮肤管理、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，子页为原生 push/pop；打开菜单不再在画面上绘制黑色 dim 遮罩块，只保留透明的点击外部层。桌面启动器的游戏卡菜单还可导入皮肤包（推送到 <code>Documents/Skin Imports/</code>）、<code>shared_font.bin</code>（推送到 <code>Documents/Fonts/</code>）与校验后的金手指文件（推送到 <code>Documents/Cheats/</code>）。系统页管理模拟主机自身的资料（区域、可搜索的国家/地区、12 种语言、生日、设备或模拟系统时钟、New 3DS 模式），调试页可开启「每条消息都刷新日志输出」，游戏内菜单的 Amiibo 页可加载你自备的已解密标签。</p>
@@ -335,7 +339,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0"/><path d="M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/><path d="M2 20h20"/></svg>
           <h3>本地联机（实验性）</h3>
-          <p><b>设置 → 本地联机（实验性）</b> 可连接同一 Wi-Fi 或热点下的设备。页面顶部是<b>当前房间</b>，随后是<b>创建房间</b>（房间名与可选密码；本机担任该房间的本地中继）、<b>附近的房间</b>和<b>本地网络权限</b>。附近房间行显示房间名、房主用户名、是否需要密码与<b>已加入 X/8</b>；点按即可加入（有密码的房间会先要求输入密码），满员房间标为<b>已满</b>，第 9 人会被拒绝并提示<b>房间已满</b>。每个房间最多 <b>8 人（含主机）</b>；昵称取自 <b>设置 → 系统 → 用户名</b>（重名时自动加短编号），无需手动填写地址、端口或昵称。本地联机仅限前台使用：App 回到前台时会关闭上一个房间并给出提示，然后恢复发现。它需要设备之间能互相访问，在会隔离客户端的网络上不可用（可尝试手机热点；外部 relay 属未来工作），并非所有游戏都支持，并且只使用本地网络——没有 relay 服务器、账号或互联网流量。</p>
+          <p><b>设置 → 本地联机（实验性）</b> 可连接同一 Wi-Fi 或热点下的设备。页面顶部是<b>当前房间</b>，随后是<b>创建房间</b>（房间名与可选密码；本机担任该房间的本地中继）、<b>附近的房间</b>和<b>本地网络权限</b>。附近房间行显示房间名、房主用户名、是否需要密码与<b>已加入 X/8</b>；点按即可加入（有密码的房间会先要求输入密码），满员房间标为<b>已满</b>，第 9 人会被拒绝并提示<b>房间已满</b>。每个房间最多 <b>8 人（含主机）</b>；昵称取自 <b>设置 → 系统 → 用户名</b>（重名时自动加短编号），无需手动填写地址、端口或昵称。本地联机仅限前台使用：App 回到前台时会关闭上一个房间并给出提示，然后恢复发现。它需要设备之间能互相访问，在会隔离客户端的网络上不可用（可尝试手机热点；外部 relay 属未来工作），并非所有游戏都支持，并且只使用本地网络——没有 relay 服务器、账号或互联网流量。进入页面时会忽略并隐藏已离开设备的附近房间候选，没有可用房间时自动回退为在本机自建房间（已加入 1/8），其他设备随后打开即可加入（2/8）；未完成握手的加入会在短超时后被清理，等待设备可重试；0.6.1 的本地无线工作（L4-1 至 L4-4）已经真机验证。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -351,6 +355,52 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
     </div>
   </section>
 
+
+  <section class="section" id="localplay">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">本地联机 · 0.6.1</p>
+        <h2>本地无线，围绕下一步重建。</h2>
+        <p><b>设置 → 本地联机（实验性）</b> 可连接同一 Wi-Fi 或热点下的设备。0.6.1 的页面按 <b>当前房间 → 创建房间 → 附近的房间 → 本地网络权限</b> 组织，底层本地无线协议也完成了四轮工作（<b>L4-1 至 L4-4</b>），并经过真机验证。</p>
+      </div>
+      <div class="features">
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+          <h3>一个页面，四步完成</h3>
+          <p>顶部是<b>当前房间</b>：实时状态、房间名、成员、<b>已加入 X/8</b>、中继角色与<b>离开房间</b> / <b>关闭房间</b>。下面依次是<b>创建房间</b>（房间名默认 <code>3ds2apple</code>，可选密码；本机担任本地中继）、<b>附近的房间</b>（房主用户名、密码锁、活跃状态、已加入 X/8）与<b>本地网络权限</b>。页面没有手动地址、端口、昵称或 Notes 输入；回到前台时会关闭上一个房间并恢复发现。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <h3>每个房间最多 8 人（含主机）</h3>
+          <p>房间最多容纳 <b>8 人（含主机）</b>，显示为<b>已加入 X/8</b>。满员房间标为<b>已满</b>且不可加入，第 9 人会被拒绝并提示<b>房间已满</b>；有人离开后槽位自动恢复。昵称取自<b>设置 → 系统 → 用户名</b>，重名时自动加短编号（例如 <code>Name-A1B2</code>）。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <h3>自动开始与失效房间</h3>
+          <p>进入本地联机页时会忽略并隐藏已离开设备残留的附近房间候选，不再误选失效房间导致连接失败。没有可用房间时自动回退为在本机自建房间（<b>已加入 1/8</b>），其他设备随后打开本地联机即可正常加入（<b>2/8</b>）。退出或关闭房间后回到空闲/空态，无需手动刷新即可发现新设备。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <h3>满员与中断的加入</h3>
+          <p>多台设备同时加入时，离开通知只发给相关的成员，仍在连接中的设备不会把其他加入方的离开误当成自己退出。未完成握手的半开连接会在短超时后被清理，等待中的设备可以重试，并在有空位时加入。5 分钟单机长稳回归通过：房间保持、无异常退出、内存平稳。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9S14.5 18.3 12 21c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg>
+          <h3>本地无线协议工作（L4-1–L4-4）</h3>
+          <p>0.6.1 对翻译而来的本地无线协议栈完成了四轮工作：主机/加入方生命周期对齐，使大厅不再数秒退出且加入方能进入同一大厅；握手、身份与信标帧与参考抓包逐帧对齐；修正扫描回包、SetAppData 与 Destroy 语义；数据面改为参考实现的明文 <code>seq=0</code> 帧、每通道 Bind 与 Pull/SendTo；断开、踢出与重连改用 Deauth 并复用节点槽位；多设备与满房稳健性修复。NWM_UDS 层来自 Azahar/Citra 的 GPL-3.0-or-later 代码翻译。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
+          <h3>真机验证——但仍是实验性功能</h3>
+          <p>两台真机 iPhone 覆盖了主机单机 62.5 秒、5 分钟长稳（300.9 秒）、加入/大厅保持 ≥40 秒、断开 → Deauth → 重连、容量 2/8 → 8/8 → 第 9 人拒绝 → 释放，以及满员与自动开始检查。本地联机仍要求设备互相可达、仅限前台、密码只是准入码而非加密、不使用 relay 服务器，并非所有游戏都支持。</p>
+        </article>
+      </div>
+      <div class="req">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+        <p><strong>本地联机为实验性功能。</strong>请使用同一 Wi-Fi 或热点下可互相访问的设备，并保持两端 App 在前台；依赖前请阅读<a href="#faq">本地联机常见问题</a>与<a href="#limits">限制</a>。它不会把游戏数据发送到互联网。</p>
+      </div>
+    </div>
+  </section>
   <section class="section" id="layouts">
     <div class="wrap">
       <div class="section-head">
@@ -362,25 +412,11 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="layout-block">
         <h3>横向 <span class="count">6 种预设</span></h3>
         <p>与纵向分别设置。横屏时「大屏幕」「并排屏幕」「混合式屏幕」贴住画面顶边（上方黑边消失）；自定义布局可按百分比编辑或直接拖动，并带实时预览。其余「单个屏幕」「原始」「自定义布局」三种预设同样走 GPU 路径。</p>
-        <div class="layout-grid">
-          <figure class="layout-card">
-            <img class="shot" src="../assets/screenshots/layout-large.png" width="780" height="360" loading="lazy" decoding="async" alt="大屏幕布局的合成横向预览（贴顶）：一个大的蓝色上屏，紫色下屏位于右上角。">
-            <div class="body"><h4>大屏幕 <span class="tag tag-gpu">预设 · GPU</span></h4><p>一个大的上屏，下屏放在旁边，整体贴住画面顶边。</p></div>
-          </figure>
-          <figure class="layout-card">
-            <img class="shot" src="../assets/screenshots/layout-side.png" width="780" height="360" loading="lazy" decoding="async" alt="并排屏幕布局的合成横向预览（贴顶）：蓝色上屏与紫色下屏并排。">
-            <div class="body"><h4>并排屏幕 <span class="tag tag-gpu">预设 · GPU</span></h4><p>上屏与下屏并排，两块都完整可见，整体贴住画面顶边。</p></div>
-          </figure>
-          <figure class="layout-card">
-            <img class="shot" src="../assets/screenshots/layout-hybrid.png" width="780" height="360" loading="lazy" decoding="async" alt="混合式布局的合成横向预览（贴顶）：一个大的蓝色上屏，右侧上下两个小号紫色屏幕。">
-            <div class="body"><h4>混合式屏幕 <span class="tag tag-gpu">预设 · GPU</span></h4><p>一个大的上屏 + 右侧上下两个小屏，整体贴住画面顶边。</p></div>
-          </figure>
-        </div>
       </div>
 
       <div class="layout-block">
         <h3>纵向 <span class="count">3 种预设</span></h3>
-        <p>纵向时整组虚拟按键位于画面下方的空白带，不会遮挡屏幕；默认纵向画面与 HOME 槽设置按钮见上方虚拟按键一节。</p>
+        <p>纵向时整组虚拟按键位于画面下方的空白带，不会遮挡屏幕。0.6.1 的设置 → 布局与性能参数覆盖截图见下方画廊；旧的合成布局预览已退役。</p>
       </div>
       <p class="fine"><b>屏幕方向</b>（自动 / 纵向 / 横向）与<b>顺时针旋转屏幕</b>立即生效并与游戏内菜单同源；自定义布局也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。<b>内部分辨率</b>（自动 / 原生 400×240 / 2x–8x；暂停时生效）可在游戏内菜单修改，无需重启游戏；<b>整数缩放</b>位于 设置 → 图形，旧的「画面比例」设置已移除，渲染器自动选择。横屏「大屏幕」布局新增<b>小屏幕位置</b>，可在 8 个位置中放置小屏幕，默认保持出厂的右下位置。游戏内菜单的旋转控件改为开关；<b>虚拟按键选项</b>页在内容较长时可滚动。</p>
     </div>
@@ -394,16 +430,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在游戏内菜单的<b>虚拟按键选项</b>页逐项自定义。默认布局基于两套 Delta 参考皮肤（竖屏 ModernFS、横屏 ModernHybrid），关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速加载、交换上下屏是可编辑的屏幕按钮。也可以在顶层 <b>皮肤管理</b> 页导入自备的 DeltaSkin/ManicSkin 包：选中后皮肤提供按键几何，并始终绘制皮肤美术与两块屏幕的矩形。</p>
       </div>
       <div class="controls-grid">
-        <div class="two-shots">
-          <figure class="shot-figure">
-            <img src="../assets/portrait.png" width="900" height="1951" loading="lazy" decoding="async" alt="合成纵向预览：顶部是贴顶的性能覆盖层，标有 TOP 400×240 的蓝色网格与标有 BOTTOM 320×240 的紫色网格，下方是完整虚拟按键。">
-            <figcaption>纵向——整组按键位于画面下方。</figcaption>
-          </figure>
-          <figure class="shot-figure">
-            <img src="../assets/screenshots/pause-virtual-controls.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成游戏内菜单预览：iOS 风格分组菜单，标题为当前游戏名，包含虚拟按键等行。">
-            <figcaption>暂停菜单——0.2.1 游戏内菜单与虚拟按键选项。</figcaption>
-          </figure>
-        </div>
+
         <div>
           <h3>完整的 New 3DS 键位</h3>
           <ul class="control-list">
@@ -417,11 +444,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
           <div class="vc-card">
             <h3>暂停菜单 → 虚拟按键选项</h3>
             <p><b>显示虚拟按键</b>、打开<b>隐藏的按键</b>、设置<b>覆盖层透明度</b>、开关<b>触感反馈</b>、调整摇杆<b>死区</b>、选择<b>控件外观</b>（Standard 或 High contrast）；<b>编辑布局</b>可在暂停画面上拖动每个控件，大小与透明度范围 10%–200% 并支持重置。关闭虚拟按键后，除始终显示的设置按钮外所有虚拟控件都会隐藏；设置按钮仍打开游戏内菜单，默认隐藏集为 ZL、ZR、C 杆、快进与交换上下屏。该页在内容较长时可滚动。</p>
-            <div class="vc-shots">
-              <figure><img src="../assets/screenshots/controls-visibility.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成切换控制页面：列表中不再出现设置按钮。"><figcaption>切换控制 · 不含设置</figcaption></figure>
-              <figure><img src="../assets/screenshots/controls-size.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成调整大小页面：列表末尾仍保留设置按钮。"><figcaption>调整大小 · 含设置</figcaption></figure>
-              <figure><img src="../assets/screenshots/controls-hidden.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成纵向画面关闭显示虚拟按键：只剩设置按钮浮在画面上。"><figcaption>关闭按键 · 只留设置</figcaption></figure>
-            </div>
+
           </div>
         </div>
       </div>
@@ -433,23 +456,27 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">截图</p>
         <h2>启动器与设置。</h2>
-        <p>0.3.1 的 Windows、macOS 与 Linux 启动器，以及 App 自己的设置页。启动器截图使用内置合成演示条目或空游戏库（无头 mock/测试状态会在说明中注明）；App 截图均为合成预览或仅设置页的真机截图，不包含游戏数据。</p>
+        <p>0.6.1 截图：真机 iPhone 上的浅色设置页面（设置主页、通用、图形、布局、性能参数覆盖、皮肤管理；简体中文界面），以及本地联机与调试真机截图；macOS 启动器空库与「启动器更新 / 语言」安全裁剪；Linux 启动器含合成 Example Game / Second Example 条目的游戏库、空库与设置安全裁剪。Windows 0.6.1 截图待补——0.3.1 旧图已退役。所有截图均不包含游戏数据、商业游戏名、设备所有者名称或账号信息。</p>
       </div>
-      <div class="gallery">
-<figure><img src="../assets/screenshots/windows-launcher-library-empty-en.png" width="1180" height="820" loading="lazy" decoding="async" alt="Windows 启动器 0.3.1，合成空库。"><figcaption>Windows 启动器 · 空游戏库（0.3.1）</figcaption></figure>
-<figure><img src="../assets/screenshots/windows-launcher-library-empty-zh.png" width="1180" height="820" loading="lazy" decoding="async" alt="Windows 启动器 0.3.1，合成空库（中文界面）。"><figcaption>Windows 启动器 · 游戏库（0.3.1，空库，中文）</figcaption></figure>
-<figure><img src="../assets/screenshots/windows-launcher-library-en.png" width="1180" height="820" loading="lazy" decoding="async" alt="Windows 启动器 0.3.1 游戏库，内置合成演示条目。"><figcaption>Windows 启动器 · 合成演示条目</figcaption></figure>
-<figure><img src="../assets/screenshots/macos-launcher-library-empty-dark-en.png" width="1180" height="660" loading="lazy" decoding="async" alt="macOS 启动器 0.3.1 空游戏库（深色，无头 mock 截图）。"><figcaption>macOS 启动器 · 空游戏库（深色）</figcaption></figure>
-<figure><img src="../assets/screenshots/macos-launcher-library-empty-light-en.png" width="1180" height="660" loading="lazy" decoding="async" alt="macOS 启动器 0.3.1 空游戏库（浅色，无头 mock 截图）。"><figcaption>macOS 启动器 · 空游戏库（浅色）</figcaption></figure>
-<figure><img src="../assets/screenshots/macos-launcher-settings-dark-en.png" width="1180" height="1060" loading="lazy" decoding="async" alt="macOS 启动器 0.3.1 设置页（无头 mock 模式）。"><figcaption>macOS 启动器 · 设置（mock 截图）</figcaption></figure>
-<figure><img src="../assets/screenshots/ios-settings-root.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 设置主页（简体中文系统界面），含本地联机（实验性）与皮肤管理。"><figcaption>iOS 设置 · 0.6.1 真机</figcaption></figure>
-<figure><img src="../assets/screenshots/ios-localplay-v2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 本地联机（实验性）页面：当前房间、创建房间、附近的房间与本地网络权限。"><figcaption>本地联机 · 0.6.1 真机</figcaption></figure>
-<figure><img src="../assets/screenshots/ios-localplay-room-v2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 本地联机当前房间：成员、已加入 1/8、本机是房间中继与关闭房间。"><figcaption>本地联机房间 · 已加入 1/8</figcaption></figure>
-<figure><img src="../assets/screenshots/ios-debug-v2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 调试设置页：AOT 校验、存档管理、CPU 性能分析与日志刷新，无诊断导出。"><figcaption>iOS 调试 · 0.6.1 真机（无导出）</figcaption></figure>
-        <figure><img src="../assets/screenshots/performance-overlay.png" width="800" height="1734" loading="lazy" decoding="async" alt="性能参数覆盖设置页：总开关、背景、六种位置与五个行开关。"><figcaption>性能参数覆盖设置</figcaption></figure>
-        <figure><img src="../assets/screenshots/overlay-position.png" width="800" height="1734" loading="lazy" decoding="async" alt="覆盖层位置选择：六个角位置。"><figcaption>覆盖层位置 · 六处</figcaption></figure>
-        <figure><img src="../assets/screenshots/launcher-linux-library-en.png" width="1240" height="776" loading="lazy" decoding="async" alt="Linux 启动器 0.3.1 游戏库界面（English，内置合成演示条目）。"><figcaption>Linux 启动器 · 游戏库（0.3.1）</figcaption></figure>
-        <figure><img src="../assets/screenshots/launcher-linux-library-zh.png" width="1240" height="776" loading="lazy" decoding="async" alt="Linux 启动器 0.3.1 游戏库界面（中文，内置合成演示条目）。"><figcaption>Linux 启动器 · 游戏库（0.3.1）</figcaption></figure>
+      <div class="gallery"><figure><img src="../assets/screenshots/macos-launcher-library-empty-light-en-0.6.1.png" width="1180" height="660" loading="lazy" decoding="async" alt="macOS 启动器 0.6.1 浅色空库（无头 mock 截图，带 MOCK / DRY RUN 标记）。"><figcaption>macOS 启动器 · 空库，浅色（0.6.1，无头 mock）</figcaption></figure>
+<figure><img src="../assets/screenshots/macos-launcher-library-empty-dark-en-0.6.1.png" width="1180" height="660" loading="lazy" decoding="async" alt="macOS 启动器 0.6.1 深色空库（无头 mock 截图，带 MOCK / DRY RUN 标记）。"><figcaption>macOS 启动器 · 空库，深色（0.6.1，无头 mock）</figcaption></figure>
+<figure><img src="../assets/screenshots/macos-launcher-settings-updates-language-light-en-0.6.1.png" width="1154" height="891" loading="lazy" decoding="async" alt="macOS 启动器 0.6.1 设置页安全裁剪：启动器更新（当前版本 0.6.1、通道、检查更新）与语言。"><figcaption>macOS 启动器 · 启动器更新与语言（0.6.1，安全裁剪）</figcaption></figure>
+<figure><img src="../assets/screenshots/macos-launcher-settings-updates-language-dark-en-0.6.1.png" width="1154" height="891" loading="lazy" decoding="async" alt="macOS 启动器 0.6.1 深色设置页安全裁剪：启动器更新与语言。"><figcaption>macOS 启动器 · 启动器更新与语言，深色（0.6.1，安全裁剪）</figcaption></figure>
+<figure><img src="../assets/screenshots/launcher-linux-library-demo-en-0.6.1.png" width="1240" height="776" loading="lazy" decoding="async" alt="Linux 启动器 0.6.1 游戏库，含两个合成示例条目 Example Game 与 Second Example；不含商业游戏数据。"><figcaption>Linux 启动器 · 游戏库，合成 Example Game 条目（0.6.1）</figcaption></figure>
+<figure><img src="../assets/screenshots/launcher-linux-library-demo-zh-0.6.1.png" width="1240" height="776" loading="lazy" decoding="async" alt="Linux 启动器 0.6.1 游戏库，中文界面，含两个合成示例条目（示例游戏、第二个示例）。"><figcaption>Linux 启动器 · 游戏库，合成示例条目（0.6.1，中文）</figcaption></figure>
+<figure><img src="../assets/screenshots/launcher-linux-settings-updates-language-en-0.6.1.png" width="588" height="612" loading="lazy" decoding="async" alt="Linux 启动器 0.6.1 设置页安全裁剪：启动器更新（当前版本 0.6.1）与语言。"><figcaption>Linux 启动器 · 启动器更新与语言（0.6.1，安全裁剪）</figcaption></figure>
+<figure><img src="../assets/screenshots/launcher-linux-settings-updates-language-zh-0.6.1.png" width="588" height="612" loading="lazy" decoding="async" alt="Linux 启动器 0.6.1 设置页安全裁剪（中文）：启动器更新与语言。"><figcaption>Linux 启动器 · 启动器更新与语言（0.6.1，安全裁剪，中文）</figcaption></figure>
+<figure><img src="../assets/screenshots/launcher-linux-library-empty-en-0.6.1.png" width="1240" height="776" loading="lazy" decoding="async" alt="Linux 启动器 0.6.1 空库（无头 smoke 截图）。"><figcaption>Linux 启动器 · 空库（0.6.1，无头 smoke）</figcaption></figure>
+<figure><img src="../assets/screenshots/launcher-linux-library-empty-zh-0.6.1.png" width="1240" height="776" loading="lazy" decoding="async" alt="Linux 启动器 0.6.1 空库（无头 smoke 截图，中文界面）。"><figcaption>Linux 启动器 · 空库（0.6.1，无头 smoke，中文）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-settings-root-0.6.1.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 设置主页，浅色外观（简体中文界面）：含本地联机（实验性）与皮肤管理在内的 11 个分类。"><figcaption>设置主页 · 0.6.1 真机 iPhone（浅色）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-localplay-v2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 本地联机（实验性）页面：当前房间、创建房间、附近的房间与本地网络权限。"><figcaption>本地联机 · 0.6.1 真机 iPhone</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-localplay-room-v2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 本地联机当前房间：成员、已加入 1/8、本机是房间中继与关闭房间。"><figcaption>本地联机房间 · 0.6.1 真机 iPhone</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-debug-v2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 调试设置页：AOT 校验、存档管理、CPU 分析与日志刷新，不含诊断导出。"><figcaption>调试 · 0.6.1 真机 iPhone（无诊断导出）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-settings-general-0.6.1.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 通用设置，浅色外观：速度限制与默认/加速速度、外观、检查更新与 0.6.1 状态。"><figcaption>通用 · 速度、外观与更新（0.6.1，浅色）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-settings-graphics-0.6.1.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 图形设置，浅色外观：内部分辨率、整数缩放、3D 与纹理选项、着色器缓存与实验性渲染器开关。"><figcaption>图形 · 分辨率、纹理与渲染器开关（0.6.1，浅色）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-settings-layout-0.6.1.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 布局设置，浅色外观：屏幕方向、横竖屏布局、小屏幕位置、自定义布局与性能监控。"><figcaption>布局 · 预设、自定义布局与性能监控（0.6.1，浅色）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-settings-performance-overlay-0.6.1.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 性能参数覆盖设置，浅色外观：总开关、背景、六个位置与五个可选显示项。"><figcaption>性能参数覆盖 · 可见度与五个显示项（0.6.1，浅色）</figcaption></figure>
+<figure><img src="../assets/screenshots/ios-settings-skins-empty-0.6.1.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.1 的 iPhone 皮肤管理设置，浅色外观，未安装用户皮肤：屏幕方向、导入皮肤与删除已安装皮肤。"><figcaption>皮肤管理 · 未安装用户皮肤（0.6.1，浅色）</figcaption></figure>
       </div>
     </div>
   </section>
@@ -459,7 +486,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">快速开始</p>
         <h2>从下载到开玩。</h2>
-        <p>完整说明（含排错与手机数据目录）在 README；这里是精简版。</p>
+        <p>精简版如下。完整设置说明、功能参考、常见问题、排错与限制都在本页；README 是精简概览。</p>
       </div>
       <div class="req">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
@@ -548,7 +575,7 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>可以本地联机吗？</summary>
-          <div class="a"><p>可以，但仍是实验性功能。<b>设置 → 本地联机（实验性）</b> 可连接同一 Wi-Fi 或热点下的设备：两端 App 都在前台，由一台设备创建房间（房间名加可选密码）并担任本地中继，其他设备从<b>附近的房间</b>加入——列表会显示房间名、房主用户名、是否需要密码与<b>已加入 X/8</b>。每个房间最多 <b>8 人（含主机）</b>；满员房间标为<b>已满</b>且不可加入，第 9 人会被拒绝并提示<b>房间已满</b>。本地联机使用 <b>设置 → 系统 → 用户名</b> 作为昵称（重名时自动加短编号），无需手动输入地址或端口。密码只是准入码，不是加密。部分 Wi-Fi/热点会隔离客户端，此时房间会显示不可达（可尝试手机热点）；该模式仅限前台——回到前台时会关闭上一个房间并恢复发现——并非所有游戏都支持；直连与后台联机尚未随本版发布。</p></div>
+          <div class="a"><p>可以，但仍是实验性功能。<b>设置 → 本地联机（实验性）</b> 可连接同一 Wi-Fi 或热点下的设备：两端 App 都在前台，由一台设备创建房间（房间名加可选密码）并担任本地中继，其他设备从<b>附近的房间</b>加入——列表会显示房间名、房主用户名、是否需要密码与<b>已加入 X/8</b>。每个房间最多 <b>8 人（含主机）</b>；满员房间标为<b>已满</b>且不可加入，第 9 人会被拒绝并提示<b>房间已满</b>。本地联机使用 <b>设置 → 系统 → 用户名</b> 作为昵称（重名时自动加短编号），无需手动输入地址或端口。密码只是准入码，不是加密。部分 Wi-Fi/热点会隔离客户端，此时房间会显示不可达（可尝试手机热点）；该模式仅限前台——回到前台时会关闭上一个房间并恢复发现——并非所有游戏都支持；进入页面时会忽略并隐藏已离开设备的附近房间候选，没有可用房间时自动回退为在本机自建房间（已加入 1/8），其他设备随后打开即可加入（2/8），未完成握手的加入会在短超时后被清理以便等待设备重试；直连与后台联机尚未随本版发布；0.6.1 的本地无线工作（L4-1–L4-4）已经真机验证。</p></div>
         </details>
         <details>
           <summary>可以修改主机的区域、语言或时钟吗？</summary>
@@ -598,6 +625,54 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
           <summary>我能帮什么忙？</summary>
           <div class="a"><p>欢迎兼容性报告、构建报告与 Pull Request——先看 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING.md</a>，再提 <a href="https://github.com/HFYKratos/3ds2apple/issues" rel="noopener">GitHub issue</a> 或加入 <a href="https://github.com/HFYKratos/3ds2apple/discussions" rel="noopener">Discussions</a>。请勿上传 ROM、密钥、BIOS、生成的 C、已签名 IPA 或含游戏画面的截图。</p></div>
         </details>
+        <details>
+          <summary>App 上架 App Store 了吗？</summary>
+          <div class="a"><p>没有。本项目不通过 App Store 或 TestFlight 分发：启动器用你自己的 Apple ID 合成并签名 App，再通过 USB 安装。Windows 使用内置官方 Impactor，macOS 使用 Xcode 自动签名，Linux 使用内置 plumesign-linux。免费 Apple ID 每台设备限 3 个 App、签名约 7 天；付费 Apple Developer 账号可取消这些限制。</p></div>
+        </details>
+        <details>
+          <summary>为什么 App 过一周左右就打不开了？</summary>
+          <div class="a"><p>免费 Apple ID 的描述文件约 7 天后过期，iOS 会停止启动 App。在 Deploy 页点<b>续签</b>或重新部署即可——App 与 Documents 数据都会保留，只续期签名。付费 Apple Developer 账号的签名有效期长得多。</p></div>
+        </details>
+        <details>
+          <summary>重新部署会删掉存档或游戏数据吗？</summary>
+          <div class="a"><p>不会。重新部署或覆盖安装会保留 App 容器，包括 <code>Documents/Games/</code> 中已推送的游戏数据、存档与即时存档；Save Manager 也可用 ZIP 导出/导入电池存档。彻底卸载才会删除 App 数据；启动器不会未经询问删除手机上独有的游戏。电脑上的 ROM 永远不会被改动。</p></div>
+        </details>
+        <details>
+          <summary>性能如何？</summary>
+          <div class="a"><p>在真机 iPhone 上，通过 Windows 启动器路径运行某款零售游戏实测约 <b>57–60 fps</b>、<b>AOT 100%</b>、Metal GPU 渲染器；内部计数显示 GPU 每帧 4–6 ms、present 10–11 ms、屏幕回读为零。这些是维护者针对特定游戏的测量，不构成保证——兼容性与性能因游戏而异。详见<a href="#under-the-hood">深入一点</a>。</p></div>
+        </details>
+        <details>
+          <summary>自定义屏幕布局比预设慢吗？</summary>
+          <div class="a"><p>不会。自 0.1.6 起，任意自定义矩形、旋转与上下屏交换都由 GPU presenter 绘制，每帧零屏幕回读；预设与自定义矩形共用同一条路径。自定义布局从下一次加载游戏起生效。</p></div>
+        </details>
+        <details>
+          <summary>可以把已构建的游戏换到另一台电脑吗？</summary>
+          <div class="a"><p>可以。从游戏库导出<b>已完成构建包</b>（<code>.32a</code>）或单游戏 IPA，复制到另一台电脑再导入即可。<code>.32a</code> 携带 GamePack、元数据、SMDH 图标与你自有的游戏数据；带 update/DLC 载荷的 schema-v2 包需要 0.6 启动器，v1 包与仅含 ROM 的单游戏 IPA 仍可被旧版本使用。随包的 update/DLC 数据与构建它的 GamePack 绑定。</p></div>
+        </details>
+        <details>
+          <summary>导出的单游戏 IPA 已经签名了吗？</summary>
+          <div class="a"><p>没有——它是未签名、自包含的 IPA，安装前需要用 Sideloadly 或 AltStore 自行签名。它内嵌一个 GamePack、单游戏 catalog、游戏的 SMDH 图标与你自有的游戏数据（体积约等于 ROM + 代码，再加上嵌入的 update/DLC）。超过 2 GiB 的 IPA 会给出警告，超过 4 GiB 需确认后才写入；<code>.32a</code> 使用 ZIP32 容器，上限 4 GiB。</p></div>
+        </details>
+        <details>
+          <summary>可以使用自己的纹理包吗？</summary>
+          <div class="a"><p>可以。右键游戏卡片选择<b>导入纹理…</b>（文件夹或 <code>.zip</code>）；写入任何内容前启动器会校验来源，失败时保留原纹理包。仅支持颜色 PNG：高清图会降采样到原始纹理尺寸，按哈希+形状匹配决定替换哪些纹理，DDS/KTX 与法线贴图会被忽略。每个导入的包都会生成覆盖率报告；App 不内置也不下载任何纹理包。</p></div>
+        </details>
+        <details>
+          <summary>多大的游戏能跑？</summary>
+          <div class="a"><p>超过 256 MiB 的 ROM 与解密 CIA 通过 64 MiB 窗口按需读取，并使用 LRU 缓存（最多约 320 MiB 映射），更小的文件仍整块映射，因此数 GB 的游戏也能在有界内存下启动。更大的游戏仍需逐款验证 AOT 兼容性；单游戏 IPA 超过 2 GiB 会警告、超过 4 GiB 需确认，<code>.32a</code> 上限为 4 GiB。</p></div>
+        </details>
+        <details>
+          <summary>实验性渲染器优化有用吗？</summary>
+          <div class="a"><p>因游戏而异，而且需要手动开启。设置 → 图形 → 渲染器优化 里的六个开关默认全部关闭，只改变 Vulkan/MoltenVK 的 GPU 路径，并在游戏加载时读取，因此改动后需重启 App。若某款游戏出现画面差异，请逐项关闭排查；重置会把六个开关全部恢复为关闭。GPU 顶点着色是独立的默认开启选项；软件 PICA200 渲染器从不读取这六个开关。</p></div>
+        </details>
+        <details>
+          <summary>如何反馈问题或提供日志？</summary>
+          <div class="a"><p>0.6.1 移除了 App 内诊断/日志导出：没有 Export logs 或 Copy diagnostics 控件。内部日志仍写入 <code>Documents/logs</code>（<code>latest.log</code>、<code>previous.log</code>），仅在开发/QA 指导下收集。请在 <a href="https://github.com/HFYKratos/3ds2apple/issues/new/choose" rel="noopener">兼容性报告</a> 中填写游戏名、16 进制 title ID、区域与版本（基础/更新/DLC）、设备型号与 iOS 版本、App 版本/提交、AOT 状态、现象与复现步骤。切勿附带 ROM、密钥、BIOS、生成的 C、含游戏画面的截图、已签名 IPA、Apple 凭据或设备 UDID。</p></div>
+        </details>
+        <details>
+          <summary>需要 Mac 吗？</summary>
+          <div class="a"><p>不需要。Windows 与 Linux 启动器是已验证路径，两者都无需 Mac 即可构建、签名并安装。只有你想运行 macOS 启动器（需要 Xcode 的开发者预览）或开发 iOS App 本身时才需要 Mac。</p></div>
+        </details>
       </div>
     </div>
   </section>
@@ -613,19 +688,41 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS 仍是开发者预览</h3><p>macOS 启动器尚未自包含，真机安装尚未验证——<a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。Windows 与 Linux 是已验证路径。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.7 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「隐藏的按键」里开启。</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。README 里的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。本页的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、麦克风、实体 amiibo 读取器（游戏内页提供你自备的已解密转储，App 不解密也不处理 keys）与在线多人服务暂不包含——这些需要模拟器核心工作；实验性本地联机可供同一 Wi-Fi/热点下、两端 App 都在前台的设备使用（每个房间最多 8 人，含主机；回到前台时会关闭上一个房间），但部分网络会隔离客户端，直连（AWDL）与后台联机仍在研究，且并非所有游戏都支持；摄像头可显示图片或本设备摄像头的实时画面，且 App 与发布包不附带任何 amiibo 密钥、转储或摄像头录制。控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>本地联机为实验性</h3><p>0.6.1 的本地无线工作（L4-1–L4-4）已经真机验证，但本地联机仍要求设备在同一 Wi-Fi 或热点下互相可达、两端 App 都在前台，且并非所有游戏都支持。密码只是准入码，不是加密；不使用 relay 服务器；直连（AWDL）与后台联机仍在研究。满员房间拒绝新成员，未完成握手的加入会在短超时后被清理以便等待设备重试，自动开始会隐藏失效候选并在无可用房间时回退为本机自建（1/8）。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>渲染器优化为实验性</h3><p>设置 → 图形 → 渲染器优化 里的六个开关默认全部关闭，只影响 GPU 路径，并在游戏加载时读取一次，因此改动后需重启 App。若某款游戏出现画面差异，请逐项关闭排查；重置会把六个开关全部恢复为关闭。GPU 顶点着色是独立的默认开启选项，软件 PICA200 渲染器从不读取这六个开关。</p></div></article>
         <article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>法律边界</h3><p>不提供 ROM、密钥、BIOS、系统文件或游戏资源，也不提供盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 无任何隶属关系。</p></div></article>
       </div>
     </div>
   </section>
 
+
+  <section class="section" id="under-the-hood">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">深入一点</p>
+        <h2>原生、可量化、开源。</h2>
+        <p>流水线如何衔接、参考数据长什么样，以及在哪里构建、反馈与参与。</p>
+      </div>
+      <div class="why-grid">
+        <article class="note-card"><h3>原生移植，不是模拟器</h3><p>3dsrecomp 在电脑上把 3DS 代码翻译成 C；本机 LLVM 或 Apple clang 工具链（或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.7）为每款游戏构建一个 ARM64 <code>GamePack</code>；手机端由 Zakuro HLE 运行时直接执行，没有 CPU JIT 或解释器兜底。MoltenVK 把 PICA200 GPU 路径映射到 Metal，GPU presenter 绘制所有布局——预设与自定义矩形——每帧零屏幕回读。</p></article>
+        <article class="note-card"><h3>参考数据</h3><p>在真机 iPhone 上，通过 Windows 启动器路径运行某款零售游戏实测约 <b>57–60 fps</b>、<b>AOT 100%</b>、Metal GPU 渲染器；内部计数显示 GPU 每帧 4–6 ms、present 10–11 ms、屏幕回读为零。这些是维护者针对特定游戏的测量——兼容性与性能因游戏而异，不构成保证。</p></article>
+        <article class="note-card"><h3>从源码构建</h3><p>Windows 与 Linux 是已验证的启动器路径；macOS 为开发者预览。先读 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING.md</a>、<a href="https://github.com/HFYKratos/3ds2apple/blob/main/scripts/README.md" rel="noopener">scripts/README.md</a> 与各启动器 README。仓库结构：<code>ios/app</code>、<code>ios/zakuro-ios</code>、<code>launcher/{windows,macos,linux}</code>、<code>builder</code>、<code>tools/{devpush,winbuild}</code>、<code>scripts</code>、<code>docs</code>、<code>licenses</code>。</p></article>
+      </div>
+      <div class="why-grid">
+        <article class="note-card"><h3>反馈、日志与参与</h3><p>0.6.1 没有 App 内诊断/日志导出；内部日志留在 <code>Documents/logs</code>，仅供 QA 与排障并在开发/QA 指导下收集。兼容性报告需要游戏名、title ID、区域/版本、设备与 iOS、App 版本、AOT 状态与复现步骤。切勿附带 ROM、密钥、BIOS、生成的 C、含游戏画面的截图、已签名 IPA、Apple 凭据或设备 UDID。有 Mac 的测试者可协助 <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a> 的 macOS 真机验收清单。</p></article>
+        <article class="note-card"><h3>发布包与发布策略</h3><p>每个版本在 GitHub Releases 发布三个包：Windows x64 zip、macOS universal zip 与 Linux x86_64 tar.gz。发布说明固定为 <code># version</code> + 新功能 + 修复、中英双语，不写已知问题、安装方法或资产清单。详见 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md#release-policy" rel="noopener">CONTRIBUTING.md#release-policy</a>。每个包都内嵌相应许可文本，包括 MoltenVK（Apache-2.0），Windows 包还包含 Impactor 与 apple-codesign。</p></article>
+        <article class="note-card"><h3>致谢与许可</h3><p>0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0）。NWM_UDS 本地无线实现及相关服务 stub 翻译自 Azahar Emulator 与 Citra Emulator Project（GPL-3.0-or-later）；3ds2apple 也基于 Zakuro、3dsrecomp、MoltenVK、Impactor、apple-codesign、pocket-native 与 LLVM。详见 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a> 与 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">THIRD_PARTY_LICENSES.md</a>。iOS App 与各启动器的 About 页及版权字段均声明 0.6.1 起为 GPL-3.0-or-later，并链接合规记录；每个发布包都携带 LICENSE、NOTICE、THIRD_PARTY.md、THIRD_PARTY_LICENSES.md 与 licenses/Apache-2.0.txt。</p></article>
+      </div>
+    </div>
+  </section>
   <section class="final-cta">
     <div class="wrap">
       <div class="panel">
         <div>
           <h2>自备游戏，开始游玩。</h2>
-          <p>3ds2apple 现已提供 Windows、macOS 与 Linux 版本。完整指南、问题反馈说明与全部已知限制都在 README 里。</p>
+          <p>3ds2apple 现已提供 Windows、macOS 与 Linux 版本。完整功能参考、截图、常见问题、限制与构建说明都在本页；README 是精简概览。</p>
         </div>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.1" rel="noopener">获取 v0.6.1</a>
@@ -651,6 +748,8 @@ sha256sum 3ds2apple-0.6.1-linux-x86_64.tar.gz</code></pre>
         <h4>产品</h4>
         <ul>
           <li><a href="#download">下载</a></li>
+          <li><a href="#localplay">本地联机（0.6.1）</a></li>
+          <li><a href="#under-the-hood">深入一点</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/README.zh-CN.md" rel="noopener">README</a></li>
           <li><a href="../press/">媒体资料</a></li>
