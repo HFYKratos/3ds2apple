@@ -192,6 +192,20 @@ final class LocalPlayCoordinator: ObservableObject {
     /// host (or a losing host joining a same-named peer) would otherwise fail
     /// with refusedNickname and never retry.
     private var autoDidSuffixNickname = false
+    /// Task-64: auto-start liveness state. Peer host candidates are TCP-probed
+    /// before they may take part in the automatic election; unreachable/idle
+    /// residuals are excluded and a failed join falls back to self-host/retry.
+    private var autoReachability: [String: Bool] = [:]
+    private var autoProbeInFlight: Set<String> = []
+    private var autoProbeTokens: [String: UUID] = [:]
+    private var autoProbeMeta: [String: (signature: String, at: Date)] = [:]
+    private var autoProbeGeneration = 0
+    private var autoExcludedTargetIDs: Set<String> = []
+    private var autoJoinFallbackCount = 0
+    /// True when this auto run started as host-intent (survives the temporary
+    /// downgrade before a peer join, so a failed peer join can fall back to
+    /// hosting locally).
+    private var autoStartedAsHost = false
 
     // MARK: - Automatic discovery/relay flow (task-48)
 
@@ -281,6 +295,7 @@ final class LocalPlayCoordinator: ObservableObject {
         isActive = false
         stopPolling()
         stopNearbyRefreshTimer()
+        cancelAutoReachabilityProbes()
         // A probe interrupted by leaving the page must not stay "checking"
         // forever (probePermission refuses to re-run for a checking state).
         if permission == .checking {
@@ -449,6 +464,7 @@ final class LocalPlayCoordinator: ObservableObject {
         AppLog.log("[3ds2apple] local play: leaving the room")
         stopElectionPolling()
         cancelRebrowseSweep()
+        cancelAutoReachabilityProbes()
         settleTracker.unfreeze()
         launchNotice = nil
         wasInBackground = false
@@ -469,6 +485,7 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
+        resetAutoTargetState(clearReachability: true)
         refresh()
         if isActive, !needsPurposeExplanation {
             startDiscoveryIfPossible()
@@ -635,6 +652,8 @@ final class LocalPlayCoordinator: ObservableObject {
         // Long-lived browser + TXT monitoring stay intact; a lightweight
         // re-resolve picks up mem/cap changes without restarting browsing.
         engine.refreshCandidates()
+        // task-64: keep peer liveness fresh as well (a host may start/stop).
+        refreshAutoReachability()
     }
 
     /// An explicit Refresh restarts browsing; drop cached rows that were not
@@ -930,6 +949,7 @@ final class LocalPlayCoordinator: ObservableObject {
         // regroup the cached candidates (W1 stale 1/8 row).
         discoveryEngine?.refreshCandidates(forceRebrowse: true)
         scheduleRebrowseSweep()
+        refreshAutoReachability(force: true)
         refreshNearbyRooms()
     }
 
@@ -946,6 +966,8 @@ final class LocalPlayCoordinator: ObservableObject {
         launchNotice = nil
         autoHostIntent = true
         autoDidSuffixNickname = false
+        resetAutoTargetState()
+        autoStartedAsHost = true
         autoRoomName = LocalPlayRoomName.normalized(roomName)
         autoPassword = password
         autoNickname = defaultNickname
@@ -963,6 +985,7 @@ final class LocalPlayCoordinator: ObservableObject {
             resetAutoAfterFailure()
             return
         }
+        refreshAutoReachability(force: true)
         autoPhase = .electing
         settleTracker.discoveryChanged()
         beginElectionPolling()
@@ -1000,7 +1023,9 @@ final class LocalPlayCoordinator: ObservableObject {
         closeStaleSessionBeforeNewStart()
         launchNotice = nil
         autoHostIntent = false
+        autoStartedAsHost = false
         autoDidSuffixNickname = false
+        resetAutoTargetState()
         autoRoomName = room.roomName
         autoPassword = effectivePassword
         autoNickname = defaultNickname
@@ -1019,6 +1044,7 @@ final class LocalPlayCoordinator: ObservableObject {
         }
         autoPhase = .electing
         settleTracker.discoveryChanged()
+        refreshAutoReachability(force: true)
         beginElectionPolling()
     }
 
@@ -1041,6 +1067,11 @@ final class LocalPlayCoordinator: ObservableObject {
         clientError = nil
         autoMessage = nil
         autoDidSuffixNickname = false
+        let wasStartedAsHost = autoStartedAsHost
+        resetAutoTargetState()
+        autoStartedAsHost = wasStartedAsHost
+        autoHostIntent = wasStartedAsHost
+        refreshAutoReachability(force: true)
         stopElectionPolling()
         settleTracker.unfreeze()
         if let state = status?.state, state == .failed || state == .roomLost {
@@ -1072,6 +1103,7 @@ final class LocalPlayCoordinator: ObservableObject {
         stopElectionPolling()
         stopPolling()
         stopNearbyRefreshTimer()
+        cancelAutoReachabilityProbes()
         discoveryEngine?.enterBackground()
     }
 
@@ -1135,6 +1167,7 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
+        resetAutoTargetState(clearReachability: true)
         launchNotice = LocalPlayDiscoveryCopy.roomClosedAfterBackground
         refresh()
     }
@@ -1164,6 +1197,7 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
+        resetAutoTargetState(clearReachability: false)
         refresh()
     }
 
@@ -1272,6 +1306,7 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     private func discoveryCandidatesChanged() {
+        refreshAutoReachability()
         refreshNearbyRooms()
         if isAutoActive, autoPhase == .electing {
             settleTracker.discoveryChanged()
@@ -1280,7 +1315,11 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     private func refreshNearbyRooms() {
-        let rooms = LocalPlayNearbyRooms.groups(from: discoveryEngine?.candidates ?? [])
+        let groups = LocalPlayNearbyRooms.groups(from: discoveryEngine?.candidates ?? [])
+        // task-64: hide idle ghost rows (0/8 residual candidates); keep active
+        // rooms (including full ones, which render Full + disabled Join).
+        let rooms = LocalPlayAutoTargetPolicy.visibleNearbyRooms(groups,
+                                                                reachability: autoReachability)
         if rooms != nearbyRooms { nearbyRooms = rooms }
     }
 
@@ -1320,6 +1359,7 @@ final class LocalPlayCoordinator: ObservableObject {
         autoPhase = .off
         autoElectionTarget = nil
         autoStartedAt = nil
+        autoStartedAsHost = false
     }
 
     private func beginElectionPolling() {
@@ -1339,8 +1379,190 @@ final class LocalPlayCoordinator: ObservableObject {
         electionTimer = nil
     }
 
+    // MARK: - Auto-start liveness probes (task-64)
+
+    private func resetAutoTargetState(clearReachability: Bool = false) {
+        autoExcludedTargetIDs.removeAll()
+        autoJoinFallbackCount = 0
+        autoStartedAsHost = false
+        if clearReachability {
+            cancelAutoReachabilityProbes()
+            autoReachability.removeAll()
+            autoProbeMeta.removeAll()
+        }
+    }
+
+    private func cancelAutoReachabilityProbes() {
+        autoProbeGeneration += 1
+        autoProbeTokens.removeAll()
+        autoProbeInFlight.removeAll()
+    }
+
+    /// Probes every peer host candidate (host=1, not self); the cache is
+    /// refreshed after 8 s or when the candidate's address/port changes.
+    /// Explicit Refresh forces a re-probe. Unreachable results are cached per
+    /// device and used by the election and Nearby visibility.
+    private func refreshAutoReachability(force: Bool = false) {
+        guard isActive, permission == .granted, !needsPurposeExplanation, !wasInBackground,
+              let engine = discoveryEngine else { return }
+        let peers = engine.candidates.filter { $0.isHostCandidate && !$0.isSelf }
+        let liveIDs = Set(peers.map(\.deviceID))
+        autoReachability = autoReachability.filter { liveIDs.contains($0.key) }
+        autoProbeMeta = autoProbeMeta.filter { liveIDs.contains($0.key) }
+        autoExcludedTargetIDs = Set(autoExcludedTargetIDs.filter { liveIDs.contains($0) })
+        let now = Date()
+        for peer in peers {
+            guard !autoProbeInFlight.contains(peer.deviceID) else { continue }
+            // Name encodes the idle/active transition, so a real host starting
+            // after a ghost idle candidate is re-probed immediately (not after
+            // the 8 s cache lifetime).
+            let signature = peer.name + "|" + LocalPlayAutoTargetPolicy.probeSignature(addresses: peer.addresses,
+                                                                                      port: peer.port)
+            if !force, let meta = autoProbeMeta[peer.deviceID], meta.signature == signature,
+               now.timeIntervalSince(meta.at) < LocalPlayAutoTargetPolicy.probeCacheLifetime {
+                continue
+            }
+            startPeerReachabilityProbe(peer, signature: signature)
+        }
+    }
+
+    private func startPeerReachabilityProbe(_ peer: LocalPlayCandidate, signature: String) {
+        guard !peer.addresses.isEmpty, peer.port > 0 else {
+            autoReachability[peer.deviceID] = false
+            autoProbeMeta[peer.deviceID] = (signature: signature, at: Date())
+            AppLog.log("[3ds2apple] local play: peer relay candidate name=%@ has no usable address; excluding", peer.name)
+            return
+        }
+        // Probe the same address the join would use (best route); one attempt
+        // per timeout keeps the self-host fallback fast even if a peer has
+        // multiple interfaces.
+        let preferred = LocalPlayInterfaceSelection.targetAddress(
+            from: peer.addresses,
+            localAddresses: localIPv4Addresses
+        ) ?? peer.addresses[0]
+        let probeAddresses = [preferred]
+        let generation = autoProbeGeneration
+        let token = UUID()
+        autoProbeInFlight.insert(peer.deviceID)
+        autoProbeTokens[peer.deviceID] = token
+        AppLog.log("[3ds2apple] local play: probing peer relay candidate name=%@ address=%@ port=%ld",
+                   peer.name, preferred, Int(peer.port))
+        LocalPlayReachabilityProbe.probeWithRetry(addresses: probeAddresses, port: peer.port) { [weak self] reachable in
+            Task { @MainActor [weak self] in
+                self?.finishPeerReachabilityProbe(peer, signature: signature, reachable: reachable,
+                                                  generation: generation, token: token)
+            }
+        }
+    }
+
+    private func finishPeerReachabilityProbe(_ peer: LocalPlayCandidate,
+                                             signature: String,
+                                             reachable: Bool,
+                                             generation: Int,
+                                             token: UUID) {
+        guard generation == autoProbeGeneration, autoProbeTokens[peer.deviceID] == token else { return }
+        autoProbeTokens.removeValue(forKey: peer.deviceID)
+        autoProbeInFlight.remove(peer.deviceID)
+        autoProbeMeta[peer.deviceID] = (signature: signature, at: Date())
+        autoReachability[peer.deviceID] = reachable
+        AppLog.log("[3ds2apple] local play: peer relay candidate name=%@ reachable=%@",
+                   peer.name, reachable ? "1" : "0")
+        refreshNearbyRooms()
+        // Only a same-room peer probe can change this auto flow's target; other
+        // rooms' probes must not reset A's settle window while it self-hosts.
+        if isAutoActive, autoPhase == .electing,
+           !autoExcludedTargetIDs.contains(peer.deviceID),
+           peer.roomName == autoRoomName,
+           LocalPlayElection.passwordGroupMatches(
+               localPasswordRequired: !autoPassword.isEmpty,
+               localFingerprint: LocalPlayPasswordFingerprint.fingerprint(room: autoRoomName,
+                                                                          password: autoPassword),
+               candidate: peer) {
+            settleTracker.discoveryChanged()
+            evaluateElection()
+        }
+    }
+
+    /// The elected peer could not be joined (probe never proved it dead, or
+    /// the join raced its shutdown). Exclude it; host-intent restarts its own
+    /// relay and re-elects (normally self -> 1/8); guest re-elects among live
+    /// peers or waits/Retries. Only real dead-target failures take this path;
+    /// refusedFull/refusedNickname keep their existing error/retry UI.
+    private func handleAutoJoinFailure(_ target: LocalPlayCandidate, reason: String) {
+        guard !target.isSelf, !autoExcludedTargetIDs.contains(target.deviceID) else { return }
+        autoExcludedTargetIDs.insert(target.deviceID)
+        autoReachability[target.deviceID] = false
+        autoElectionTarget = nil
+        joinRequest = nil
+        autoJoinFallbackCount += 1
+        stopElectionPolling()
+        settleTracker.unfreeze()
+        autoPhase = .startingRelay
+        if status?.state == .failed || status?.state == .roomLost {
+            LocalPlayRuntime.leave()
+            refresh()
+        }
+        clientError = nil
+        autoMessage = nil
+        AppLog.log("[3ds2apple] local play: auto-join failed for unreachable peer (name=%@ reason=%@); excluding it",
+                   target.name, reason)
+        if autoStartedAsHost,
+           autoJoinFallbackCount <= LocalPlayAutoTargetPolicy.maxJoinFallbacks {
+            autoHostIntent = true
+            AppLog.log("[3ds2apple] local play: falling back to hosting locally after the unreachable peer join")
+            if relayStatus?.running != true {
+                guard startRelayForAutoFlow() else {
+                    resetAutoAfterFailure()
+                    return
+                }
+            } else {
+                syncOwnCandidate()
+            }
+            autoPhase = .electing
+            settleTracker.discoveryChanged()
+            beginElectionPolling()
+            return
+        }
+        if autoJoinFallbackCount > LocalPlayAutoTargetPolicy.maxJoinFallbacks {
+            autoPhase = .electing
+            clientError = ClientError(kind: .unreachable, detail: "every elected peer was unreachable")
+            stopElectionPolling()
+            return
+        }
+        AppLog.log("[3ds2apple] local play: re-electing after excluding unreachable target name=%@", target.name)
+        if relayStatus?.running != true {
+            guard startRelayForAutoFlow() else {
+                resetAutoAfterFailure()
+                return
+            }
+        } else {
+            syncOwnCandidate()
+        }
+        autoPhase = .electing
+        settleTracker.discoveryChanged()
+        beginElectionPolling()
+    }
+
     private func evaluateElection() {
         guard isAutoActive, autoPhase == .electing else { return }
+        // task-64: a peer probe in flight must finish before self-electing so
+        // simultaneous double-Start converges and a stale residual cannot win.
+        refreshAutoReachability()
+        let pendingFingerprint = LocalPlayPasswordFingerprint.fingerprint(room: autoRoomName,
+                                                                          password: autoPassword)
+        if permission == .granted, LocalPlayAutoTargetPolicy.hasPendingPeerProbe(
+            peers: discoveryEngine?.candidates ?? [],
+            localDeviceID: discoveryDeviceID,
+            roomName: autoRoomName,
+            passwordRequired: !autoPassword.isEmpty,
+            passwordFingerprint: pendingFingerprint,
+            reachability: autoReachability,
+            inFlightDeviceIDs: autoProbeInFlight,
+            excludedDeviceIDs: autoExcludedTargetIDs
+        ) {
+            autoElectionTarget = nil
+            return
+        }
         let mode: LocalPlayElectionMode = autoHostIntent ? .host : .join
         let passwordRequired = !autoPassword.isEmpty
         let fingerprint = LocalPlayPasswordFingerprint.fingerprint(room: autoRoomName,
@@ -1350,7 +1572,8 @@ final class LocalPlayCoordinator: ObservableObject {
                                                    localDeviceID: discoveryDeviceID,
                                                    roomName: autoRoomName,
                                                    passwordRequired: passwordRequired,
-                                                   passwordFingerprint: fingerprint)
+                                                   passwordFingerprint: fingerprint,
+                                                   excludingDeviceIDs: autoExcludedTargetIDs)
         autoElectionTarget = target
         let decision = settleTracker.observe(target: target,
                                              now: ProcessInfo.processInfo.systemUptime)
@@ -1371,12 +1594,14 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     private func engineCandidatesForElection() -> [LocalPlayCandidate] {
-        var all: [LocalPlayCandidate] = []
-        if let own = autoCandidate() {
-            all.append(own)
-        }
-        all.append(contentsOf: discoveryEngine?.candidates ?? [])
-        return all
+        // task-64: own candidate (host intent) + live, reachable, non-full peer
+        // hosts; stale/idle residual candidates never take part in the election.
+        return LocalPlayAutoTargetPolicy.autoEligibleCandidates(
+            own: autoCandidate(),
+            peers: discoveryEngine?.candidates ?? [],
+            reachability: autoReachability,
+            excludedDeviceIDs: autoExcludedTargetIDs
+        )
     }
 
     private var discoveryDeviceID: String {
@@ -1466,9 +1691,13 @@ final class LocalPlayCoordinator: ObservableObject {
                                                  password: autoPassword,
                                                  nickname: autoNickname) {
             AppLog.log("[3ds2apple] local play: auto-join could not start: %@", errorText)
-            clientError = ClientError(kind: Self.synchronousFailureKind(errorText), detail: errorText)
-            autoPhase = .electing
-            beginElectionPolling()
+            if !target.isSelf, LocalPlayAutoTargetPolicy.isUnreachableErrorText(errorText) {
+                handleAutoJoinFailure(target, reason: errorText)
+            } else {
+                clientError = ClientError(kind: Self.synchronousFailureKind(errorText), detail: errorText)
+                autoPhase = .electing
+                beginElectionPolling()
+            }
         } else {
             refresh()
         }
@@ -1525,6 +1754,16 @@ final class LocalPlayCoordinator: ObservableObject {
             autoMessage = LocalPlayDiscoveryCopy.roomLostRejoin
             AppLog.log("[3ds2apple] local play: the automatic room was lost")
         }
+        // Task-64: while joining a peer, a dead/unreachable target must not end
+        // as "the room was lost". Exclude it and fall back (host-intent: restart
+        // own relay -> 1/8; guest: re-elect among live peers / wait + Retry).
+        if isAutoActive, autoPhase == .joining,
+           let target = autoElectionTarget, !target.isSelf,
+           newStatus.state == .failed || newStatus.state == .roomLost,
+           LocalPlayAutoTargetPolicy.shouldExcludeOnFailure(newStatus.failureKind) {
+            handleAutoJoinFailure(target, reason: newStatus.failureKind?.rawValue ?? "join failed")
+            return
+        }
         // T9: the room refused our nickname (both devices now default to the
         // System user name, so this is the normal first-join path). Do one
         // one-shot hex-suffix retry against the same elected target: leave the
@@ -1545,5 +1784,79 @@ final class LocalPlayCoordinator: ObservableObject {
             autoPhase = .electing
             performAutoJoin(target)
         }
+    }
+}
+
+// MARK: - TCP reachability probe (task-64)
+
+/// Small POSIX non-blocking TCP connect probe for auto-start liveness. Runs off
+/// the main thread; a connection refused on the LAN returns immediately, a
+/// silently dropped host times out after probeTimeout. One retry covers a
+/// transient Wi-Fi hiccup; both live idle relays and active rooms accept TCP,
+/// while residual Bonjour ghosts have no listener.
+enum LocalPlayReachabilityProbe {
+    static func probeWithRetry(addresses: [String],
+                               port: UInt16,
+                               completion: @escaping (Bool) -> Void) {
+        let timeout = LocalPlayAutoTargetPolicy.probeTimeout
+        let retryDelay = LocalPlayAutoTargetPolicy.probeRetryDelay
+        let retry = LocalPlayAutoTargetPolicy.probeAttempts > 1
+        probeOnce(addresses: addresses, port: port, timeout: timeout) { first in
+            if first || !retry {
+                completion(first)
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + retryDelay) {
+                probeOnce(addresses: addresses, port: port, timeout: timeout) { second in
+                    completion(second)
+                }
+            }
+        }
+    }
+
+    private static func probeOnce(addresses: [String],
+                                  port: UInt16,
+                                  timeout: TimeInterval,
+                                  completion: @escaping (Bool) -> Void) {
+        let usable = addresses.filter { LocalPlayInterfaceSelection.isUsableAddress($0) }
+        guard !usable.isEmpty, port > 0 else {
+            DispatchQueue.main.async { completion(false) }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var reachable = false
+            for host in usable where tcpConnect(host: host, port: port, timeout: timeout) {
+                reachable = true
+                break
+            }
+            DispatchQueue.main.async { completion(reachable) }
+        }
+    }
+
+    private static func tcpConnect(host: String, port: UInt16, timeout: TimeInterval) -> Bool {
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        guard inet_pton(AF_INET, host, &address.sin_addr) == 1 else { return false }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { _ = close(fd) }
+        let flags = fcntl(fd, F_GETFL, 0)
+        guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0 else { return false }
+        let connectResult = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                connect(fd, socketAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if connectResult == 0 { return true }
+        guard errno == EINPROGRESS else { return false }
+        var descriptor = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        let pollResult = poll(&descriptor, 1, Int32(max(0.1, timeout) * 1000))
+        guard pollResult > 0 else { return false }
+        var socketError: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &length) == 0 else { return false }
+        return socketError == 0
     }
 }

@@ -943,7 +943,10 @@ func runDiscoveryElectionTargetTests() {
                        isSelf: Bool = false,
                        room: String = "3ds2apple",
                        passwordRequired: Bool = false,
-                       fingerprint: String? = nil) -> LocalPlayCandidate {
+                       fingerprint: String? = nil,
+                       members: Int = 0,
+                       capacity: Int = LocalPlayProtocol.maxMembers,
+                       state: String = "idle") -> LocalPlayCandidate {
         LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: deviceID, isActive: active),
                            deviceID: deviceID,
                            nickname: "nick-" + deviceID,
@@ -955,7 +958,9 @@ func runDiscoveryElectionTargetTests() {
                            addresses: ["192.168.1.4"],
                            isSelf: isSelf,
                            isActive: active,
-                           state: "idle")
+                           state: state,
+                           memberCount: members,
+                           capacity: capacity)
     }
 
     tests.test("U3: host mode can target its own relay; join mode only peer hosts") {
@@ -1026,6 +1031,177 @@ func runDiscoveryElectionTargetTests() {
                                                              localFingerprint: fingerprint,
                                                              candidate: noFingerprint),
                      "a protected candidate without pwh is not trusted")
+    }
+
+    tests.test("task-64: a stale idle residual is excluded; a live idle peer still joins the host election") {
+        let own = makeCandidate("be7abaa8", isSelf: true)
+        let ghost = makeCandidate("6077f779") // host=1, idle, mem=0 residual
+        // Pre-task-64 election behavior (no liveness gate): the byte-min idle
+        // ghost wins, which is exactly the W1 auto-start failure.
+        let legacy = LocalPlayElection.electTarget([own, ghost],
+                                                   mode: .host,
+                                                   localDeviceID: "be7abaa8",
+                                                   roomName: "3ds2apple",
+                                                   passwordRequired: false,
+                                                   passwordFingerprint: nil)
+        tests.expectEqual(legacy?.deviceID ?? "", "6077f779", "legacy election would pick the idle ghost")
+        let stale = LocalPlayAutoTargetPolicy.autoEligibleCandidates(
+            own: own, peers: [ghost], reachability: ["6077f779": false], excludedDeviceIDs: [])
+        tests.expectEqual(stale.count, 1, "only our own candidate survives an unreachable ghost")
+        tests.expectEqual(stale.first?.deviceID ?? "", "be7abaa8")
+        let staleTarget = LocalPlayElection.electTarget(stale,
+                                                        mode: .host,
+                                                        localDeviceID: "be7abaa8",
+                                                        roomName: "3ds2apple",
+                                                        passwordRequired: false,
+                                                        passwordFingerprint: nil)
+        tests.expectEqual(staleTarget?.isSelf ?? false, true, "A in LP + B in library -> A self-hosts")
+
+        // A live idle host relay is reachable, so simultaneous double-Start
+        // still converges on the deterministic byte-min target.
+        let live = LocalPlayAutoTargetPolicy.autoEligibleCandidates(
+            own: own, peers: [ghost], reachability: ["6077f779": true], excludedDeviceIDs: [])
+        tests.expectEqual(live.count, 2, "a live idle host stays eligible")
+        let liveTarget = LocalPlayElection.electTarget(live,
+                                                       mode: .host,
+                                                       localDeviceID: "be7abaa8",
+                                                       roomName: "3ds2apple",
+                                                       passwordRequired: false,
+                                                       passwordFingerprint: nil)
+        tests.expectEqual(liveTarget?.deviceID ?? "", "6077f779")
+        tests.expect(!(liveTarget?.isSelf ?? true), "the live idle host wins the same-name election")
+
+        // Unknown (probe pending) is not eligible yet; the election waits.
+        let pending = LocalPlayAutoTargetPolicy.autoEligibleCandidates(
+            own: own, peers: [ghost], reachability: [:], excludedDeviceIDs: [])
+        tests.expectEqual(pending.count, 1)
+        tests.expect(LocalPlayAutoTargetPolicy.hasPendingPeerProbe(
+            peers: [ghost], localDeviceID: "be7abaa8", roomName: "3ds2apple",
+            passwordRequired: false, passwordFingerprint: nil,
+            reachability: [:], inFlightDeviceIDs: [], excludedDeviceIDs: []),
+                     "no probe result yet -> wait instead of self-electing")
+        tests.expect(!LocalPlayAutoTargetPolicy.hasPendingPeerProbe(
+            peers: [ghost], localDeviceID: "be7abaa8", roomName: "3ds2apple",
+            passwordRequired: false, passwordFingerprint: nil,
+            reachability: ["6077f779": false], inFlightDeviceIDs: [], excludedDeviceIDs: []),
+                     "probe finished unreachable -> no wait")
+        tests.expect(LocalPlayAutoTargetPolicy.hasPendingPeerProbe(
+            peers: [ghost], localDeviceID: "be7abaa8", roomName: "3ds2apple",
+            passwordRequired: false, passwordFingerprint: nil,
+            reachability: ["6077f779": true], inFlightDeviceIDs: ["6077f779"], excludedDeviceIDs: []),
+                     "forced re-probe of a cached-live peer is awaited before the join")
+        tests.expect(!LocalPlayAutoTargetPolicy.hasPendingPeerProbe(
+            peers: [ghost], localDeviceID: "be7abaa8", roomName: "3ds2apple",
+            passwordRequired: false, passwordFingerprint: nil,
+            reachability: ["6077f779": true], inFlightDeviceIDs: [], excludedDeviceIDs: []),
+                     "cached live peer without a running probe does not block")
+    }
+
+    tests.test("task-64: full peers are not auto-joinable, and stale ghosts are hidden from Nearby") {
+        let own = makeCandidate("be7abaa8", isSelf: true)
+        let liveIdle = makeCandidate("6077f779", room: "healthy")
+        let liveActive = makeCandidate("11111111", active: true, room: "healthy", members: 2)
+        let fullActive = makeCandidate("22222222", active: true, room: "full", members: 8, capacity: 8)
+        let ghost = makeCandidate("6077f779", room: "ghost")
+        tests.expect(LocalPlayAutoTargetPolicy.isJoinablePeer(liveIdle, reachability: true),
+                     "live idle host relay is joinable")
+        tests.expect(!LocalPlayAutoTargetPolicy.isJoinablePeer(ghost, reachability: false),
+                     "stale ghost is not joinable")
+        tests.expect(!LocalPlayAutoTargetPolicy.isJoinablePeer(ghost, reachability: nil),
+                     "unknown probe is not joinable yet")
+        tests.expect(!LocalPlayAutoTargetPolicy.isJoinablePeer(fullActive, reachability: true),
+                     "a full room is never an auto-join target")
+        tests.expect(!LocalPlayAutoTargetPolicy.isJoinablePeer(own, reachability: true),
+                     "own candidate is handled as host-intent, not a peer")
+        tests.expect(!LocalPlayAutoTargetPolicy.hasPendingPeerProbe(
+            peers: [fullActive], localDeviceID: "be7abaa8", roomName: "full",
+            passwordRequired: false, passwordFingerprint: nil,
+            reachability: [:], inFlightDeviceIDs: ["22222222"], excludedDeviceIDs: []),
+                     "a full peer never blocks the election while its probe runs")
+        let eligible = LocalPlayAutoTargetPolicy.autoEligibleCandidates(
+            own: own, peers: [liveIdle, fullActive],
+            reachability: ["6077f779": true, "22222222": true], excludedDeviceIDs: [])
+        tests.expect(!eligible.contains { $0.deviceID == "22222222" }, "full peer not in auto election")
+        tests.expect(eligible.contains { $0.deviceID == "6077f779" }, "live idle peer in auto election")
+
+        // Nearby visibility: active healthy + active full rows stay; idle ghost
+        // and probe-proven unreachable active hosts are hidden.
+        let candidates = [ghost, liveActive, fullActive,
+                          makeCandidate("33333333", active: true, room: "unreachable", members: 1)]
+        let groups = LocalPlayNearbyRooms.groups(from: candidates)
+        let visible = LocalPlayAutoTargetPolicy.visibleNearbyRooms(
+            groups,
+            reachability: ["6077f779": true, "11111111": true, "22222222": true, "33333333": false])
+        tests.expect(!visible.contains { $0.hosts.contains { $0.deviceID == "6077f779" } },
+                     "idle 0/8 ghost row is hidden even when its probe succeeds")
+        let fullRow = visible.first { $0.hosts.contains { $0.deviceID == "22222222" } }
+        tests.expectNotNil(fullRow, "active full row stays visible")
+        tests.expect(fullRow?.isFull ?? false, "active full row still renders Full/disabled")
+        tests.expect(!visible.contains { $0.hosts.contains { $0.deviceID == "33333333" } },
+                     "probe-proven unreachable active host is hidden")
+        tests.expect(visible.contains { $0.hosts.contains { $0.deviceID == "11111111" } },
+                     "healthy active host remains")
+    }
+
+    tests.test("task-64: dead-target failure policy falls back to self-host; real room answers do not") {
+        tests.expectEqual(LocalPlayAutoTargetPolicy.probeAttempts, 2, "one retry for Wi-Fi jitter")
+        tests.expect(LocalPlayAutoTargetPolicy.probeTimeout >= 0.6
+                        && LocalPlayAutoTargetPolicy.probeTimeout <= 1.0,
+                     "probe timeout stays in the 0.6-1.0 s range")
+        tests.expectEqual(LocalPlayAutoTargetPolicy.maxJoinFallbacks, 3)
+        for kind in [LocalPlayErrorKind.unreachable, .timeout, .roomLost, .badAddress] {
+            tests.expect(LocalPlayAutoTargetPolicy.shouldExcludeOnFailure(kind),
+                         "\(kind) excludes the dead target")
+            tests.expect(LocalPlayAutoTargetPolicy.shouldFallbackToSelfHost(isHostIntent: true, failureKind: kind),
+                         "host-intent falls back to self-host on \(kind)")
+            tests.expect(!LocalPlayAutoTargetPolicy.shouldFallbackToSelfHost(isHostIntent: false, failureKind: kind),
+                         "guest re-elects instead of self-hosting on \(kind)")
+        }
+        for kind in [LocalPlayErrorKind.refusedFull, .refusedPassword, .refusedNickname,
+                     .permissionDenied, .portInUse, .internalError, LocalPlayErrorKind.none] {
+            tests.expect(!LocalPlayAutoTargetPolicy.shouldExcludeOnFailure(kind),
+                         "\(kind) keeps its existing error/retry UI")
+            tests.expect(!LocalPlayAutoTargetPolicy.shouldFallbackToSelfHost(isHostIntent: true, failureKind: kind),
+                         "host-intent does not silently self-host on \(kind)")
+        }
+        tests.expect(LocalPlayAutoTargetPolicy.isUnreachableErrorText(
+            "could not reach 192.168.3.14:9527, Connection refused (os error 61)"),
+                     "runtime connection-refused text is classified as dead target")
+        tests.expect(LocalPlayAutoTargetPolicy.isUnreachableErrorText("the room is full") == false,
+                     "refusedFull text is not a dead target")
+        tests.expect(LocalPlayAutoTargetPolicy.isUnreachableErrorText("RoomLost: relay closed"))
+        tests.expect(!LocalPlayAutoTargetPolicy.shouldExcludeOnFailure(nil),
+                     "unknown failure kind keeps the normal error card")
+    }
+
+    tests.test("task-64: election exclusion drops a failed target and keeps guest fallback options") {
+        let own = makeCandidate("be7abaa8", isSelf: true)
+        let ghost = makeCandidate("6077f779")
+        let other = makeCandidate("11111111", active: true, members: 1)
+        let hostTarget = LocalPlayElection.electTarget([own, ghost],
+                                                       mode: .host,
+                                                       localDeviceID: "be7abaa8",
+                                                       roomName: "3ds2apple",
+                                                       passwordRequired: false,
+                                                       passwordFingerprint: nil,
+                                                       excludingDeviceIDs: ["6077f779"])
+        tests.expectEqual(hostTarget?.deviceID ?? "", "be7abaa8", "host fallback elects self")
+        let guestTarget = LocalPlayElection.electTarget([ghost, other],
+                                                        mode: .join,
+                                                        localDeviceID: "be7abaa8",
+                                                        roomName: "3ds2apple",
+                                                        passwordRequired: false,
+                                                        passwordFingerprint: nil,
+                                                        excludingDeviceIDs: ["6077f779"])
+        tests.expectEqual(guestTarget?.deviceID ?? "", "11111111", "guest re-elects the remaining live host")
+        tests.expectNil(LocalPlayElection.electTarget([ghost],
+                                                      mode: .join,
+                                                      localDeviceID: "be7abaa8",
+                                                      roomName: "3ds2apple",
+                                                      passwordRequired: false,
+                                                      passwordFingerprint: nil,
+                                                      excludingDeviceIDs: ["6077f779"]),
+                        "guest with only a dead target has no candidate -> wait/Retry")
     }
 
     tests.test("U3: settle requires the window plus two identical results") {

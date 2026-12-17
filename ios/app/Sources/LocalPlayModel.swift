@@ -571,6 +571,128 @@ enum LocalPlayHostElectionPolicy {
     }
 }
 
+/// Auto-start liveness policy (task-64 W1-fix2). A Bonjour host candidate can
+/// be a live host still electing/starting (idle, mem=0), a full room, or a
+/// stale/idle residual record left by a killed host (e.g. W1b's
+/// `3ds2apple-ldn-6077f779`). TXT state alone cannot tell the first from the
+/// third, so auto-join peers are gated by a TCP reachability probe to their
+/// advertised relay address:port:
+/// - self candidate is always eligible;
+/// - a peer host candidate is eligible only when reachable and not full;
+/// - pending probes make the election wait instead of self-electing early, and
+///   an unreachable peer is excluded (never elected/joined);
+/// - a join failure against the elected peer excludes it, then host-intent
+///   falls back to its own relay (1/8) or guest re-elects among live peers.
+/// Live idle peers stay eligible so simultaneous double-Start still converges
+/// through the deterministic election.
+enum LocalPlayAutoTargetPolicy {
+    /// Per-attempt TCP connect timeout; one retry covers a Wi-Fi hiccup.
+    static let probeTimeout: TimeInterval = 0.7
+    static let probeRetryDelay: TimeInterval = 0.2
+    static let probeAttempts = 2
+    /// Re-probe a live peer after this interval (e.g. it started hosting later).
+    static let probeCacheLifetime: TimeInterval = 8.0
+    /// Bound join-failure fallbacks so a broken path cannot loop forever.
+    static let maxJoinFallbacks = 3
+    /// Failure kinds proving the elected peer cannot be joined: exclude it and
+    /// fall back/re-elect. refusedFull/refusedPassword/refusedNickname are real
+    /// room answers and keep their existing UI (error card / nickname retry).
+    static let deadTargetFailureKinds: Set<LocalPlayErrorKind> = [
+        .unreachable, .timeout, .roomLost, .badAddress,
+    ]
+
+    static func isFull(_ candidate: LocalPlayCandidate) -> Bool {
+        candidate.capacity > 0 && candidate.memberCount >= candidate.capacity
+    }
+
+    /// Whether a peer candidate may be auto-joined: a non-self host candidate,
+    /// live-probed reachable, and not full. Unknown (nil) is not eligible yet.
+    static func isJoinablePeer(_ candidate: LocalPlayCandidate,
+                               reachability: Bool?) -> Bool {
+        guard !candidate.isSelf, candidate.isHostCandidate, !isFull(candidate) else { return false }
+        return reachability == true
+    }
+
+    /// Candidates for the automatic election: own candidate (always, host
+    /// intent) plus live, reachable, non-full, non-excluded peer hosts.
+    static func autoEligibleCandidates(own: LocalPlayCandidate?,
+                                       peers: [LocalPlayCandidate],
+                                       reachability: [String: Bool],
+                                       excludedDeviceIDs: Set<String>) -> [LocalPlayCandidate] {
+        var result: [LocalPlayCandidate] = []
+        if let own { result.append(own) }
+        for peer in peers {
+            guard !excludedDeviceIDs.contains(peer.deviceID) else { continue }
+            guard isJoinablePeer(peer, reachability: reachability[peer.deviceID]) else { continue }
+            result.append(peer)
+        }
+        return result
+    }
+
+    /// Whether an in-room peer host candidate has no probe result yet or a
+    /// probe is currently running. The election waits for it instead of
+    /// self-electing before a simultaneous live host has been checked, and an
+    /// explicit Start's forced re-probe can invalidate a cached true before a
+    /// dead ghost is selected. A full peer never blocks the election.
+    static func hasPendingPeerProbe(peers: [LocalPlayCandidate],
+                                    localDeviceID: String,
+                                    roomName: String,
+                                    passwordRequired: Bool,
+                                    passwordFingerprint: String?,
+                                    reachability: [String: Bool],
+                                    inFlightDeviceIDs: Set<String>,
+                                    excludedDeviceIDs: Set<String>) -> Bool {
+        peers.contains { candidate in
+            guard candidate.isHostCandidate, !candidate.isSelf,
+                  candidate.deviceID != localDeviceID,
+                  candidate.roomName == roomName,
+                  !excludedDeviceIDs.contains(candidate.deviceID),
+                  !isFull(candidate),
+                  LocalPlayElection.passwordGroupMatches(localPasswordRequired: passwordRequired,
+                                                         localFingerprint: passwordFingerprint,
+                                                         candidate: candidate) else { return false }
+            return reachability[candidate.deviceID] == nil
+                || inFlightDeviceIDs.contains(candidate.deviceID)
+        }
+    }
+
+    static func shouldExcludeOnFailure(_ kind: LocalPlayErrorKind?) -> Bool {
+        guard let kind else { return false }
+        return deadTargetFailureKinds.contains(kind)
+    }
+
+    static func shouldFallbackToSelfHost(isHostIntent: Bool,
+                                         failureKind: LocalPlayErrorKind?) -> Bool {
+        isHostIntent && shouldExcludeOnFailure(failureKind)
+    }
+
+    /// Synchronous join errors are plain text from the runtime; classify the
+    /// same dead-target cases so a failed auto join can fall back as well.
+    static func isUnreachableErrorText(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let markers = ["connection refused", "could not reach", "roomlost",
+                       "timed out", "timeout", "network is unreachable", "no route to host"]
+        return markers.contains { lower.contains($0) }
+    }
+
+    /// Nearby rows shown to the user: only rooms with an active host (room has
+    /// members / is open) that has not been probe-proven unreachable. Idle
+    /// ghost rows (0/8) are hidden; active full rows stay visible (Full +
+    /// disabled) so capacity/refusedFull behavior is unchanged.
+    static func visibleNearbyRooms(_ rooms: [LocalPlayNearbyRoom],
+                                   reachability: [String: Bool]) -> [LocalPlayNearbyRoom] {
+        rooms.filter { room in
+            room.isActive && room.hosts.contains { host in
+                host.isActive && reachability[host.deviceID] != false
+            }
+        }
+    }
+
+    static func probeSignature(addresses: [String], port: UInt16) -> String {
+        addresses.sorted().joined(separator: ",") + "|" + String(port)
+    }
+}
+
 /// Which device runs the elected relay once the automatic room is up.
 ///
 /// A host-intent device that wins the election joins its own loopback relay;

@@ -238,9 +238,11 @@ enum LocalPlayElection {
                                    localDeviceID: String,
                                    roomName: String,
                                    passwordRequired: Bool,
-                                   passwordFingerprint: String?) -> [LocalPlayCandidate] {
+                                   passwordFingerprint: String?,
+                                   excludingDeviceIDs: Set<String> = []) -> [LocalPlayCandidate] {
         var eligible: [LocalPlayCandidate] = []
         for candidate in candidates {
+            if excludingDeviceIDs.contains(candidate.deviceID) { continue }
             guard candidate.port > 0, candidate.roomName == roomName else { continue }
             guard isCandidateName(candidate.name, deviceID: candidate.deviceID) else { continue }
             if candidate.isSelf {
@@ -266,13 +268,15 @@ enum LocalPlayElection {
                             localDeviceID: String,
                             roomName: String,
                             passwordRequired: Bool,
-                            passwordFingerprint: String?) -> LocalPlayCandidate? {
+                            passwordFingerprint: String?,
+                            excludingDeviceIDs: Set<String> = []) -> LocalPlayCandidate? {
         let eligible = eligibleCandidates(candidates,
                                           mode: mode,
                                           localDeviceID: localDeviceID,
                                           roomName: roomName,
                                           passwordRequired: passwordRequired,
-                                          passwordFingerprint: passwordFingerprint)
+                                          passwordFingerprint: passwordFingerprint,
+                                          excludingDeviceIDs: excludingDeviceIDs)
         guard !eligible.isEmpty else { return nil }
         let active = eligible.filter { $0.isActive }
         let pool = active.isEmpty ? eligible : active
