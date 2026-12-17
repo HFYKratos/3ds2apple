@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。0.6.0 及更早见 GitHub Releases 与 git tag。下一版本方向待用户定；以下为 0.6.1 后技术债/候选（非承诺）。
+> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线；发布后维护 main `d459a40`：README×4 精简、网站/截图/media-kit 刷新、PR #17 合入、分支保护启用）。0.6.0 及更早见 GitHub Releases 与 git tag。下一版本方向待用户定；以下为 0.6.1 后技术债/候选（非承诺）。
 
 ## 0.6.1 已发布（2026-12-17 归档）
 
@@ -13,6 +13,12 @@
 - [x] 真机门：A-only G1 62.522s + 5min 长稳 300.869s；短 B S1 directed Logoff + S2 disconnect/重连；W1a/W1b 与 W2 S1–S4（容量 14/14、auto-start 9/9）PASS
 - [x] 发布后清理：旧 12-13 RC（未上传，备份已删，SHA 记录保留）、旧版本证据/发布物/中间构建、旧设计稿、旧本地分支、`/mnt/data/tmp` 清空；main 仅 main 分支；无 worktree；VM shutdown
 
+## 发布后维护（2026-12-17 完成）
+- [x] PR：Dependabot #15/#18–#22 合并；SkiaSharp 4 major #13/#14 关闭暂缓；**PR #17 free-run 60 Hz pacer 审查+合入**（`722d8a5` + follow-up `f869ca1`，FreeRunPacerTests 14/14，PR 树 xcodebuild ok）；**PR #16 iPhone Duo layout 审查后 Request changes**（待产品决定是否支持 Duo/iOS 27.1+ 与升级 Xcode 工具链；建议拆引擎+测试/源/UI+门控/非 Duo 回归）
+- [x] main 分支保护：required checks Host self-checks + Rust crates；禁 force push/删除；enforce_admins=false；合并后自动删分支
+- [x] README×4 大幅精简（96–141KB→11.1–14.1KB）；网站 EN/ZH 更新（13 sections/33 cards/32 FAQ/8 limits/19 新图、#localplay/#under-the-hood）；press/CREDITS/fact sheet/FAQ/media-kit 重建（2,760,916 B `20ec3a09…`）；旧 0.2.1/0.3.1 图退役；截图安全筛选（商业名/设备名/证书排除）
+- [x] QA 持久工具恢复（`tools/qa-mhxx/` 9 脚本 + README）；PR17 VM 测试/xcodebuild；QA 截图（iPhone X 浅色 17/深色 19）与 launcher 安全 10 张；证据 `screenshots-0.6.1/`、`docs-0.6.1-prep/readme-site-0.6.1/`
+
 ## 0.6.1 后技术债 / 候选（非阻塞）
 
 - [ ] **L4-B（Azahar TODO 边界，可选）**：EjectSpectators stub、guest Deauth 处理、host Deauth 不广播 NodeMap、Destroy 3×Deauth、满房 Auth 拒绝包、passphrase/真实 CCMP 等（L4-A 已 documented deviation）
@@ -20,6 +26,10 @@
 - [ ] **代码清理**：8 项未用项 + `uds.rs:2813` 过时注释（`beacon.rs` MacAddress/NINTENDO_TAG_NETWORK_INFO；`transport.rs` BROADCAST_MAC；`uds.rs` FIRST_TAG_DATA/NodeMap::{clear,remove,count}/UdsState::connected/node_bytes/beacon）
 - [x] **QA 持久工具恢复（2026-12-17）**：`w1_trace/w1_capacity/w2_autostart/qa_lp_ui/w2_deauth/w2_reconnect/w2_analyze/l4_sampler/l4_summarize` 已落盘 `tools/qa-mhxx/` + README 判据映射（离线+旧证据验证；下次真机窗口先 `--selftest`/对照 checklist）
 - [ ] **Windows VM native selftest 自动化**：ONSTART 不自动触发 → 需手动/QEMU monitor 登录（环境改进，非产品）
-- [ ] SkiaSharp 4 评估（等 Avalonia 支持后）
+- [ ] SkiaSharp 4 评估（等 Avalonia 支持后；dependabot major 已暂缓；可加 ignore major）
+- [ ] Windows 0.6.1 启动器安全截图（Windows VM `--ui-smoke` + 安全 fixture，~15–20min；网站当前注明 Windows 0.6.1 截图待补）
+- [ ] macOS `SnapshotRenderer` 安全 fixture（非空 `--mock` 画廊含商业标题，需合成 Example Game 后才能刷新 repo 内置 `launcher/macos/screenshots/`）
+- [ ] 可选：QA 浅色 about/other 截图补入网站/press（当前未公开）；iOS Simulator 无 runtime（合成预览不可行，需真机或升级 VM）
+- [ ] PR #16 iPhone Duo layout：产品决定（是否支持 Duo/iOS 27.1+、是否升级 Xcode 27.1+ 发布 VM/CI）；若接受需 rebase/拆分/门控/非 Duo 回归/真机矩阵
 - [ ] WDA profile 2026-12-23 到期前如需真机再重签（`tools/wda/README.md`、`verification-0.6.1/resign-20261217/`）
 - [ ] 0.7 / 新版本功能：由用户决定（P2P/AWDL/Multipeer 等早期研究已归档，不再作为 0.6.1 承诺）
