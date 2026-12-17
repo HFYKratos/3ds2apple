@@ -32,7 +32,7 @@ MOLTENVK_DIR="$HOME/vm-build-assets/MoltenVK.framework"
 usage() {
   cat <<'EOF'
 Usage (on macOS VM, invoked by azahar-round.sh):
-  bash ~/task<round>/vm-round-stage.sh --round 0015 --base COMMIT --total 15 \
+  bash ~/task<round>/vm-round-stage.sh --round 0015 --base COMMIT --version 0.6.1 --total 15 \
     --patch-sha SHA --patch-after-prefix c246296 --label mhxx --task-dir DIR \
     --out-dir DIR --ipa-name NAME --catalog-file PATH --payload-titles T1[,T2...]
 EOF
@@ -42,6 +42,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --round) ROUND="$2"; shift 2 ;;
     --base) BASE="$2"; shift 2 ;;
+    --version) VERSION="$2"; shift 2 ;;
     --total) TOTAL="$2"; shift 2 ;;
     --patch-sha) PATCH_SHA="$2"; shift 2 ;;
     --patch-after-prefix) PATCH_AFTER_PREFIX="$2"; shift 2 ;;
@@ -56,6 +57,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+[[ -n "${VERSION:-}" ]] || VERSION="0.6.1"
 fail() { echo "VM_STAGE_FAIL: $*" >&2; exit 1; }
 kv() { echo "KV $1=$2"; }
 STEP="init"
@@ -184,16 +186,16 @@ cp -R "$R_DIR/licenses" "$APP/licenses"
 if /usr/libexec/PlistBuddy -c "Print :NSBonjourServices:1" "$APP/Info.plist" >/dev/null 2>&1; then
   /usr/libexec/PlistBuddy -c "Delete :NSBonjourServices:1" "$APP/Info.plist"
 fi
-python3 - "$APP/Info.plist" "$CATALOG_FILE" "$PAYLOAD_TITLES" <<'PY'
+python3 - "$APP/Info.plist" "$CATALOG_FILE" "$PAYLOAD_TITLES" "$VERSION" <<'PY'
 import plistlib, json, sys
 info = plistlib.load(open(sys.argv[1], 'rb'))
 cat = json.load(open(sys.argv[2], encoding='utf-8'))
 want = sys.argv[3].split(',')
 errs = []
 if info.get('CFBundleIdentifier') != 'com.kratos.3ds2apple': errs.append('bundle id')
-if info.get('CFBundleShortVersionString') != '0.6.1': errs.append('version')
+if info.get('CFBundleShortVersionString') != sys.argv[4]: errs.append('version')
 if info.get('CFBundleVersion') != '1': errs.append('build')
-if info.get('ThreeDS2ApplePackageVersion') != '0.6.1': errs.append('package version')
+if info.get('ThreeDS2ApplePackageVersion') != sys.argv[4]: errs.append('package version')
 if info.get('NSBonjourServices') != ['_3ds2apple-ldn._tcp']: errs.append('NSBonjourServices=%r' % (info.get('NSBonjourServices'),))
 got = [g.get('titleID') for g in cat.get('games', [])]
 if got != want: errs.append('catalog titles %r != %r' % (got, want))
@@ -224,7 +226,7 @@ IPA_PATH="$OUT_DIR/$IPA_NAME.ipa"
 [[ -f "$IPA_PATH" ]] || fail "unsigned IPA missing: $IPA_PATH"
 UNSIGNED_BYTES=$(stat -f%z "$IPA_PATH")
 UNSIGNED_SHA=$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')
-python3 - "$OUT_DIR/manifest.json" "$IPA_NAME.ipa" "$UNSIGNED_SHA" "$UNSIGNED_BYTES" <<'PY'
+python3 - "$OUT_DIR/manifest.json" "$IPA_NAME.ipa" "$UNSIGNED_SHA" "$UNSIGNED_BYTES" "$VERSION" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding='utf-8'))
 want_sha, want_bytes = sys.argv[3], int(sys.argv[4])
@@ -232,7 +234,7 @@ errs = []
 if m.get('fileName') != sys.argv[2]: errs.append('fileName')
 if m.get('sha256') != want_sha: errs.append('sha256')
 if m.get('bytes') != want_bytes: errs.append('bytes')
-if m.get('version') != '0.6.1' or m.get('build') != 1 or m.get('bundleId') != 'com.kratos.3ds2apple': errs.append('identity')
+if m.get('version') != sys.argv[5] or m.get('build') != 1 or m.get('bundleId') != 'com.kratos.3ds2apple': errs.append('identity')
 if errs:
     sys.stderr.write('manifest check failed: ' + ', '.join(errs) + chr(10))
     sys.exit(1)

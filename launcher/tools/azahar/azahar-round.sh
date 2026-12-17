@@ -140,13 +140,15 @@ fi
 ROUND=""; MODE="mhxx"; MODE_SET=0; BASE=""; EXPECT_FILE=""; EVID_DIR=""; EVIDENCE_ROOT_OPT=""; TASK_DIR=""
 PATCH_OPT=""; PATCH_SHA_OPT=""; T1_OPT=""; TOTAL_OPT=""; TITLES_OPT=""; QA_FOCUS_FILE=""
 NEW_MARKERS=""; GONE_MARKERS=""; RETAINED_MARKERS=""; RETAIN_FROM=""; LITERALS=()
-KEEP_VM=0; FORCE=0; SKIP_SIGN=0; T1_REF_DIR=""; NO_T1_REF=0
+KEEP_VM=0; FORCE=0; SKIP_SIGN=0; T1_REF_DIR=""; NO_T1_REF=0; VERSION=""; REF_ROOT_OPT=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --round) ROUND="$2"; shift 2 ;;
     --mode) MODE="$2"; MODE_SET=1; shift 2 ;;
     --base-commit) BASE="$2"; shift 2 ;;
+    --version) VERSION="$2"; shift 2 ;;
+    --ref-root) REF_ROOT_OPT="$2"; shift 2 ;;
     --expect|--expect-file) EXPECT_FILE="$2"; shift 2 ;;
     --patch) PATCH_OPT="$2"; shift 2 ;;
     --patch-sha) PATCH_SHA_OPT="$2"; shift 2 ;;
@@ -310,10 +312,10 @@ parse_patch_after_prefix() {
 if [[ -n "$EXPECT_FILE" ]]; then
   [[ -f "$EXPECT_FILE" ]] || die "expect file not found: $EXPECT_FILE"
   EXPECT_FILE="$(cd "$(dirname "$EXPECT_FILE")" && pwd)/$(basename "$EXPECT_FILE")"
-  read -r EX_ROUND EX_MODE EX_BASE EX_TITLES <<< "$(python3 - "$EXPECT_FILE" <<'PY'
+  read -r EX_ROUND EX_MODE EX_BASE EX_TITLES EX_VERSION <<< "$(python3 - "$EXPECT_FILE" <<'PY'
 import json, sys
 e = json.load(open(sys.argv[1], encoding='utf-8'))
-print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []))
+print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []), e.get('version','0.6.1'))
 PY
 )"
   [[ -n "$EX_ROUND" ]] || die "expect file has no round: $EXPECT_FILE"
@@ -323,6 +325,8 @@ PY
   MODE="$EX_MODE"
   [[ -z "$BASE" || "$BASE" == "$EX_BASE" ]] || die "--base-commit $BASE conflicts with expect.base_commit $EX_BASE"
   BASE="$EX_BASE"
+  if [[ -n "$VERSION" && "$VERSION" != "$EX_VERSION" ]]; then die "--version $VERSION conflicts with expect.version $EX_VERSION"; fi
+  VERSION="$EX_VERSION"
   if [[ -n "$EX_TITLES" ]]; then
     [[ -z "$TITLES_OPT" ]] && TITLES_OPT="$EX_TITLES"
     [[ "$TITLES_OPT" == "$EX_TITLES" ]] || die "--titles $TITLES_OPT conflicts with expect.titles $EX_TITLES"
@@ -334,6 +338,12 @@ else
 fi
 ROUND_NUM="${ROUND%%-*}"
 [[ "$ROUND_NUM" =~ ^[0-9]{4}$ ]] || die "--round must start with a 4-digit patch group (e.g. 0015 or 0018-ui)"
+if [[ -z "$VERSION" ]]; then VERSION="${AZAHAR_VERSION:-0.6.1}"; fi
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9]+)?$ ]] || die "invalid version: $VERSION (use --version 0.6.2 or expect.version)"
+# 0.6.2+ builds write evidence under verification-<version>; reference IPAs stay in 0.6.1.
+if [[ -z "$EVIDENCE_ROOT_OPT" && "$VERSION" != "0.6.1" ]]; then EVIDENCE_ROOT="/mnt/data/3ds2apple/verification-$VERSION/local-play/real-game/uds-trace"; fi
+REF_ROOT="$REF_ROOT_OPT"
+if [[ -z "$REF_ROOT" && "$VERSION" != "0.6.1" && -d "/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace" ]]; then REF_ROOT="/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace"; fi
 [[ "$ROUND" =~ ^[0-9]{4}(-[a-z0-9]+)*$ ]] || die "--round format: NNNN or NNNN-<variant> (e.g. 0018-ui)"
 
 if [[ -z "$BASE" ]]; then BASE="$(git_repo rev-parse HEAD)"; fi
@@ -342,7 +352,7 @@ if [[ -n "$TITLES_OPT" ]]; then TITLES="$TITLES_OPT"; elif [[ "$MODE" == "mhxx" 
 TITLE_COUNT=$(awk -F, '{print NF}' <<< "$TITLES")
 LABEL="$MODE"
 DIR_PREFIX="build-$MODE-azahar"
-IPA_BASE="3ds2apple-qa-0.6.1-azahar-$ROUND-$LABEL"
+IPA_BASE="3ds2apple-qa-$VERSION-azahar-$ROUND-$LABEL"
 UNSIGNED_NAME="$IPA_BASE.ipa"; SIGNED_NAME="$IPA_BASE-signed.ipa"
 [[ -z "$TASK_DIR" ]] && TASK_DIR="$TMP_ROOT/task$ROUND"
 [[ -z "$EVID_DIR" ]] && EVID_DIR="$EVIDENCE_ROOT/$DIR_PREFIX-$ROUND"
@@ -389,12 +399,31 @@ fi
 if [[ -z "$T1_FOUND" ]]; then
   T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[^0-9a-f]{0,24}[0-9a-f]{40}" | tail -1 | grep -oE '[0-9a-f]{40}' | tail -1 || true)
 fi
+# All T1_<row> hashes mentioned in GROUPS (historical + final); used to resolve
+# prose where both old and new T1 values appear with "T1_<row> = ..." forms.
+T1_ALL=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW[^0-9a-f]{0,24}[0-9a-f]{40}" | grep -oE '[0-9a-f]{40}' | sort -u | tr '\n' ' ')
 AFTER_PREFIX=$(parse_patch_after_prefix "$PATCH_TEXT" || true)
 
 if [[ -n "$PATCH_SHA_OPT" && "$PATCH_SHA_OPT" != "$PATCH_SHA_FOUND" ]]; then die "--patch-sha $PATCH_SHA_OPT != computed $PATCH_SHA_FOUND"; fi
 if [[ -n "$TOTAL_OPT" && "$TOTAL_OPT" != "$TOTAL_FOUND" ]]; then die "--total $TOTAL_OPT != patch count at base $TOTAL_FOUND"; fi
 if [[ -n "$T1_OPT" && -n "$T1_FOUND" && "$T1_OPT" != "$T1_FOUND" ]]; then die "--t1 $T1_OPT != GROUPS T1_$ROW $T1_FOUND"; fi
 if [[ -n "$T1_OPT" ]]; then T1="$T1_OPT"; else T1="$T1_FOUND"; fi
+# Ambiguous GROUPS prose (historical + final T1 on different lines, e.g. the
+# 0.6.2-beta1 transition): if the expect's patch.t1 is one of the T1_<row>
+# hashes listed in GROUPS, use the expect value; the T1 reference-tree check
+# below still materializes and verifies it against the strict-applied tree.
+if [[ -n "$EXPECT_FILE" ]]; then
+  EX_T1=$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1], encoding="utf-8"))["patch"] or {}).get("t1",""))' "$EXPECT_FILE" 2>/dev/null || true)
+  if [[ -n "$EX_T1" ]]; then
+    [[ -n "$T1_OPT" && "$T1_OPT" != "$EX_T1" ]] && die "--t1 $T1_OPT != expect patch.t1 $EX_T1"
+    if [[ " $T1_ALL " == *" $EX_T1 "* ]]; then
+      if [[ -n "$T1" && "$T1" != "$EX_T1" ]]; then warn "GROUPS T1_$ROW is ambiguous (parsed ${T1:0:12}...); expect patch.t1=${EX_T1:0:12}... matches a listed T1_$ROW value; using expect value (T1 ref tree still checked)"; fi
+      T1="$EX_T1"
+    else
+      die "expect patch.t1 $EX_T1 not among T1_$ROW values in GROUPS at base $BASE ($T1_ALL)"
+    fi
+  fi
+fi
 [[ -n "$T1" ]] || warn "T1_$ROW not found in GROUPS.md at base and --t1 not given"
 PATCH_SHA="$PATCH_SHA_FOUND"; TOTAL="$TOTAL_FOUND"
 
@@ -622,7 +651,7 @@ cp "$VERIFY_PY" "$EVID/verify_uds_ipa.py"
 CURRENT_STAGE="vm-build"
 say "running VM stage (clean reset -> strict lib -> diag app -> package)..."
 set +e
-ssh_vm "bash ~/task$ROUND/vm-round-stage.sh --round $ROUND --base $BASE --total $TOTAL --patch-sha $PATCH_SHA --patch-after-prefix "${AFTER_PREFIX:-none}" --label $LABEL --task-dir ~/task$ROUND --out-dir ~/task$ROUND/out --ipa-name $IPA_BASE --catalog-file ~/task$ROUND/GameCatalog.json --payload-titles $TITLES" 2>&1 | tee "$TASK_DIR/vm-stage.log"
+ssh_vm "bash ~/task$ROUND/vm-round-stage.sh --round $ROUND --base $BASE --version $VERSION --total $TOTAL --patch-sha $PATCH_SHA --patch-after-prefix "${AFTER_PREFIX:-none}" --label $LABEL --task-dir ~/task$ROUND --out-dir ~/task$ROUND/out --ipa-name $IPA_BASE --catalog-file ~/task$ROUND/GameCatalog.json --payload-titles $TITLES" 2>&1 | tee "$TASK_DIR/vm-stage.log"
 VM_STAGE_RC=${PIPESTATUS[0]}
 set -e
 if [[ "$VM_STAGE_RC" -ne 0 ]]; then die "VM stage failed (exit $VM_STAGE_RC); see $TASK_DIR/vm-stage.log"; fi
@@ -647,7 +676,7 @@ git_repo archive "$BASE" LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md l
 CURRENT_STAGE="precheck"
 say "pre-sign verification (unsigned IPA: assets/catalog/strings/Info/GPL)..."
 set +e
-python3 "$VERIFY_PY" --round "$ROUND" --expect "$EVID/expect.json" --evidence-dir "$EVID" --phase pre-sign > "$TASK_DIR/precheck.log" 2>&1
+python3 "$VERIFY_PY" --round "$ROUND" --version "$VERSION" --expect "$EVID/expect.json" --evidence-dir "$EVID" --ref-root "$REF_ROOT" --phase pre-sign > "$TASK_DIR/precheck.log" 2>&1
 PRECHECK_RC=$?
 set -e
 if [[ "$PRECHECK_RC" -ne 0 ]]; then
@@ -686,7 +715,7 @@ else
   CURRENT_STAGE="verify"
   say "full verification (unsigned source assets + nested signing + GPL + strings + profile)..."
   set +e
-  python3 "$VERIFY_PY" --round "$ROUND" --expect "$EVID/expect.json" --evidence-dir "$EVID" > "$TASK_DIR/verify.log" 2>&1
+  python3 "$VERIFY_PY" --round "$ROUND" --version "$VERSION" --expect "$EVID/expect.json" --evidence-dir "$EVID" --ref-root "$REF_ROOT" > "$TASK_DIR/verify.log" 2>&1
   VERIFY_RC=$?
   set -e
   if [[ "$VERIFY_RC" -ne 0 ]]; then
@@ -716,6 +745,8 @@ CURRENT_STAGE="done"
   echo "ROUND=$ROUND"
   echo "MODE=$MODE"
   echo "BASE=$BASE"
+  echo "VERSION=$VERSION"
+  echo "REF_ROOT=$REF_ROOT"
   echo "PATCH=$PATCH_REL"
   echo "PATCH_SHA256=$PATCH_SHA"
   echo "TOTAL_GROUPS=$TOTAL"

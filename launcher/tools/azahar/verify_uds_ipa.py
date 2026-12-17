@@ -287,6 +287,7 @@ def main(argv=None):
     ap.add_argument("--round")
     ap.add_argument("--expect", help="expect JSON (default: rounds/<round>.json)")
     ap.add_argument("--mode", choices=["mhxx", "5game"], help="override expect mode")
+    ap.add_argument("--version", help="expected app/package version (default: expect.version or 0.6.1)")
     ap.add_argument("--evidence-dir", help="evidence directory (default: <root>/<mode-dir>-azahar-<round>)")
     ap.add_argument("--evidence-root", default=str(DEFAULT_EVIDENCE_ROOT))
     ap.add_argument("--repo-root", default=str(DEFAULT_REPO))
@@ -306,6 +307,7 @@ def main(argv=None):
     if exp.get("round") and str(exp["round"]) != round_id:
         raise SystemExit("error: --round %s does not match expect.round %s" % (round_id, exp["round"]))
     mode = args.mode or exp.get("mode", "mhxx")
+    version = args.version or str(exp.get("version", "0.6.1"))
     dir_prefix, label = mode_labels(mode)
     base_commit = exp.get("base_commit", "")
     titles = exp.get("titles") or ([MHXX_TITLE] if mode == "mhxx" else ALL_TITLES)
@@ -320,8 +322,8 @@ def main(argv=None):
 
     evroot = pathlib.Path(args.evidence_root)
     evidence_dir = pathlib.Path(args.evidence_dir) if args.evidence_dir else evroot / ("%s-%s" % (dir_prefix, round_id))
-    unsigned_ipa = evidence_dir / ("3ds2apple-qa-0.6.1-azahar-%s-%s.ipa" % (round_id, label))
-    signed_ipa = evidence_dir / ("3ds2apple-qa-0.6.1-azahar-%s-%s-signed.ipa" % (round_id, label))
+    unsigned_ipa = evidence_dir / ("3ds2apple-qa-%s-azahar-%s-%s.ipa" % (version, round_id, label))
+    signed_ipa = evidence_dir / ("3ds2apple-qa-%s-azahar-%s-%s-signed.ipa" % (version, round_id, label))
     refs_for_check = _prepare_refs(args, exp, evidence_dir, full)
     if full and not refs_for_check and exp.get("require_ref", True) and not args.allow_no_ref:
         raise SystemExit("error: no reference signed IPA found for cross-round checks (pass --ref-ipa or --allow-no-ref)")
@@ -338,7 +340,7 @@ def main(argv=None):
             fails.append(text + ((" [" + detail + "]") if detail else ""))
         return ok
 
-    emit("round %s mode %s phase %s" % (round_id, mode, args.phase))
+    emit("round %s mode %s version %s phase %s" % (round_id, mode, version, args.phase))
     emit("expect %s" % exp["_expect_path"])
     if base_commit:
         emit("base_commit %s" % base_commit)
@@ -365,7 +367,7 @@ def main(argv=None):
         check(mf.get("fileName") == unsigned_ipa.name, "manifest fileName", str(mf.get("fileName")))
         check(mf.get("sha256") == sha(ub_full), "manifest sha256 matches unsigned IPA", str(mf.get("sha256")))
         check(mf.get("bytes") == len(ub_full), "manifest bytes matches unsigned IPA", str(mf.get("bytes")))
-        check(mf.get("version") == "0.6.1" and mf.get("build") == 1 and mf.get("bundleId") == "com.kratos.3ds2apple", "manifest identity", repr(mf))
+        check(mf.get("version") == version and mf.get("build") == 1 and mf.get("bundleId") == "com.kratos.3ds2apple", "manifest identity", repr(mf))
         emit("manifest ok (%s)" % manifest_path.name)
     else:
         emit("manifest absent (skipped)")
@@ -380,9 +382,9 @@ def main(argv=None):
         "NSBonjourServices": info.get("NSBonjourServices"),
     }))
     info_ok = (info.get("CFBundleIdentifier") == "com.kratos.3ds2apple"
-               and info.get("CFBundleShortVersionString") == "0.6.1"
+               and info.get("CFBundleShortVersionString") == version
                and info.get("CFBundleVersion") == "1"
-               and info.get("ThreeDS2ApplePackageVersion") == "0.6.1"
+               and info.get("ThreeDS2ApplePackageVersion") == version
                and info.get("NSBonjourServices") == ["_3ds2apple-ldn._tcp"]
                and "embedded.mobileprovision" not in un)
     check(info_ok, "Info.plist identity / NSBonjourServices (LDN only) / unsigned profile absent")

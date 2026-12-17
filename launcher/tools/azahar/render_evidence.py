@@ -44,12 +44,13 @@ def main():
             if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].strip()):
                 hashes[parts[1].strip()] = parts[0].strip()
     round_id = exp["round"]
+    ver = str(exp.get("version", "0.6.1"))
     round_num = round_id.split("-", 1)[0]  # variant labels like 0018-ui use group 18
     mode = exp["mode"]
     label = "mhxx" if mode == "mhxx" else "5game"
     mlines = [
-        "name=3ds2apple-qa-0.6.1-azahar-%s-%s" % (round_id, label),
-        "version=0.6.1",
+        "name=3ds2apple-qa-%s-azahar-%s-%s" % (ver, round_id, label),
+        "version=" + ver,
         "mode=" + mode,
         "packages=%d" % len(cat.get("games", [])),
         "catalog=GameCatalog.json",
@@ -82,13 +83,13 @@ def main():
     qa = exp.get("qa_focus") or []
     notes = exp.get("marker_notes") or []
     mode_note = (
-        "本壳为 **MHXX-only**（仅注入 1 个游戏 " + BT + "0004000000197100" + BT + " 的 GamePack/Catalog/Cover，其余 0；用于快速迭代；最终 0.6.1 发布门/正式 QA 仍可用 5-game/正式壳）"
+        "本壳为 **MHXX-only**（仅注入 1 个游戏 " + BT + "0004000000197100" + BT + " 的 GamePack/Catalog/Cover，其余 0；用于快速迭代；最终发布门/正式 QA 仍可用 5-game/正式壳）"
         if mode == "mhxx"
         else "本壳为 **5-game** diag 壳（task-65 五游戏资产）"
     )
     L = []
     A = L.append
-    A("# 0.6.1 Azahar L3 + %s %s diag shell（clean strict %s/%s）" % (round_id, "MHXX-only" if mode == "mhxx" else "5-game", total, total))
+    A("# %s Azahar L3 + %s %s diag shell（clean strict %s/%s）" % (ver, round_id, "MHXX-only" if mode == "mhxx" else "5-game", total, total))
     A("")
     A("> %s · launcher · base **main " % (exp.get("date_utc") or time.strftime("%Y-%m-%d", time.gmtime())) + BT + "%s" % src_commit[:7] + BT + "**（" + round_id + (" UI 变体 base" if "-" in round_id else " 合并后 main") + "）· signed IPA 交 qa")
     A("")
@@ -138,7 +139,7 @@ def main():
     A("4. **MoltenVK**：unsigned = 4,822,128 B / sha256 " + BT + "6cd58884…" + BT + " pinned；signed = 4,868,208 B（重签 sha 每次变）；" + BT + "_CodeSignature/CodeResources" + BT + " 存在。")
     A("5. **主二进制**：unsigned→signed 仅增加签名段；存储 section 逐字节一致；" + BT + "LC_CODE_SIGNATURE" + BT + " 有。")
     A("6. **许可文本**：11 个 GPL/第三方文本在 unsigned==signed 且与 build base " + BT + "%s" % src_commit[:7] + BT + " 逐字节一致。")
-    A("7. **Info/profile/签名**：bundle id / 0.6.1 build 1 / " + BT + "ThreeDS2ApplePackageVersion=0.6.1" + BT + " / " + BT + "NSBonjourServices" + BT + " 仅 " + BT + "_3ds2apple-ldn._tcp" + BT + "；profile device_count=2 且与参考轮同设备集、" + BT + "get-task-allow=true" + BT + "；" + BT + "CodeResources" + BT + "/" + BT + "embedded.mobileprovision" + BT + " 仅 signed 有。")
+    A("7. **Info/profile/签名**：bundle id / " + ver + " build 1 / " + BT + "ThreeDS2ApplePackageVersion=" + ver + BT + " / " + BT + "NSBonjourServices" + BT + " 仅 " + BT + "_3ds2apple-ldn._tcp" + BT + "；profile device_count=2 且与参考轮同设备集、" + BT + "get-task-allow=true" + BT + "；" + BT + "CodeResources" + BT + "/" + BT + "embedded.mobileprovision" + BT + " 仅 signed 有。")
     A("8. " + BT + "verify-uds.txt" + BT + " 末尾 **" + BT + "VERIFY_OK True" + BT + "**；" + BT + "verify_uds_ipa.py" + BT + " 可复跑。")
     A("")
     A("### T1 / VM base 说明")
