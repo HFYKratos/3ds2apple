@@ -6,7 +6,7 @@
 
 - **`<NNNN>` = 当前 patch group 号（4 位）**：与 `ios/zakuro-ios/patches/<NNNN>-*.patch`、`GROUPS.md` 的 row NNNN、`T1_<NNNN>` 一一对应。
 - 共 **12** 个 group：`0001–0009` 原样 + **三个联机补丁**：`0010-uds-protocol`（旧 0010–0017）、`0011-uds-auth-identity-services`（旧 0018–0024）、`0012-azahar-localplay`（旧 0025–0080 + 0016/0017/0018 + L4-3）。旧 `0013–0018` 已删除、不建 0019。
-- **`0012.json`**：round 0012 基线（本机联机 L4-3；patch `0012-azahar-localplay.patch` 5783 行；T1_12 `1f0e545d…`；markers 27/17/71/1；IPA `e9abe6dd…`）；**`0012-l4-4.json`**：L4-4 产品修变体（同 group 12；patch 6596 行 `fdbf3a52…`；T1_12 `964dfb1d…`；markers 不变；T1 ref `uds-0012-l4-4-ref`）。
+- **`0012.json`**：round 0012 基线（本机联机 L4-3；patch `0012-azahar-localplay.patch` 5783 行；T1_12 `1f0e545d…`；markers 27/17/71/1；IPA `e9abe6dd…`）；**`0012-l4-4.json`**：L4-4 产品修变体（同 group 12；patch 6596 行 `fdbf3a52…`；T1_12 `964dfb1d…`；markers 不变；T1 ref `uds-0012-l4-4-ref`）。 **`0012-062.json`**：0.6.2-beta1 L4-B 变体（base `b33d760…` = GROUPS T1 parser fix commit；同 group 12；patch 7473 行 `9f9e7145…`；T1_12 `4fc4e012…`；markers new 32/retained 17/gone 71/literals 1；T1 ref `uds-0012-062-ref`；回退 `0012-l4-4`/`0012`/`0018-ui`）。 **`0012-062.json`**：0.6.2-beta1 L4-B 变体（同 group 12；patch 7473 行 `9f9e7145…`；T1_12 `4fc4e012…`；markers new 32/retained 17/gone 71/literals 1；T1 ref `uds-0012-062-ref`；base `2e863ab`；回退 `0012-l4-4`/`0012`/`0018-ui`）。
 - **`0013+` 留给未来新功能**：新增功能才加 group/patch；round 号与 group 号同步递增。
 - 变体 round 标签保留：`round="0012-ui"` 等（见下）；历史变体 `0018-ui` / `0015-ui2` 在 `archive/l4-2/`。
 - **历史/归档**（保留只读证据，不用于当前 main build）：
