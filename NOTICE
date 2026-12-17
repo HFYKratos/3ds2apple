@@ -58,7 +58,9 @@ consolidation in main 4844ade; 0015 (FRD/L4-1, including the 0x001C UnscrambleLo
 stub and the former 0080 L4-1 semantics) was merged in main 906d211, with round
 tooling in f091fef and the round 0015 build f96110c7…;
 0016 (main 5f55f61), 0017 (main f369477) and the temporary L4-3 patch
-(T1_19 == T1_12) are recorded in THIRD_PARTY_LICENSES.md. This
+(T1_19 == T1_12) are recorded in THIRD_PARTY_LICENSES.md. The round 0012 W2
+two-device regression passed on 2026-12-17 (A-only G1 62.496 s; join/hall 40 s,
+Disconnect/Deauth/reconnect, capacity 14/14 and auto-start 9/9 checks). This
 record covers the patch stack through the 12-group consolidation and L4-3
 (2026-12-17); later layers continue along the 0.6.1 development line; see the commit
 history and GROUPS.md, and the corresponding records are updated here and in
