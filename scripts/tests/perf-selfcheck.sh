@@ -214,7 +214,7 @@ done
 check "en/zh tables have the run-speed and update-channel keys" \
   bash -c 'for key in "Run speed limit" "Update channel" "Stable" "Beta" "High power use" "Update available"; do grep -Fq -- "\"$key\" =" ios/app/Resources/en.lproj/Localizable.strings && grep -Fq -- "\"$key\" =" ios/app/Resources/zh-Hans.lproj/Localizable.strings || exit 1; done'
 check "the app README documents the new settings categories" \
-  contains ios/app/README.md 'General / System / Camera / Gamepad / Graphics / Layout / Sound / Debug / Other'
+  contains ios/app/README.md 'General / System / Camera / Gamepad / Local Play (Experimental) / Skin management / Graphics / Layout / Sound / Debug / Other'
 check "the app README documents the AOT verification rows" contains ios/app/README.md 'AOT verification rows'
 check "the app README documents the Layout performance monitoring group" contains ios/app/README.md 'Performance monitoring'
 check "the app README documents the Reset All Settings action" contains ios/app/README.md 'Reset All Settings'
@@ -256,7 +256,7 @@ check "Reset row uses the system destructive action style" bash -c 'grep -Fq -- 
 check "Reset removes the app's defaults domain" contains ios/app/Sources/SettingsView.swift 'removePersistentDomain(forName: bundleIdentifier)'
 check "Reset asks for confirmation first" contains ios/app/Sources/SettingsView.swift '"Reset all settings?"'
 check "Reset tells the user to relaunch" contains ios/app/Sources/SettingsView.swift 'Quit and reopen 3ds2apple for the default settings to take effect.'
-check "Reset does not touch Documents data" contains ios/app/README.md 'Game data, battery saves and the diagnostics'
+check "Reset does not touch Documents data" contains ios/app/README.md 'Game data and battery saves are kept: they live in'
 # Every existing settings function keeps its accessibility identifier.
 for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-direction settings-rotate-clockwise settings-performance-overlay settings-system-metal-hud settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-clear-cache settings-about; do
   check "settings identifier ${id} is preserved" grep -Fq -- "\"${id}\"" ios/app/Sources/SettingsPages.swift
