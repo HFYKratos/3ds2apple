@@ -351,6 +351,7 @@ struct GameView: View {
             // keeps its own alpha instead. The skin item artwork is added later
             // in this ZStack, so it stays above both.
             screenStage(isLandscape: isLandscape)
+                .disabled(!isGameInputEnabled)
 
             if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
                 skinBackgroundLayer(layout: layout,
@@ -380,6 +381,7 @@ struct GameView: View {
                     skinControllerOverlay(layout: layout,
                                           packageDirectory: directory,
                                           orientation: orientation)
+                        .disabled(!isGameInputEnabled)
                     // 0.5.1 beta6: while the skin owns the look the app's own
                     // controls stay hidden (selecting a skin turns the
                     // "Show virtual controls" switch off). If the user turns it
@@ -391,9 +393,11 @@ struct GameView: View {
                         controlsOverlay(isLandscape: isLandscape,
                                         skippedElements: [],
                                         profile: skinVectorControlsProfile(isLandscape: isLandscape))
+                            .disabled(!isGameInputEnabled)
                     }
                 } else {
                     controlsOverlay(isLandscape: isLandscape)
+                        .disabled(!isGameInputEnabled)
                 }
             }
 
@@ -1453,24 +1457,29 @@ struct GameView: View {
     /// same layout/rotation and ignores touches that are not on the lower screen.
     private var presentedTouchOverlay: some View {
         GeometryReader { geometry in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard isTouchscreenEnabled else { return }
-                            let width = max(geometry.size.width, 1)
-                            let height = max(geometry.size.height, 1)
-                            model.setPresentedTouch(
-                                normalisedX: value.location.x / width,
-                                normalisedY: value.location.y / height
-                            )
-                        }
-                        .onEnded { _ in
-                            model.setTouchPoint(x: nil, y: nil)
-                        }
-                )
+            TouchCapture(
+                shape: .rectangle,
+                onBegan: { location in sendPresentedTouch(location, in: geometry.size) },
+                onMoved: { location in sendPresentedTouch(location, in: geometry.size) },
+                onEnded: { clearTouchPoint() },
+                onCancelled: { clearTouchPoint() }
+            )
+            .frame(width: max(geometry.size.width, 1), height: max(geometry.size.height, 1))
         }
+    }
+
+    private func sendPresentedTouch(_ location: CGPoint, in size: CGSize) {
+        guard isTouchscreenEnabled else { return }
+        let width = max(size.width, 1)
+        let height = max(size.height, 1)
+        model.setPresentedTouch(
+            normalisedX: location.x / width,
+            normalisedY: location.y / height
+        )
+    }
+
+    private func clearTouchPoint() {
+        model.setTouchPoint(x: nil, y: nil)
     }
 
     /// Drag/tap on a readback lower-screen image sends 3DS touchscreen
@@ -1479,27 +1488,33 @@ struct GameView: View {
     /// own upright pixels, like the presented path does in the runtime.
     private func bottomTouchOverlay(rotation: ScreenRotation) -> some View {
         GeometryReader { geometry in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard isTouchscreenEnabled else { return }
-                            let point = bottomScreenPoint(
-                                value.location,
-                                in: geometry.size,
-                                rotation: rotation
-                            )
-                            model.setTouchPoint(x: point.x, y: point.y)
-                        }
-                        .onEnded { _ in
-                            model.setTouchPoint(x: nil, y: nil)
-                        }
-                )
+            TouchCapture(
+                shape: .rectangle,
+                onBegan: { location in sendBottomTouch(location, in: geometry.size, rotation: rotation) },
+                onMoved: { location in sendBottomTouch(location, in: geometry.size, rotation: rotation) },
+                onEnded: { clearTouchPoint() },
+                onCancelled: { clearTouchPoint() }
+            )
+            .frame(width: max(geometry.size.width, 1), height: max(geometry.size.height, 1))
         }
     }
 
-    private var isTouchscreenEnabled: Bool { isLoaded }
+    private func sendBottomTouch(_ location: CGPoint, in size: CGSize, rotation: ScreenRotation) {
+        guard isTouchscreenEnabled else { return }
+        let point = bottomScreenPoint(location, in: size, rotation: rotation)
+        model.setTouchPoint(x: point.x, y: point.y)
+    }
+
+    /// Gameplay input (controls, touchscreen, skin hit layer) is live only while
+    /// the game is actually on screen: not behind the in-game menu, keyboard,
+    /// privacy cover, confirmation alert or the control editor. Embedded UIKit
+    /// capture views also read `.disabled` through TouchCapture's environment.
+    private var isGameInputEnabled: Bool {
+        scenePhase == .active && !isMenuPresented && model.keyboardRequest == nil
+            && !isEditingControls && !isConfirmationPresented && sheet == nil
+    }
+
+    private var isTouchscreenEnabled: Bool { isLoaded && isGameInputEnabled }
 
     private func bottomScreenPoint(
         _ location: CGPoint,

@@ -9,6 +9,7 @@
 //  status reader.
 //
 
+import CoreGraphics
 import Foundation
 
 func runSettingsModelTests() {
@@ -32,6 +33,7 @@ func runSettingsModelTests() {
     runConsoleFontFileTests()
     runSnapshotTests()
     runTexturePackStatusTests()
+    runVirtualControlTouchMathTests()
 }
 
 // MARK: - Region
@@ -943,3 +945,60 @@ func runTexturePackStatusTests() {
     }
 }
 
+
+// MARK: - Virtual control touch math (0.6.2-beta1)
+
+func runVirtualControlTouchMathTests() {
+    tests.test("virtual D-pad: centre is neutral and the four arms report their direction") {
+        let centre = CGPoint(x: 60, y: 60)
+        tests.expectNil(VirtualControlTouchMath.dpadDirection(at: centre, center: centre, diameter: 60))
+        tests.expectNil(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 65, y: 64), center: centre, diameter: 60),
+                        "the middle dead zone stays neutral")
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 90, y: 60), center: centre, diameter: 60), .right)
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 30, y: 60), center: centre, diameter: 60), .left)
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 60, y: 90), center: centre, diameter: 60), .down)
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 60, y: 30), center: centre, diameter: 60), .up)
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 80, y: 72), center: centre, diameter: 60), .right,
+                          "the dominant axis wins on a diagonal")
+    }
+
+    tests.test("virtual D-pad: the old 18% centre dead zone is preserved") {
+        let centre = CGPoint(x: 50, y: 50)
+        // diameter 100 -> 18 pt dead zone around the centre.
+        tests.expectNil(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 67, y: 50), center: centre, diameter: 100))
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 69, y: 50), center: centre, diameter: 100), .right)
+    }
+
+    tests.test("virtual analog: centre and dead zone report zero and the knob stays inside the base") {
+        let centre = VirtualControlTouchMath.analog(at: CGPoint(x: 50, y: 50), diameter: 100, deadzone: 0.14)
+        tests.expectEqual(centre.knobOffset, .zero)
+        tests.expectEqual(centre.x, 0)
+        tests.expectEqual(centre.y, 0)
+        let inside = VirtualControlTouchMath.analog(at: CGPoint(x: 55, y: 50), diameter: 100, deadzone: 0.14)
+        tests.expectEqual(inside.x, 0, "inside the dead zone")
+        tests.expectEqual(inside.y, 0)
+        tests.expect(inside.knobOffset.width > 0 && inside.knobOffset.width < 31,
+                      "the knob still follows the finger inside the dead zone")
+    }
+
+    tests.test("virtual analog: magnitude removes the dead zone, clamps at the base and inverts y for the 3DS") {
+        let half = VirtualControlTouchMath.analog(at: CGPoint(x: 75, y: 50), diameter: 100, deadzone: 0.14)
+        tests.expect(abs(half.x - 0.4186) < 0.002, "half deflection \(half.x)")
+        tests.expectEqual(half.y, 0)
+        tests.expect(abs(half.knobOffset.width - 15.5) < 0.01, "half knob travel")
+        let full = VirtualControlTouchMath.analog(at: CGPoint(x: 100, y: 50), diameter: 100, deadzone: 0.14)
+        tests.expect(abs(full.x - 1.0) < 0.001)
+        tests.expect(abs(full.knobOffset.width - 31.0) < 0.01)
+        let up = VirtualControlTouchMath.analog(at: CGPoint(x: 50, y: 0), diameter: 100, deadzone: 0.14)
+        tests.expect(abs(up.y - 1.0) < 0.001, "SwiftUI up is +y for the 3DS")
+        let beyond = VirtualControlTouchMath.analog(at: CGPoint(x: 200, y: 50), diameter: 100, deadzone: 0.14)
+        tests.expect(abs(beyond.x - 1.0) < 0.001, "beyond the base stays at 1.0")
+        tests.expect(abs(beyond.knobOffset.width - 31.0) < 0.01, "knob travel is clamped")
+    }
+
+    tests.test("virtual analog: dead-zone edges are clamped") {
+        let zero = VirtualControlTouchMath.analog(at: CGPoint(x: 90, y: 50), diameter: 100, deadzone: 2.0)
+        tests.expectEqual(zero.x, 0, "dead zone clamps to 0.9")
+        tests.expectEqual(zero.y, 0)
+    }
+}

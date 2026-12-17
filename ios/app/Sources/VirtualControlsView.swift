@@ -178,7 +178,8 @@ struct VirtualControlsView: View {
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
-                isActive: fastForwardActive
+                isActive: fastForwardActive,
+                onCancel: {}
             ) { pressed in
                 // A tap toggles the temporary 2x mode (0.1.6-beta2).
                 if !pressed { onFastForward(true) }
@@ -195,7 +196,8 @@ struct VirtualControlsView: View {
                 cornerFactor: CGFloat(element.shapeCornerFactor),
                 opacity: opacity,
                 haptics: haptics,
-                highContrast: highContrast
+                highContrast: highContrast,
+                onCancel: {}
             ) { pressed in
                 if !pressed { onQuickLoad() }
             }
@@ -211,7 +213,8 @@ struct VirtualControlsView: View {
                 cornerFactor: CGFloat(element.shapeCornerFactor),
                 opacity: opacity,
                 haptics: haptics,
-                highContrast: highContrast
+                highContrast: highContrast,
+                onCancel: {}
             ) { pressed in
                 if !pressed { onSwapScreens() }
             }
@@ -227,7 +230,8 @@ struct VirtualControlsView: View {
                 cornerFactor: CGFloat(element.shapeCornerFactor),
                 opacity: opacity,
                 haptics: haptics,
-                highContrast: highContrast
+                highContrast: highContrast,
+                onCancel: {}
             ) { pressed in
                 if !pressed { onQuickSave() }
             }
@@ -243,7 +247,8 @@ struct VirtualControlsView: View {
                 cornerFactor: CGFloat(element.shapeCornerFactor),
                 opacity: opacity,
                 haptics: haptics,
-                highContrast: highContrast
+                highContrast: highContrast,
+                onCancel: {}
             ) { pressed in
                 if !pressed { onSettings() }
             }
@@ -259,7 +264,8 @@ struct VirtualControlsView: View {
                 cornerFactor: CGFloat(element.shapeCornerFactor),
                 opacity: opacity,
                 haptics: haptics,
-                highContrast: highContrast
+                highContrast: highContrast,
+                onCancel: { onButton(bit, false) }
             ) { pressed in
                 onButton(bit, pressed)
             }
@@ -289,6 +295,10 @@ private struct OverlayButtonControl: View {
     let highContrast: Bool
     /// Toggled buttons (Fast-forward) draw their active background.
     var isActive: Bool = false
+    /// Called when an active touch is cancelled (view removed, system gesture,
+    /// app background) instead of lifted. The 3DS button bits release; app-only
+    /// actions (Quick save/Settings/...) only act on a real release.
+    var onCancel: (() -> Void)? = nil
     let onButton: (Bool) -> Void
 
     @State private var isPressed = false
@@ -321,23 +331,37 @@ private struct OverlayButtonControl: View {
             .animation(.easeOut(duration: 0.08), value: isPressed)
             .opacity(opacity)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard !isPressed else { return }
-                        isPressed = true
-                        if haptics {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
-                        onButton(true)
-                    }
-                    .onEnded { _ in
-                        isPressed = false
-                        onButton(false)
-                    }
+            .overlay(
+                TouchCapture(
+                    shape: .rectangle,
+                    onBegan: { _ in press() },
+                    onEnded: { release() },
+                    onCancelled: { cancel() }
+                )
             )
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(identifier)
+    }
+
+    private func press() {
+        guard !isPressed else { return }
+        isPressed = true
+        if haptics {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        onButton(true)
+    }
+
+    private func release() {
+        guard isPressed else { return }
+        isPressed = false
+        onButton(false)
+    }
+
+    private func cancel() {
+        guard isPressed else { return }
+        isPressed = false
+        onCancel?()
     }
 
     private var fontSize: CGFloat {
@@ -380,9 +404,6 @@ private struct AnalogStickControl: View {
     @State private var knobOffset: CGSize = .zero
     @State private var isActive = false
 
-    /// How far the knob itself travels, as a fraction of the base radius.
-    private static let knobTravel: CGFloat = 0.62
-
     var body: some View {
         ZStack {
             Circle()
@@ -411,49 +432,41 @@ private struct AnalogStickControl: View {
         .frame(width: diameter, height: diameter)
         .opacity(opacity)
         .contentShape(Circle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if !isActive {
-                        isActive = true
-                        if haptics {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
-                    }
-                    let radius = max(diameter / 2, 1)
-                    let dx = value.location.x - diameter / 2
-                    let dy = value.location.y - diameter / 2
-                    let magnitude = sqrt(dx * dx + dy * dy)
-                    guard magnitude > 0.001 else {
-                        knobOffset = .zero
-                        onChange(0, 0)
-                        return
-                    }
-                    // Knob travel is clamped to the base; the reported vector is
-                    // the direction with a dead zone removed from the magnitude,
-                    // so a full-deflection drag reaches exactly 1.0.
-                    let clamped = min(magnitude / radius, 1.0)
-                    let travel = radius * Self.knobTravel
-                    knobOffset = CGSize(width: dx / magnitude * clamped * travel,
-                                        height: dy / magnitude * clamped * travel)
-                    let dz = min(max(deadzone, 0), 0.9)
-                    let normalised = (clamped - dz) / (1 - dz)
-                    guard normalised > 0 else {
-                        onChange(0, 0)
-                        return
-                    }
-                    // SwiftUI's y grows downwards; the 3DS reports +y up.
-                    onChange(Float(dx / magnitude * normalised),
-                             Float(-dy / magnitude * normalised))
-                }
-                .onEnded { _ in
-                    isActive = false
-                    knobOffset = .zero
-                    onChange(0, 0)
-                }
+        .overlay(
+            TouchCapture(
+                shape: .circle,
+                onBegan: { location in begin(location) },
+                onMoved: { location in update(location) },
+                onEnded: { end() },
+                onCancelled: { end() }
+            )
         )
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(identifier)
+    }
+
+    private func begin(_ location: CGPoint) {
+        guard !isActive else { return }
+        isActive = true
+        if haptics {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        update(location)
+    }
+
+    private func update(_ location: CGPoint) {
+        let result = VirtualControlTouchMath.analog(at: location,
+                                                    diameter: diameter,
+                                                    deadzone: deadzone)
+        knobOffset = result.knobOffset
+        onChange(result.x, result.y)
+    }
+
+    private func end() {
+        guard isActive || knobOffset != .zero else { return }
+        isActive = false
+        knobOffset = .zero
+        onChange(0, 0)
     }
 }
 // MARK: - D-pad cross
@@ -576,47 +589,54 @@ private struct DpadCrossControl: View {
         .frame(width: span, height: span)
         .opacity(opacity)
         .contentShape(DpadCrossShape())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let newDirection = direction(at: value.location, localCenter: localCenter)
-                    guard newDirection != direction else { return }
-                    if let old = direction, let bit = old.buttonBit {
-                        onPress(old, false)
-                    }
-                    if let newDirection, let bit = newDirection.buttonBit {
-                        direction = newDirection
-                        if haptics {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
-                        onPress(newDirection, true)
-                    } else {
-                        direction = nil
-                    }
-                }
-                .onEnded { _ in
-                    if let old = direction, let bit = old.buttonBit {
-                        onPress(old, false)
-                    }
-                    direction = nil
-                }
+        .overlay(
+            TouchCapture(
+                shape: .dpadCross,
+                onBegan: { location in update(location, localCenter: localCenter) },
+                onMoved: { location in update(location, localCenter: localCenter) },
+                onEnded: { release() },
+                onCancelled: { release() }
+            )
         )
         .position(center)
         .accessibilityLabel(L10n.tr("D-pad"))
         .accessibilityIdentifier("dpad-cross")
     }
 
-    private func direction(at location: CGPoint, localCenter: CGPoint) -> ControlElement? {
-        let dx = location.x - localCenter.x
-        let dy = location.y - localCenter.y
-        // The middle of the cross is neutral; the arms report their direction.
-        if abs(dx) < diameter * 0.18 && abs(dy) < diameter * 0.18 {
-            return nil
+    private func update(_ location: CGPoint, localCenter: CGPoint) {
+        let newDirection = VirtualControlTouchMath.dpadDirection(at: location,
+                                                                  center: localCenter,
+                                                                  diameter: diameter)
+            .map { element(for: $0) }
+        guard newDirection != direction else { return }
+        if let old = direction, let bit = old.buttonBit {
+            onPress(old, false)
         }
-        if abs(dx) >= abs(dy) {
-            return dx >= 0 ? .dpadRight : .dpadLeft
+        if let newDirection, let bit = newDirection.buttonBit {
+            direction = newDirection
+            if haptics {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            onPress(newDirection, true)
+        } else {
+            direction = nil
         }
-        return dy >= 0 ? .dpadDown : .dpadUp
+    }
+
+    private func release() {
+        if let old = direction, let bit = old.buttonBit {
+            onPress(old, false)
+        }
+        direction = nil
+    }
+
+    private func element(for direction: VirtualControlTouchMath.DpadDirection) -> ControlElement {
+        switch direction {
+        case .up: return .dpadUp
+        case .down: return .dpadDown
+        case .left: return .dpadLeft
+        case .right: return .dpadRight
+        }
     }
 
     private func arrowPosition(for element: ControlElement, localCenter: CGPoint) -> CGPoint {

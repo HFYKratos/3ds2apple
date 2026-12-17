@@ -157,9 +157,9 @@ struct SkinControlsView: View {
 
 // MARK: - One button
 
-/// One item-sized hit target. The gesture starts on touch-down, so a short tap
-/// is not missed, and the release is always reported even when the finger slides
-/// off the control (the same semantics as VirtualControlsView).
+/// One item-sized hit target. The UIKit capture reports touch-down/up directly
+/// (no movement needed), and the release is always reported even when the
+/// finger slides off the control (the same semantics as VirtualControlsView).
 private struct SkinButtonHitArea: View {
     let item: SkinLayoutItem
     let key: SkinControlKey
@@ -184,18 +184,25 @@ private struct SkinButtonHitArea: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+            .overlay(
+                TouchCapture(
+                    shape: .rectangle,
+                    onBegan: { _ in
                         guard !isPressed else { return }
                         isPressed = true
                         press()
-                    }
-                    .onEnded { _ in
+                    },
+                    onEnded: {
                         guard isPressed else { return }
                         isPressed = false
                         release()
+                    },
+                    onCancelled: {
+                        guard isPressed else { return }
+                        isPressed = false
+                        cancel()
                     }
+                )
             )
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier("skin-control-\(key.rawValue)")
@@ -251,6 +258,18 @@ private struct SkinButtonHitArea: View {
             break
         }
     }
+
+    /// A cancelled touch releases the pressed art/bit but never fires an action
+    /// or flips a latched switch button.
+    private func cancel() {
+        interaction.setPressed(key, false)
+        if isSwitchButton, item.selfRetracting {
+            interaction.setSwitch(item, on: false)
+        }
+        if let bit = buttonBit {
+            onButton(bit, false)
+        }
+    }
 }
 
 // MARK: - D-pad
@@ -269,14 +288,14 @@ private struct SkinDpadHitArea: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        update(at: globalPoint(value.location))
-                    }
-                    .onEnded { _ in
-                        releaseAll()
-                    }
+            .overlay(
+                TouchCapture(
+                    shape: .rectangle,
+                    onBegan: { location in update(at: globalPoint(location)) },
+                    onMoved: { location in update(at: globalPoint(location)) },
+                    onEnded: { releaseAll() },
+                    onCancelled: { releaseAll() }
+                )
             )
             .accessibilityLabel(L10n.tr("D-pad"))
             .accessibilityIdentifier("skin-control-dpad")
@@ -355,25 +374,33 @@ private struct SkinAnalogHitArea: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if !isActive {
-                            isActive = true
-                            if haptics {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            }
-                        }
-                        update(at: globalPoint(value.location))
-                    }
-                    .onEnded { _ in
-                        isActive = false
-                        interaction.setVector(.zero, for: key)
-                        onChange(0, 0)
-                    }
+            .overlay(
+                TouchCapture(
+                    shape: .rectangle,
+                    onBegan: { location in begin(at: globalPoint(location)) },
+                    onMoved: { location in update(at: globalPoint(location)) },
+                    onEnded: { end() },
+                    onCancelled: { end() }
+                )
             )
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier("skin-control-\(key.rawValue)")
+    }
+
+    private func begin(at point: CGPoint) {
+        guard !isActive else { return }
+        isActive = true
+        if haptics {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        update(at: point)
+    }
+
+    private func end() {
+        guard isActive else { return }
+        isActive = false
+        interaction.setVector(.zero, for: key)
+        onChange(0, 0)
     }
 
     private var accessibilityLabel: String {
