@@ -78,8 +78,9 @@ Usage:
 
 Build inputs (either an expect JSON or CLI flags):
   --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0015.json).
-  --round NNNN           Round = patch group number, e.g. 0015 (patch 0015-*.patch;
-                         post-consolidation 0001-0015; L4-2+ from 0016).
+  --round NNNN[-variant] Round = patch group number (leading 4 digits), optional -ui/-ui2
+                         variant suffix, e.g. 0018 or 0018-ui (patch 0018-*.patch,
+                         GROUPS row 18, T1_18; full label used for task/evidence/IPA).
   --mode mhxx|5game      Default mhxx (MHXX-only); 5game for regular 5-game shell.
   --base-commit SHA      default: current git HEAD (must be in repo history).
   --patch FILE           default: auto-discover ios/zakuro-ios/patches/<round>-*.patch at base.
@@ -103,7 +104,7 @@ Build options:
   --keep-vm              leave VM running after finish/failure (debug)
   --skip-sign            stop after unsigned IPA + pre-sign check (no plumesign)
   --dry-run / --plan     preflight + plan only; never boots VM, never signs
-  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<round>-ref if present, else -work)
+  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default /mnt/data/tmp/uds-<group>-ref if present, else -work)
   --no-t1-ref            skip T1 reference tree check
 
 Environment:
@@ -328,8 +329,11 @@ PY
   if [[ -n "$NEW_MARKERS$GONE_MARKERS$RETAINED_MARKERS$RETAIN_FROM" ]]; then die "use either --expect or marker CLI flags"; fi
 else
   [[ -n "$ROUND" ]] || die "--round is required (or pass --expect FILE)"
-  [[ "$ROUND" =~ ^[0-9]{4}$ ]] || die "--round must be 4 digits (e.g. 0015)"
+  [[ "$ROUND" =~ ^[0-9]{4}(-[a-z0-9]+)*$ ]] || die "--round must be NNNN or NNNN-<variant> (e.g. 0015, 0018-ui)"
 fi
+ROUND_NUM="${ROUND%%-*}"
+[[ "$ROUND_NUM" =~ ^[0-9]{4}$ ]] || die "--round must start with a 4-digit patch group (e.g. 0015 or 0018-ui)"
+[[ "$ROUND" =~ ^[0-9]{4}(-[a-z0-9]+)*$ ]] || die "--round format: NNNN or NNNN-<variant> (e.g. 0018-ui)"
 
 if [[ -z "$BASE" ]]; then BASE="$(git_repo rev-parse HEAD)"; fi
 git_repo cat-file -e "$BASE^{commit}" 2>/dev/null || die "base commit not found in repo: $BASE"
@@ -351,10 +355,10 @@ if [[ -n "$PATCH_OPT" ]]; then
   PATCH_REL="$PATCH_OPT"
   PATCH_REL="${PATCH_REL#./}"
 else
-  PATCHES=$(git_repo ls-tree -r --name-only "$BASE" -- ios/zakuro-ios/patches/ | grep -E "^ios/zakuro-ios/patches/$ROUND-.*\.patch$" || true)
-  [[ -n "$PATCHES" ]] || die "no ios/zakuro-ios/patches/$ROUND-*.patch at base $BASE"
+  PATCHES=$(git_repo ls-tree -r --name-only "$BASE" -- ios/zakuro-ios/patches/ | grep -E "^ios/zakuro-ios/patches/$ROUND_NUM-.*\.patch$" || true)
+  [[ -n "$PATCHES" ]] || die "no ios/zakuro-ios/patches/$ROUND_NUM-*.patch at base $BASE"
   COUNT=$(printf '%s\n' "$PATCHES" | grep -c . || true)
-  [[ "$COUNT" == 1 ]] || die "ambiguous patch for round $ROUND at $BASE: $PATCHES"
+  [[ "$COUNT" == 1 ]] || die "ambiguous patch for group $ROUND_NUM at $BASE: $PATCHES"
   PATCH_REL="$PATCHES"
 fi
 git_repo cat-file -e "$BASE:$PATCH_REL" 2>/dev/null || die "patch not present at base $BASE: $PATCH_REL"
@@ -362,10 +366,10 @@ PATCH_TEXT=$(git_repo show "$BASE:$PATCH_REL")
 PATCH_SHA_FOUND=$(git_repo show "$BASE:$PATCH_REL" | sha256sum | awk '{print $1}')
 PATCH_LINES=$(git_repo show "$BASE:$PATCH_REL" | wc -l | tr -d ' ')
 TOTAL_FOUND=$(git_repo ls-tree -r --name-only "$BASE" -- ios/zakuro-ios/patches/ | grep -c '\.patch$' || true)
-ROW=$((10#$ROUND))
+ROW=$((10#$ROUND_NUM))
 GROUPS_MD=$(git_repo show "$BASE:ios/zakuro-ios/patches/GROUPS.md")
-GROUPS_ROW_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "^\| $ROW \| $ROUND-" | head -1 || true)
-[[ -n "$GROUPS_ROW_FOUND" ]] || die "GROUPS.md row $ROW ($ROUND) missing at base $BASE"
+GROUPS_ROW_FOUND=$(printf '%s' "$GROUPS_MD" | grep -E "^\| $ROW \| $ROUND_NUM-" | head -1 || true)
+[[ -n "$GROUPS_ROW_FOUND" ]] || die "GROUPS.md row $ROW ($ROUND_NUM) missing at base $BASE"
 T1_FOUND=$(printf '%s' "$GROUPS_MD" | grep -oE "T1_$ROW=[0-9a-f]{40}" | head -1 | cut -d= -f2 || true)
 # Post-consolidation GROUPS.md (0010-0015): boundary T1 lives in the 6th column
 # of the mapping table row ("| 15 | 0015-... | ... | `T1hash` | ...").
@@ -499,7 +503,7 @@ if [[ "$NO_T1_REF" != 1 ]]; then
     # Prefer a pinned clean reference tree (<round>-ref); gpu's working tree
     # (<round>-work) may already carry the next round's patch once work starts
     # on 0017 while 0016 is still being built.
-    if [[ -d "/mnt/data/tmp/uds-$ROUND-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-ref"; else T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-work"; fi
+    if [[ -d "/mnt/data/tmp/uds-$ROUND_NUM-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-ref"; else T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-work"; fi
   fi
   if [[ -d "$T1_REF_DIR/.git" ]]; then
     REF_T1=$(compute_t1_ref "$T1_REF_DIR" 2>/dev/null || true)

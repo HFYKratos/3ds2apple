@@ -6,7 +6,7 @@
 
 - **`<NNNN>` = 当前 patch group 号（4 位）**，与 `ios/zakuro-ios/patches/<NNNN>-*.patch`、`GROUPS.md` 的 row NNNN、`T1_<NNNN>` 一一对应。
 - 合并后共 **15** 个 group：`0001–0009` 原样 + `0010–0015` 六个功能大类（0010 protocol-foundation、0011 auth-identity-services、0012 azahar-l1-l3、0013 azahar-readiness-route、0014 azahar-clean-route-p1a、0015 frd-l4-1+dead-code cleanup）。
-- **`0015.json`**：consolidated 全栈（新 UI + L4-1）基线；**`0015-ui2.json`**：UI-v2/容量 8 派生（base 50b4a17）；**`0016.json`**：L4-2a wire 对齐 + golden pcap（base 5f55f61；T1_16）；**`0017.json`**：L4-2b 状态机收敛/scan/0x0010 去 0x88B6/Destroy node_info（base 2e76c72；T1_17）；**`0018.json`**：L4-2c early guest 0x88B6 sync（base caadc02；patch `0018-azahar-l4-2c-early-guest-sync.patch`、GROUPS row 18、T1_18）；后续 0019+ 沿用。
+- **`0015.json`**：consolidated 全栈（新 UI + L4-1）基线；**`0015-ui2.json`**：UI-v2/容量 8 派生（base 50b4a17）；**`0016.json`**：L4-2a wire 对齐 + golden pcap（base 5f55f61；T1_16）；**`0017.json`**：L4-2b 状态机收敛/scan/0x0010 去 0x88B6/Destroy node_info（base 2e76c72；T1_17）；**`0018.json`**：L4-2c early guest 0x88B6 sync（base caadc02；T1_18）；**`0018-ui.json`**：Nearby 容量刷新 UI 修复变体（base a353dad；round=0018-ui，patch/T1_18 不变）；后续 0019+ 沿用。
 - **历史 0073–0080**（旧的 80 组编号方案）已归档到 `rounds/archive/pre-consolidation/`，不再作为默认可运行 expect；它们只对应 pre-consolidation 的 commit **`c1fbe44`** 与既有 evidence 目录（`build-*-azahar-0073…0080/`）。需要复跑归档样例时显式传 `--expect`（见下）。
 
 ## 最小字段（以 `0015.json` 为例）
@@ -54,6 +54,13 @@
    - `ref_rounds` = `["0016","0015-ui2","0015","0080",…]`；`qa_focus` 按 gpu README 验收观察点；`marker_notes` 说明变化。
 3. 本地 commit → `plan --expect rounds/0017.json`（不启 VM）→ `build --expect`（VM clean reset、strict 17/17、T1_17、verify OK、VM shutdown）→ 证据 `build-mhxx-azahar-0017/`。
 4. `rounds/0017.json` 交 Lead 合并。
+
+## 变体 round 标签（0018-ui 等）
+
+- 同一 patch group 的 UI-only/修复壳可在 round 上加 `-<variant>` 后缀：`rounds/0018-ui.json`（`round="0018-ui"`，base=UI 修复合并后 main，patch/GROUPS/T1 仍为 group 18/0018/T1_18）。
+- 工具用**前 4 位 group 号**定位 patch/GROUPS/T1/T1-ref（`uds-0018-ref`），用**完整 label**命名 task/证据/IPA（`task0018-ui`、`build-mhxx-azahar-0018-ui/`、`...-0018-ui-mhxx-signed.ipa`）；`--round 0018-ui` 与 `--expect rounds/0018-ui.json` 均可。
+- 旧写法 `0015-ui2.json`（round=0015 + `--expect` + 独立 evidence-dir/复制改名）仍支持，两种并存。
+- 复跑变体证据：`verify_uds_ipa.py --round 0018-ui --expect rounds/0018-ui.json --no-write`。
 
 ## T1 参考树约定（0016+）
 

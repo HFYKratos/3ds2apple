@@ -44,6 +44,7 @@ def main():
             if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].strip()):
                 hashes[parts[1].strip()] = parts[0].strip()
     round_id = exp["round"]
+    round_num = round_id.split("-", 1)[0]  # variant labels like 0018-ui use group 18
     mode = exp["mode"]
     label = "mhxx" if mode == "mhxx" else "5game"
     mlines = [
@@ -89,12 +90,12 @@ def main():
     A = L.append
     A("# 0.6.1 Azahar L3 + %s %s diag shell（clean strict %s/%s）" % (round_id, "MHXX-only" if mode == "mhxx" else "5-game", total, total))
     A("")
-    A("> %s · launcher · base **main " % (exp.get("date_utc") or time.strftime("%Y-%m-%d", time.gmtime())) + BT + "%s" % src_commit[:7] + BT + "**（" + round_id + " 合并后 main）· signed IPA 交 qa")
+    A("> %s · launcher · base **main " % (exp.get("date_utc") or time.strftime("%Y-%m-%d", time.gmtime())) + BT + "%s" % src_commit[:7] + BT + "**（" + round_id + (" UI 变体 base" if "-" in round_id else " 合并后 main") + "）· signed IPA 交 qa")
     A("")
     A("## 1. 来源与构建输入")
     A("")
     A("- **base**：" + BT + "%s" % src_commit + BT)
-    A("- **patch**：" + BT + "%s" % patch.get("file", "?") + BT + "，%s 行，sha256 " % patch.get("lines", "?") + BT + "%s" % patch.get("sha256", "?") + BT + "；GROUPS row %s；T1_%s=%s。" % (total, str(int(round_id)), patch.get("t1", "?")))
+    A("- **patch**：" + BT + "%s" % patch.get("file", "?") + BT + "，%s 行，sha256 " % patch.get("lines", "?") + BT + "%s" % patch.get("sha256", "?") + BT + "；GROUPS row %s；T1_%s=%s。" % (total, round_num, patch.get("t1", "?")))
     A("- **mode**：%s" % mode_note)
     A("- **VM build tree**：" + BT + "~/vm-build/zakuro-0029" + BT + " 先 clean reset（" + BT + "git reset --hard -q HEAD && git clean -fdq" + BT + "）；R " + BT + "~/task35/R" + BT + " 切到 base；" + BT + "ZAKURO_STRICT_PATCHES=1" + BT + "。")
     A("")
@@ -141,7 +142,7 @@ def main():
     A("8. " + BT + "verify-uds.txt" + BT + " 末尾 **" + BT + "VERIFY_OK True" + BT + "**；" + BT + "verify_uds_ipa.py" + BT + " 可复跑。")
     A("")
     A("### T1 / VM base 说明")
-    A("- T1_%s=" % str(int(round_id)) + BT + "%s" % patch.get("t1", "") + BT + "；T1 reference 检查：" + BT + "%s" % kv.get("T1_REF_STATUS", "unavailable") + BT + "。")
+    A("- T1_%s=" % round_num + BT + "%s" % patch.get("t1", "") + BT + "；T1 reference 检查：" + BT + "%s" % kv.get("T1_REF_STATUS", "unavailable") + BT + "。")
     A("- VM build tree base " + BT + "e2bcc32" + BT + " 自带 " + BT + "crates/zakuro-room-host-tests/" + BT + "（3 文件）+ 对应 Cargo.toml/lock 成员，故 VM clean-patch tree 与 gpu T1 tree 仅差该 crate/Cargo 文件（其余 blob 全同）；VM 上另做了 " + BT + "uds.rs" + BT + " blob == patch after-prefix 校验；构建脚本后续还会复制 " + BT + "crates/zakuro-ios" + BT + "、pin Cargo.lock/Cargo.toml。")
     A("")
     A("## 6. 给 qa 的测试要点")

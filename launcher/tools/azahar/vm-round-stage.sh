@@ -94,14 +94,16 @@ git checkout -f -q --detach "$BASE"
 [[ "$(git rev-parse HEAD)" == "$BASE" ]] || fail "R HEAD != $BASE"
 R_HEAD=$(git rev-parse HEAD)
 kv R_HEAD "$R_HEAD"
-PATCH_FILE=$(ls ios/zakuro-ios/patches/$ROUND-*.patch 2>/dev/null | head -1 || true)
-[[ -n "$PATCH_FILE" && -f "$PATCH_FILE" ]] || fail "patch for round $ROUND not found in R"
+ROUND_NUM="${ROUND%%-*}"
+[[ "$ROUND_NUM" =~ ^[0-9]{4}$ ]] || fail "round must start with a 4-digit patch group: $ROUND"
+PATCH_FILE=$(ls ios/zakuro-ios/patches/$ROUND_NUM-*.patch 2>/dev/null | head -1 || true)
+[[ -n "$PATCH_FILE" && -f "$PATCH_FILE" ]] || fail "patch for group $ROUND_NUM not found in R"
 PATCH_SHA_ACTUAL=$(shasum -a 256 "$PATCH_FILE" | awk '{print $1}')
 [[ "$PATCH_SHA_ACTUAL" == "$PATCH_SHA" ]] || fail "patch sha mismatch: $PATCH_SHA_ACTUAL != $PATCH_SHA"
 kv PATCH_FILE "$PATCH_FILE"
 kv PATCH_SHA "$PATCH_SHA_ACTUAL"
-ROW=$((10#$ROUND))
-grep -Eq "^\| $ROW \| $ROUND-" ios/zakuro-ios/patches/GROUPS.md || fail "GROUPS row $ROW missing"
+ROW=$((10#$ROUND_NUM))
+grep -Eq "^\| $ROW \| $ROUND_NUM-" ios/zakuro-ios/patches/GROUPS.md || fail "GROUPS row $ROW missing"
 kv GROUPS_ROW "$ROW"
 PATCH_COUNT=$(ls ios/zakuro-ios/patches/*.patch | wc -l | tr -d ' ')
 [[ "$PATCH_COUNT" == "$TOTAL" ]] || fail "patch count $PATCH_COUNT != expected $TOTAL"
