@@ -545,6 +545,21 @@ enum LocalPlayNearbyRooms {
     }
 }
 
+/// Nearby-list freshness policy (task-61 W1). The page keeps its long-lived
+/// browser and re-resolves peer TXT records periodically so member
+/// count/capacity (mem/cap) and the Full state follow a host's in-place TXT
+/// updates. An explicit Refresh restarts browsing and after a grace period
+/// drops cached rows that were not re-resolved (e.g. the host closed the room).
+enum LocalPlayNearbyRefreshPolicy {
+    /// Lightweight re-resolve cadence while the page is visible (seconds).
+    static let resolveInterval: TimeInterval = 2.0
+    /// Grace period after an explicit rebrowse before un-resolved rows are
+    /// swept. Slightly longer than the transport resolve timeout so a slow
+    /// resolve cannot be swept early; the continuous browser handles normal
+    /// removes, this only covers rooms that vanished during the restart.
+    static let rebrowseSweepDelay: TimeInterval = 5.5
+}
+
 /// Host-vs-host lifecycle rule (task-52): when a host-intent device loses the
 /// relay election to a peer, it must stop/degrade its own candidate relay before
 /// joining the peer. Otherwise it keeps advertising host=1 and two host rooms

@@ -175,6 +175,9 @@ final class LocalPlayCoordinator: ObservableObject {
     @Published private(set) var isActive = false
 
     private var pollTimer: Timer?
+    /// Task-61 W1: periodic peer-TXT refresh for the Nearby list.
+    private var nearbyRefreshTimer: Timer?
+    private var rebrowseSweepWorkItem: DispatchWorkItem?
     /// Self-advertise + self-browse probe: a listener advertises a uniquely
     /// named _3ds2apple._tcp service and the browser must discover that name.
     private var permissionListener: NWListener?
@@ -266,6 +269,7 @@ final class LocalPlayCoordinator: ObservableObject {
             probePermission(force: false)
             startDiscoveryIfPossible()
         }
+        startNearbyRefreshTimer()
         if isAutoActive, autoPhase == .electing {
             beginElectionPolling()
         }
@@ -276,6 +280,7 @@ final class LocalPlayCoordinator: ObservableObject {
     func stop() {
         isActive = false
         stopPolling()
+        stopNearbyRefreshTimer()
         // A probe interrupted by leaving the page must not stay "checking"
         // forever (probePermission refuses to re-run for a checking state).
         if permission == .checking {
@@ -443,6 +448,7 @@ final class LocalPlayCoordinator: ObservableObject {
     func leave() {
         AppLog.log("[3ds2apple] local play: leaving the room")
         stopElectionPolling()
+        cancelRebrowseSweep()
         settleTracker.unfreeze()
         launchNotice = nil
         wasInBackground = false
@@ -599,6 +605,55 @@ final class LocalPlayCoordinator: ObservableObject {
     private func stopPolling() {
         pollTimer?.invalidate()
         pollTimer = nil
+    }
+
+    // MARK: - Nearby capacity freshness (task-61 W1)
+
+    /// Re-resolve peer TXT records periodically while the page is visible so
+    /// Nearby member count/capacity and the Full state follow a host's
+    /// in-place mem/cap updates (W1: B stayed at 1/8 while the room was 8/8).
+    private func startNearbyRefreshTimer() {
+        stopNearbyRefreshTimer()
+        let timer = Timer(timeInterval: LocalPlayNearbyRefreshPolicy.resolveInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshNearbyCandidatesTick()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        nearbyRefreshTimer = timer
+    }
+
+    private func stopNearbyRefreshTimer() {
+        nearbyRefreshTimer?.invalidate()
+        nearbyRefreshTimer = nil
+        cancelRebrowseSweep()
+    }
+
+    private func refreshNearbyCandidatesTick() {
+        guard isActive, permission == .granted, !needsPurposeExplanation, !wasInBackground,
+              let engine = discoveryEngine else { return }
+        // Long-lived browser + TXT monitoring stay intact; a lightweight
+        // re-resolve picks up mem/cap changes without restarting browsing.
+        engine.refreshCandidates()
+    }
+
+    /// An explicit Refresh restarts browsing; drop cached rows that were not
+    /// re-resolved within the grace period (e.g. the host closed the room).
+    private func scheduleRebrowseSweep() {
+        cancelRebrowseSweep()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.discoveryEngine?.sweepStaleCandidatesAfterRebrowse()
+            }
+        }
+        rebrowseSweepWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + LocalPlayNearbyRefreshPolicy.rebrowseSweepDelay,
+                                      execute: work)
+    }
+
+    private func cancelRebrowseSweep() {
+        rebrowseSweepWorkItem?.cancel()
+        rebrowseSweepWorkItem = nil
     }
 
     private static func synchronousFailureKind(_ errorText: String) -> LocalPlayErrorKind {
@@ -871,6 +926,10 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Refresh button for the Nearby rooms list.
     func reloadNearbyRooms() {
         if !needsPurposeExplanation { startDiscoveryIfPossible() }
+        // task-61: an explicit Refresh must re-resolve/re-browse, not just
+        // regroup the cached candidates (W1 stale 1/8 row).
+        discoveryEngine?.refreshCandidates(forceRebrowse: true)
+        scheduleRebrowseSweep()
         refreshNearbyRooms()
     }
 
@@ -1012,6 +1071,7 @@ final class LocalPlayCoordinator: ObservableObject {
         wasInBackground = true
         stopElectionPolling()
         stopPolling()
+        stopNearbyRefreshTimer()
         discoveryEngine?.enterBackground()
     }
 
@@ -1029,6 +1089,7 @@ final class LocalPlayCoordinator: ObservableObject {
         guard isActive else { return }
         probePermission(force: false)
         startPolling()
+        startNearbyRefreshTimer()
         refresh()
         if discoveryEngine != nil {
             discoveryEngine?.enterForeground()
@@ -1219,7 +1280,8 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     private func refreshNearbyRooms() {
-        nearbyRooms = LocalPlayNearbyRooms.groups(from: discoveryEngine?.candidates ?? [])
+        let rooms = LocalPlayNearbyRooms.groups(from: discoveryEngine?.candidates ?? [])
+        if rooms != nearbyRooms { nearbyRooms = rooms }
     }
 
     private func startRelayForAutoFlow() -> Bool {

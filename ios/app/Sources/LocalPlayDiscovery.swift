@@ -452,6 +452,12 @@ protocol LocalPlayDiscoveryTransport: AnyObject {
     func startBrowsing(type: String, domain: String)
     func stopBrowsing()
     func resolve(name: String)
+    /// Updates the TXT record of an already-published service in place (same
+    /// name/port/type/domain). Used for member-count/capacity changes so peers
+    /// receive an mDNS TXT update instead of a same-name unpublish/publish race
+    /// (task-61 W1: Nearby capacity stayed stale at 1/8).
+    @discardableResult
+    func updateTXTRecord(name: String, txt: [String: String]) -> Bool
 }
 
 // MARK: - Discovery engine
@@ -494,6 +500,10 @@ final class LocalPlayDiscoveryEngine {
     private var publishedSpec: LocalPlayDiscoveryServiceSpec?
     private var candidatesByDevice: [String: LocalPlayCandidate] = [:]
     private var deviceByServiceName: [String: String] = [:]
+    /// Names cached before the last forced rebrowse; a resolved/removed event
+    /// clears its name, and the coordinator sweeps leftovers after a grace
+    /// period so a room that vanished during the browser restart is dropped.
+    private var pendingRebrowseNames: Set<String> = []
 
     init(transport: LocalPlayDiscoveryTransport,
          configuration: LocalPlayDiscoveryConfiguration = LocalPlayDiscoveryConfiguration.standard(),
@@ -608,6 +618,7 @@ final class LocalPlayDiscoveryEngine {
     func enterBackground() {
         guard isStarted else { return }
         isInBackground = true
+        pendingRebrowseNames.removeAll()
         stopServices(keepCandidates: true)
         setState(.background)
     }
@@ -623,6 +634,7 @@ final class LocalPlayDiscoveryEngine {
         }
         candidatesByDevice.removeAll()
         deviceByServiceName.removeAll()
+        pendingRebrowseNames.removeAll()
         notifyCandidates()
         startServicesIfPossible(forceRepublish: true)
     }
@@ -636,6 +648,27 @@ final class LocalPlayDiscoveryEngine {
         }
         all.append(contentsOf: candidates)
         return all
+    }
+
+    /// Refreshes peer candidates so a host's republished TXT (mem/cap, active)
+    /// reaches the Nearby list (task-61 W1). The lightweight mode re-resolves
+    /// the known peer services; `forceRebrowse` also restarts the browser as a
+    /// fallback for caches that keep the old TXT. Cached rows are kept until a
+    /// fresh resolve updates/removes them, so the list does not flicker.
+    func refreshCandidates(forceRebrowse: Bool = false) {
+        guard isStarted, permissionGranted, !isInBackground else { return }
+        let names = candidates.map { $0.name }
+        if forceRebrowse {
+            logEvent("refresh candidates count=\(names.count) mode=rebrowse")
+            pendingRebrowseNames.formUnion(names)
+            if isBrowsing {
+                transport.stopBrowsing()
+                isBrowsing = false
+            }
+            startServicesIfPossible()
+        } else {
+            for name in names { transport.resolve(name: name) }
+        }
     }
 
     // MARK: - Services
@@ -678,6 +711,21 @@ final class LocalPlayDiscoveryEngine {
                 return
             }
         }
+        // task-61: same service identity (name/port/type/domain) with only TXT
+        // changes (member count/capacity) → update in place. An unpublish +
+        // same-name publish can leave peers' resolved TXT cached at the old
+        // member count, so Nearby rows stayed at 1/8 while the room was full.
+        if !force, let oldSpec = publishedSpec, publishedName == spec.name,
+           oldSpec.name == spec.name, oldSpec.port == spec.port,
+           oldSpec.type == spec.type, oldSpec.domain == spec.domain,
+           oldSpec.txt != spec.txt {
+            if transport.updateTXTRecord(name: spec.name, txt: spec.txt) {
+                publishedSpec = spec
+                logEvent("update TXT name=\(spec.name) mem=\(candidate.memberCount) cap=\(candidate.capacity)")
+                return
+            }
+            logEvent("update TXT failed; falling back to republish name=\(spec.name)")
+        }
         if let oldName = publishedName {
             transport.unpublish(name: oldName)
         }
@@ -700,6 +748,7 @@ final class LocalPlayDiscoveryEngine {
         if !keepCandidates {
             candidatesByDevice.removeAll()
             deviceByServiceName.removeAll()
+            pendingRebrowseNames.removeAll()
         }
     }
 
@@ -796,15 +845,24 @@ final class LocalPlayDiscoveryEngine {
                                          addresses: usableAddresses,
                                          isSelf: false,
                                          isActive: isActive)
-        if let previous = candidatesByDevice[record.deviceID], previous.name != name {
+        let previous = candidatesByDevice[record.deviceID]
+        if let previous, previous.name != name {
             deviceByServiceName.removeValue(forKey: previous.name)
         }
         candidatesByDevice[record.deviceID] = candidate
         deviceByServiceName[name] = record.deviceID
+        pendingRebrowseNames.remove(name)
+        if previous == candidate {
+            // A periodic re-resolve with unchanged TXT must not look like a
+            // discovery change (it would reset the election settle window).
+            logEvent("resolved unchanged name=\(name) mem=\(candidate.memberCount) cap=\(candidate.capacity)")
+            return
+        }
         notifyCandidates()
     }
 
     private func removeCandidate(serviceName: String) {
+        pendingRebrowseNames.remove(serviceName)
         guard let deviceID = deviceByServiceName.removeValue(forKey: serviceName) else { return }
         if candidatesByDevice[deviceID]?.name == serviceName {
             candidatesByDevice.removeValue(forKey: deviceID)
@@ -815,7 +873,28 @@ final class LocalPlayDiscoveryEngine {
     private func removeCandidate(deviceID: String) {
         guard let candidate = candidatesByDevice.removeValue(forKey: deviceID) else { return }
         deviceByServiceName.removeValue(forKey: candidate.name)
+        pendingRebrowseNames.remove(candidate.name)
         notifyCandidates()
+    }
+
+    /// Drops cached rows that were not re-resolved after the last explicit
+    /// rebrowse (e.g. the host closed its room while the browser restarted).
+    /// Called by the coordinator after a short grace period; rows re-resolved
+    /// in the meantime were removed from the pending set and are kept.
+    func sweepStaleCandidatesAfterRebrowse() {
+        guard !pendingRebrowseNames.isEmpty else { return }
+        let stale = pendingRebrowseNames
+        pendingRebrowseNames.removeAll()
+        var removed = 0
+        for candidate in Array(candidatesByDevice.values) where stale.contains(candidate.name) {
+            candidatesByDevice.removeValue(forKey: candidate.deviceID)
+            deviceByServiceName.removeValue(forKey: candidate.name)
+            removed += 1
+        }
+        if removed > 0 {
+            logEvent("swept stale candidates count=\(removed) after rebrowse")
+            notifyCandidates()
+        }
     }
 }
 // MARK: - iOS NSNetService transport
@@ -859,6 +938,19 @@ final class LocalPlayNSNetServiceTransport: NSObject, LocalPlayDiscoveryTranspor
         service.publish()
     }
 
+    @discardableResult
+    func updateTXTRecord(name: String, txt: [String: String]) -> Bool {
+        guard let service = services[name] else {
+            logEvent("transport updateTXT missing name=\(name)")
+            return false
+        }
+        let txtData = txt.mapValues { Data($0.utf8) }
+        let record = NetService.data(fromTXTRecord: txtData)
+        let ok = service.setTXTRecord(record)
+        logEvent("transport updateTXT name=\(name) ok=\(ok) keys=\(txt.keys.sorted())")
+        return ok
+    }
+
     func unpublish(name: String) {
         logEvent("transport unpublish name=\(name)")
         services.removeValue(forKey: name)?.stop()
@@ -868,11 +960,12 @@ final class LocalPlayNSNetServiceTransport: NSObject, LocalPlayDiscoveryTranspor
         logEvent("transport startBrowsing type=\(type) domain=\(domain)")
         let browser = NetServiceBrowser()
         browser.delegate = self
-        browser.searchForServices(ofType: normalizedType(type), inDomain: domain)
         self.browser = browser
+        browser.searchForServices(ofType: normalizedType(type), inDomain: domain)
     }
 
     func stopBrowsing() {
+        for service in discovered.values { service.stopMonitoring() }
         browser?.stop()
         browser = nil
         discovered.removeAll()
@@ -920,12 +1013,41 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     }
 
     func netServiceDidResolveAddress(_ sender: NetService) {
+        // Ignore a resolve that finishes after the browser was restarted (the
+        // old service object is no longer the current one for this name); its
+        // TXT snapshot could overwrite a fresher resolve (task-61 rebrowse).
+        guard let current = discovered[sender.name], current === sender else {
+            logEvent("transport ignore stale resolve name=\(sender.name)")
+            return
+        }
+        // Monitor TXT updates for this resolved peer; without this a host's
+        // in-place mem/cap update never reaches the Nearby row (task-61 W1).
+        sender.startMonitoring()
         let addresses = (sender.addresses ?? []).compactMap { ipv4Address(from: $0) }
         logEvent("transport didResolve name=\(sender.name) port=\(sender.port) ipv4=\(addresses)")
         onEvent?(.resolved(name: sender.name,
                           addresses: addresses,
                           port: UInt16(exactly: sender.port) ?? 0,
                           txt: textFields(from: sender.txtRecordData())))
+    }
+
+    func netService(_ sender: NetService, didUpdateTXTRecord data: Data) {
+        // Our own published service (setTXTRecord): peers pick it up through
+        // their monitoring/re-resolve; never emit it as a peer candidate.
+        if services[sender.name] != nil {
+            logEvent("transport didUpdateTXT own name=\(sender.name) keys=\(textFields(from: data).keys.sorted())")
+            return
+        }
+        guard let current = discovered[sender.name], current === sender else {
+            logEvent("transport ignore stale TXT update name=\(sender.name)")
+            return
+        }
+        let addresses = (sender.addresses ?? []).compactMap { ipv4Address(from: $0) }
+        logEvent("transport didUpdateTXT name=\(sender.name) port=\(sender.port) ipv4=\(addresses) keys=\(textFields(from: data).keys.sorted())")
+        onEvent?(.resolved(name: sender.name,
+                          addresses: addresses,
+                          port: UInt16(exactly: sender.port) ?? 0,
+                          txt: textFields(from: data)))
     }
 
     func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
@@ -935,6 +1057,7 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     }
 
     func netServiceBrowserWillSearch(_ browser: NetServiceBrowser) {
+        guard let activeBrowser = self.browser, browser === activeBrowser else { return }
         logEvent("transport browser willSearch")
         onEvent?(.browserReady)
     }
@@ -942,6 +1065,7 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     func netServiceBrowser(_ browser: NetServiceBrowser,
                            didFind service: NetService,
                            moreComing: Bool) {
+        guard let activeBrowser = self.browser, browser === activeBrowser else { return }
         discovered[service.name] = service
         service.delegate = self
         onEvent?(.found(name: service.name))
@@ -950,12 +1074,15 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     func netServiceBrowser(_ browser: NetServiceBrowser,
                            didRemove service: NetService,
                            moreComing: Bool) {
+        guard let activeBrowser = self.browser, browser === activeBrowser else { return }
+        service.stopMonitoring()
         discovered.removeValue(forKey: service.name)
         onEvent?(.removed(name: service.name))
     }
 
     func netServiceBrowser(_ browser: NetServiceBrowser,
                            didNotSearch errorDict: [String: NSNumber]) {
+        guard let activeBrowser = self.browser, browser === activeBrowser else { return }
         logEvent("transport browser didNotSearch \(describe(errorDict))")
         onEvent?(.browserFailed(code: errorCode(errorDict),
                                 message: describe(errorDict)))

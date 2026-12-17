@@ -1206,12 +1206,19 @@ func runDiscoveryInterfaceTests() {
 // MARK: - Discovery: permission/background state machine (U7)
 
 final class LocalPlayMockDiscoveryTransport: LocalPlayDiscoveryTransport {
+    struct TXTUpdate {
+        let name: String
+        let txt: [String: String]
+    }
     var onEvent: ((LocalPlayDiscoveryEvent) -> Void)?
     private(set) var publishedSpecs: [LocalPlayDiscoveryServiceSpec] = []
     private(set) var unpublishedNames: [String] = []
     private(set) var browseStartCount = 0
     private(set) var browseStopCount = 0
     private(set) var resolvedNames: [String] = []
+    private(set) var updatedTXTRecords: [TXTUpdate] = []
+    /// Simulates a failed in-place TXT update (engine must fall back to republish).
+    var updateTXTSucceeds = true
 
     func publish(_ spec: LocalPlayDiscoveryServiceSpec) {
         publishedSpecs.append(spec)
@@ -1231,6 +1238,12 @@ final class LocalPlayMockDiscoveryTransport: LocalPlayDiscoveryTransport {
 
     func resolve(name: String) {
         resolvedNames.append(name)
+    }
+
+    @discardableResult
+    func updateTXTRecord(name: String, txt: [String: String]) -> Bool {
+        updatedTXTRecords.append(TXTUpdate(name: name, txt: txt))
+        return updateTXTSucceeds
     }
 
     func emit(_ event: LocalPlayDiscoveryEvent) {
@@ -1257,13 +1270,17 @@ func runDiscoveryStateMachineTests() {
                            isActive: active,
                            state: "idle")
     }
-    func peerTXT(_ deviceID: String, host: Bool) -> [String: String] {
+    func peerTXT(_ deviceID: String, host: Bool,
+                 members: Int = 0,
+                 capacity: Int = LocalPlayProtocol.maxMembers) -> [String: String] {
         LocalPlayTXTRecord.make(deviceID: deviceID,
                                 nickname: "peer",
                                 roomName: "3ds2apple",
                                 password: "",
                                 isHostCandidate: host,
-                                port: 9527).encodedFields()
+                                port: 9527,
+                                memberCount: members,
+                                capacity: capacity).encodedFields()
     }
 
     tests.test("U7: a ready browser is never permission evidence") {
@@ -1407,6 +1424,140 @@ func runDiscoveryStateMachineTests() {
                                 txt: peerTXT("00000003", host: true)))
         tests.expectEqual(engine.candidates.count, 0, "malformed service name")
     }
+
+    tests.test("task-61: refreshCandidates re-resolves peers and updates Nearby capacity/full state") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        engine.start(ownCandidate: ownCandidate())
+        let peerID = "00000004"
+        let peerName = LocalPlayElection.fullServiceName(deviceID: peerID, isActive: true)
+        var notifications = 0
+        engine.onCandidatesChanged = { _ in notifications += 1 }
+        engine.handle(.resolved(name: peerName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true, members: 1, capacity: 8)))
+        tests.expectEqual(notifications, 1)
+        let before = LocalPlayNearbyRooms.groups(from: engine.candidates)
+        tests.expectEqual(before.first?.memberCount ?? -1, 1)
+        tests.expect(!(before.first?.isFull ?? true), "1/8 is not full")
+
+        // Periodic refresh asks the transport to re-resolve the known peers.
+        engine.refreshCandidates()
+        tests.expectEqual(transport.resolvedNames.last ?? "", peerName)
+        tests.expectEqual(transport.browseStartCount, 1, "lightweight refresh does not restart browsing")
+
+        // Host republished TXT mem=8 cap=8; the fresh resolve updates the row.
+        engine.handle(.resolved(name: peerName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true, members: 8, capacity: 8)))
+        let after = LocalPlayNearbyRooms.groups(from: engine.candidates)
+        tests.expectEqual(after.first?.memberCount ?? -1, 8)
+        tests.expectEqual(after.first?.capacity ?? -1, 8)
+        tests.expect(after.first?.isFull ?? false, "8/8 is full -> Join disabled in UI")
+        tests.expectEqual(notifications, 2)
+
+        // An unchanged re-resolve must not notify (would reset election settle).
+        engine.handle(.resolved(name: peerName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true, members: 8, capacity: 8)))
+        tests.expectEqual(notifications, 2, "unchanged TXT is silent")
+    }
+
+    tests.test("task-61: forceRebrowse restarts browsing and keeps rows until fresh TXT") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        engine.start(ownCandidate: ownCandidate())
+        let peerID = "00000005"
+        let peerName = LocalPlayElection.fullServiceName(deviceID: peerID, isActive: true)
+        engine.handle(.resolved(name: peerName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true, members: 1, capacity: 8)))
+        let cached = engine.candidates
+
+        engine.refreshCandidates(forceRebrowse: true)
+        tests.expectEqual(transport.browseStopCount, 1, "browser restarted")
+        tests.expectEqual(transport.browseStartCount, 2)
+        tests.expect(transport.resolvedNames.isEmpty, "rebrowse resolves via the new browse/found flow")
+        tests.expectEqual(engine.candidates, cached, "row kept while the new browse resolves (no flicker)")
+
+        engine.handle(.resolved(name: peerName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(peerID, host: true, members: 8, capacity: 8)))
+        let groups = LocalPlayNearbyRooms.groups(from: engine.candidates)
+        tests.expectEqual(groups.first?.memberCount ?? -1, 8)
+        tests.expect(groups.first?.isFull ?? false, "fresh resolve marks the room full")
+    }
+
+    tests.test("task-61: refreshCandidates respects permission and background state") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: false)
+        engine.start(ownCandidate: ownCandidate())
+        engine.refreshCandidates(forceRebrowse: true)
+        tests.expect(transport.resolvedNames.isEmpty, "no permission: no resolve")
+        tests.expectEqual(transport.browseStartCount, 0, "no permission: no browse")
+
+        engine.setPermissionGranted(true)
+        engine.handle(.resolved(name: LocalPlayElection.fullServiceName(deviceID: "00000006", isActive: true),
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT("00000006", host: true, members: 1, capacity: 8)))
+        let resolvedBefore = transport.resolvedNames.count
+        let startedBefore = transport.browseStartCount
+        engine.enterBackground()
+        engine.refreshCandidates(forceRebrowse: true)
+        tests.expectEqual(transport.resolvedNames.count, resolvedBefore, "background: no resolve")
+        tests.expectEqual(transport.browseStartCount, startedBefore, "background: no browse")
+    }
+
+    tests.test("task-61: rebrowse stale sweep drops vanished rows and keeps re-resolved ones") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration(),
+                                              permissionGranted: true)
+        engine.start(ownCandidate: ownCandidate())
+        let keepID = "00000007"
+        let goneID = "00000008"
+        let keepName = LocalPlayElection.fullServiceName(deviceID: keepID, isActive: true)
+        let goneName = LocalPlayElection.fullServiceName(deviceID: goneID, isActive: true)
+        engine.handle(.resolved(name: keepName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(keepID, host: true, members: 1, capacity: 8)))
+        var goneTXT = peerTXT(goneID, host: true, members: 1, capacity: 8)
+        goneTXT["room"] = "other-room"
+        engine.handle(.resolved(name: goneName,
+                                addresses: ["192.168.1.6"],
+                                port: 9527,
+                                txt: goneTXT))
+        tests.expectEqual(engine.candidates.count, 2)
+
+        engine.refreshCandidates(forceRebrowse: true)
+        // The kept host re-resolves with its new mem/cap; the other room vanished.
+        engine.handle(.resolved(name: keepName,
+                                addresses: ["192.168.1.5"],
+                                port: 9527,
+                                txt: peerTXT(keepID, host: true, members: 8, capacity: 8)))
+        engine.sweepStaleCandidatesAfterRebrowse()
+        tests.expectEqual(engine.candidates.count, 1, "unresolved row swept after the grace period")
+        tests.expectEqual(engine.candidates.first?.deviceID ?? "", keepID)
+        tests.expectEqual(engine.candidates.first?.memberCount ?? -1, 8)
+        let groups = LocalPlayNearbyRooms.groups(from: engine.candidates)
+        tests.expectEqual(groups.count, 1)
+        tests.expect(groups.first?.isFull ?? false, "kept room shows Full after the fresh resolve")
+        engine.sweepStaleCandidatesAfterRebrowse()
+        tests.expectEqual(engine.candidates.count, 1, "sweep is one-shot per rebrowse")
+    }
 }
 
 // MARK: - Relay status + nearby rooms (task-48)
@@ -1532,6 +1683,13 @@ func runRelayModelTests() {
         tests.expectEqual(capBad?.capacity ?? -1, 8, "invalid capacity falls back to 8")
         tests.expectEqual(capBad?.memberCount ?? -1, 4)
     }
+
+    tests.test("task-61: nearby refresh policy (2s re-resolve; 5.5s sweep grace after explicit rebrowse)") {
+        tests.expectEqual(LocalPlayNearbyRefreshPolicy.resolveInterval, 2.0)
+        tests.expectEqual(LocalPlayNearbyRefreshPolicy.rebrowseSweepDelay, 5.5)
+        tests.expect(LocalPlayNearbyRefreshPolicy.rebrowseSweepDelay > LocalPlayNearbyRefreshPolicy.resolveInterval,
+                     "sweep grace is longer than one resolve interval")
+    }
 }
 
 // MARK: - Host-vs-host lifecycle (task-52)
@@ -1609,7 +1767,7 @@ func runHostElectionLifecycleTests() {
 // MARK: - Publish churn (task-54 stage 2)
 
 func runDiscoveryPublishChurnTests() {
-    tests.test("an unchanged own candidate does not republish; a real change republishes once") {
+    tests.test("task-61: unchanged own candidate is a no-op; ! change republishes; mem/cap update TXT in place") {
         let transport = LocalPlayMockDiscoveryTransport()
         let configuration = LocalPlayDiscoveryConfiguration(deviceID: "1a2b3c4d")
         let engine = LocalPlayDiscoveryEngine(transport: transport,
@@ -1645,11 +1803,13 @@ func runDiscoveryPublishChurnTests() {
                                         isActive: true)
         engine.updateOwnCandidate(active)
         tests.expectEqual(transport.publishedSpecs.count, 2, "the ! change republishes once")
+        tests.expectEqual(transport.updatedTXTRecords.count, 0, "name change uses unpublish/publish, not TXT update")
         engine.updateOwnCandidate(active)
         tests.expectEqual(transport.publishedSpecs.count, 2, "the new state is stable")
 
-        // A member-count change without a name change must still republish the
-        // TXT mem/cap so nearby rows show "Joined X/8" live.
+        // A member-count change without a name change must update the TXT
+        // mem/cap in place so peers' resolved records get an mDNS TXT update
+        // (a same-name unpublish/publish left them cached at 1/8 in W1).
         let twoMembers = LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: "1a2b3c4d", isActive: true),
                                             deviceID: "1a2b3c4d",
                                             nickname: "me",
@@ -1665,11 +1825,48 @@ func runDiscoveryPublishChurnTests() {
                                             memberCount: 2,
                                             capacity: 8)
         engine.updateOwnCandidate(twoMembers)
-        tests.expectEqual(transport.publishedSpecs.count, 3, "a member-count change republishes once")
-        tests.expectEqual(transport.publishedSpecs.last?.txt["mem"] ?? "", "2")
-        tests.expectEqual(transport.publishedSpecs.last?.txt["cap"] ?? "", "8")
+        tests.expectEqual(transport.publishedSpecs.count, 2, "no same-name unpublish/publish")
+        tests.expectEqual(transport.unpublishedNames.count, 1, "only the ! rename unpublished")
+        tests.expectEqual(transport.updatedTXTRecords.count, 1, "member-count change updates TXT once")
+        tests.expectEqual(transport.updatedTXTRecords.last?.name ?? "", twoMembers.name)
+        tests.expectEqual(transport.updatedTXTRecords.last?.txt["mem"] ?? "", "2")
+        tests.expectEqual(transport.updatedTXTRecords.last?.txt["cap"] ?? "", "8")
         engine.updateOwnCandidate(twoMembers)
-        tests.expectEqual(transport.publishedSpecs.count, 3, "the new member count is stable")
+        tests.expectEqual(transport.updatedTXTRecords.count, 1, "the new member count is stable")
+        tests.expectEqual(transport.publishedSpecs.count, 2)
+    }
+
+    tests.test("task-61: a failed in-place TXT update falls back to unpublish/publish") {
+        let transport = LocalPlayMockDiscoveryTransport()
+        let configuration = LocalPlayDiscoveryConfiguration(deviceID: "1a2b3c4d")
+        let engine = LocalPlayDiscoveryEngine(transport: transport,
+                                              configuration: configuration,
+                                              permissionGranted: true)
+        func candidate(members: Int) -> LocalPlayCandidate {
+            LocalPlayCandidate(name: LocalPlayElection.fullServiceName(deviceID: "1a2b3c4d", isActive: true),
+                               deviceID: "1a2b3c4d",
+                               nickname: "me",
+                               roomName: "3ds2apple",
+                               passwordRequired: false,
+                               passwordFingerprint: nil,
+                               isHostCandidate: true,
+                               port: 9527,
+                               addresses: ["192.168.1.4"],
+                               isSelf: true,
+                               isActive: true,
+                               state: "connected",
+                               memberCount: members,
+                               capacity: 8)
+        }
+        engine.start(ownCandidate: candidate(members: 1))
+        tests.expectEqual(transport.publishedSpecs.count, 1)
+        transport.updateTXTSucceeds = false
+        engine.updateOwnCandidate(candidate(members: 8))
+        tests.expectEqual(transport.updatedTXTRecords.count, 1, "attempted in-place update")
+        tests.expectEqual(transport.unpublishedNames.count, 1, "fallback unpublished the old record")
+        tests.expectEqual(transport.publishedSpecs.count, 2, "fallback republished")
+        tests.expectEqual(transport.publishedSpecs.last?.name ?? "", candidate(members: 8).name)
+        tests.expectEqual(transport.publishedSpecs.last?.txt["mem"] ?? "", "8")
     }
 }
 
@@ -1711,6 +1908,16 @@ func runCurrentRoomCopyTests() {
         tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 9, capacity: 8), "Joined 8/8")
         tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 3, capacity: 0), "Joined 3/8")
         tests.expectEqual(LocalPlayDiscoveryCopy.fullBadge, "Full")
+    }
+
+    tests.test("task-61: refusedFull card is localized and offers Retry (race when the row is stale)") {
+        let presentation = tests.expectNotNil(LocalPlayErrorMessage.presentation(for: .refusedFull))
+        tests.expectEqual(presentation?.title ?? "", "The room is full")
+        tests.expect(presentation?.canRetry == true, "Retry offered for the auto flow's remembered intent")
+        tests.expect(presentation?.showsSettingsShortcut == false, "no Settings shortcut")
+        tests.expect(!(presentation?.suggestion ?? "").isEmpty, "suggestion present")
+        tests.expectEqual(LocalPlayDiscoveryCopy.fullBadge, "Full")
+        tests.expectEqual(LocalPlayDiscoveryCopy.joinedCountText(memberCount: 8, capacity: 8), "Joined 8/8")
     }
 }
 
