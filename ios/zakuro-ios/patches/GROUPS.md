@@ -31,8 +31,8 @@
 ## 整合映射与边界 T1（2026-12-17，task-65）
 
 - **方法**：clean base `5ed9e349…` 按序 apply 旧 0001..0080，在旧边界 9/17/24 提交树；新 0010 = diff(T1_9→旧 T1_17)、新 0011 = diff(旧 T1_17→旧 T1_24)、新 0012 = diff(旧 T1_24→L4-3 最终累计树 T1_19)。旧 0010–0024 区间无 dead cleanup，边界树与旧 80-group 完全一致；旧 0025–0080 的 dead cleanup + L4-2a/b/c + L4-3 全部落在新 0012。
-- **边界**：clean base `5ed9e349…`；**T1_9 `d2f8df161ddbb30b774e3a0943857b0d81ae59d8`**（0001–0009，不变）；**旧 T1_17 = 新 0010 树 `2f16dc1ba1e5e01ee46abbb22b01003072ad1b5f`**；**旧 T1_24 = 新 0011 树 `76f48352d018494dadc83cffc77be720bccb288e`**；**最终 T1_12 `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94`（== temp T1_19 == 旧 80-group T1_80 经 cleanup+L4-2+L4-3 后的累计树）**。
-- **旧边界对照**：旧 T1_80 `0b88047f…`（L4-1 前，历史）→ 旧 18-group T1_15 `11921f37…`（dead cleanup）→ T1_16 `cf16c743…` → T1_17 `8e20c4b3…` → T1_18 `97a99c7d…` → temp T1_19 `1f0e545d…` → **T1_12 `1f0e545d…`**。
+- **边界**：clean base `5ed9e349…`；**T1_9 `d2f8df161ddbb30b774e3a0943857b0d81ae59d8`**（0001–0009，不变）；**旧 T1_17 = 新 0010 树 `2f16dc1ba1e5e01ee46abbb22b01003072ad1b5f`**；**旧 T1_24 = 新 0011 树 `76f48352d018494dadc83cffc77be720bccb288e`**；**round 0012 基线 T1_12 `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94`**（== temp T1_19）；**L4-4 后最终 T1_12 `964dfb1d97a8c15062a6e39036d4e7fd111512bb`**。
+- **旧边界对照**：旧 T1_80 `0b88047f…`（L4-1 前，历史）→ 旧 18-group T1_15 `11921f37…`（dead cleanup）→ T1_16 `cf16c743…` → T1_17 `8e20c4b3…` → T1_18 `97a99c7d…` → temp T1_19 `1f0e545d…` → round 0012 T1_12 `1f0e545d…` → **L4-4 T1_12 `964dfb1d…`**。
 - **旧 0013–0018**：从工作树删除（仅 git 历史 `b04c6aa`/`c1fbe44` 与旧证据 `azahar-l4-2/`、`azahar-l4-2b/`、`azahar-l4-2c/`、`azahar-l4-1/`、`azahar-p1a/`、`azahar-p1b/`、`rounds/0013–0018` 保留）；**不创建 0019**；temp `0019-azahar-l4-3-temp.patch` 仅留证据 `azahar-l4-3/`。
 
 ## L4-2 / L4-3 / L4-4 摘要（均已并入 0012）
