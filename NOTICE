@@ -68,8 +68,13 @@ round 0012 W2 two-device regression passed on 2026-12-17 (A-only G1 62.496 s;
 join/hall 40 s, Disconnect/Deauth/reconnect, capacity 14/14 and auto-start 9/9
 checks). Round 0012-l4-4 (L4-4) built the IPA c1287d12… (190,378,822 B);
 its A-only G1 passed (62.522 s) and the 5-minute host-alone soak passed (300.869 s);
-the short two-device S1 directed-Logoff check was pending at the time of writing.
-This record covers the patch stack through the 12-group consolidation, L4-3 and
+the short two-device S1 passed on 2026-12-17 with directed Logoff (host 691
+directed=14 / broadcast=0; NodeMap broadcast 33=14; guest 672=5; early 291=1;
+first 52 counter=2; 40/112 and 40/268; 40 s hall; trace 13/13; no READY/36/Eject/
+rewrite). S2 passed too: guest Disconnect → Deauth → Shutdown; the host removal
+line was captured immediately; reconnect reused node2 (from_node=2 ×138) with no
+leak; both returned to the hall; extdata unchanged. L4-5 and the final release
+gate were pending at the time of writing. This record covers the patch stack through the 12-group consolidation, L4-3 and
 L4-4 (2026-12-17); later layers continue along the 0.6.1 development line; see the commit
 history and GROUPS.md, and the corresponding records are updated here and in
 THIRD_PARTY_LICENSES.md as they land. Every ported file keeps its SPDX identifier
