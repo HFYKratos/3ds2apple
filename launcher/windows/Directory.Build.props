@@ -9,7 +9,7 @@
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Version>0.6.1</Version>
+    <Version>0.6.2</Version>
     <Company>3ds2apple</Company>
     <Product>3ds2apple launcher (Windows)</Product>
     <Copyright>Copyright 2026 Kratos huang and the 3ds2apple contributors. GPL-3.0-or-later.</Copyright>
