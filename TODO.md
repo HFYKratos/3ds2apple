@@ -18,6 +18,7 @@
 - [ ] **L4-B（Azahar TODO 边界，可选）**：EjectSpectators stub、guest Deauth 处理、host Deauth 不广播 NodeMap、Destroy 3×Deauth、满房 Auth 拒绝包、passphrase/真实 CCMP 等（L4-A 已 documented deviation）
 - [ ] **early 0x88B6 调查**：guest ConnectNetwork2 buffer 来源/时序 trace（当前仅保留最小 early sync；host-alone 不触发；改 0012/T1 需重出壳/回归）
 - [ ] **代码清理**：8 项未用项 + `uds.rs:2813` 过时注释（`beacon.rs` MacAddress/NINTENDO_TAG_NETWORK_INFO；`transport.rs` BROADCAST_MAC；`uds.rs` FIRST_TAG_DATA/NodeMap::{clear,remove,count}/UdsState::connected/node_bytes/beacon）
+- [x] **QA 持久工具恢复（2026-12-17）**：`w1_trace/w1_capacity/w2_autostart/qa_lp_ui/w2_deauth/w2_reconnect/w2_analyze/l4_sampler/l4_summarize` 已落盘 `tools/qa-mhxx/` + README 判据映射（离线+旧证据验证；下次真机窗口先 `--selftest`/对照 checklist）
 - [ ] **Windows VM native selftest 自动化**：ONSTART 不自动触发 → 需手动/QEMU monitor 登录（环境改进，非产品）
 - [ ] SkiaSharp 4 评估（等 Avalonia 支持后）
 - [ ] WDA profile 2026-12-23 到期前如需真机再重签（`tools/wda/README.md`、`verification-0.6.1/resign-20261217/`）
