@@ -29,6 +29,7 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/ConsoleFontFile.swift" \
     "$SOURCES/Localization.swift" \
     "$SOURCES/VirtualControlTouchMath.swift" \
+    "$SOURCES/GameViewContentStage.swift" \
     "$DIR"/*.swift
 echo "running"
 "$OUT/settings-model-tests"

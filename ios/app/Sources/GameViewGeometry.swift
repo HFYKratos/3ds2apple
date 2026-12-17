@@ -5,11 +5,11 @@
 //  The one place that describes the box model of the running game screen, shared
 //  by GameView and by the two layout editors.
 //
-//  Round-1 layout redesign: the running picture fills the whole game view (no
-//  title bar, rounded card or reserved pad area) and the floating controls cover
-//  the whole physical screen in both orientations. The editors mirror that box
-//  model, so a layout that looks right in the editor is where the runtime draws
-//  it.
+//  0.6.2-beta1 safe-area layout: the running picture, the on-screen controls,
+//  the skin screen holes/item art and the touchscreen mapping use the safe-area
+//  content box in both orientations; the black background and a skin's background
+//  artwork stay edge-to-edge. The editors mirror that box model, so a layout that
+//  looks right in the editor is where the runtime draws it.
 //
 //  This file derives the real geometry from the live window scene with the same
 //  rules GameView uses (screen size, safe area, paddings, spacing, pad height),
@@ -132,10 +132,10 @@ struct GameViewDeviceMetrics: Equatable {
         )
     }
 
-    /// The unified picture stage in points for an orientation: the window
-    /// content size (the physical screen on a full-screen phone window, the
-    /// smaller window in iPad multitasking). Both skin and non-skin modes use
-    /// this stage, so a skin and the app's presets agree on one box.
+    /// The full window size in points for an orientation (the physical screen on
+    /// a full-screen phone window, the smaller window in iPad multitasking).
+    /// Since 0.6.2-beta1 this is the full-window background/skin-background
+    /// stage; picture, controls, skin holes and touch maps use contentStage.
     func stagePointSize(for orientation: ControlLayoutOrientation) -> CGSize {
         let stage = windowPointSize(for: orientation)
         guard stage.width >= 1, stage.height >= 1 else {
@@ -168,13 +168,33 @@ struct GameViewDeviceMetrics: Equatable {
         }
     }
 
-    /// The size of the game view's safe-area box: what GameView's GeometryReader
-    /// reports for an orientation.
-    func gameViewSize(for orientation: ControlLayoutOrientation) -> CGSize {
-        let screen = screenPointSize(for: orientation)
+    /// The safe-area content box inside the game window for this direction.
+    /// Screens, controls, skin item art/holes and touch maps are normalized to
+    /// this box; the black background and a skin's background artwork stay
+    /// edge-to-edge. Built from the live window size (so iPad Split View works)
+    /// and the window's safe-area insets (notch / Dynamic Island / home bar).
+    func contentStage(for orientation: ControlLayoutOrientation) -> GameViewContentStage {
+        let full = windowPointSize(for: orientation)
         let insets = insets(for: orientation)
-        return CGSize(width: screen.width - insets.horizontal,
-                      height: screen.height - insets.vertical)
+        return GameViewContentStage(fullSize: full,
+                                    top: insets.top,
+                                    leading: insets.leading,
+                                    bottom: insets.bottom,
+                                    trailing: insets.trailing)
+    }
+
+    func contentStageRect(for orientation: ControlLayoutOrientation) -> CGRect {
+        contentStage(for: orientation).rect
+    }
+
+    func contentStageSize(for orientation: ControlLayoutOrientation) -> CGSize {
+        contentStage(for: orientation).size
+    }
+
+    /// Backwards-compatible name: the safe-area content box, not the physical
+    /// screen (the old calculation ignored the window on iPad Split View).
+    func gameViewSize(for orientation: ControlLayoutOrientation) -> CGSize {
+        contentStageSize(for: orientation)
     }
 
     private static func portraitInsets(fromLandscape landscape: GameViewInsets,
@@ -228,36 +248,38 @@ extension GameViewDeviceMetrics {
 // MARK: - Preview geometry
 
 /// The pieces of the running game screen the layout editors draw, in device
-/// points: the physical screen, the game view's safe-area box, the 3DS picture
+/// points: the physical screen, its safe-area content box, the 3DS picture
 /// stage and the box the on-screen controls are drawn in.
 ///
-/// Round-1 layout redesign: the picture stage is the whole game-view box and the
-/// floating controls cover the whole physical screen in both orientations (there
-/// is no title bar and no reserved pad area any more).
+/// 0.6.2-beta1 safe-area layout: the picture stage, the skin screen holes and
+/// the control/touch box are all the safe-area content rect inside the window;
+/// the background and skin background art stay full-screen. The editors draw
+/// that same content rect, so previews match the runtime again.
 struct GameViewPreviewGeometry: Equatable {
     var orientation: ControlLayoutOrientation
     /// Full physical screen rectangle in points, origin (0, 0).
     var screenSize: CGSize
-    /// The game view's safe-area box inside the screen.
+    /// The game view's safe-area content box inside the screen.
     var gameViewRect: CGRect
-    /// The 3DS picture stage (GameView.screenStage): the whole game-view box.
+    /// The 3DS picture stage (GameView.screenStage): the safe-area content box.
     var screenStageRect: CGRect
-    /// The box the runtime gives VirtualControlsView: the whole physical screen.
+    /// The box the runtime gives VirtualControlsView: the same content box.
     var controlContainerRect: CGRect
 
     static func make(orientation: ControlLayoutOrientation,
                      metrics: GameViewDeviceMetrics) -> GameViewPreviewGeometry {
         let screen = metrics.screenPointSize(for: orientation)
         let insets = metrics.insets(for: orientation)
-        let gameRect = CGRect(x: insets.leading,
-                              y: insets.top,
-                              width: max(screen.width - insets.horizontal, 1),
-                              height: max(screen.height - insets.vertical, 1))
+        let content = GameViewContentStage(fullSize: screen,
+                                           top: insets.top,
+                                           leading: insets.leading,
+                                           bottom: insets.bottom,
+                                           trailing: insets.trailing)
         return GameViewPreviewGeometry(orientation: orientation,
                                        screenSize: screen,
-                                       gameViewRect: gameRect,
-                                       screenStageRect: gameRect,
-                                       controlContainerRect: CGRect(origin: .zero, size: screen))
+                                       gameViewRect: content.rect,
+                                       screenStageRect: content.rect,
+                                       controlContainerRect: content.rect)
     }
 }
 

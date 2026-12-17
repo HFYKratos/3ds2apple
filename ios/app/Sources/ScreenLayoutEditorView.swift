@@ -3,8 +3,9 @@
 //  3ds2apple
 //
 //  Full-screen custom screen layout editor (0.1.6-beta2). No device frame, no
-//  rounded stage border and no padding: the editable canvas is the whole screen
-//  and the two screens can be dragged to its edges.
+//  rounded stage border and no padding: since 0.6.2-beta1 the editable canvas is
+//  the safe-area content box (the runtime stage; black background stays
+//  full-screen) and the two screens can be dragged to its edges.
 //
 //  Interaction: ONE stationary DragGesture on the canvas (never on a moving
 //  screen). On start it hit-tests the topmost screen under the finger, captures
@@ -59,9 +60,15 @@ struct ScreenLayoutEditorView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            // 0.6.2-beta1: the editable canvas is the safe-area content box, the
+            // same stage the runtime places the screens/controls in; the black
+            // background stays full-screen.
+            let content = contentStage(for: proxy.size)
             ZStack {
                 Color.black.ignoresSafeArea()
-                canvas(available: proxy.size)
+                canvas(available: content.size)
+                    .frame(width: content.size.width, height: content.size.height)
+                    .position(x: content.rect.midX, y: content.rect.midY)
                 doneOverlay
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -74,6 +81,15 @@ struct ScreenLayoutEditorView: View {
         .onDisappear {
             AppOrientation.endOverride()
         }
+    }
+
+    private func contentStage(for fullSize: CGSize) -> GameViewContentStage {
+        let insets = GameViewDeviceMetrics.current().insets(for: orientation)
+        return GameViewContentStage(fullSize: fullSize,
+                                    top: insets.top,
+                                    leading: insets.leading,
+                                    bottom: insets.bottom,
+                                    trailing: insets.trailing)
     }
 
     private func refresh() {
@@ -141,7 +157,7 @@ struct ScreenLayoutEditorView: View {
         }
     }
 
-    /// The translucent current control layout (whole screen), including the
+    /// The translucent current control layout (content box), including the
     /// single-cross D-pad, as a non-interactive reference.
     private func controlOverlay(available: CGSize) -> some View {
         let profile = settings.controlLayout(for: orientation)
@@ -340,7 +356,7 @@ struct ScreenLayoutEditorView: View {
     }
 }
 
-/// A screen box on the full-screen canvas (display only; the canvas gesture
+/// A screen box on the content-box canvas (display only; the canvas gesture
 /// owns all interaction).
 private struct EditableScreenBox: View {
     let kind: ScreenKind

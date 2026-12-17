@@ -34,7 +34,7 @@ views do not carry duplicated strings.
 |---|---|
 | **Single-game launch** | Only in a single-game IPA (`autoLaunch`): this screen replaces Home. It runs the launch scan and starts its one game automatically; on a data problem it shows the error with **Try again**. There is no library and no import. |
 | **Home** | The library from the build's `GameCatalog.json`, joined with the game data pushed into `Documents/Games` (or the ROM embedded in a self-contained single-game IPA). Each card has a square art area at the icon's native 1:1 aspect: the game's own SMDH cover art (launcher-pushed `cover.png`, else the build's bundled cover, else the gradient placeholder) fills the square edge to edge with no inset frame (the gradient is only the placeholder when no cover is available), and a corner badge appears only when a game needs attention (**Checking** / **Data missing** / **Error**; a ready game has no AOT badge, since the app only runs AOT code and the AOT state stays in the internal log (`Documents/logs`) and the internal diagnostics report). Under the art the card is deliberately compact: the title for the app language (up to two lines, truncated), the publisher, then the pushed game size · last-played state. There is **no explanatory paragraph under the grid**. iPhone shows two columns, iPad three. Tapping a game starts it; a game without pushed data explains that the launcher must push it, a broken push lists the exact validation error. Pull-to-refresh rescans Documents, and the library also rescans at launch and when the app returns to the foreground; there is no refresh button. Long-pressing a card opens its context menu; **Delete Game** asks a second confirmation and then deletes the game (see "Deleting a game" below). The empty state explains the desktop launcher. No on-phone import. Settings entry. |
-| **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the split landscape / portrait screen layout choices, filling the whole screen, with the on-screen controls floating over the picture, the performance overlay (off by default; when enabled it sits at the very top edge of the picture, top left, with only the frame-rate line on — frame time, speed, app memory and available memory are opt-in) and the in-game menu. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off, only that button stays on screen (at its normal HOME-slot place). The game view hides the system status bar. There is no title bar or reserved control pad any more. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
+| **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the split landscape / portrait screen layout choices, filling the safe-area content box (the black background and skin background art stay edge-to-edge; 0.6.2-beta1), with the on-screen controls floating over the picture inside that content box, the performance overlay (off by default; when enabled it sits at the very top edge of the picture, top left, with only the frame-rate line on — frame time, speed, app memory and available memory are opt-in) and the in-game menu. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off, only that button stays on screen (at its normal HOME-slot place). The game view hides the system status bar. There is no title bar or reserved control pad any more. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
 | **Settings** | A system-Settings-app style page (0.2.1, extended in 0.6.1): a large title, one inset-grouped card of eleven category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Local Play (Experimental), Skin management, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
 | **About** | Product page: app icon, name, version and build, one-line positioning, project and licence links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices and Apache-2.0 (0.6.0 and earlier)), acknowledgements (including Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the legal notice (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the internal log (`Documents/logs`) and internal diagnostics report. |
@@ -69,9 +69,13 @@ audio advances behind it.
   ZL/ZR, Start/Select, Circle Pad, C-stick) plus app-only **Settings**,
   Fast-forward, Quick save, Quick load and Swap screens buttons, all with
   configurable visibility, size and opacity and optional haptic feedback, plus
-  GameController support (MFi, Xbox, DualSense). The game picture fills the whole
-  screen and the controls float over it as a full-screen overlay in both
-  orientations; the 0.2.1 shipped defaults follow two Delta reference skins read
+  GameController support (MFi, Xbox, DualSense). The game picture, the skin
+  screen holes and the controls float in the safe-area content box (clear of the
+  notch / Dynamic Island and home indicator) in both orientations; the black
+  background and a skin's background art stay edge-to-edge. Every touch target
+  uses the UIKit capture layer (press with zero movement, release always
+  reported; see **Input**). The 0.2.1 shipped defaults follow two Delta reference
+  skins read
   for geometry only (ModernFS in portrait, ModernHybrid in landscape), a
   hand-edited layout can move them in-game, and the layout reflows when the device
   rotates.
@@ -99,9 +103,12 @@ audio advances behind it.
   screens[].filters are decoded and applied on the readback fallback path only
   (the GPU presenter cannot post-process frames and reports ignoredFilters);
   iPad Split View / Slide Over / Stage Manager prefer the splitView
-  representation; the skin and the app's own screen presets share one stage
-  (the window content size, which is the physical screen on a phone), so saved
-  custom layouts keep their normalised fractions. ManicEMU's advertised free
+  representation; the skin and the app's own screen presets share one stage -
+  the safe-area content box (0.6.2-beta1; the black background and a skin's
+  background art are full-window, while item art, hit frames, outputFrames/holes
+  and the screens are inside the content box; holes are offset into full-window
+  coordinates for the background mask), so saved custom layouts keep their
+  normalised fractions against that box. ManicEMU's advertised free
   scaling / screen flipping have no fields in the public DeltaSkin/ManicSkin
   info.json schema (as of the 2.0.x guides), so they are not imported.
 - Audio through `zk_take_audio` and AVAudioEngine, with volume, mute and an IO
@@ -621,9 +628,10 @@ The old stored aspect/integer keys are kept but ignored.
 
 The 3DS screens stay upright in the app's interface, which iOS rotates with the
 device; `Rotate screen clockwise` turns the pictures inside their area for playing with
-the console held sideways. The running game fills the whole screen - there is no
-title bar, rounded card or reserved control pad any more - and the performance overlay/pause
-controls float over the picture. The layout presets are presenter arrangements;
+the console held sideways. The running game fills the safe-area content box
+(0.6.2-beta1; the black background stays edge-to-edge) - there is no title bar,
+rounded card or reserved control pad any more - and the performance overlay/pause
+controls float over the picture inside that box. The layout presets are presenter arrangements;
 aspect ratio and integer scaling no longer have UI (round 4) and the custom
 layouts place each screen explicitly in the whole game view (rotate-screen-clockwise and
 each screen's native shape still apply).
@@ -660,11 +668,12 @@ headless-screenshot host, and the round-4 drag editor is described below.
   reference, read only for their numeric mapping size and `items[].frame`
   rectangles (no artwork, skin text or assets copied): **ModernFS** for portrait
   (mapping 414x896 pt) and **ModernHybrid** for landscape (mapping 896x414 pt).
-  Centres and sizes are normalised to our full-screen overlay as before (centre =
-  frame centre / mapping size, size = frame width / shorter side except the wide
-  L/R capsules, which use the frame height; five decimals), and every control
-  keeps opacity 0.85. 0.2.1-beta4 only moves the four SAVE/LOAD chips next to the
-  notch; every other placement is 0.2.1-beta3's. The skins' HOME slot is the
+  Centres and sizes are normalised to our safe-area content box (0.6.2-beta1;
+  earlier builds normalised to the full screen) as before (centre = frame centre /
+  mapping size, size = frame width / shorter side except the wide L/R capsules,
+  which use the frame height; five decimals), and every control keeps opacity
+  0.85. With the content box the 0.6.2-beta1 layout no longer places controls
+  under the notch/Dynamic Island or home indicator. The skins' HOME slot is the
   single app-menu button, **Settings** (it opens the in-game menu and can never be
   hidden; 0.2.1-beta3 removed 0.2.1-beta2's separate MENU button), the SAVE / LOAD
   chips are **Quick save** / **Quick load**, and the skins' volume keys are deliberately not
@@ -673,17 +682,19 @@ headless-screenshot host, and the round-4 drag editor is described below.
     picture: the shoulder row L/R plus Start/Select and Settings in the HOME slot
     at y=0.7165 (ZL/ZR hidden), the main set spanning y≈0.768-0.886 (Circle Pad
     and A/Y at y=0.8259, D-pad cross centred at y=0.8571), and Quick save / Quick
-    load in the top corners flanking the notch at the exact ModernFS chip x (SAVE
-    right x=0.74275, LOAD left x=0.25725) and y=0.030 - closer to the notch top
-    edge than 0.2.1-beta3. The game view hides the system status bar, so the notch
-    corners are free for them.
+    load in the top corners of the safe-area content box at the ModernFS chip x
+    (SAVE right x=0.74275, LOAD left x=0.25725) and y=0.030. Since 0.6.2-beta1
+    those fractions resolve inside the content box, so the chips sit below the
+    notch instead of beside it (the old notch-corner placement put them under the
+    sensor housing on notched phones).
   - **Landscape (ModernHybrid)** keeps the 0.2.0 console-control geometry
     (Circle Pad, D-pad, A/B/X/Y, L/R, Start/Select, ZL/ZR and the C-stick are
     unchanged placements): Settings sits in the skin's HOME slot next to
-    Start/Select (0.4989, 0.9010) and Quick save / Quick load in the left
-    notch-side strip, SAVE in the upper half (x=0.0290, y=0.30) and LOAD in the
-    lower half (y=0.70), symmetric about the middle of the screen so the
-    landscape Dynamic Island area stays clear.
+    Start/Select (0.4989, 0.9010) and Quick save / Quick load in the left strip
+    of the safe-area content box, SAVE in the upper half (x=0.0290, y=0.30) and
+    LOAD in the lower half (y=0.70), symmetric about the middle of the content
+    box. The content box starts after the landscape safe-area inset, so the
+    Dynamic Island area stays clear (0.6.2-beta1).
   - The five controls neither skin draws - ZL, ZR, the C-stick, Fast-forward and
     Swap screens - share one design fill-in row at the top-centre of the game
     area (y=0.13; ZL x=0.28, Fast-forward 0.39, C-stick 0.50, Swap screens 0.61,
@@ -708,8 +719,9 @@ headless-screenshot host, and the round-4 drag editor is described below.
 - **Controls (in-game pause menu).** The overlay draws the full New 3DS set:
   D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, the Circle Pad and the C-stick, plus
   the app-only Settings, Fast-forward, Quick save, Quick load and Swap screens
-  buttons. It is a full-screen floating layer over the picture in both
-  orientations and takes no layout space, so hiding it never moves the image. The pause menu's **Virtual
+  buttons. It is a floating layer over the picture inside the safe-area content
+  box in both orientations and takes no layout space, so hiding it never moves
+  the image. The pause menu's **Virtual
   controls** page (opened from the in-game menu's first row) has: **Show virtual controls**, **Show performance
   stats** (the performance overlay), **Haptic feedback**, **Edit layout**, **Toggle
   controls**, **Adjust size**, **Adjust opacity** and **Reset virtual controls**.
@@ -1255,7 +1267,10 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `ContentView.swift` | Root router: home page or game for the current session phase; applies settings to the session. A single-game build (`autoLaunch`) routes to `SingleGameLaunchView` instead of the home page. |
 | `SingleGameLaunchView.swift` | Root screen of a single-game IPA: runs the launch scan, starts the one game automatically, and shows the error with **Try again** when the bundled data or pack cannot be used; there is no home page or library. |
 | `HomeView.swift` | Home page: the Documents/Games library grid (two columns on iPhone, three on iPad; square 1:1 SMDH cover art that fills the card edge to edge with no icon frame, an attention-state badge in the corner (no AOT badge on a ready game); compact title/publisher/size/last-played text; no explanatory paragraph under the grid), last-played dates, the exact per-game validation error on tap, the launcher empty state, a long-press context menu with the Delete Game action, its second confirmation and result banner, pull-to-refresh, settings entry. |
-| `GameView.swift` | Running game: full-bleed picture from the split landscape / portrait screen layout choices, the floating full-screen on-screen controls (per-row visibility and size scale), the optional in-game performance overlay (at the top edge, six places), the always-visible Settings button as the only in-game menu entry (with Show virtual controls off the overlay renders only that button, in place), the slide-up in-game menu (its runtime pause waits for the animation), the status-bar-hidden full-bleed picture (top-aligned in both orientations), round-4 in-game control edit mode and the 3DS software-keyboard overlay; also the ROM-free `-previewGameView` path. |
+| `GameView.swift` | Running game: the safe-area content-box picture from the split landscape / portrait screen layout choices, the floating content-box on-screen controls (per-row visibility and size scale), the optional in-game performance overlay (at the top edge of the content box, six places), the always-visible Settings button as the only in-game menu entry (with Show virtual controls off the overlay renders only that button, in place), the slide-up in-game menu (its runtime pause waits for the animation), the status-bar-hidden edge-to-edge background with the content inset from the notch / Dynamic Island / home indicator, round-4 in-game control edit mode and the 3DS software-keyboard overlay; also the ROM-free `-previewGameView` path. |
+| `TouchCaptureView.swift` | The 0.6.2-beta1 UIKit touch-capture layer (`TouchCaptureUIView` + `TouchCapture`): touchesBegan/Moved/Ended/Cancelled give zero-movement presses and guaranteed releases, one active touch per target (multi-key across targets), rectangle / circle / D-pad-cross hit shapes, cancel on removal/disable, and hidden-from-accessibility UIKit overlays that keep the SwiftUI labels and identifiers. |
+| `VirtualControlTouchMath.swift` | Pure D-pad direction (four arms, 18% centre dead zone) and analog-stick vector/knob math (0.62 knob travel, dead-zone removal, clamp, y inversion), unit-tested in SettingsModelTests. |
+| `GameViewContentStage.swift` | Pure safe-area content-box maths (`GameViewContentStage`: window size minus insets; fallback to the full window for collapsed/invalid metrics; content-to-full rect/point conversion for skin background holes), unit-tested in SettingsModelTests. |
 | `GameViewPreview.swift` | Synthetic TOP / BOTTOM test images (gradient, 1 px grid, 400×240 and 320×240) for the ROM-free `-previewGameView` screenshots. |
 | `InGameMenuView.swift` | The 0.2.1 in-game menu: system-Settings-app styled inset-grouped cards (29 pt coloured rounded-square SF Symbol tiles, regular-weight titles, footnote secondary explanations, the system Toggle / menu picker / segmented control and semantic colours), in a bottom sheet in portrait / centred card in landscape, with the running game's name and only power (exit) / restart (reset) / X (resume) buttons, tap-outside-to-resume, and the reference emulator's rows — Save state, Virtual controls, Landscape screen layout, Portrait screen layout, Swap screens, Rotate screen clockwise, Global Settings, Per-Application Settings (per-title-ID overrides) and Close game; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game; secondary pages (Save state, Virtual controls, Landscape screen layout, Per-Application Settings) use a native NavigationStack(path:) push/pop; the Landscape screen layout page is the same six-choice radio list as Settings (no resolution row). The card has no transition of its own: GameView owns the single slide-up (move from the bottom edge + opacity) container animation and the runtime pause is deferred until it has started; the backdrop and the onAppear row refresh add no parallel animation. |
 | `SettingsView.swift` | Settings main page in the 0.2.1 system-Settings-app style: a large title, one inset-grouped card of the eight category rows with a coloured rounded-square SF Symbol tile (29 pt, white glyph) and a separate card with the destructive **Reset All Settings** action, with the real reset (confirmation, `removePersistentDomain` for the app bundle and a relaunch prompt), the persisted-setting binding and the in-game quick display sheet. The category pages themselves live in `SettingsPages.swift`. |
@@ -1274,7 +1289,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `ROMSession.swift` | Runtime handle, AOT-only game launch gate, frame loop, presenter lifecycle, input/audio plumbing, software-keyboard polling/answer and the pause it causes, pause/resume/reset and the settings that change runtime behaviour. |
 | `MetalScreenView.swift` | `UIView` with a `CAMetalLayer` the presenter draws into (A1); drawable size for the chosen layout/rotation and the render scale (1×–4×), plus the nearest-pixel magnification filter. |
 | `ScreenGeometry.swift` | The drawable size of each layout/rotation (including the round-3 presenter layouts 543x240, 578x240 and 400x540), the box the screens occupy, `layoutViewports` mirroring all eight presenter arrangements in the fallback/preview path (hybrid draws the upper screen twice), and the custom-only readback placement. |
-| `GameViewGeometry.swift` | The game view's full-bleed box model shared by `GameView` and the layout editors: device/safe-area metrics, picture stage (the whole game view) and control container (the whole screen) rectangles, control frames (with the round-4 per-row size scale), alignment snapping and the preview screen viewports. |
+| `GameViewGeometry.swift` | The game view's safe-area box model shared by `GameView` and the layout editors: device/safe-area metrics, the `GameViewContentStage` content box (0.6.2-beta1; picture stage, screen holes, control container and editors all use it) with full-window background metrics, control frames (with the round-4 per-row size scale), alignment snapping and the preview screen viewports. |
 | `GameInfo.swift` | The launcher's `Documents/Games/<TITLEID>/GameInfo.json` manifest (schema 1): authoritative display title, localized `displayNames`/`publisher`/`region` (optional SMDH base info), save namespace and pushed game-data size/SHA-256; the pack fields are informational metadata about the pack embedded in the IPA. |
 | `InstalledGame.swift` | Scans `Documents/Games` for pushed game data, validates it (folder/title ID, manifest, ROM presence/size/path containment), resolves the pushed `cover.png` and verifies the recorded SHA-256 in the background. |
 | `GameCatalog.swift` | The bundle `GameCatalog.json` schema (v2, v1 compatible): the build's game list plus per-game `packFile`/ABI/`registrationSymbol`, `romFile` for a self-contained single-game export and the root `autoLaunch` flag. A base shell may ship an empty catalog. |
@@ -1286,14 +1301,14 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `InputState.swift` | Thread-safe merge of touch, overlay and controller input. |
 | `KeyboardRequest.swift` | One 3DS software-keyboard request: the schema-1 JSON decode, the applet's confirmation rules (`Request::accepts`), UTF-16 limit handling and the localized rejection lines. |
 | `KeyboardOverlayView.swift` | The full-screen overlay that answers a software-keyboard request: hint, pre-filled text field, character counter, applet buttons and validation; portrait and landscape, above the system keyboard. |
-| `ControlLayout.swift` | Editable control layout model: the full New 3DS control set plus the app-only Settings, Fast-forward, Quick save, Quick load and Swap screens buttons (0.2.1-beta3 removes the separate MENU element), normalised placements (position, size, opacity), per-orientation profiles and their versioned Codable persistence. The 0.2.1-beta4 shipped defaults are converted from the ModernFS (portrait, mapping 414x896) and ModernHybrid (landscape, mapping 896x414) Delta reference skins - numeric `items[].frame` rectangles only: the skins' HOME slot is the single Settings button (opens the in-game menu), SAVE/LOAD become Quick save/Quick load (portrait in the notch top corners at the exact ModernFS chip x=0.25725/0.74275, y=0.030; landscape left strip with SAVE in the upper half y=0.30 and LOAD in the lower half y=0.70, symmetric about the screen middle), portrait keeps the console controls in the black band below the picture (shoulder row + Settings at y≈0.7165, main set y≈0.768-0.886), landscape keeps the 0.2.0 console geometry, and the five controls neither skin draws (ZL, ZR, C-stick, Fast-forward, Swap screens) share one top-centre fill-in row (y=0.13; x=0.28/0.39/0.50/0.61/0.72) and ship hidden. The Settings button can never be hidden: Toggle controls excludes it, Adjust size still resizes it, and old stored hidden sets are cleaned on load (0.2.1-beta5). An untouched 0.2.0, 0.2.1-beta1, 0.2.1-beta2 (including its removed MENU placement), 0.2.1-beta3 or round-4 shipped default is migrated on load, a customised one is kept, earlier profiles are healed by `withDefaultsFilled`, and round 7 renders the D-pad as one cross. |
-| `VirtualControlsView.swift` | Runtime overlay: draws one button / analog stick per control with its own gesture (multi-touch), plus the single cross-shaped D-pad (`DpadCrossShape`) whose touch position selects the direction; its app-only Settings button opens the in-game menu (the other app buttons run their own actions) and reports no 3DS button bit; with `showsOnlySettings` set while Show virtual controls is off it draws only the Settings button at its normal placement, size and opacity; reports ZK_BUTTON_* bits, Circle Pad and C-stick vectors; applies the analog deadzone, the built-in Standard / High contrast appearance, per-control visibility and the per-row size scale. |
+| `ControlLayout.swift` | Editable control layout model: the full New 3DS control set plus the app-only Settings, Fast-forward, Quick save, Quick load and Swap screens buttons (0.2.1-beta3 removes the separate MENU element), normalised placements (position, size, opacity; since 0.6.2-beta1 relative to the safe-area content box), per-orientation profiles and their versioned Codable persistence. The 0.2.1-beta4 shipped defaults are converted from the ModernFS (portrait, mapping 414x896) and ModernHybrid (landscape, mapping 896x414) Delta reference skins - numeric `items[].frame` rectangles only: the skins' HOME slot is the single Settings button (opens the in-game menu), SAVE/LOAD become Quick save/Quick load (portrait top corners of the safe-area content box at the ModernFS chip x=0.25725/0.74275, y=0.030; landscape left strip of the content box with SAVE in the upper half y=0.30 and LOAD in the lower half y=0.70, symmetric about the content-box middle), portrait keeps the console controls in the black band below the picture (shoulder row + Settings at y≈0.7165, main set y≈0.768-0.886), landscape keeps the 0.2.0 console geometry, and the five controls neither skin draws (ZL, ZR, C-stick, Fast-forward, Swap screens) share one top-centre fill-in row (y=0.13; x=0.28/0.39/0.50/0.61/0.72) and ship hidden. The Settings button can never be hidden: Toggle controls excludes it, Adjust size still resizes it, and old stored hidden sets are cleaned on load (0.2.1-beta5). An untouched 0.2.0, 0.2.1-beta1, 0.2.1-beta2 (including its removed MENU placement), 0.2.1-beta3 or round-4 shipped default is migrated on load, a customised one is kept, earlier profiles are healed by `withDefaultsFilled`, and round 7 renders the D-pad as one cross. |
+| `VirtualControlsView.swift` | Runtime overlay: draws one button / analog stick per control, each backed by a UIKit `TouchCapture` layer (multi-touch across targets; zero-movement press, slide-off hold, release always reported; app actions only on release), plus the single cross-shaped D-pad (`DpadCrossShape`) whose touch position selects the direction; its app-only Settings button opens the in-game menu (the other app buttons run their own actions) and reports no 3DS button bit; with `showsOnlySettings` set while Show virtual controls is off it draws only the Settings button at its normal placement, size and opacity; reports ZK_BUTTON_* bits, Circle Pad and C-stick vectors; applies the analog deadzone, the built-in Standard / High contrast appearance, per-control visibility and the per-row size scale. |
 | `ControlLayoutEditorView.swift` | Legacy full-screen control layout editor kept for the `-openLayoutEditor control` screenshot hook; the app no longer links it (round-4 editing happens in-game). It draws/moves the D-pad as one cross and edits its group size/opacity/reset. |
 | `ControlLayoutSettingsView.swift` | Legacy control layout page (not linked from Settings since round 4); kept for compatibility of the old screenshot hook. |
 | `InGameControlEditOverlay.swift` | Round-4 in-game control editing: draggable controls over the frozen paused picture (gestures attach before `.position`, so each control's hit area is its own shape), the D-pad as one draggable cross, per-row visibility/size, a Done pill centered on the screen that saves the current direction and resumes the game. |
 | `ControlOptionsViews.swift` | The pause menu's virtual-control option sheets: Toggle controls (a checkbox per console and app-only row; the always-visible Settings button is excluded because it cannot be hidden), Adjust size (10%-200% slider per row, Settings included) and Adjust opacity (the global overlay opacity). |
 | `CustomScreenLayout.swift` | Custom screen layout model (archive v3 with the ratio-lock flag; older archives migrate to the round-2 measured defaults) plus `CustomScreenGeometry`: per-orientation screen rectangles, rotation, integer scaling. |
-| `ScreenLayoutEditorView.swift` | Full-screen custom screen layout drag editor (one direction per editor, opened from the numeric custom page's "Edit by dragging"): full-screen game-view canvas with the current control layout overlaid for reference, direct screen drag, a ≥44 pt corner handle or pinch to resize, edge snapping and one clear Done pill centered on the screen (round-8; hint above it, no bottom toolbar). |
+| `ScreenLayoutEditorView.swift` | Full-screen custom screen layout drag editor (one direction per editor, opened from the numeric custom page's "Edit by dragging"): safe-area content-box canvas (0.6.2-beta1; black background edge-to-edge) with the current control layout overlaid for reference, direct screen drag, a ≥44 pt corner handle or pinch to resize, edge snapping and one clear Done pill centered on the screen (round-8; hint above it, no bottom toolbar). |
 | `CustomScreenLayoutValuesView.swift` | The numeric custom screen layout page of one direction: Upper screen / Lower screen sections with X position, Y position, Width and Height as integer percentages of the game view, a live centered preview canvas (blue TOP / purple BOTTOM) under them, editing the CustomScreenLayout archive; also the "Edit by dragging" entry. |
 | `LayoutPresetPickerView.swift` | The radio picker of one screen direction's layout choices, kept as the headless-screenshot host (`-openLayoutPicker landscape|portrait`); a normal launch shows the Settings → Layout **Landscape screen layout** choice row (its system choice row pushes the same radio page) and the in-game **Landscape screen layout** page's menu picker instead. |
 | `CustomTexturesPage.swift` | Settings → Graphics → **Custom textures**: lists the games that have a replacement texture pack in `Documents/data/<TITLEID>/mods/<TITLEID>/textures` (the Citra/Azahar layout the launcher pushes), shows each pack's texture count and `pack.json` marker, toggles one game's pack by renaming the folder to `textures.disabled` (which the runtime never reads, so the state survives and applies on the next game load), and shows an empty state pointing at the desktop launcher. |
@@ -1363,11 +1378,39 @@ The app has one presentation path and one fallback:
 
 ## Input
 
+- Touch input (0.6.2-beta1): every in-game hit target - virtual buttons, the
+  D-pad and sticks, the skin button/D-pad/stick hit frames, and both touchscreen
+  paths - is captured by a transparent UIKit `TouchCapture` view
+  (`touchesBegan/Moved/Ended/Cancelled`) instead of SwiftUI
+  `DragGesture(minimumDistance: 0)`. Press is reported on the first touch-down
+  with no movement (fixing taps that needed a drag), release is always reported,
+  sliding off still holds until lift, and one active touch is tracked per target
+  while separate targets accept their own touches (multi-key). App-only actions
+  (Fast-forward / Quick save / Quick load / Swap screens / Settings) fire only on
+  a real release; cancellation releases 3DS button bits without firing an action,
+  and skin switch buttons keep their hitFrame, selfRetracting, selected and sound
+  behaviour. The capture layer is hidden from accessibility (the SwiftUI labels
+  and identifiers stay), and the whole gameplay input layer is disabled while the
+  in-game menu, software keyboard, privacy cover, confirmation/sheet or control
+  editor is up so upper layers never lose touches. Editor canvases still use
+  SwiftUI drag gestures (they are not gameplay input).
+- Safe area (0.6.2-beta1): the game picture, performance overlay, on-screen
+  controls, skin item art/hit frames and skin outputFrame holes all use the
+  safe-area content box (`GameViewContentStage`: window size minus the live
+  safe-area insets) in both orientations; the black background and a skin's
+  background art stay edge-to-edge. Preset/custom layouts, the presenter, the
+  readback/touchscreen mapping and both layout editors share that box. This
+  fixes the top screen sitting under a notch in portrait and the screens under
+  the notch / Dynamic Island in landscape; no-notch devices and iPad (including
+  Split View's window size) fall back to the full window / window-minus-insets
+  box respectively. Existing saved control and custom-screen normalized
+  fractions are kept; they now resolve against the content box (the same box
+  the editors and runtime draw).
 - The on-screen controls and a connected hardware controller are merged by
   `InputState`; the session reads one snapshot on the runtime queue immediately
   before `zk_run_frame` and calls `zk_set_cstick` then `zk_set_input` there. The
-  overlay is editable (see "Editable layouts") and floats over the whole screen
-  in both orientations.
+  overlay is editable (see "Editable layouts") and floats over the picture in
+  both orientations.
 - Controller mapping: D-pad → D-pad, A/B/X/Y → A/B/X/Y, L1/R1 → L/R, L2/R2 →
   ZL/ZR, Menu → Start, Options → Select, left stick → Circle Pad, right stick →
   C-stick.

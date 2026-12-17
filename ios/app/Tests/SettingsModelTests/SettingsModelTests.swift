@@ -34,6 +34,7 @@ func runSettingsModelTests() {
     runSnapshotTests()
     runTexturePackStatusTests()
     runVirtualControlTouchMathTests()
+    runGameViewContentStageTests()
 }
 
 // MARK: - Region
@@ -1000,5 +1001,56 @@ func runVirtualControlTouchMathTests() {
         let zero = VirtualControlTouchMath.analog(at: CGPoint(x: 90, y: 50), diameter: 100, deadzone: 2.0)
         tests.expectEqual(zero.x, 0, "dead zone clamps to 0.9")
         tests.expectEqual(zero.y, 0)
+    }
+}
+
+// MARK: - Safe-area content stage (0.6.2-beta1)
+
+func runGameViewContentStageTests() {
+    tests.test("content stage: portrait notch + home indicator are excluded") {
+        let stage = GameViewContentStage(fullSize: CGSize(width: 393, height: 852),
+                                         top: 59, leading: 0, bottom: 34, trailing: 0)
+        tests.expectEqual(stage.rect, CGRect(x: 0, y: 59, width: 393, height: 759))
+        tests.expectEqual(stage.size, CGSize(width: 393, height: 759))
+        tests.expectEqual(stage.origin, CGPoint(x: 0, y: 59))
+    }
+
+    tests.test("content stage: landscape Dynamic Island side insets and home bar are excluded") {
+        let stage = GameViewContentStage(fullSize: CGSize(width: 852, height: 393),
+                                         top: 0, leading: 59, bottom: 21, trailing: 59)
+        tests.expectEqual(stage.rect, CGRect(x: 59, y: 0, width: 734, height: 372))
+    }
+
+    tests.test("content stage: no notch or home indicator keeps the full window") {
+        let stage = GameViewContentStage(fullSize: CGSize(width: 768, height: 1024),
+                                         top: 0, leading: 0, bottom: 0, trailing: 0)
+        tests.expectEqual(stage.rect, CGRect(x: 0, y: 0, width: 768, height: 1024))
+        let small = GameViewContentStage(fullSize: CGSize(width: 320, height: 480),
+                                         top: 20, leading: 0, bottom: 0, trailing: 0)
+        tests.expectEqual(small.rect, CGRect(x: 0, y: 20, width: 320, height: 460),
+                          "a status bar on a small screen still insets the content")
+    }
+
+    tests.test("content stage: invalid/collapsed insets fall back to the full window") {
+        let stage = GameViewContentStage(fullSize: CGSize(width: 393, height: 852),
+                                         top: 500, leading: 0, bottom: 500, trailing: 0)
+        tests.expectEqual(stage.rect, CGRect(x: 0, y: 0, width: 393, height: 852))
+        let negative = GameViewContentStage(fullSize: CGSize(width: 393, height: 852),
+                                            top: -20, leading: -10, bottom: 0, trailing: 0)
+        tests.expectEqual(negative.rect, CGRect(x: 0, y: 0, width: 393, height: 852),
+                          "negative insets clamp to zero")
+        let tiny = GameViewContentStage(fullSize: .zero, top: 59, leading: 0, bottom: 34, trailing: 0)
+        tests.expect(tiny.rect.width >= 1 && tiny.rect.height >= 1, "never a zero/negative box")
+    }
+
+    tests.test("content stage: skin background holes and points offset into full-window coordinates") {
+        let stage = GameViewContentStage(fullSize: CGSize(width: 393, height: 852),
+                                         top: 59, leading: 0, bottom: 34, trailing: 0)
+        let hole = CGRect(x: 10, y: 20, width: 100, height: 60)
+        tests.expectEqual(stage.rectInFull(hole), CGRect(x: 10, y: 79, width: 100, height: 60))
+        tests.expectEqual(stage.pointInFull(CGPoint(x: 5, y: 6)), CGPoint(x: 5, y: 65))
+        let landscape = GameViewContentStage(fullSize: CGSize(width: 852, height: 393),
+                                             top: 0, leading: 59, bottom: 21, trailing: 59)
+        tests.expectEqual(landscape.rectInFull(hole), CGRect(x: 69, y: 20, width: 100, height: 60))
     }
 }

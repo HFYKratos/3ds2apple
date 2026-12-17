@@ -75,8 +75,8 @@ struct GameView: View {
     /// and the toast reports quick save/load results.
     @State private var fastForwardToggled = false
     @State private var quickSaveToast: String?
-    /// The point size `screenStage` currently reports (the safe-area game-view
-    /// box, or the whole screen while skin artwork expands the stage).
+    /// The point size `screenStage` currently reports: the safe-area content
+    /// box (0.6.2-beta1).
     @State private var screenStageSize: CGSize = .zero
 
     private let topScreen = ZakuroScreen(which: 0)
@@ -338,96 +338,131 @@ struct GameView: View {
     /// The picture and the floating controls over it. Both orientations are the
     /// same ZStack: the screens fill the game view and everything else floats.
     private func gameContent(isLandscape: Bool) -> some View {
-        let orientation = presentationOrientation(isLandscape)
-        let skinArtwork = isSkinArtworkActive(isLandscape)
-        let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
-        let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
-        return ZStack {
-            // 0.5.1 beta6 skin renderer: the picture stage first (its Metal layer
-            // is opaque, so it must be the bottom-most skin layer). The skin
-            // background is drawn ABOVE the stage: a normal skin punches the two
-            // outputFrame rectangles out of it (the game picture shows through
-            // exactly where the skin's screens are), a translucent overlay skin
-            // keeps its own alpha instead. The skin item artwork is added later
-            // in this ZStack, so it stays above both.
-            screenStage(isLandscape: isLandscape)
-                .disabled(!isGameInputEnabled)
+        GeometryReader { fullGeometry in
+            let fullSize = fullGeometry.size
+            let orientation = presentationOrientation(isLandscape)
+            let content = contentStage(for: orientation, fullSize: fullSize)
+            let contentRect = content.rect
+            let contentW = max(contentRect.width, 1)
+            let contentH = max(contentRect.height, 1)
+            let skinArtwork = isSkinArtworkActive(isLandscape)
+            let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
+            let skinBackgroundLayout = skinArtwork
+                ? activeSkinBackgroundLayout(isLandscape, fullSize: fullSize)
+                : nil
+            let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
+            ZStack(alignment: .topLeading) {
+                // 0.6.2-beta1 safe-area layout: the picture, the controls, the
+                // skin item art/holes and the touch maps live in the safe-area
+                // content box; the black background and a skin's background
+                // artwork stay full-screen. The full background layer must sit
+                // ABOVE the opaque picture stage (normal skins punch holes at the
+                // content-box screen rectangles; translucent overlays keep alpha).
+                screenStage(isLandscape: isLandscape)
+                    .frame(width: contentW, height: contentH)
+                    .position(x: contentRect.midX, y: contentRect.midY)
+                    .disabled(!isGameInputEnabled)
 
-            if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
-                skinBackgroundLayer(layout: layout,
-                                    packageDirectory: directory,
-                                    holes: SkinBackgroundComposition.holes(for: layout))
-            }
+                if skinArtwork, let contentLayout = skinLayout,
+                   let backgroundLayout = skinBackgroundLayout ?? skinLayout,
+                   let directory = skinDirectory {
+                    let contentHoles = SkinBackgroundComposition.holes(for: contentLayout)
+                    let backgroundHoles = skinBackgroundLayout == nil
+                        ? contentHoles
+                        : contentHoles.map { content.rectInFull($0) }
+                    skinBackgroundLayer(layout: backgroundLayout,
+                                        packageDirectory: directory,
+                                        holes: backgroundHoles)
+                        .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
+                        .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                }
 
-            if isEditingControls, let controlDraft {
-                InGameControlEditOverlay(
-                    profile: controlDraft,
-                    isVisible: {
-                        settings.isControlVisible($0, orientation: editingOrientation)
-                    },
-                    sizeScale: { settings.controlSizeScale(for: $0) },
-                    opacityScale: settings.controlsBackgroundOpacity,
-                    haptics: settings.haptics,
-                    onMove: { element, point in moveControl(element, to: point) },
-                    onDone: { finishControlEditing() }
-                )
-            } else if isLoaded || isRuntimeStarting || isPreviewingGame {
-                if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
-                    // 0.5.1 beta6: the skin owns the whole look. Its item layer
-                    // draws every item with artwork; an item WITHOUT artwork draws
-                    // nothing (the skin's background art owns its look) and its
-                    // hit area still works. The app's own controls are off while
-                    // the skin is active (see the switch-off below).
-                    skinControllerOverlay(layout: layout,
-                                          packageDirectory: directory,
-                                          orientation: orientation)
-                        .disabled(!isGameInputEnabled)
-                    // 0.5.1 beta6: while the skin owns the look the app's own
-                    // controls stay hidden (selecting a skin turns the
-                    // "Show virtual controls" switch off). If the user turns it
-                    // back on manually, the shipped defaults appear as one
-                    // centred cluster on top of the skin art and can be edited;
-                    // a skin input that the skin does not declare at all simply
-                    // has no control while the app's buttons are hidden.
-                    if settings.showTouchControls {
-                        controlsOverlay(isLandscape: isLandscape,
-                                        skippedElements: [],
-                                        profile: skinVectorControlsProfile(isLandscape: isLandscape))
-                            .disabled(!isGameInputEnabled)
+                Group {
+                    if isEditingControls, let controlDraft {
+                        InGameControlEditOverlay(
+                            profile: controlDraft,
+                            isVisible: {
+                                settings.isControlVisible($0, orientation: editingOrientation)
+                            },
+                            sizeScale: { settings.controlSizeScale(for: $0) },
+                            opacityScale: settings.controlsBackgroundOpacity,
+                            haptics: settings.haptics,
+                            onMove: { element, point in moveControl(element, to: point) },
+                            onDone: { finishControlEditing() }
+                        )
+                    } else if isLoaded || isRuntimeStarting || isPreviewingGame {
+                        if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
+                            // 0.5.1 beta6: the skin owns the whole look. Its item
+                            // layer draws every item with artwork; an item WITHOUT
+                            // artwork draws nothing (the background art owns its
+                            // look) and its hit area still works.
+                            skinControllerOverlay(layout: layout,
+                                                  packageDirectory: directory,
+                                                  orientation: orientation)
+                                .disabled(!isGameInputEnabled)
+                            if settings.showTouchControls {
+                                controlsOverlay(isLandscape: isLandscape,
+                                                skippedElements: [],
+                                                profile: skinVectorControlsProfile(isLandscape: isLandscape))
+                                    .disabled(!isGameInputEnabled)
+                            }
+                        } else {
+                            controlsOverlay(isLandscape: isLandscape)
+                                .disabled(!isGameInputEnabled)
+                        }
                     }
-                } else {
-                    controlsOverlay(isLandscape: isLandscape)
-                        .disabled(!isGameInputEnabled)
+                }
+                .frame(width: contentW, height: contentH)
+                .position(x: contentRect.midX, y: contentRect.midY)
+
+                // The pause/FPS HUD is hidden while the controls are edited.
+                if !isEditingControls {
+                    floatingHUD(isLandscape: isLandscape)
+                        .frame(width: contentW, height: contentH)
+                        .position(x: contentRect.midX, y: contentRect.midY)
+                }
+
+                // Round 0.1.6 quick-save confirmation toast (never intercepts input).
+                if let quickSaveToast, !isEditingControls {
+                    Text(quickSaveToast)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(Color.black.opacity(0.62)))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 76)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("quick-save-toast")
+                        .frame(width: contentW, height: contentH)
+                        .position(x: contentRect.midX, y: contentRect.midY)
                 }
             }
-
-            // The pause/FPS HUD is hidden while the controls are edited.
-            if !isEditingControls {
-                floatingHUD(isLandscape: isLandscape)
-            }
-
-            // Round 0.1.6 quick-save confirmation toast (never intercepts input).
-            if let quickSaveToast, !isEditingControls {
-                Text(quickSaveToast)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(Color.black.opacity(0.62)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 76)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("quick-save-toast")
-            }
+            .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1),
+                   alignment: .topLeading)
         }
+        .ignoresSafeArea()
         .accessibilityIdentifier("screens")
+    }
+
+    /// The safe-area content box for this direction, using the live window's
+    /// notch/Dynamic-Island/home-bar insets and the full game-view geometry.
+    private func contentStage(for orientation: ControlLayoutOrientation,
+                              fullSize: CGSize) -> GameViewContentStage {
+        let insets = GameViewDeviceMetrics.current().insets(for: orientation)
+        return GameViewContentStage(fullSize: fullSize,
+                                    top: insets.top,
+                                    leading: insets.leading,
+                                    bottom: insets.bottom,
+                                    trailing: insets.trailing)
     }
 
     // MARK: - Controller skin artwork (0.3.3 P1-B)
 
-    /// The resolved skin layout for the current direction and stage when the
-    /// active skin draws its own artwork here; nil keeps the normal path.
+    /// The resolved skin layout for the current direction and the safe-area
+    /// content stage: used for screen placement, holes, item artwork, hit frames
+    /// and vector controls, so all of them align inside the content box.
     private func activeSkinArtworkLayout(_ isLandscape: Bool) -> SkinLayout? {
         let orientation = presentationOrientation(isLandscape)
         guard let identifier = settings.storedSkinIdentifier(for: orientation) else { return nil }
@@ -436,6 +471,19 @@ struct GameView: View {
         return ControllerSkins.shared.artworkLayout(identifier: identifier,
                                                     orientation: orientation,
                                                     stage: stage)
+    }
+
+    /// The same skin layout built against the full game window, drawn only as
+    /// the full-screen background artwork. Its holes are the content-box holes
+    /// offset into full-window coordinates (see gameContent).
+    private func activeSkinBackgroundLayout(_ isLandscape: Bool,
+                                            fullSize: CGSize) -> SkinLayout? {
+        let orientation = presentationOrientation(isLandscape)
+        guard let identifier = settings.storedSkinIdentifier(for: orientation),
+              fullSize.width >= 1, fullSize.height >= 1 else { return nil }
+        return ControllerSkins.shared.artworkLayout(identifier: identifier,
+                                                    orientation: orientation,
+                                                    stage: fullSize)
     }
 
     private func activeSkinInstalledSkin(_ isLandscape: Bool) -> SkinInstalledSkin? {
@@ -526,19 +574,22 @@ struct GameView: View {
                                      packageDirectory: URL,
                                      holes: [CGRect]) -> some View {
         if let assetName = layout.backgroundAssetName {
+            // Full-window background artwork; the caller frames this at the full
+            // game-view size. Only its holes (offset into full-window coordinates)
+            // and the foreground items live in the safe-area content box.
             SkinBackgroundLayerView(layout: layout,
                                     assetName: assetName,
                                     packageDirectory: packageDirectory,
                                     opacityScale: settings.controlsBackgroundOpacity,
                                     holes: holes)
-                .ignoresSafeArea()
                 .accessibilityIdentifier("skin-background-layer")
         }
     }
 
-    /// The skin's artwork plus its own interactive controls on the full-screen
-    /// stage. The artwork itself is never hit-tested; only the skin's item frames
-    /// are, so a control drawn over the picture does not swallow the touchscreen.
+    /// The skin's item artwork plus its own interactive controls on the
+    /// safe-area content stage. The artwork itself is never hit-tested; only the
+    /// skin's item frames are, so a control drawn over the picture does not
+    /// swallow the touchscreen.
     private func skinControllerOverlay(layout: SkinLayout,
                                        packageDirectory: URL,
                                        orientation: ControlLayoutOrientation) -> some View {
@@ -588,11 +639,10 @@ struct GameView: View {
                 SkinButtonSoundPlayer.shared.play(url: url)
             }
         )
-        .ignoresSafeArea()
         .accessibilityIdentifier("skin-controls-overlay")
     }
 
-    /// The picture area: the whole game view, plain black, with no card styling.
+    /// The picture area: the safe-area content box, plain black, with no card styling.
     private func screenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
             let skinArtwork = isSkinArtworkActive(isLandscape)
@@ -615,10 +665,9 @@ struct GameView: View {
                 .onChange(of: geometry.size) { updateScreenStageSize($0) }
         }
         .background(Color.black)
-        // Edge-to-edge stage for both modes so the unified stage box starts at
-        // the physical screen origin (the artwork/preset boxes are computed in
-        // that space).
-        .ignoresSafeArea()
+        // 0.6.2-beta1: the picture stage is the safe-area content box; the caller
+        // frames it inside the full-window game view. The background/skin
+        // background stay edge-to-edge separately.
         .accessibilityIdentifier("screens-area")
     }
 
@@ -643,18 +692,19 @@ struct GameView: View {
                        Double(size.width), Double(size.height),
                        Double(physical.width), Double(physical.height))
         }
-        // The stage changes size when skin artwork is toggled (safe-area box vs
-        // whole screen) and when the device rotates. Re-derive the presenter
-        // rectangles from the new stage; the session also re-normalises the
-        // custom viewports against the new drawable (presentedDrawableSizeChanged).
+        // The stage changes size when the device rotates or the safe-area insets
+        // / window change (iPad Split View). Re-derive the presenter rectangles
+        // from the new content stage; the session also re-normalises the custom
+        // viewports against the new drawable (presentedDrawableSizeChanged).
         DispatchQueue.main.async {
             syncPresentedLayout(directionIsLandscape)
         }
     }
 
-    /// The full-screen floating on-screen controls. They take no layout space, so
-    /// hiding them never moves the picture. `skippedElements` is passed through
-    /// while skin artwork draws those controls itself (P1-B).
+    /// The floating on-screen controls inside the safe-area content box. They
+    /// take no layout space, so hiding them never moves the picture.
+    /// `skippedElements` is passed through while skin artwork draws those
+    /// controls itself (P1-B).
     private func controlsOverlay(isLandscape: Bool,
                                  skippedElements: Set<ControlElement> = [],
                                  profile: ControlLayoutProfile? = nil) -> some View {
@@ -684,7 +734,6 @@ struct GameView: View {
             showsOnlySettings: settingsOnly,
             skippedElements: skippedElements
         )
-        .ignoresSafeArea()
         .opacity(showsTouchControls ? 1 : (settingsOnly && !model.isPaused ? 1 : 0))
         .allowsHitTesting(showsTouchControls || (settingsOnly && !model.isPaused))
         .accessibilityIdentifier("touch-controls-overlay")
@@ -737,22 +786,23 @@ struct GameView: View {
         settings.isSkinArtworkActive(for: presentationOrientation(isLandscape))
     }
 
-    /// The point space the current direction is laid out in: the game view's
-    /// safe-area box normally (what `screenStage`'s GeometryReader reports),
-    /// the whole physical screen while a selected skin expands the stage to
-    /// edge-to-edge (skin mappings are designed against the full screen).
-    /// The unified picture/skin stage. 0.5.3 Plan A: both a selected skin and
-    /// the app's own screen presets use the same stage (the window content size,
-    /// which is the physical screen on a full-screen phone and the smaller window
-    /// in iPad Split View). Saved custom layouts are normalised, so they keep
-    /// their fractions; presets and skins finally agree on one box. Never use the
-    /// measured GeometryReader frame here: it can be inflated by the safe-area
-    /// expansion (0.5.1 beta4 device log: 375x856 / 856x375 instead of
+    /// The point space the current direction is laid out in: the safe-area
+    /// content box (window size minus the live safe-area insets). Screens, the
+    /// presenter/readback mapping, skin outputFrames/holes/item art/hit frames,
+    /// controls and touchscreen maps all use this stage; only the black
+    /// background and a skin's background artwork are full-window. Both a
+    /// selected skin and the app's own presets agree on this one box. Never use
+    /// the measured GeometryReader frame here: it was inflated by the old
+    /// safe-area expansion (0.5.1 beta4 device log: 375x856 / 856x375 instead of
     /// 375x812 / 812x375).
+    /// The stage the screen geometry, the touchscreen mapping and the skin
+    /// outputFrames are normalized to: the safe-area content box (0.6.2-beta1),
+    /// not the full window. The background and skin background art remain
+    /// full-window.
     private func presentationStage(_ isLandscape: Bool) -> CGSize {
         let orientation = presentationOrientation(isLandscape)
         let metrics = GameViewDeviceMetrics.current()
-        let stage = metrics.stagePointSize(for: orientation)
+        let stage = metrics.contentStageSize(for: orientation)
         if stage.width >= 1, stage.height >= 1 { return stage }
         if screenStageSize.width >= 1, screenStageSize.height >= 1 {
             return screenStageSize
@@ -1211,7 +1261,7 @@ struct GameView: View {
                 // CAMetalLayer; SwiftUI centres the layer and CoreAnimation
                 // scales it into the box.
                 let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
-                // A custom GPU layout fills the whole game-view stage (the
+                // A custom GPU layout fills the whole content stage (the
                 // presenter draws the two screens at their user rectangles); the
                 // arrangements keep their fitted box.
                 let box = layout == .custom
@@ -1571,9 +1621,9 @@ struct GameView: View {
 
 // MARK: - Skin artwork stage (0.3.3 P1-B)
 
-/// A selected skin lays its artwork out edge-to-edge over the whole physical
-/// screen (the skin's mappingSize space); every other mode keeps the game view's
-/// safe-area box, unchanged.
+/// Legacy helper from the edge-to-edge era, kept unused: since 0.6.2-beta1 the
+/// picture/controls/skin item art live in the safe-area content box, while only
+/// the background layers (black and skin background artwork) stay edge-to-edge.
 private struct SkinEdgeToEdgeStageModifier: ViewModifier {
     let active: Bool
 

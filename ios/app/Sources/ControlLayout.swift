@@ -10,8 +10,8 @@
 //  size is a fraction of the container's shorter side for the same reason.
 //
 //  Two profiles are kept: portrait and landscape have different container shapes
-//  (both are the whole screen; the controls float over the full-bleed picture),
-//  so they need different arrangements.
+//  (both are the safe-area content box since 0.6.2-beta1; the background stays
+//  full-bleed), so they need different arrangements.
 //  A profile is Codable with an explicit version so a future change can migrate
 //  old saved layouts instead of dropping them; `withDefaultsFilled(for:)` also
 //  heals a profile that a newer build wrote with elements this build does not
@@ -43,8 +43,8 @@ enum ControlLayoutOrientation: String, CaseIterable, Identifiable {
     }
 
     /// Where the profile is applied. The container itself is not a fixed
-    /// aspect: both orientations use the whole physical screen, because the
-    /// controls float over the full-bleed picture (round-1 layout redesign).
+    /// aspect: both orientations use the safe-area content box (0.6.2-beta1),
+    /// which is the window minus the notch/Dynamic-Island/home-bar insets.
     /// Both editors get the real container from `GameViewPreviewGeometry`
     /// (GameViewGeometry.swift), which derives it from the live window scene
     /// with the same rules GameView uses.
