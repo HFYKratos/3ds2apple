@@ -26,3 +26,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # SkiaSharp 4 is a major upgrade that needs an Avalonia/SkiaSharp compatibility pass;
+      # the project stays on SkiaSharp 3.119.4 and will not take 4.x updates (user decision 2026-12-17).
+      - dependency-name: "SkiaSharp*"
+        update-types: ["version-update:semver-major"]

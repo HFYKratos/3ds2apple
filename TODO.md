@@ -26,7 +26,7 @@
 - [ ] **代码清理**：8 项未用项 + `uds.rs:2813` 过时注释（`beacon.rs` MacAddress/NINTENDO_TAG_NETWORK_INFO；`transport.rs` BROADCAST_MAC；`uds.rs` FIRST_TAG_DATA/NodeMap::{clear,remove,count}/UdsState::connected/node_bytes/beacon）
 - [x] **QA 持久工具恢复（2026-12-17）**：`w1_trace/w1_capacity/w2_autostart/qa_lp_ui/w2_deauth/w2_reconnect/w2_analyze/l4_sampler/l4_summarize` 已落盘 `tools/qa-mhxx/` + README 判据映射（离线+旧证据验证；下次真机窗口先 `--selftest`/对照 checklist）
 - [ ] **Windows VM native selftest 自动化**：ONSTART 不自动触发 → 需手动/QEMU monitor 登录（环境改进，非产品）
-- [ ] SkiaSharp 4 评估（等 Avalonia 支持后；dependabot major 已暂缓；可加 ignore major）
+- [x] **SkiaSharp 4 不再升级（用户决定 2026-12-17）**：保留 SkiaSharp 3.119.4；PR #13/#14 已关闭；`.github/dependabot.yml` 已忽略 SkiaSharp* major 更新；未来如 Avalonia 生态兼容再单独立项
 - [ ] Windows 0.6.1 启动器安全截图（Windows VM `--ui-smoke` + 安全 fixture，~15–20min；网站当前注明 Windows 0.6.1 截图待补）
 - [ ] macOS `SnapshotRenderer` 安全 fixture（非空 `--mock` 画廊含商业标题，需合成 Example Game 后才能刷新 repo 内置 `launcher/macos/screenshots/`）
 - [ ] 可选：QA 浅色 about/other 截图补入网站/press（当前未公开）；iOS Simulator 无 runtime（合成预览不可行，需真机或升级 VM）
