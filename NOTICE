@@ -46,23 +46,31 @@ carries the Azahar/Citra-derived local-wireless work: the former 0025–0080 lay
 (L1–L3 wire/beacon/identity/session/EAPoL/NodeMap/SecureData, readiness/route, P1a
 host-lifecycle parity, FRD stubs and L4-1 command/FRD semantics) plus L4-2a wire
 alignment and golden pcap fixtures, L4-2b state convergence, L4-2c early guest sync
-and L4-3 data plane/Bind/Deauth/leave-reconnect (the former temporary group 0019). On
-2026-12-17 the stack was consolidated from the 18-group interim form into 12 groups
-(main 4844ade; final tree T1_12 == the pre-consolidation cumulative tree
-1f0e545d3b458c846b2c2cdcac307ef6e93b3c94); the former 0013–0018 patch files were
-removed and remain only in git history (main b04c6aa and earlier), and the former
-80-group sequence remains only in git history (main c1fbe44) and the old round
-evidence. The 0018 early-sync fix and the 0018-ui Nearby capacity refresh are merged
-in main caadc02/a353dad, the auto-start probe fix in main 4c978c3, and the
-consolidation in main 4844ade; 0015 (FRD/L4-1, including the 0x001C UnscrambleLocalFriendCode
-stub and the former 0080 L4-1 semantics) was merged in main 906d211, with round
-tooling in f091fef and the round 0015 build f96110c7…;
-0016 (main 5f55f61), 0017 (main f369477) and the temporary L4-3 patch
-(T1_19 == T1_12) are recorded in THIRD_PARTY_LICENSES.md. The round 0012 W2
-two-device regression passed on 2026-12-17 (A-only G1 62.496 s; join/hall 40 s,
-Disconnect/Deauth/reconnect, capacity 14/14 and auto-start 9/9 checks). This
-record covers the patch stack through the 12-group consolidation and L4-3
-(2026-12-17); later layers continue along the 0.6.1 development line; see the commit
+and L4-3 data plane/Bind/Deauth/leave-reconnect (the former temporary group 0019),
+plus L4-4 multi-node/spectator/full-room/fuzz/long-run coverage and two product
+fixes (directed join/logoff notifications for simultaneous joins and
+half-open auth cleanup for full rooms; 6,596-line 0012). On 2026-12-17 the stack was
+consolidated from the 18-group interim form into 12 groups (main 4844ade; round
+0012 baseline tree T1_12 == the pre-consolidation cumulative tree
+1f0e545d3b458c846b2c2cdcac307ef6e93b3c94; L4-4 later updated T1_12 to
+964dfb1d97a8c15062a6e39036d4e7fd111512bb in main 7d8825e, with round 0012-l4-4
+expect in main 372a74a); the former 0013–0018 patch files were removed and remain
+only in git history (main b04c6aa and earlier), and the former 80-group sequence
+remains only in git history (main c1fbe44) and the old round evidence. The 0018
+early-sync fix and the 0018-ui Nearby capacity refresh are merged in main
+caadc02/a353dad, the auto-start probe fix in main 4c978c3, L4-4 in main
+7d8825e/372a74a, and the consolidation in main 4844ade; 0015 (FRD/L4-1, including
+the 0x001C UnscrambleLocalFriendCode stub and the former 0080 L4-1 semantics) was
+merged in main 906d211, with round tooling in f091fef and the round 0015 build
+f96110c7…; 0016 (main 5f55f61), 0017 (main f369477) and the temporary L4-3 patch
+(T1_19 == round 0012 baseline T1_12) are recorded in THIRD_PARTY_LICENSES.md. The
+round 0012 W2 two-device regression passed on 2026-12-17 (A-only G1 62.496 s;
+join/hall 40 s, Disconnect/Deauth/reconnect, capacity 14/14 and auto-start 9/9
+checks). Round 0012-l4-4 (L4-4) built the IPA c1287d12… (190,378,822 B);
+its A-only G1 passed (62.522 s) and the 5-minute host-alone soak passed (300.869 s);
+the short two-device S1 directed-Logoff check was pending at the time of writing.
+This record covers the patch stack through the 12-group consolidation, L4-3 and
+L4-4 (2026-12-17); later layers continue along the 0.6.1 development line; see the commit
 history and GROUPS.md, and the corresponding records are updated here and in
 THIRD_PARTY_LICENSES.md as they land. Every ported file keeps its SPDX identifier
 (GPL-3.0-or-later), upstream copyright notice and modification notice; each layer's
@@ -149,7 +157,7 @@ CONTRIBUTING.md, scripts/README.md, ios/app/README.md and the launcher READMEs; 
 signing credentials or private components are required to build (the iOS app is
 signed by the user with their own Apple ID). The Azahar/Citra-derived local-wireless
 and related service code (group 0012 of the 12-group patch stack; the former
-0025–0080 layers plus L4-2a/b/c and L4-3) is tracked in this repository like the
+0025–0080 layers plus L4-2a/b/c, L4-3 and L4-4) is tracked in this repository like the
 rest of the source, and the
 exact upstream commit, ported/modified files, patch/fixture hashes and
 modifications are recorded in THIRD_PARTY_LICENSES.md.
