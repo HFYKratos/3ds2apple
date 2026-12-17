@@ -1,0 +1,187 @@
+diff --git a/crates/zakuro-core/src/services/uds.rs b/crates/zakuro-core/src/services/uds.rs
+index 8e531fc..21a63e1 100644
+--- a/crates/zakuro-core/src/services/uds.rs
++++ b/crates/zakuro-core/src/services/uds.rs
+@@ -318,6 +318,9 @@ pub struct UdsState {
+     pending_air: VecDeque<(Mac, AzWifiPacket, u64)>,
+     /// host game has called SetApplicationData at least once for the current hall
+     network_ready: bool,
++    /// 0018: host sent the join-time 0x88B6 network sync before the host game's c2 176
++    /// (at EAPoL guest-joined); READY then only sends its beacon, not a duplicate 0x88B6.
++    host_guest_synced: bool,
+     /// guest: game-memory pointer of the network buffer passed to ConnectNetwork2 (word 4; 0042/0073 post-Set appdata writeback target)
+     guest_network_pointer: u32,
+     /// 0074/0075: pre-Set host 176 retries (peer count < 2) held after the first 176 was delivered
+@@ -1386,6 +1389,22 @@ fn is_ready_frame(packet: &AzWifiPacket) -> bool {
+         && packet.data[8..12] == READY_MAGIC
+ }
+ 
++/// 0018: builds the HLE-only 0x88B6 network/appdata writeback frame for the host's current
++/// network (caller sends it; used early at EAPoL guest-joined and as the READY fallback).
++fn host_network_sync_frame(system: &mut System) -> (Vec<u8>, u8) {
++    let uds = &mut system.services.uds;
++    let app = uds.last_host_appdata.clone();
++    if !app.is_empty() && uds.network.len() >= 0x40 + app.len() {
++        uds.network[0x3F] = app.len() as u8;
++        uds.network[0x40..0x40 + app.len()].copy_from_slice(&app);
++        uds.azahar.network.set_application_data(&app);
++    }
++    let channel = uds.azahar.channel;
++    let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
++    frame.extend_from_slice(&uds.network);
++    (frame, channel)
++}
++
+ /// Handles one Azahar WifiPacket received over the room.
+ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+     if trace_enabled() {
+@@ -1412,27 +1431,22 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         // HLE-only post-Set sync (0x88B6 network/appdata + beacon to the joined guest) and must
+         // NOT signal another host status event (0037/0038: a second status makes the host close).
+         if system.services.uds.status.status == HOST {
+-            let uds = &mut system.services.uds;
+-            let app = uds.last_host_appdata.clone();
+-            if !app.is_empty() && uds.network.len() >= 0x40 + app.len() {
+-                uds.network[0x3F] = app.len() as u8;
+-                uds.network[0x40..0x40 + app.len()].copy_from_slice(&app);
+-                uds.azahar.network.set_application_data(&app);
+-            }
+-            let mut targets: Vec<Mac> = uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
++            let mut targets: Vec<Mac> = system.services.uds.peers.iter().filter(|peer| peer.node_id != HOST_NODE).map(|peer| peer.mac).collect();
+             if !targets.contains(&from) {
+                 targets.push(from);
+             }
+-            let channel = uds.azahar.channel;
+-            let mut frame = vec![0xAA, 0xAA, 0x03, 0, 0, 0, 0x88, 0xB6];
+-            frame.extend_from_slice(&uds.network);
+-            let beacon = uds.azahar.beacon_packet();
++            let synced = system.services.uds.host_guest_synced;
++            let beacon = system.services.uds.azahar.beacon_packet();
+             let beacon_len = beacon.data.len();
+-            let network_ready = uds.network_ready;
+-            drop(uds);
++            let network_ready = system.services.uds.network_ready;
+             send_air(system, beacon);
+-            for mac in &targets {
+-                send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], *mac, channel));
++            if !synced {
++                // 0018 fallback: no early sync was sent at EAPoL (old/edge path) → sync here.
++                let (frame, channel) = host_network_sync_frame(system);
++                for mac in &targets {
++                    send_air(system, AzWifiPacket::new(AzPacketType::Data, frame.clone(), [0; 6], *mac, channel));
++                }
++                system.services.uds.host_guest_synced = true;
+             }
+             if trace_enabled() {
+                 eprintln!("[uds-trace] host ready sync post-Set network network_ready={network_ready} beacon_len={beacon_len} targets={}", targets.len());
+@@ -1499,6 +1513,20 @@ fn handle_air(system: &mut System, from: Mac, packet: AzWifiPacket) {
+         finish_azahar_join(system);
+     } else if events.status {
+         sync_azahar(system);
++        // 0018 (W1a 0017 fix): the guest game only accepts c2 176 after its ConnectNetwork2
++        // network buffer carries the post-EAPoL network (total_nodes=2 + host appdata). The
++        // READY→0x88B6 sync races with the host game's c2 (0017 W1a: c2 beat READY by 17ms,
++        // guest rejected c2 and never sent 52). Send the 0x88B6 writeback here, after
++        // NodeMap/Logoff and before signal_status lets the host game send c2; READY then
++        // skips the duplicate 0x88B6 and only sends its beacon.
++        if system.services.uds.status.status == HOST {
++            let is_client = system.services.uds.azahar.map.get(&from).is_some_and(|entry| entry.connected && !entry.spec && entry.node_id != 0);
++            if is_client {
++                let (frame, channel) = host_network_sync_frame(system);
++                send_air(system, AzWifiPacket::new(AzPacketType::Data, frame, [0; 6], from, channel));
++                system.services.uds.host_guest_synced = true;
++            }
++        }
+         // 0078 (P1a, Azahar parity): guest EAPoL Start adds node2 and signals one status event;
+         // the host game (started at Begin) sees node2 and sends its c2 176.
+         if trace_enabled() && system.services.uds.status.status == HOST {
+@@ -1538,6 +1566,7 @@ fn initialize(system: &mut System, node: Vec<u8>) -> ObjectId {
+     uds.association_id = 0;
+     uds.node_map_generation = 0;
+     uds.network_ready = false;
++    uds.host_guest_synced = false;
+     uds.real_guest = false;
+     uds.pre_guest_176_sent = false;
+     let az_node = AzNodeInfo::from_raw(&uds.node);
+@@ -1578,6 +1607,7 @@ fn host(system: &mut System, mut network: Vec<u8>, passphrase: Vec<u8>) -> u32 {
+     // no immediate beacon (golden host-alone: first 429B beacon ~98ms after c1).
+     uds.next_beacon = Some(tick + nanos_to_ticks(BEACON_NANOS));
+     uds.network_ready = false; // 0039: pre-Set beacon visible; post-Set beacon/0x88B6 when game Set runs
++    uds.host_guest_synced = false;
+     uds.pending_host_40 = None;
+     uds.real_guest = false;
+     uds.pre_guest_176_sent = false;
+@@ -1733,6 +1763,7 @@ fn end(system: &mut System, status: u32, reason: u32) {
+     uds.host = None;
+     uds.next_beacon = None;
+     uds.network_ready = false;
++    uds.host_guest_synced = false;
+     uds.guest_network_pointer = 0;
+     uds.guest_held_176.clear();
+     uds.guest_held_join.clear();
+@@ -1781,6 +1812,7 @@ fn destroy(system: &mut System) {
+     uds.host = None;
+     uds.next_beacon = None;
+     uds.network_ready = false;
++    uds.host_guest_synced = false;
+     uds.real_guest = false;
+     uds.pre_guest_176_sent = false;
+     uds.pending_host_40 = None;
+@@ -3639,6 +3671,57 @@ mod tests {
+         assert!(!client.services.uds.guest_network_ready_176);
+     }
+ 
++    /// 0018: EAPoL guest-joined sends the 0x88B6 network/appdata writeback BEFORE the host
++    /// game's c2 176 (which is only signaled after it). Without any c2 in this test, the guest
++    /// ConnectNetwork2 buffer must already show the post-EAPoL network (total_nodes=2 + host
++    /// appdata 200) that the guest game needs before accepting c2; READY only adds its beacon.
++    #[test]
++    fn eapol_early_guest_sync_updates_guest_buffer_before_c2() {
++        let (first, second) = Link::pair();
++        let (mut host, host_buffer) = console(first);
++        let (mut client, client_buffer) = console(second);
++        initialize(&mut host, &host_buffer, 'H');
++        initialize(&mut client, &client_buffer, 'C');
++        let host_mac = host.room.as_ref().unwrap().mac();
++        let mut network = vec![0u8; NETWORK_SIZE];
++        network[0x18..0x1C].copy_from_slice(&0x1122_3344u32.to_be_bytes());
++        network[0x1D] = 4;
++        host.memory.write_bytes(0x0800_0000, &network);
++        host.memory.write_bytes(0x0800_0200, b"password");
++        let passphrase = Descriptor::static_buffer(8, 0);
++        assert_eq!(request(&mut host, &host_buffer, &[0x001D_0044, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]), 0);
++        let app = vec![0x5Au8; 200];
++        host.memory.write_bytes(0x0800_0900, &app);
++        assert_eq!(request(&mut host, &host_buffer, &[0x0010_0042, 200, Descriptor::static_buffer(200, 0), 0x0800_0900]), 0);
++
++        // The guest game's ConnectNetwork2 buffer as it came from an old scan: total_nodes=1,
++        // no appdata. Only the early 0x88B6 can turn it into the post-EAPoL network.
++        let mut scan_network = network.clone();
++        scan_network[0..6].copy_from_slice(&host_mac);
++        scan_network[0x1C] = 1;
++        scan_network[0x3F] = 0;
++        client.memory.write_bytes(0x0800_0000, &scan_network);
++        client.memory.write_bytes(0x0800_0200, b"password");
++        request(&mut client, &client_buffer, &[0x001E_0084, 1, 8, Descriptor::static_buffer(0x108, 1), 0x0800_0000, passphrase, 0x0800_0200]);
++        settle(&mut [&mut host, &mut client]);
++        assert_eq!(client.services.uds.status.status, CLIENT);
++        assert!(host.services.uds.host_guest_synced, "early 0x88B6 sent at EAPoL guest-joined");
++        assert!(!client.services.uds.guest_first_176_seen, "host game has not sent c2 in this test");
++        let mut early = vec![0u8; NETWORK_SIZE];
++        client.memory.read_bytes(0x0800_0000, &mut early);
++        assert_eq!(early[0x1C], 2, "early 0x88B6 updated total_nodes before c2");
++        assert_eq!(early[0x3F], 200, "early 0x88B6 updated appdata_size before c2");
++        assert_eq!(&early[0x40..0x40 + 200], &app[..], "early 0x88B6 wrote host appdata before c2");
++
++        // Only now the host game sends its network-ready c2 176; the guest accepts it natively.
++        host_send_176(&mut host, &host_buffer, 0x0800_0B00, &host_176(2));
++        settle(&mut [&mut host, &mut client]);
++        assert!(client.services.uds.guest_first_176_seen, "native c2 delivered after early sync");
++        let mut after = vec![0u8; NETWORK_SIZE];
++        client.memory.read_bytes(0x0800_0000, &mut after);
++        assert_eq!(after, early, "READY skipped a duplicate 0x88B6; c2 does not rewrite the buffer");
++    }
++
+     /// 0017: SetApplicationData no longer broadcasts the HLE-only 0x88B6 writeback; the guest's
+     /// ConnectNetwork2 buffer stays as it came from scan/READY while host appdata updates for
+     /// the next scheduled beacon (the join-time READY sync is retained until W1 validates
