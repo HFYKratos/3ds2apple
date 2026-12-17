@@ -588,6 +588,33 @@ was deleted on 2026-11-16.
     dotnet run --project src/Launcher.Desktop/ThreeDsTwoApple.Launcher.Desktop.csproj -- --self-test
     dotnet run --project src/Launcher.Desktop/ThreeDsTwoApple.Launcher.Desktop.csproj
 
+## Native self-test on the Windows validation VM (maintainer harness)
+
+The release gate's Windows native self-test can run unattended on the local QEMU
+Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
+
+    /mnt/data/3ds2apple/windows/scripts/winvm.sh selftest \
+      --zip out/release/<ver>/3ds2apple-<ver>-windows-x64.zip --expect-version <ver>
+
+- The harness boots an overlay of the installed base disk with a fresh FAT32 SEED
+  (release zip, `run-selftest.cmd`, `install-task.cmd`, `PINS.json`), waits for the
+  guest clean-folder `--self-test`, collects `SEED\result.log` and checks the gate
+  (exit code 0, exact `SELF-TEST OK`, expected PASS/FAIL/WARN counts and version;
+  for 0.6.1: **47 PASS / 0 FAIL / 0 WARN**, `3ds2apple-launcher-windows/0.6.1`).
+- Unattended by design: `install-task.cmd` (invoked from the answer file's specialize
+  pass, or once elevated via `fix-autorun.cmd` on an existing base disk) installs
+  AutoAdminLogon plus ONSTART (SYSTEM) and ONLOGON (tester) tasks that start
+  `C:\Windows\winvm-run-seed.cmd`, which waits for the SEED and runs
+  `D:\run-selftest.cmd`. No VNC login is needed.
+- Fresh/unpatched base fallback: if no `result.log` appears, `winvm.sh` drives the
+  QEMU monitor (HID-tablet wake, tester password, Win+R, `D:\run-selftest.cmd`).
+  Use `--no-fallback` to disable it or `--fallback-delay S` to change the grace
+  period (default 120 s). The tester password exists only in the local VM SEED
+  answer file, never in this repository; the base disk/SEED/ISO stay out of git.
+- Verification evidence (task-96, 2026-12-17) is kept under
+  `/mnt/data/3ds2apple/verification-maintenance/winvm-selftest-auto/` on the build
+  host; one boot takes about 5-6 minutes on the unpatched fallback path and less
+  when the native autologon + tasks path is active.
 ## Build and test on Linux/WSL (what CI can do)
 
     export DOTNET_ROOT=$HOME/.dotnet10
