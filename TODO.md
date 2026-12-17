@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线；发布后维护 main `8a86ef7`：README×4 精简、网站/截图/media-kit 刷新（21 图 / 3,108,561 B `83ba6825…`）、PR #17/#23 合入、分支保护启用、SkiaSharp 4 停止升级、iBuilder 评估）。0.6.0 及更早见 GitHub Releases 与 git tag。下一版本方向待用户定；以下为 0.6.1 后技术债/候选（非承诺）。
+> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。**0.6.2-beta1 内部测试包已构建（2026-12-17，未发布/无 tag）**：main `cb0a857`；触摸 UIKit 捕获 + 安全区内容框 + task-99 整皮肤内容框 + 0012 L4-B/early 0x88B6 trace/清理 + 0.6.2；三资产在 `out/release/v0.6.2-beta1/`（verify 40/0/0 + Windows 自动 47 PASS）；A 真机触摸/安全区/两皮肤 after PASS；B/iOS27 真机、G1 复测等未验项见下。0.6.0 及更早见 GitHub Releases 与 git tag。
 
 ## 0.6.1 已发布（2026-12-17 归档）
 
@@ -22,13 +22,27 @@
 - [x] **iBuilderNX 评估完成**（`.internal/ibuilder-evaluation.md`）：非设备内编译器，Switch 已是 ARM64 改写 + 预编译 host + 自研 Mach-O/签名；3DS 需 3dsrecomp→C→LLVM 不适用；0.6.2 不做；0.7+ 可做 E1 内存 entitlement / player IPA 分发 UX，设备内 AOT 仅强需求时立项（E3 PoC 2–4 周）
 - [x] Windows 0.6.1 截图尝试（WinVM 登录+SEED+--ui-smoke 挂起 >2.5min 无窗/无 PNG；证据 `launcher/windows/README.md`+attempt 日志；下次 ~20–30min 交互 cmd+日志定位）；macOS safe-18 仅计划（`launcher/macos-safe-18-plan.md`，~25–35min）
 
+
+## 0.6.2-beta1 内部测试（2026-12-17，未发布）
+- [x] iOS 触摸/点击修复：UIKit `TouchCapture` 替换全部 8 个游戏内零位移 `DragGesture` 命中层（按钮/摇杆/D-pad/skin 三处/下屏两处）；按下即触发/长按/滑出保持/多键/取消释放/上层不吞；SettingsModelTests 77、LocalPlayTests 107、product+diag build OK
+- [x] 安全区内容框：画面/控件/skin/触摸/编辑器入安全区；黑底全屏；task-99 整皮肤（背景+item+hit+screens+holes）入内容框 → New Atomic 横屏双影消除；A 实测 stock 竖横/ModernFS 竖/New Atomic 横 after PASS；R hitFrame 769=+1pt（art 止 751）可接受
+- [x] 0012 一次更新（7473 行 `9f9e7145…`；T1 `4fc4e012…`）：L4-B EjectSpectators 0x0006/0x0007、host Deauth 广播 NodeMap、Destroy 3×Deauth；early 0x88B6 trace + 保留最小 sync；8 项+注释+4 死测清理；CCMP/传输层不动；strict 12/0/0、UDS 36/36、Azahar 28/28、golden 5/5、room 2/2、full 248+1（既有 loader）；markers 32/17/71/1
+- [x] 版本 0.6.2 + product shell `7b82023c…`/8,361,783 B（pin `cb0a857`）；beta1 三资产（Win 155,533,887 `955eaff4…`；macOS 6,681,977 `5f8a31ed…`；Linux 206,234,792 `85df4571…`；verify 40/0/0；macOS 287/287+旧 pin 拒绝；WinVM 自动 47 PASS）；**不 tag/Release/Pages**
+- [x] Windows VM selftest 自动化：ONSTART SYSTEM 全自动 47 PASS（根因=自写 run-selftest.cmd 括号语法 bug；fallback 改 opt-in；fresh-install autounattend 路径未验证）
+- [x] 内部说明草稿：`out/release/release-notes-0.6.2-beta1.md` + `verification-0.6.2/docs/`（docs 回填 build 2/QA 中）
+- [ ] **A-only G1 复测**：首轮失败为 QA 工具分类器误判教学弹窗（非 app/0012）；重试受分类器/导航阻塞（`g1-062b` 循环），待 QA 自动化修复后补；0012 运行时未变，`0012-l4-4` G1/长稳历史通过
+- [ ] **B（iOS26.7.3）**：触摸/安全区（灵动岛）+ 短 B S1/S2 待用户接入；**iOS27 真机**待其他用户反馈（修复基于根因+UIKit 捕获）
+- [ ] **early 0x88B6 删除/本地写回**：需后续 B W1a/W1b 专项（本轮保留最小 sync+trace）
+- [ ] 0.6.2 正式发布/公开 beta 决定（tag/Release/站点/截图/README 待用户明确批准）；Windows/macOS 截图仍待补；PR #16 待产品决定
+- [ ] 体验备注：用过 skin 自动隐藏自带控件后切回内置需手动开「显示虚拟控制器」（非 0.6.2 回归，后续 FAQ/提示可改善）
+
 ## 0.6.1 后技术债 / 候选（非阻塞）
 
-- [ ] **L4-B（Azahar TODO 边界，可选）**：EjectSpectators stub、guest Deauth 处理、host Deauth 不广播 NodeMap、Destroy 3×Deauth、满房 Auth 拒绝包、passphrase/真实 CCMP 等（L4-A 已 documented deviation）
-- [ ] **early 0x88B6 调查**：guest ConnectNetwork2 buffer 来源/时序 trace（当前仅保留最小 early sync；host-alone 不触发；改 0012/T1 需重出壳/回归）
-- [ ] **代码清理**：8 项未用项 + `uds.rs:2813` 过时注释（`beacon.rs` MacAddress/NINTENDO_TAG_NETWORK_INFO；`transport.rs` BROADCAST_MAC；`uds.rs` FIRST_TAG_DATA/NodeMap::{clear,remove,count}/UdsState::connected/node_bytes/beacon）
+- [x] **L4-B 离线下子集（0.6.2-beta1）**：EjectSpectators 0x0006/0x0007、host Deauth NodeMap、Destroy 3×Deauth（离线测试）；剩余：passphrase/真实 CCMP 等仍 documented deviation（用户要求 CCMP 保持 Azahar 一致不动）
+- [x] **early 0x88B6 调查（0.6.2-beta1）**：guest buffer/时序 trace + 离线对照 + FINDING；保留最小 sync；删除/本地写回需后续 B W1a/W1b
+- [x] **代码清理（0.6.2-beta1）**：8 项未用项 + `uds.rs:2813` 注释 + 4 死函数旧测；cargo warnings 43→11（UDS scope 0）
 - [x] **QA 持久工具恢复（2026-12-17）**：`w1_trace/w1_capacity/w2_autostart/qa_lp_ui/w2_deauth/w2_reconnect/w2_analyze/l4_sampler/l4_summarize` 已落盘 `tools/qa-mhxx/` + README 判据映射（离线+旧证据验证；下次真机窗口先 `--selftest`/对照 checklist）
-- [ ] **Windows VM native selftest 自动化**：ONSTART 不自动触发 → 需手动/QEMU monitor 登录（环境改进，非产品）
+- [x] **Windows VM native selftest 自动化**：ONSTART SYSTEM 自动 47 PASS（0.6.2）；根因 run-selftest.cmd 括号 bug；fallback opt-in；fresh-install autounattend 待重装验证
 - [x] **SkiaSharp 4 不再升级（用户决定 2026-12-17）**：保留 SkiaSharp 3.119.4；PR #13/#14 已关闭；`.github/dependabot.yml` 已忽略 SkiaSharp* major 更新；未来如 Avalonia 生态兼容再单独立项
 - [ ] Windows 0.6.1 启动器安全截图重试（交互 cmd 直跑 `--ui-smoke` + `C:\shots\smoke.log` 定位卡点，或正常窗口截空库；~20–30min）
 - [ ] macOS `SnapshotRenderer` 安全 fixture 实施（见 `screenshots-0.6.1/launcher/macos-safe-18-plan.md`；MockBackends 合成 Example Game/合成 UDID/Team，保 287 selfchecks，VM 重建 18 图；~25–35min）
