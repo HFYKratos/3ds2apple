@@ -75,11 +75,14 @@ audio advances behind it.
   indicator) in both orientations; only the black window background stays
   edge-to-edge. Every touch target
   uses the UIKit capture layer (press with zero movement, release always
-  reported; see **Input**). The 0.2.1 shipped defaults follow two Delta reference
-  skins read
-  for geometry only (ModernFS in portrait, ModernHybrid in landscape), a
-  hand-edited layout can move them in-game, and the layout reflows when the device
-  rotates.
+  reported; see **Input**). Since 0.6.2-beta2 the shipped default follows Azahar's
+  Android N3DS touch overlay (A/B/X/Y, L/R, Start/Select, D-pad and Circle Pad
+  visible; ZL/ZR, C-stick and Swap hidden; square shoulders; PR #2468 portrait
+  face-button Y), with our app-only Settings (Azahar HOME slot) and Quick save/load
+  kept visible; Quick save/load sit in the safe-area margin outside the picture.
+  The pre-beta2 Delta ModernFS/ModernHybrid layout moves to this default once for
+  untouched profiles; a customised layout is kept and can be edited in-game, and
+  everything reflows when the device rotates.
 - Controller skins (ManicSkin/DeltaSkin): the skin's own background art, two
   screen rectangles (outputFrame, picture stretched to them), PDF/PNG item
   artwork at the skin's frames with normal/selected pressed states and movable
@@ -675,65 +678,73 @@ mirrors those three entries on the in-game menu's Landscape screen layout page,
 while the portrait choice stays its own row. The radio picker view remains the
 headless-screenshot host, and the round-4 drag editor is described below.
 
-- **Default control layout (0.2.1 Delta reference skins).** The shipped
-  positions follow the two Delta `.deltaskin` skins used as the 0.2.1 geometry
-  reference, read only for their numeric mapping size and `items[].frame`
-  rectangles (no artwork, skin text or assets copied): **ModernFS** for portrait
-  (mapping 414x896 pt) and **ModernHybrid** for landscape (mapping 896x414 pt).
-  Centres and sizes are normalised to our safe-area content box (0.6.2-beta1;
-  earlier builds normalised to the full screen) as before (centre = frame centre /
-  mapping size, size = frame width / shorter side except the wide L/R capsules,
-  which use the frame height; five decimals), and every control keeps opacity
-  0.85. With the content box the 0.6.2-beta1 layout no longer places controls
-  under the notch/Dynamic Island or home indicator. The skins' HOME slot is the
-  single app-menu button, **Settings** (it opens the in-game menu and can never be
-  hidden; 0.2.1-beta3 removed 0.2.1-beta2's separate MENU button), the SAVE / LOAD
-  chips are **Quick save** / **Quick load**, and the skins' volume keys are deliberately not
-  implemented.
-  - **Portrait (ModernFS)** puts the console controls in the black band below the
-    picture: the shoulder row L/R plus Start/Select and Settings in the HOME slot
-    at y=0.7165 (ZL/ZR hidden), the main set spanning y≈0.768-0.886 (Circle Pad
-    and A/Y at y=0.8259, D-pad cross centred at y=0.8571), and Quick save / Quick
-    load in the top corners of the safe-area content box at the ModernFS chip x
-    (SAVE right x=0.74275, LOAD left x=0.25725) and y=0.030. Since 0.6.2-beta1
-    those fractions resolve inside the content box, so the chips sit below the
-    notch instead of beside it (the old notch-corner placement put them under the
-    sensor housing on notched phones).
-  - **Landscape (ModernHybrid)** keeps the 0.2.0 console-control geometry
-    (Circle Pad, D-pad, A/B/X/Y, L/R, Start/Select, ZL/ZR and the C-stick are
-    unchanged placements): Settings sits in the skin's HOME slot next to
-    Start/Select (0.4989, 0.9010) and Quick save / Quick load in the left strip
-    of the safe-area content box, SAVE in the upper half (x=0.0290, y=0.30) and
-    LOAD in the lower half (y=0.70), symmetric about the middle of the content
-    box. The content box starts after the landscape safe-area inset, so the
-    Dynamic Island area stays clear (0.6.2-beta1).
-  - The five controls neither skin draws - ZL, ZR, the C-stick, Fast-forward and
-    Swap screens - share one design fill-in row at the top-centre of the game
-    area (y=0.13; ZL x=0.28, Fast-forward 0.39, C-stick 0.50, Swap screens 0.61,
-    ZR 0.72; the C-stick keeps its larger 0.10 landscape / 0.08 portrait size).
-    They ship hidden; after the user enables them in **Toggle controls** they
-    appear in that row and can be dragged anywhere with the controls editor.
-  - The **D-pad** is ONE cross-shaped control (round 7): the four directions
-    keep independent placements/elements as input, visibility and size semantics
-    (the placement centres are the four arm positions; arm thickness 0.12681 in
-    landscape / 0.12319 in portrait) while the runtime and both editors draw and
-    drag a single rounded plus. A touch reports the arm under the finger and a
-    press-and-slide changes direction.
-  - Migration: an untouched 0.2.0, 0.2.1-beta1, 0.2.1-beta2 (including its
-    removed MENU placement), 0.2.1-beta3 (round-5) or round-4 shipped layout
-    (compared within tolerance) moves to this default once; a profile the user
-    moved is kept. A pre-beta2 profile has no Settings placement and
-    `withDefaultsFilled` heals it in from the current default. An untouched
-    0.2.1-beta1/beta2 shipped hidden set becomes the new shipped set once (the
-    five hidden rows above; the older 0.2.0 set was migrated in 0.2.1-beta1); a
-    customised set is kept, and 0.2.1-beta5 drops the Settings row from a stored
-    hidden set on load. **Reset virtual controls** restores the new defaults.
+- **Default control layout (0.6.2-beta2, Azahar-aligned).** The shipped default follows
+  Azahar's Android N3DS touch overlay (`InputOverlay.kt` + `integers.xml`, GPL-3.0-or-later
+  source, attribution in `NOTICE`/`THIRD_PARTY_LICENSES.md`; no Azahar artwork/resources are
+  copied). Default visible console controls: **A/B/X/Y, L/R, Start/Select, D-pad, Circle Pad**;
+  default hidden: **ZL/ZR, C-stick, Swap** — matching Azahar's `buttonToggle0–16` defaults.
+  App-only mapping: **Settings** is our only menu entry and maps to Azahar's HOME slot, visible
+  and unhideable; **Quick save/Quick load** have no Azahar equivalent and stay visible, anchored
+  in the safe-area margin (below); **Fast-forward** maps to the Turbo slot and **Swap** to the
+  Swap slot, both hidden; Azahar's Turbo/Combo/Home rows do not otherwise exist in our overlay.
+  Opacity stays 0.85 (Azahar's 50% is not copied).
+  - **Geometry.** Positions are Azahar's `N3DS_*_X`/`*_Y` per-mille top-left values of the
+    content box converted to normalised centres (gpu task-102 table; reference content boxes
+    landscape 932x430 / portrait 430x932). Sizes are square fractions of the content box's
+    shorter side: A/B/X/Y 0.11, L/R/ZL/ZR 0.18, Start/Select/Home (Settings) 0.08, Turbo
+    (Fast-forward) 0.10, Swap 0.08, C-stick 0.1375, Circle Pad 0.275; the D-pad is one 0.22
+    cross (our four arm placements are 0.11 each; `dpadGroup` recovers the 0.22 span). Every
+    vector control is drawn square (`widthRatio = 1.0`): the old Delta wide L/R and
+    Start/Select capsules are gone, which also prevents Azahar's corner L/R from overflowing
+    the content box. Portrait A/B/X/Y include PR #2468 (Y 850/905/795/850; moved up 20‰).
+    Landscape: L/R top corners, D-pad left above the Circle Pad, A/B/X/Y right, Start/Select/
+    Settings bottom centre, C-stick right. Portrait: L/R mid-sides, D-pad left above the
+    Circle Pad bottom-left, A/B/X/Y bottom-right, Start/Select/Settings bottom centre.
+    HIG note: A/B/X/Y are ~47 pt and L/R ~77 pt on the 430 pt reference; Start/Select/
+    Settings stay 34 pt (unchanged from the previous default, below the 44 pt HIG target,
+    kept for Azahar parity; hit areas are the full square). **iPad fallback:** button
+    sizes use the content-box short side capped at the 430 pt phone reference
+    (`ControlLayoutMetrics`), so on a 768/1024 pt iPad the buttons stay phone-sized while
+    positions stay per-mille; without the cap Start/Select/Settings overlapped and L/R,
+    D-pad overflowed the content box. **Known table limits:** on 16:9 content boxes
+    (old 4.7" phones) Azahar's 4%-wide Start/Select/Settings slots let the 0.08 squares
+    touch by ~3 pt, and L can graze the D-pad's top arm by a few points on shorter
+    content boxes (both are properties of Azahar's phone table; Edit layout can move
+    them). Modern A/B content boxes keep sub-point/0 pt gaps and are tested.
+  - **Quick save/Quick load margin anchors (user rule, 0.6.2-beta2).** Both stay visible and are
+    anchored **outside the content box**, so they never cover the game picture or the sensor
+    housing: portrait in the top safe-area band left/right of the notch/Dynamic Island
+    (`topLeading`/`topTrailing`); landscape in the leading/trailing side safe-area strips in the
+    upper third (`leadingUpper`/`trailingUpper`, clear of the centre notch/island and the home
+    indicator). `ControlMarginLayout` resolves them from the live insets: A (44 pt notch) and B
+    (59 pt island) both fit; with no notch/status-bar margin or a too-short band (old phones,
+    iPad) they fall back inside the content box's top corners (landscape: top-centre, because
+    L/R occupy the corners). This applies to stock and skin: when a skin is active its own
+    SAVE/LOAD chips are suppressed and the margin buttons (`control-quickSave`/
+    `control-quickLoad`) take over, so there is no duplicate; a custom profile without anchors
+    keeps Quick inside the content box. The in-game control editor's canvas is the content box,
+    so entering Edit layout clears the margin anchors (Quick appears at its in-content fallback
+    and can be dragged); Done saves a content-relative custom profile, and the margin anchors
+    return with Reset virtual controls.
+  - **D-pad** is ONE cross-shaped control: the four directions keep independent placements/input
+    bits/visibility/size semantics; the runtime and editors draw and drag a single rounded plus.
+    A touch reports the arm under the finger and a press-and-slide changes direction.
+  - **Migration.** An untouched pre-0.6.2-beta2 shipped default (0.2.1-beta4 through 0.6.2-beta1,
+    the Delta ModernFS/ModernHybrid layout, kept as a legacy fingerprint) moves once to the
+    Azahar default; older 0.2.0/0.2.1 legacy layouts still migrate through the existing chain; a
+    profile the user moved is kept unchanged. The shipped hidden rows are unchanged
+    (`cStick`, `buttonZL`, `buttonZR`, `fastForward`, `swapScreens`) so no hidden-set migration is
+    needed. **Reset virtual controls** restores the Azahar default and hidden set.
+  - **Legacy reference (historical):** the pre-beta2 default was read for geometry only from the
+    ModernFS (portrait, mapping 414x896) and ModernHybrid (landscape, mapping 896x414) Delta
+    reference skins; it remains only as a migration fingerprint, not as the shipped layout.
 - **Controls (in-game pause menu).** The overlay draws the full New 3DS set:
   D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, the Circle Pad and the C-stick, plus
   the app-only Settings, Fast-forward, Quick save, Quick load and Swap screens
   buttons. It is a floating layer over the picture inside the safe-area content
   box in both orientations and takes no layout space, so hiding it never moves
-  the image. The pause menu's **Virtual
+  the image; the default Quick save/Quick load buttons are the exception, drawn
+  in the safe-area margin outside the content box (above). The pause menu's **Virtual
   controls** page (opened from the in-game menu's first row) has: **Show virtual controls**, **Show performance
   stats** (the performance overlay), **Haptic feedback**, **Edit layout**, **Toggle
   controls**, **Adjust size**, **Adjust opacity** and **Reset virtual controls**.
@@ -751,7 +762,9 @@ hint sits above it and the empty area stays inert) saves the current direction's
     Start, Select, the D-pad (all four directions as one group), the Circle Pad,
     the C-stick and the app-only Fast-forward, Quick save, Quick load and Swap
     screens rows; ZL, ZR, the C-stick, Fast-forward and Swap screens ship hidden
-    and share the findable top-centre row above. The Settings button is not
+    (Azahar's default) and, when enabled, appear at Azahar's slots (ZL/ZR below
+    L/R, C-stick right, Swap/Fast-forward near Start/Select) and can be dragged
+    anywhere with the controls editor. The Settings button is not
     listed: it can never be hidden (the pause menu is the only in-game route to
     Settings and **Adjust size** still resizes it), and 0.2.1-beta5 clears it from
     a stored hidden set on load. Visibility is per orientation (the sheet edits
@@ -1313,7 +1326,11 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `InputState.swift` | Thread-safe merge of touch, overlay and controller input. |
 | `KeyboardRequest.swift` | One 3DS software-keyboard request: the schema-1 JSON decode, the applet's confirmation rules (`Request::accepts`), UTF-16 limit handling and the localized rejection lines. |
 | `KeyboardOverlayView.swift` | The full-screen overlay that answers a software-keyboard request: hint, pre-filled text field, character counter, applet buttons and validation; portrait and landscape, above the system keyboard. |
-| `ControlLayout.swift` | Editable control layout model: the full New 3DS control set plus the app-only Settings, Fast-forward, Quick save, Quick load and Swap screens buttons (0.2.1-beta3 removes the separate MENU element), normalised placements (position, size, opacity; since 0.6.2-beta1 relative to the safe-area content box), per-orientation profiles and their versioned Codable persistence. The 0.2.1-beta4 shipped defaults are converted from the ModernFS (portrait, mapping 414x896) and ModernHybrid (landscape, mapping 896x414) Delta reference skins - numeric `items[].frame` rectangles only: the skins' HOME slot is the single Settings button (opens the in-game menu), SAVE/LOAD become Quick save/Quick load (portrait top corners of the safe-area content box at the ModernFS chip x=0.25725/0.74275, y=0.030; landscape left strip of the content box with SAVE in the upper half y=0.30 and LOAD in the lower half y=0.70, symmetric about the content-box middle), portrait keeps the console controls in the black band below the picture (shoulder row + Settings at y≈0.7165, main set y≈0.768-0.886), landscape keeps the 0.2.0 console geometry, and the five controls neither skin draws (ZL, ZR, C-stick, Fast-forward, Swap screens) share one top-centre fill-in row (y=0.13; x=0.28/0.39/0.50/0.61/0.72) and ship hidden. The Settings button can never be hidden: Toggle controls excludes it, Adjust size still resizes it, and old stored hidden sets are cleaned on load (0.2.1-beta5). An untouched 0.2.0, 0.2.1-beta1, 0.2.1-beta2 (including its removed MENU placement), 0.2.1-beta3 or round-4 shipped default is migrated on load, a customised one is kept, earlier profiles are healed by `withDefaultsFilled`, and round 7 renders the D-pad as one cross. |
+| `ControlLayout.swift` | Editable control layout model: the full New 3DS set plus app-only Settings, Fast-forward, Quick save, Quick load and Swap, normalised placements (centre/size/opacity, relative to the safe-area content box; optional `marginAnchor` for safe-area-margin quick buttons), per-orientation profiles and versioned Codable persistence. Since 0.6.2-beta2 the shipped default is the Azahar-aligned table in `AzaharControlDefaults.swift`; the pre-beta2 Delta ModernFS/Hybrid layout (`deltaSkinShippedDefault`) is kept only as a migration fingerprint, so an untouched old profile moves once to Azahar while a customised one is kept. All buttons are square (`widthRatio = 1.0`); the D-pad is one cross (`dpadGroup`); hidden rows live in `ControlOptionItem.shippedDefaultHidden`; Settings can never be hidden; `clearingMarginAnchors()` is used when entering the content-box editor. |
+| `AzaharControlDefaults.swift` | The 0.6.2-beta2 Azahar default table (GPL-3.0-or-later attribution in the header): per-mille top-left positions + square scales from Azahar's `integers.xml`/`InputOverlay.kt`, portrait PR #2468, app-only mapping (Settings=HOME, FF=Turbo, Swap=Swap, quick keep fallbacks/anchors), conversion to normalised centres/sizes and D-pad arm derivation. |
+| `ControlMarginLayout.swift` | Pure safe-area margin resolver for anchored Quick save/load: portrait top band left/right of the notch/island, landscape leading/trailing side strips upper third; A (44) / B (59) fit; no-notch/iPad fall back to content top corners (landscape top-centre), tested for A/B/no-notch/iPad. |
+| `MarginQuickControlsView.swift` | Full-window layer drawing/hit-testing the margin-anchored Quick save/load with the shared `OverlayButtonControl` style, haptics and `control-quickSave`/`control-quickLoad` IDs; VirtualControlsView skips anchored placements and the skin's own quick items are suppressed when anchored. |
+| `ControlLayoutSupport.swift` | Pure `SkinDefaultControlCluster` position helper shared by ControlLayout and the skin artwork layer (moved out of SkinScreenSupport so ControlLayout has its own pure test suite). |
 | `VirtualControlsView.swift` | Runtime overlay: draws one button / analog stick per control, each backed by a UIKit `TouchCapture` layer (multi-touch across targets; zero-movement press, slide-off hold, release always reported; app actions only on release), plus the single cross-shaped D-pad (`DpadCrossShape`) whose touch position selects the direction; its app-only Settings button opens the in-game menu (the other app buttons run their own actions) and reports no 3DS button bit; with `showsOnlySettings` set while Show virtual controls is off it draws only the Settings button at its normal placement, size and opacity; reports ZK_BUTTON_* bits, Circle Pad and C-stick vectors; applies the analog deadzone, the built-in Standard / High contrast appearance, per-control visibility and the per-row size scale. |
 | `ControlLayoutEditorView.swift` | Legacy full-screen control layout editor kept for the `-openLayoutEditor control` screenshot hook; the app no longer links it (round-4 editing happens in-game). It draws/moves the D-pad as one cross and edits its group size/opacity/reset. |
 | `ControlLayoutSettingsView.swift` | Legacy control layout page (not linked from Settings since round 4); kept for compatibility of the old screenshot hook. |

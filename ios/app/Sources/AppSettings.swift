@@ -1853,13 +1853,16 @@ final class AppSettings: ObservableObject {
     /// The app-only Settings button added in 0.2.1-beta2 ships visible in both
     /// directions and can never be hidden (its MENU sibling was removed in
     /// beta3); the default set below therefore never contains it.
+    /// 0.6.2-beta2: the shipped hidden rows are aligned with Azahar's default
+    /// overlay (ZL/ZR, C-stick and Swap off) plus app-only Fast-forward hidden;
+    /// Settings (HOME slot) and Quick save/load stay visible. Same set in both
+    /// directions, so no new hidden-set migration is needed (the 0.2.1-beta3
+    /// migration already produced exactly this set).
     static func defaultHiddenItems(
         for orientation: ControlLayoutOrientation
     ) -> Set<ControlOptionItem> {
-        switch orientation {
-        case .portrait, .landscape:
-            return [.cStick, .buttonZL, .buttonZR, .fastForward, .swapScreens]
-        }
+        _ = orientation
+        return ControlOptionItem.shippedDefaultHidden
     }
 
     /// The 0.1.6-0.2.0 shipped hidden rows, kept only to recognise an untouched

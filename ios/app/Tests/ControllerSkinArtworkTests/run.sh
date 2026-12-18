@@ -15,13 +15,14 @@ OUT="/tmp/3ds2apple-skin-artwork-tests"
 mkdir -p "$OUT"
 
 echo "compiling skin artwork tests"
-echo "  sources: $SOURCES + $ARTWORK/{SkinArtworkGeometry,SkinScreenSupport}.swift"
+echo "  sources: $SOURCES + $ARTWORK/{SkinArtworkGeometry,SkinScreenSupport}.swift + ControlLayoutSupport.swift"
 echo "  tests:   $DIR"
 
 swiftc -swift-version 5 -Onone -g -o "$OUT/skin-artwork-tests" \
     "$SOURCES"/*.swift \
     "$ARTWORK/SkinArtworkGeometry.swift" \
     "$ARTWORK/SkinScreenSupport.swift" \
+    "$ROOT/ios/app/Sources/ControlLayoutSupport.swift" \
     "$DIR"/*.swift
 echo "running"
 "$OUT/skin-artwork-tests"

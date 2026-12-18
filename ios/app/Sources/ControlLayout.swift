@@ -26,7 +26,24 @@
 //  exact same geometry.
 //
 
+import CoreGraphics
 import Foundation
+
+/// Size metrics shared by the runtime, editors and margin overlay.
+enum ControlLayoutMetrics {
+    /// Azahar's default button sizes assume a phone-scale short side (~430 pt).
+    /// On iPad the content box's short side is much larger; using it raw made
+    /// Start/Select/Settings overlap and pushed D-pad/L/R off the content box.
+    /// Capping the size reference at the phone short side keeps the Azahar table
+    /// proportional (buttons stay phone-sized, positions stay per-mille), which
+    /// is the documented iPad fallback; iPhones (short side <= 430 pt) are
+    /// unchanged.
+    static let maximumSizeReferenceShortSide: CGFloat = 430
+
+    static func sizeReferenceShortSide(for container: CGSize) -> CGFloat {
+        min(min(container.width, container.height), maximumSizeReferenceShortSide)
+    }
+}
 
 /// Which overlay container a control layout profile describes.
 enum ControlLayoutOrientation: String, CaseIterable, Identifiable {
@@ -131,13 +148,12 @@ enum ControlElement: String, CaseIterable, Codable, Identifiable {
     /// buttons any more (DpadCrossShape draws it as one plus).
     var shapeCornerFactor: Double { 0.42 }
 
-    /// A shoulder button is a wide capsule; the rest are round or small capsules.
-    var isWide: Bool {
-        switch self {
-        case .buttonL, .buttonR, .buttonZL, .buttonZR: return true
-        default: return false
-        }
-    }
+    /// Drawn width relative to the button diameter. 0.6.2-beta2: the Azahar
+    /// default overlay uses square buttons for every control (shoulders,
+    /// Start/Select, Home and the app buttons), so the vector overlay draws all
+    /// of them square; old custom layouts keep their normalised positions/sizes
+    /// (a shoulder now draws as a square of the same diameter).
+    var widthRatio: CGFloat { 1.0 }
 
     /// The glyph drawn on the button (letters are the console's own labels).
     var symbol: String {
@@ -305,6 +321,16 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
         allCases.filter { $0.canToggleVisibility }
     }
 
+    /// The rows hidden in the shipped default (0.6.2-beta2, aligned with
+    /// Azahar: ZL/ZR, C-stick, Swap, Turbo are off by default; Home is off in
+    /// Azahar but our Settings button maps to HOME and is always visible).
+    /// App-only Fast-forward is hidden like Azahar's Turbo; Quick save/load
+    /// have no Azahar equivalent and stay visible. Turbo/Combo/Home do not
+    /// exist as separate app rows.
+    static let shippedDefaultHidden: Set<ControlOptionItem> = [
+        .cStick, .buttonZL, .buttonZR, .fastForward, .swapScreens
+    ]
+
     var title: String {
         switch self {
         case .buttonA: return L10n.tr("Button A")
@@ -330,6 +356,22 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
 }
 
 /// Where one control sits and how big it is.
+/// Where a control sits when it is anchored in a safe-area margin outside the
+/// content box (0.6.2-beta2, task-101 quick save/load rule). The anchor is
+/// resolved at runtime from the live safe-area insets, so it stays in the
+/// notch / Dynamic Island band on every device instead of covering the picture.
+/// Profiles without an anchor keep the normal content-box placement.
+enum ControlMarginAnchor: String, Codable, Equatable {
+    /// Portrait top safe-area band, left / right of the notch or island.
+    case topLeading
+    case topTrailing
+    /// Landscape side safe-area strip, upper / lower third.
+    case leadingUpper
+    case leadingLower
+    case trailingUpper
+    case trailingLower
+}
+
 struct ControlPlacement: Codable, Equatable {
     /// Centre X in the container, 0...1.
     var x: Double
@@ -340,12 +382,19 @@ struct ControlPlacement: Codable, Equatable {
     /// Opacity of this control on its own, 0.2...1 (the Settings opacity slider
     /// scales it further).
     var opacity: Double
+    /// 0.6.2-beta2: when set, the runtime anchors this control in the safe-area
+    /// margin (outside the content box) and `x`/`y` are only the in-content
+    /// fallback used by the control editor when it clears the anchor. Default
+    /// nil keeps the normal content-box placement (old profiles decode as nil).
+    var marginAnchor: ControlMarginAnchor?
 
-    init(x: Double, y: Double, size: Double, opacity: Double = 0.9) {
+    init(x: Double, y: Double, size: Double, opacity: Double = 0.9,
+         marginAnchor: ControlMarginAnchor? = nil) {
         self.x = x
         self.y = y
         self.size = size
         self.opacity = opacity
+        self.marginAnchor = marginAnchor
     }
 
     /// Keeps a placement inside the container and the supported size/opacity
@@ -416,12 +465,38 @@ struct ControlLayoutProfile: Codable, Equatable {
         return profile
     }
 
+    /// Removes every margin anchor, keeping the in-content x/y fallback. The
+    /// control editor's canvas is the content box, so entering edit mode clears
+    /// the quick save/load margin anchors: the quick buttons appear at their
+    /// fallback corners inside the content box and can be dragged normally;
+    /// saving writes a Content-relative custom profile (task-101 trade-off).
+    func clearingMarginAnchors() -> ControlLayoutProfile {
+        var copy = self
+        for (key, var placement) in copy.placements {
+            placement.marginAnchor = nil
+            copy.placements[key] = placement
+        }
+        return copy
+    }
+
     /// The shipped default profile for an orientation.
     static func standard(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
         ControlLayoutProfile(
             version: currentVersion,
             placements: defaultPlacements(for: orientation)
         )
+    }
+
+    /// The Delta ModernFS/ModernHybrid shipped default used through 0.6.2-beta1.
+    /// Kept only as a migration fingerprint and exposed for the layout tests:
+    /// `migratingPreviousShippedDefault` moves an untouched one to the Azahar
+    /// default once; a customised profile is left alone.
+    static func deltaSkinShippedDefault(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
+        var placements: [String: ControlPlacement] = [:]
+        for (element, placement) in deltaSkinShippedPlacements(for: orientation) {
+            placements[element.rawValue] = placement
+        }
+        return ControlLayoutProfile(version: currentVersion, placements: placements)
     }
 
     /// Whether the profile still matches the shipped defaults exactly.
@@ -480,15 +555,36 @@ struct ControlLayoutProfile: Codable, Equatable {
 
     static func defaultPlacements(for orientation: ControlLayoutOrientation) -> [String: ControlPlacement] {
         var result: [String: ControlPlacement] = [:]
-        for (element, placement) in rawDefaultPlacements(for: orientation) {
+        for (element, placement) in AzaharControlDefaults.placements(for: orientation) {
             result[element.rawValue] = placement
         }
         return result
     }
 
-    // MARK: - Shipped defaults (0.2.1-beta4: Delta skins + fill-in row)
+    // MARK: - Shipped defaults (0.6.2-beta2: Azahar)
 
-    /// The shipped default layout follows the two Delta `.deltaskin` skins the
+    /// Since 0.6.2-beta2 the shipped default follows Azahar's Android N3DS
+    /// touch overlay (task-101 item 2; GPL-3.0-or-later source, attribution in
+    /// `AzaharControlDefaults.swift`): A/B/X/Y, L/R, Start/Select, D-pad and
+    /// Circle Pad visible; ZL/ZR, C-stick, Swap and app-only Fast-forward hidden;
+    /// A/B/X/Y square 0.11, L/R/ZL/ZR square 0.18, Start/Select/Home 0.08,
+    /// D-pad cross 0.22 (our arms 0.11), Circle Pad 0.275, C-stick 0.1375,
+    /// Fast-forward uses the Turbo slot 0.10, Swap uses the Swap slot 0.08.
+    /// Portrait A/B/X/Y include PR #2468 (Y 850/905/795/850).
+    ///
+    /// App-only mapping: Settings is the only menu entry and maps to Azahar's
+    /// HOME slot, visible and unhideable; Quick save/load have no Azahar
+    /// equivalent and keep their existing positions/sizes, visible. Opacity
+    /// stays our 0.85. The whole skin still owns its own geometry when selected
+    /// (`centeredDefault` is used only when the user turns app controls back
+    /// on over a skin).
+    ///
+    /// Migration: an untouched pre-0.6.2-beta2 default (the Delta ModernFS /
+    /// ModernHybrid layout below) is preserved as a legacy fingerprint and
+    /// moves once to this Azahar default; a customised profile is kept.
+    ///
+    /// The previous shipped default (0.2.1-beta4 – 0.6.2-beta1) follows the two
+    /// Delta `.deltaskin` skins the
     /// user pointed at for 0.2.1 (read-only geometry references; no skin assets,
     /// artwork or skin text are copied into the repo):
     /// - portrait: **ModernFS** (`com.stars33k.3ds.modernfs`);
@@ -543,7 +639,7 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// user does not want on-screen volume keys.
     ///
     /// App chips are wide pills in the skin while the overlay draws every app
-    /// button as a rounded square (`isWide == false`), so an app chip's placement
+    /// button as a rounded square (`widthRatio == 1.0`), so an app chip's placement
     /// size is its skin height raised to a tappable square: 0.07 (~29 pt) for
     /// quickSave/quickLoad in both directions; the square 34 x 34 homeMenu keeps
     /// its own 0.08213.
@@ -611,7 +707,7 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// centres are the skin item centre +/- half an arm, so `dpadGroup(in:)`
     /// recovers the item centre and half its width as the arm thickness (the
     /// cross span equals the skin item width).
-    private static func rawDefaultPlacements(
+    private static func deltaSkinShippedPlacements(
         for orientation: ControlLayoutOrientation
     ) -> [(ControlElement, ControlPlacement)] {
         switch orientation {
@@ -1070,14 +1166,16 @@ struct ControlLayoutProfile: Codable, Equatable {
 
     /// All legacy shipped defaults: 0.2.0 (round 6/7), the 0.2.1-beta1 skin
     /// layout, the 0.2.1-beta2 skin layout with its MENU key, the 0.2.1-beta3
-    /// layout (beta4 moved the SAVE/LOAD chips), and the older round-5 beta3 /
-    /// round 4 hand-tuned arrangements.
+    /// layout (beta4 moved the SAVE/LOAD chips), the older round-5 beta3 /
+    /// round 4 hand-tuned arrangements, and the Delta ModernFS/ModernHybrid
+    /// layout shipped through 0.6.2-beta1 (migrates once to the Azahar default).
     private static func legacyShippedPlacements(
         for orientation: ControlLayoutOrientation
     ) -> [[String: ControlPlacement]] {
         [zeroTwoShippedPlacements(for: orientation),
          betaOneShippedPlacements(for: orientation),
          betaTwoShippedPlacements(for: orientation),
+         deltaSkinShippedPlacements(for: orientation),
          betaThreeShippedPlacements(for: orientation),
          beta3ShippedPlacements(for: orientation),
          roundFourShippedPlacements(for: orientation)]

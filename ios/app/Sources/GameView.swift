@@ -371,6 +371,21 @@ struct GameView: View {
                         .position(x: contentRect.midX, y: contentRect.midY)
                 }
 
+                // 0.6.2-beta2 task-101: Quick save/load are anchored in the
+                // safe-area margin outside the picture (stock: while the app
+                // controls are on; skin: always, because the skin's own quick
+                // items are suppressed so there is no duplicate). Full-window
+                // layer; hidden while the control editor uses the content-box
+                // draft with anchors cleared.
+                if !isEditingControls,
+                   isLoaded || isRuntimeStarting || isPreviewingGame,
+                   skinArtwork || showsTouchControls {
+                    marginQuickControls(isLandscape: isLandscape, content: content)
+                        .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
+                        .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                        .disabled(!isGameInputEnabled)
+                }
+
                 Group {
                     if isEditingControls, let controlDraft {
                         InGameControlEditOverlay(
@@ -438,6 +453,29 @@ struct GameView: View {
         }
         .ignoresSafeArea()
         .accessibilityIdentifier("screens")
+    }
+
+    /// Full-window layer for the app-only Quick save/load buttons anchored in
+    /// the safe-area margin (0.6.2-beta2 task-101). The base profile is the
+    /// user's (or shipped) content-box profile; only placements with a
+    /// `marginAnchor` are drawn here (custom profiles without anchors keep the
+    /// quick buttons inside the content box via VirtualControlsView).
+    private func marginQuickControls(isLandscape: Bool,
+                                     content: GameViewContentStage) -> some View {
+        let orientation = presentationOrientation(isLandscape)
+        let skinArtwork = isSkinArtworkActive(isLandscape)
+        return MarginQuickControlsView(
+            profile: settings.controlLayout(for: orientation),
+            content: content,
+            isActive: skinArtwork ? true : showsTouchControls,
+            opacityScale: settings.controlsBackgroundOpacity,
+            highContrast: settings.effectiveControlAppearance(titleID: presentationTitleID) == .highContrast,
+            haptics: settings.haptics,
+            isVisible: { settings.isControlVisible($0, orientation: orientation) },
+            sizeScale: { settings.controlSizeScale(for: $0) },
+            onQuickSave: { performQuickSave() },
+            onQuickLoad: { performQuickLoad() }
+        )
     }
 
     /// The safe-area content box for this direction, using the live window's
@@ -585,6 +623,14 @@ struct GameView: View {
                     return true
                 case .button(let key), .analog(let key):
                     guard let element = key.controlElement else { return true }
+                    // 0.6.2-beta2 task-101: when the shipped/custom profile
+                    // anchors Quick save/load in the safe-area margin, the
+                    // full-window MarginQuickControlsView owns those buttons, so
+                    // the skin's own quick chips are hidden (no duplicate).
+                    if element == .quickSave || element == .quickLoad,
+                       settings.controlLayout(for: orientation).placement(for: element).marginAnchor != nil {
+                        return false
+                    }
                     return settings.isControlVisible(element, orientation: orientation)
                 case .dpad:
                     return settings.isControlVisible(.dpadUp, orientation: orientation)
@@ -917,10 +963,13 @@ struct GameView: View {
                 return
             }
             editingOrientation = orientation
-            controlDraft = skinVectorControlsProfile(isLandscape: isLandscape)
+            // The editor canvas is the content box: clear the quick save/load
+            // margin anchors so they appear at their in-content fallback and
+            // can be dragged; Done saves a content-relative custom profile.
+            controlDraft = skinVectorControlsProfile(isLandscape: isLandscape).clearingMarginAnchors()
         } else {
             editingOrientation = orientation
-            controlDraft = settings.controlLayout(for: orientation)
+            controlDraft = settings.controlLayout(for: orientation).clearingMarginAnchors()
         }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             isMenuPresented = false

@@ -403,15 +403,9 @@ struct ControlFrame: Equatable {
 }
 
 extension ControlElement {
-    /// The control's drawn width relative to its diameter: the shoulder buttons
-    /// and Start/Select are wide capsules, everything else is round/square.
-    var widthRatio: CGFloat {
-        switch self {
-        case .buttonL, .buttonR, .buttonZL, .buttonZR: return 1.65
-        case .buttonStart, .buttonSelect: return 1.55
-        default: return 1.0
-        }
-    }
+    /// The control's drawn width relative to its diameter is `widthRatio`,
+    /// defined in ControlLayout.swift (square 1.0 for every control since the
+    /// Azahar-aligned 0.6.2-beta2 default; see ControlElement.widthRatio).
 
     /// The minimum drawn diameter the runtime and the editors share.
     static let minimumDiameter: CGFloat = 18
@@ -427,7 +421,7 @@ extension ControlElement {
     /// (1.0 = the profile size; the pause menu's Adjust size sheet stores it).
     func frame(for placement: ControlPlacement, in container: CGSize,
                sizeScale: Double) -> ControlFrame {
-        let shortSide = min(container.width, container.height)
+        let shortSide = ControlLayoutMetrics.sizeReferenceShortSide(for: container)
         let scale = max(CGFloat(sizeScale), 0.1)
         let diameter = max(shortSide * CGFloat(placement.size) * scale,
                           ControlElement.minimumDiameter)
@@ -488,7 +482,7 @@ extension ControlLayoutProfile {
     /// arm thickness (average size with the per-row size scale applied) and
     /// average opacity.
     func dpadGroup(in container: CGSize, sizeScale: Double = 1.0) -> DpadGroupFrame {
-        let shortSide = min(container.width, container.height)
+        let shortSide = ControlLayoutMetrics.sizeReferenceShortSide(for: container)
         let scale = max(CGFloat(sizeScale), 0.1)
         var center = CGPoint.zero
         var diameter: CGFloat = 0
