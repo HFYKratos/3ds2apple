@@ -729,6 +729,14 @@ headless-screenshot host, and the round-4 drag editor is described below.
     touch by ~3 pt, and L can graze the D-pad's top arm by a few points on shorter
     content boxes (both are properties of Azahar's phone table; Edit layout can move
     them). Modern A/B content boxes keep sub-point/0 pt gaps and are tested.
+    **Portrait A/B/X/Y** are Azahar's diamond: their square bounding boxes may
+    overlap at the corners by ~0.9 pt (A) / ~1.2 pt (B), up to ~3.8 pt on old 16:9
+    portrait content; the drawn buttons are near-circular (`cornerRadius = 0.42 ×
+    side`) and their centres are more than one diameter apart (A ~55.1 pt vs
+    41.25 pt, B ~63.1 vs 47.3, old 16:9 ~52.5 vs 41.25), so the visible faces do
+    not touch. The layout stays exact for Azahar parity; `ControlLayoutTests`
+    compares portrait face pairs by centre distance and keeps the 0.75 pt
+    rectangle limit for every other pair.
   - **Quick save/Quick load margin anchors (user rule, 0.6.2-beta2).** Both stay visible and are
     anchored **outside the content box**, so they never cover the game picture or the sensor
     housing: portrait in the top safe-area band left/right of the notch/Dynamic Island
