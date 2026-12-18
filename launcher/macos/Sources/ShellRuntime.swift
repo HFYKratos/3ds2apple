@@ -49,19 +49,19 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.2-beta2 ROM-free shell IPA (product build from main b67883b:
-    /// 12-group L4-B 0012 (T1 4fc4e012), iOS touch/safe-area fixes (cdd1d68),
-    /// task-99 whole-skin-in-content-box, task-101 Local Play in-room UI,
-    /// Azahar-aligned default controls + Quick margins and controller P0/P1;
+    /// Final 0.6.2-beta3 ROM-free shell IPA (product build from main 6929c13:
+    /// 13-patch T1_13 3249d99b (0013 Hybrid sidebar swap; 0012/T1_12 unchanged),
+    /// task-109 iOS small-screen default/Hybrid swap setting/Azahar vector
+    /// controls/Quick margins, task-99 skin content box, touch/safe-area fixes;
     /// 0.6.2 version, GPLv3 texts; unsigned ROM-free template, empty catalog,
-    /// MoltenVK embedded; built 2026-12-18).
+    /// MoltenVK embedded; built 2026-12-19).
     /// (CFBundleShortVersionString 0.6.2, CFBundleVersion 1, package label
     /// 0.6.2; includes the Zakuro runtime + Local Play product integration and
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the runtime's
     /// built-in character set by default, and accepts a user-supplied console
     /// shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_398_027
-    static let pinnedTemplateSHA256 = "ecf1aef067144bc4f6c817d0face5715b905a1145e1cdd231e13194976203e58"
+    static let pinnedTemplateBytes: Int64 = 8_413_988
+    static let pinnedTemplateSHA256 = "9d46cdf68e63a8d93652e9b18487d14cf2418f010c569dcadb331575b477e80e"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.6.2"
