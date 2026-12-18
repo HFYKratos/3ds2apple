@@ -105,6 +105,26 @@ Azahar/Citra icons, images, fonts or other UI assets are copied. The
 GPL-3.0-or-later licence and upstream attribution apply; see
 THIRD_PARTY_LICENSES.md.
 
+
+Azahar Android touch-overlay button components (GPL-3.0-or-later, since
+0.6.2-beta3). The appearance and interaction of the on-screen buttons, D-pad and
+analog-stick caps are modelled on the Azahar Emulator's Android N3DS touch
+overlay at the same upstream revision and files as above, additionally
+src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlayDrawableButton.kt,
+InputOverlayDrawableDpad.kt and InputOverlayDrawableJoystick.kt. Reference
+measurements/behaviour: 2.04:1 L/R shoulder pills, circular face/Start/Select
+buttons, one unified cross D-pad (32.3% arm thickness, square slot hit area,
+per-axis 0.5 dead zone, up to two adjacent directions), larger analog-stick caps
+(65% main, 77% C-stick) and the measured reference colours. Our SwiftUI
+implementation in ios/app/Sources/AzaharControlVisuals.swift,
+VirtualControlsView.swift, VirtualControlTouchMath.swift and
+InGameControlEditOverlay.swift is an original vector reimplementation; no
+Azahar/Citra PNG drawables, XML resources or Kotlin/Java code are copied. The
+GPL-3.0-or-later licence and upstream attribution apply; see
+THIRD_PARTY_LICENSES.md for the measurement record and modifications
+(2026-12-18: vector geometry/behaviour reimplemented and integrated with this
+project's layout, hit testing and accessibility).
+
 The Windows launcher bundles the official Impactor v2.7.3 and plumesign release
 files (unmodified) so the user can sign the base shell IPA with their own Apple ID;
 the macOS launcher signs through Xcode and does not bundle Impactor.

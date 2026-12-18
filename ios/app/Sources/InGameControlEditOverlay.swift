@@ -1,6 +1,11 @@
 //
 //  InGameControlEditOverlay.swift
 //  3ds2apple
+//  SPDX-License-Identifier: GPL-3.0-or-later
+//  The edit outlines reuse the Azahar-style vector metrics in
+//  AzaharControlVisuals.swift (Azahar Android touch-overlay behaviour reference;
+//  GPL-3.0-or-later; see NOTICE and THIRD_PARTY_LICENSES.md). No Azahar PNG/XML
+//  assets are copied.
 //
 //  In-game control editing (rounds 4–0.1.6-beta2). The menu closes, the runtime
 //  stays paused and the controls are edited over the frozen picture.

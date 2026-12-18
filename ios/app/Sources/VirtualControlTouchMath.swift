@@ -1,6 +1,11 @@
 //
 //  VirtualControlTouchMath.swift
 //  3ds2apple
+//  SPDX-License-Identifier: GPL-3.0-or-later
+//  The 0.6.2-beta3 D-pad mapping follows Azahar Android touch-overlay behaviour
+//  (per-axis 0.5 dead zone, up to two adjacent directions; GPL-3.0-or-later; see
+//  NOTICE and THIRD_PARTY_LICENSES.md). Original Swift vector math; no Azahar
+//  PNG/XML assets or Kotlin code are copied.
 //
 //  Pure geometry for the app's on-screen controls, extracted from
 //  VirtualControlsView so the D-pad direction and analog-stick math can be

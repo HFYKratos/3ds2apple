@@ -103,11 +103,11 @@ records in this file (extended through the 12-group consolidation, the former 00
 L4-2a/b/c + L4-3 + L4-4 work on 2026-12-16/17), and 3ds2apple itself is GPL-3.0-or-later. Older statements remain in git
 history and in 0.6.0 and earlier release assets; do not apply them to 0.6.1 and later.
 
-### 2.4 Azahar Android touch-overlay default layout (GPL-3.0-or-later, since 0.6.2-beta2)
+### 2.4 Azahar Android touch-overlay default layout and button components (GPL-3.0-or-later, since 0.6.2-beta2; components since 0.6.2-beta3)
 
 | Upstream | Source | Revision | Licence |
 |---|---|---|---|
-| Azahar Emulator — Android N3DS touch overlay | https://github.com/azahar-emu/azahar (`src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlay.kt`, `src/android/app/src/main/res/values/integers.xml`) | `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (2026-12-11; includes PR #2468, merged 2026-08-27) | GPL-3.0-or-later |
+| Azahar Emulator — Android N3DS touch overlay | https://github.com/azahar-emu/azahar (`src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlay.kt`, `InputOverlayDrawableButton.kt`, `InputOverlayDrawableDpad.kt`, `InputOverlayDrawableJoystick.kt`, `src/android/app/src/main/res/values/integers.xml`) | `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (2026-12-11; includes PR #2468, merged 2026-08-27) | GPL-3.0-or-later |
 
 Since 0.6.2-beta2 the default on-screen control layout is aligned with Azahar's
 Android N3DS touch overlay. We use as reference data: the default enabled button
@@ -125,6 +125,27 @@ Azahar/Citra icons, PNG drawables, fonts, layouts or other UI assets are copied,
 and no Azahar Kotlin/Java code is translated. Modifications for 3ds2apple
 (2026-12-18): normalisation, the app-only mapping, quick margin anchors and the
 one-time migration from the previous Delta-skin default.
+
+
+**Button components (added 0.6.2-beta3, 2026-12-18).** The vector on-screen
+button components follow Azahar's Android overlay drawables and interaction
+code at the same revision: `InputOverlayDrawableButton.kt`,
+`InputOverlayDrawableDpad.kt`, `InputOverlayDrawableJoystick.kt` (plus
+`InputOverlay.kt` / `integers.xml`). Measured reference values: L/R shoulder
+pills of 2.04:1 visible aspect inside the 0.18 square slot; light circular
+face/Start/Select buttons; one unified cross D-pad with 32.3% arm thickness,
+square slot hit area, per-axis 0.5 dead zone and up to two adjacent directions;
+analog-stick caps of 65% (main) and 77% (C-stick); reference fill `#EAEAEA`,
+glyph `#1F1F1F` and pressed `#151515` (our 0.85 opacity and high-contrast
+outlines retained). The app implementation is a new SwiftUI vector
+reimplementation in `ios/app/Sources/AzaharControlVisuals.swift`,
+`VirtualControlsView.swift`, `VirtualControlTouchMath.swift` and
+`InGameControlEditOverlay.swift`; no Azahar PNG drawables, XML resources, fonts
+or Kotlin/Java code are copied. The upstream GPL-3.0-or-later licence and
+attribution apply; modifications for 3ds2apple (2026-12-18): vector geometry
+and interaction reimplemented for our layout/hit-testing/accessibility. The
+internal research montage (`verification-0.6.2/research-beta3/`) is evidence
+only and is not packaged.
 
 ## 3. Corresponding source and build instructions (GPLv3)
 
