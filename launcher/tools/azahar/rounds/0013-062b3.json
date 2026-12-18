@@ -2,14 +2,14 @@
   "schema": 1,
   "round": "0013-062b3",
   "mode": "mhxx",
-  "base_commit": "42d5c342018254b2316e0b2c2ef615f938660d32",
+  "base_commit": "2edec27e2bce335842af56055ba50160f1d6538f",
   "date_utc": "2026-12-17",
   "patch": {
     "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
-    "sha256": "9bd5f357a4687e165ed5353a9f534aa41610eb0eae22e2f073c05c27584f4222",
-    "lines": 199,
+    "sha256": "6393364ed8ed732dd6a1ac23fb0cf9f7bbe719f839387afe3a56bbac57b6632a",
+    "lines": 212,
     "total_groups": 13,
-    "t1": "3d3982abdf84e06faf5123a00c29157193aad0f4"
+    "t1": "3249d99b431f1ae2f379442d54a8ce246da8710f"
   },
   "titles": [
     "0004000000197100"
@@ -176,28 +176,29 @@
     "t1_ref_dir": "/mnt/data/tmp/uds-0012-l4-4-ref (T1_12 964dfb1d...; old uds-0012-ref = round 0012 baseline 1f0e545d...)"
   },
   "qa_focus": [
-    "round 0013-062b3（Hybrid 侧栏换位；MHXX-only；base 42d5c342；13 patches；T1_13 3d3982ab...；markers 32/17/71/1；UDS blob 0012 5bbc717e；after_prefix none）：A-only G1 判据同 0012-062/beta2（presenter-only 改动不触 UDS/手柄/触控外观外的行为）；markers 同 32/17/71/1；lib/uds blob 记录实际（uds 不变）。",
+    "round 0013-062b3（Hybrid 侧栏换位；MHXX-only；base 2edec27e；13 patches；T1_13 3249d99b...；markers 32/17/71/1；UDS blob 0012 5bbc717e；after_prefix none）：A-only G1 判据同 0012-062/beta2（presenter-only 改动不触 UDS/手柄/触控外观外的行为）；markers 同 32/17/71/1；lib/uds blob 记录实际（uds 不变）。",
     "Hybrid 默认（设置 off）：左大 top 400×240；右上 top 5:3（106.667 高）；右下 bottom 4:3（133.333 高）；触摸在下屏画面（右下槽）映射正确。",
     "Hybrid 换位（设置 on）：左大 top 不变；右上 bottom 4:3（133.333 高）；右下 top 5:3（106.667 高）；总列高 240；触摸映射右上方 bottom 画面（320×240 坐标）；顶部/底部滤镜跟屏幕（top 滤镜随 top 画面在下槽、bottom 滤镜随 bottom 在上槽）；旋转/自定义 layout 不受影响；全局 Swap screens 打开时仍交换所有槽位画面（左大变 bottom，触摸语义保持 0012 旧行为）。",
     "Readback fallback（presenter 不可用）：Swift 合成路径按同一槽位/高度/触摸规则；若不可测，记录为未验证但代码路径已接。",
     "回退：0012-062b2/0012-062（T1_12 4fc4e012）；旧 0012-l4-4/0012/0018-ui。本轮不改 0012/L4。"
   ],
-  "comment": "PROPOSED/FINAL round spec for 0013-062b3; base_commit 42d5c342 is the 0013 product commit (patch/GROUPS/overlay ABI); this round spec is a follow-up commit; launcher may adjust base to merged main if needed.",
+  "comment": "round spec base_commit = C1 = product commit with fixed 0013/GROUPS/overlay ABI; updated before VM build. Old 0013 (199 lines, T1 3d3982ab) superseded.",
   "version": "0.6.2",
   "hybrid": {
     "feature": "0013 hybrid sidebar swap (0.6.2-beta3, task-108②)",
-    "base_note": "base_commit = 42d5c342... = main commit with 0013 patch/GROUPS/overlay ABI (0012 unchanged); following commit adds this round spec only",
-    "patch": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch 199 lines sha256 9bd5f357...; 0001–0012 unchanged; 13 patches total; T1_13 3d3982ab...; ref toolchain/mac/t1-refs/uds-0013-062b3-ref",
+    "base_note": "base_commit = 2edec27e... = product commit with fixed 0013/GROUPS/overlay ABI (0012 unchanged); following commit adds this round spec only",
+    "patch": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch 212 lines sha256 6393364e...; 0001–0012 unchanged; 13 patches total; T1_13 3249d99b...; ref toolchain/mac/t1-refs/uds-0013-062b3-ref",
     "semantics": "Hybrid sidebar normal: upper slot top 5:3 (106.667 high), lower slot bottom 4:3 (133.333 high); setting on: upper slot bottom 4:3 (133.333), lower slot top 5:3 (106.667); left big top 400x240 unchanged; column total 240; layout size still 578x240; global Swap screens still trades all pictures; non-Hybrid ignores flag",
     "abi": "zk_presenter_set_hybrid_swap(presenter, 0/1); zk_present_touch_map_hybrid(width,height,layout,orientation,screen_swap,hybrid_swap,x,y,out); old zk_present_touch_map kept; header ZakuroBridge.h updated",
     "readback": "iOS Swift readback compositor must mirror the same slot/natural-height swap and touch mapping; presenter flag does not cover readback; filters follow screen identity (top/bottom), not slot",
     "tests": "cargo test -p zakuro-gpu --lib --features vulkan backend:: 19/19; strict 13/0/0; roundtrip 0013→T1_12→base→T1_13; markers unchanged 32/17/71/1; UDS blob unchanged 0012 5bbc717e; after_prefix none",
     "b_need": "No B/VM build needed for this presenter-only change; launcher build validates core+overlay/Swift; QA: Hybrid default/swap layout + touch top/bottom + filters + readback (if testable) + global Swap screens orthogonality",
-    "rollback": "0012-062b2 / 0012-062 shells (T1_12 4fc4e012); old 0012-l4-4/0012/0018-ui retained"
+    "rollback": "0012-062b2 / 0012-062 shells (T1_12 4fc4e012); old 0012-l4-4/0012/0018-ui retained",
+    "fix_note": "fix commit: re-export layout_with_hybrid_swap/place_with_hybrid_swap at zakuro_gpu root (overlay imports them); previous 199-line 9bd5f357/T1 3d3982ab superseded before any VM build."
   },
   "marker_notes": [
     "round 0013-062b3 adds 0013-hybrid-sidebar-swap.patch (presenter-only; no UDS/static marker changes): markers stay new 32 / retained 17 / gone 71 / literals 1 (same lists as 0012-062); pull reply bind=4; eject static=3; after_prefix none; UDS blob still 0012 5bbc717e...; lib/core changes in zakuro-gpu only.",
-    "T1_12 4fc4e012 unchanged; T1_13 3d3982ab; strict 13/0/0; 0013 patch 199 lines sha 9bd5f357...; ref toolchain/mac/t1-refs/uds-0013-062b3-ref (T1_13 verified).",
+    "T1_12 4fc4e012 unchanged; T1_13 3249d99b; strict 13/0/0; 0013 patch 199 lines sha 6393364e...; ref toolchain/mac/t1-refs/uds-0013-062b3-ref (T1_13 verified).",
     "Swift/ios-ui: hybridSidebarSwap default off (only Hybrid), presenter setter + touch map_hybrid call sites; readback fallback/filters follow screen identity; see verification-0.6.2/beta3-hybrid/README.md."
   ]
 }
