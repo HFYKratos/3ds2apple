@@ -49,10 +49,10 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.2-beta3 ROM-free shell IPA (product build from main 6929c13:
-    /// 13-patch T1_13 3249d99b (0013 Hybrid sidebar swap; 0012/T1_12 unchanged),
-    /// task-109 iOS small-screen default/Hybrid swap setting/Azahar vector
-    /// controls/Quick margins, task-99 skin content box, touch/safe-area fixes;
+    /// Final 0.6.2-beta3 build 2 ROM-free shell IPA (product build from main
+    /// 26ddbf4: task-113 Reset entry + skin auto-hide persistence, task-109
+    /// small-screen/Hybrid/Azahar controls/Quick margins, task-99 skin content
+    /// box, touch/safe-area fixes, 13-patch T1_13 3249d99b (0013 Hybrid swap);
     /// 0.6.2 version, GPLv3 texts; unsigned ROM-free template, empty catalog,
     /// MoltenVK embedded; built 2026-12-19).
     /// (CFBundleShortVersionString 0.6.2, CFBundleVersion 1, package label
@@ -60,8 +60,8 @@ enum ShellRuntime {
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the runtime's
     /// built-in character set by default, and accepts a user-supplied console
     /// shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_413_988
-    static let pinnedTemplateSHA256 = "9d46cdf68e63a8d93652e9b18487d14cf2418f010c569dcadb331575b477e80e"
+    static let pinnedTemplateBytes: Int64 = 8_417_632
+    static let pinnedTemplateSHA256 = "e9b623855e2d06a4a2a8ec5983a55073bb6c3ff5704ce082ae09188d7b869245"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.6.2"
