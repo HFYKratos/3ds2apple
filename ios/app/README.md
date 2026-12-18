@@ -97,12 +97,26 @@ audio advances behind it.
   without the skin (e.g. it was changed while no game view was mounted) — restores
   the controls **only if they were hidden automatically**; a user's manual off
   choice is never overridden. Manually turning the controls on clears the
-  automatic flag. Old installs already auto-hidden before the flag existed need
-  one manual enable. If the user turns that switch back on, the app's shipped
-  default controls appear as one centred cluster and can be moved/resized with
-  the normal layout editor. Inputs the skin does not declare at all have no
-  control while the app's buttons are hidden. With no skin selected, the app's
-  default virtual controls are unchanged. Selecting a skin always enables its artwork, sounds
+  automatic flag. A skin chosen in Settings while no game view is mounted does
+  not touch the pref until the game is entered; entering the game with that skin
+  applies the same auto-hide rule (the switch and flag change then). Turning the
+  controls on over a skin clears the flag for that session; entering a game with
+  the skin still active auto-hides them again, as in earlier builds. Old installs
+  already auto-hidden before the flag existed need one manual enable. If the user
+  turns that switch back on, the app's shipped default controls appear as one
+  centred cluster and can be moved/resized with the normal layout editor. Inputs
+  the skin does not declare at all have no control while the app's buttons are
+  hidden. With no skin selected, the app's default virtual controls are unchanged.
+  **Default-mode Quick with a skin (0.6.2-beta3 build 3):** the effective profile
+  merges only the shipped Quick save/load margin placements into the skin layout,
+  so the margin Quick buttons are drawn at 16%/84% (portrait) or the leading strip
+  (landscape) and the skin's own SAVE/LOAD chips are suppressed (no duplicate);
+  every other control keeps the skin's geometry. ModernFS and New Atomic follow
+  this rule in both orientations. A **Custom** control layout is used unchanged
+  (its edited Quick buttons have no anchors, so they stay in the content box and
+  the skin's chips stay visible, as in beta2); Reset virtual controls returns to
+  the standard profile and the margin Quick buttons come back even with a skin
+  active. Selecting a skin always enables its artwork, sounds
   and switch animations: the controller-skin page has no Behaviour section and
   the in-game page has no artwork switch, so there is no toggle to turn any of
   it off. Long-tail format support
@@ -822,7 +836,9 @@ headless-screenshot host, and the round-4 drag editor is described below.
   buttons. It is a floating layer over the picture inside the safe-area content
   box in both orientations and takes no layout space, so hiding it never moves
   the image; the default Quick save/Quick load buttons are the exception, drawn
-  in the safe-area margin outside the content box (above). The pause menu's **Virtual
+  in the safe-area margin outside the content box (above) — including while a
+  skin is active in Default/standard mode (0.6.2-beta3 build 3; the skin's own
+  Quick chips are suppressed, no duplicate). The pause menu's **Virtual
   controls** page (opened from the in-game menu's first row) has: **Show virtual controls**, **Show performance
   stats** (the performance overlay), **Haptic feedback**, **Edit layout**, **Toggle
   controls**, **Adjust size**, **Adjust opacity** and **Reset virtual controls**
@@ -1422,7 +1438,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `InputState.swift` | Thread-safe merge of touch, overlay and controller input. |
 | `KeyboardRequest.swift` | One 3DS software-keyboard request: the schema-1 JSON decode, the applet's confirmation rules (`Request::accepts`), UTF-16 limit handling and the localized rejection lines. |
 | `KeyboardOverlayView.swift` | The full-screen overlay that answers a software-keyboard request: hint, pre-filled text field, character counter, applet buttons and validation; portrait and landscape, above the system keyboard. |
-| `ControlLayout.swift` | Editable control layout model: the full New 3DS set plus app-only Settings, Fast-forward, Quick save, Quick load and Swap, normalised placements (centre/size/opacity, relative to the safe-area content box; optional `marginAnchor` for safe-area-margin quick buttons), per-orientation profiles and versioned Codable persistence. Since 0.6.2-beta2 the shipped default is the Azahar-aligned table in `AzaharControlDefaults.swift`; the pre-beta2 Delta ModernFS/Hybrid layout (`deltaSkinShippedDefault`) is kept only as a migration fingerprint, so an untouched old profile moves once to Azahar while a customised one is kept. All buttons are square (`widthRatio = 1.0`); the D-pad is one cross (`dpadGroup`); hidden rows live in `ControlOptionItem.shippedDefaultHidden`; Settings can never be hidden; `clearingMarginAnchors()` is used when entering the content-box editor. |
+| `ControlLayout.swift` | Editable control layout model: the full New 3DS set plus app-only Settings, Fast-forward, Quick save, Quick load and Swap, normalised placements (centre/size/opacity, relative to the safe-area content box; optional `marginAnchor` for safe-area-margin quick buttons), per-orientation profiles and versioned Codable persistence. Since 0.6.2-beta2 the shipped default is the Azahar-aligned table in `AzaharControlDefaults.swift`; the pre-beta2 Delta ModernFS/Hybrid layout (`deltaSkinShippedDefault`) is kept only as a migration fingerprint, so an untouched old profile moves once to Azahar while a customised one is kept. All buttons are square (`widthRatio = 1.0`); the D-pad is one cross (`dpadGroup`); hidden rows live in `ControlOptionItem.shippedDefaultHidden`; Settings can never be hidden; `clearingMarginAnchors()` is used when entering the content-box editor. 0.6.2-beta3 build 3 (task-115): `mergingShippedQuickAnchors` / `resolvedForRuntime` keep the shipped Quick margin anchors on a skin layout in Default/standard mode (other controls keep the skin geometry; Custom profiles untouched). |
 | `AzaharControlDefaults.swift` | The 0.6.2-beta2 Azahar default table (GPL-3.0-or-later attribution in the header): per-mille top-left positions + square scales from Azahar's `integers.xml`/`InputOverlay.kt`, portrait PR #2468, app-only mapping (Settings=HOME, FF=Turbo, Swap=Swap, quick keep fallbacks + 0.6.2-beta3 anchors: portrait topLeading/topTrailing, landscape leadingUpper/leadingLower), conversion to normalised centres/sizes and D-pad arm derivation. |
 | `ControlMarginLayout.swift` | Pure safe-area margin resolver for anchored Quick save/load (0.6.2-beta3 placement): portrait top band inward at 16% / 84% width, clear of the notch/island and not at the corners; landscape both in the leading side strip at 16% / 84% full height, above and below the sensor; A (44) / B (59) fit; no-notch/iPad fall back inside content (portrait 16%/84% top band; landscape top-centre 40%/60%), tested for A/B/no-notch/iPad with sensor bands/corner margins. |
 | `MarginQuickControlsView.swift` | Full-window layer drawing/hit-testing the margin-anchored Quick save/load with the shared `OverlayButtonControl` style, haptics and `control-quickSave`/`control-quickLoad` IDs; VirtualControlsView skips anchored placements and the skin's own quick items are suppressed when anchored. |

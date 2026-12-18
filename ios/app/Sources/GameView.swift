@@ -176,11 +176,14 @@ struct GameView: View {
                     handleMappingHotkey(target, pressed: pressed)
                 }
                 syncPresentedLayout(isLandscape)
-                // 0.6.2-beta3 build 2: restore controls that were auto-hidden for
-                // a skin if the skin is gone (e.g. Built-in selected while no
-                // GameView was mounted, or removed before launch).
-                reconcileAutoHiddenControlsForSkin(isLandscape: isLandscape)
-                logSkinRendererDiagnostics(isLandscape: isLandscape)
+                // 0.6.2-beta3 build 3 (task-115): entering the game applies the
+                // same skin rule as selecting a skin in-game — auto-hide the
+                // app's controls when a skin owns the look (covers a skin chosen
+                // in Settings while no GameView was mounted), restore them when
+                // the automatic flag is set and the skin is gone (Built-in chosen
+                // while unmounted / removed before launch), and leave a manual
+                // off state alone. Rotation uses the restore-only reconcile.
+                skinControlsModeDidChange(isLandscape: isLandscape)
                 // Headless screenshot hooks; inert in normal launches.
                 if DebugLaunch.previewPauseMenu {
                     isMenuPresented = true

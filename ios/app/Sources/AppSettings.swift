@@ -1721,13 +1721,19 @@ final class AppSettings: ObservableObject {
     /// profile in Custom mode. A skin's controls the app does not have keep the
     /// shipped fill-in placements (see ControllerSkins.controlLayout).
     func controlLayout(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
-        if controlLayoutMode == .custom {
-            return storedControlLayout(for: orientation)
-        }
-        if let skinLayout = skinControlLayout(for: orientation) {
-            return skinLayout
-        }
-        return .standard(for: orientation)
+        // 0.6.2-beta3 build 3 (task-115): in Default/standard mode a skin layout
+        // keeps the skin's geometry, but the app-only Quick buttons keep their
+        // shipped safe-area margin anchors (the skin layout's own Quick chips
+        // have none); Custom profiles are returned untouched. The same merged
+        // profile drives the margin Quick layer, the skin-chip suppression, the
+        // VirtualControlsView skip and the editor/Reset.
+        let isCustom = controlLayoutMode == .custom
+        return ControlLayoutProfile.resolvedForRuntime(
+            modeIsCustom: isCustom,
+            customProfile: storedControlLayout(for: orientation),
+            skinProfile: isCustom ? nil : skinControlLayout(for: orientation),
+            orientation: orientation
+        )
     }
 
     // MARK: - Controller skins (0.3.3)

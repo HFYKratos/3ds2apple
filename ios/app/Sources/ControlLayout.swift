@@ -485,6 +485,42 @@ struct ControlLayoutProfile: Codable, Equatable {
         return copy
     }
 
+    /// 0.6.2-beta3 build 3 (task-115): a selected skin's `ControlLayoutProfile`
+    /// (ControllerSkins.controlLayout) starts from the shipped defaults and then
+    /// writes the skin's own placements. Skin-declared Quick save/load chips have
+    /// no `marginAnchor`, so in Default/standard mode the app-only Quick buttons
+    /// lost their safe-area margin placement and the skin's own chips were not
+    /// suppressed (QA ModernFS: Quick hidden in the content fallback, skin
+    /// LOAD/SAVE visible). Merge only the shipped Quick placements (which carry
+    /// the margin anchors and their in-content fallbacks) from `.standard` into
+    /// the skin profile; every other control keeps the skin's values.
+    static func mergingShippedQuickAnchors(into profile: ControlLayoutProfile,
+                                           orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
+        let standard = Self.standard(for: orientation)
+        var merged = profile
+        for element in [ControlElement.quickSave, ControlElement.quickLoad] {
+            let shipped = standard.placement(for: element)
+            guard shipped.marginAnchor != nil else { continue }
+            merged.placements[element.rawValue] = shipped
+        }
+        return merged
+    }
+
+    /// Pure equivalent of AppSettings.controlLayout(for:), shared by the runtime
+    /// and tests: a Custom profile is returned untouched (its Quick buttons have
+    /// no margin anchors after editing, so they stay in the content box and the
+    /// skin's chips stay visible); in Default/standard mode a skin layout gets
+    /// only the shipped Quick margin anchors merged in, and no skin means the
+    /// shipped standard profile.
+    static func resolvedForRuntime(modeIsCustom: Bool,
+                                   customProfile: ControlLayoutProfile,
+                                   skinProfile: ControlLayoutProfile?,
+                                   orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
+        if modeIsCustom { return customProfile }
+        guard let skinProfile else { return .standard(for: orientation) }
+        return mergingShippedQuickAnchors(into: skinProfile, orientation: orientation)
+    }
+
     /// The shipped default profile for an orientation.
     static func standard(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
         ControlLayoutProfile(

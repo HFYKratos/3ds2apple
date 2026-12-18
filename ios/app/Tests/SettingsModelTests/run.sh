@@ -33,6 +33,9 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/HybridSidebarSwap.swift" \
     "$SOURCES/AzaharControlVisuals.swift" \
     "$SOURCES/ControlsAutoHidePolicy.swift" \
+    "$SOURCES/ControlLayout.swift" \
+    "$SOURCES/AzaharControlDefaults.swift" \
+    "$SOURCES/ControlLayoutSupport.swift" \
     "$DIR"/*.swift
 echo "running"
 "$OUT/settings-model-tests"

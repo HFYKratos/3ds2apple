@@ -24,6 +24,7 @@ func runSettingsModelTests() {
     runHybridSidebarSwapTests()
     runAzaharControlVisualsTests()
     runControlsAutoHidePolicyTests()
+    runSkinQuickAnchorMergeTests()
     runCameraTests()
     runCameraDeviceTests()
     runCameraDefaultTests()
@@ -550,6 +551,67 @@ func runControlsAutoHidePolicyTests() {
         // Reconcile is idempotent on the restored state.
         let restored = ControlsAutoHideState(autoHidden: false, showControls: true)
         tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(restored, skinArtworkActive: false), restored)
+    }
+}
+
+// MARK: - Skin layout Quick margin anchors (0.6.2-beta3 build 3 task-115)
+
+func runSkinQuickAnchorMergeTests() {
+    tests.test("standard + skin layout merges only the shipped Quick margin anchors; other controls keep skin values") {
+        let standard = ControlLayoutProfile.standard(for: .portrait)
+        var skin = standard
+        // A skin layout: skin-declared controls override the defaults and the
+        // skin's Quick chips carry no margin anchors (ControllerSkinIntegration
+        // writes plain ControlPlacement values).
+        skin.setPlacement(ControlPlacement(x: 0.41, y: 0.42, size: 0.23, opacity: 0.77), for: .buttonA)
+        skin.setPlacement(ControlPlacement(x: 0.13, y: 0.37, size: 0.19), for: .dpadUp)
+        skin.setPlacement(ControlPlacement(x: 0.22, y: 0.18, size: 0.11, opacity: 0.61), for: .quickSave)
+        skin.setPlacement(ControlPlacement(x: 0.78, y: 0.18, size: 0.11, opacity: 0.62), for: .quickLoad)
+        tests.expect(skin.placement(for: .quickSave).marginAnchor == nil, "skin Quick chip starts without an anchor")
+        let merged = ControlLayoutProfile.resolvedForRuntime(
+            modeIsCustom: false,
+            customProfile: .standard(for: .portrait),
+            skinProfile: skin,
+            orientation: .portrait
+        )
+        // Quick: shipped placements, anchors and fallbacks restored.
+        tests.expectEqual(merged.placement(for: .quickSave), standard.placement(for: .quickSave))
+        tests.expectEqual(merged.placement(for: .quickLoad), standard.placement(for: .quickLoad))
+        tests.expectEqual(merged.placement(for: .quickSave).marginAnchor, .topTrailing)
+        tests.expectEqual(merged.placement(for: .quickLoad).marginAnchor, .topLeading)
+        // Every other control keeps the skin's values.
+        tests.expectEqual(merged.placement(for: .buttonA), skin.placement(for: .buttonA))
+        tests.expectEqual(merged.placement(for: .dpadUp), skin.placement(for: .dpadUp))
+        tests.expectEqual(merged.placement(for: .buttonB), skin.placement(for: .buttonB))
+        tests.expectEqual(merged.version, skin.version)
+        // No skin: the shipped standard profile.
+        tests.expectEqual(ControlLayoutProfile.resolvedForRuntime(
+            modeIsCustom: false, customProfile: .standard(for: .portrait),
+            skinProfile: nil, orientation: .portrait), standard)
+    }
+
+    tests.test("landscape skin merges leading-strip Quick anchors; custom profile is returned untouched") {
+        let standardL = ControlLayoutProfile.standard(for: .landscape)
+        var skinL = standardL
+        skinL.setPlacement(ControlPlacement(x: 0.5, y: 0.5, size: 0.2, opacity: 0.5), for: .buttonX)
+        skinL.setPlacement(ControlPlacement(x: 0.3, y: 0.2, size: 0.1, opacity: 0.5), for: .quickSave)
+        skinL.setPlacement(ControlPlacement(x: 0.7, y: 0.2, size: 0.1, opacity: 0.5), for: .quickLoad)
+        let mergedL = ControlLayoutProfile.resolvedForRuntime(
+            modeIsCustom: false, customProfile: standardL, skinProfile: skinL, orientation: .landscape
+        )
+        tests.expectEqual(mergedL.placement(for: .quickSave), standardL.placement(for: .quickSave))
+        tests.expectEqual(mergedL.placement(for: .quickLoad), standardL.placement(for: .quickLoad))
+        tests.expectEqual(mergedL.placement(for: .quickSave).marginAnchor, .leadingLower)
+        tests.expectEqual(mergedL.placement(for: .quickLoad).marginAnchor, .leadingUpper)
+        tests.expectEqual(mergedL.placement(for: .buttonX), skinL.placement(for: .buttonX))
+        // Custom (edited) profile: untouched, Quick has no anchors, so the
+        // content-box Quick and the skin's own chips remain (beta2 behaviour).
+        let custom = ControlLayoutProfile.standard(for: .landscape).clearingMarginAnchors()
+        let resolvedCustom = ControlLayoutProfile.resolvedForRuntime(
+            modeIsCustom: true, customProfile: custom, skinProfile: skinL, orientation: .landscape
+        )
+        tests.expectEqual(resolvedCustom, custom)
+        tests.expect(resolvedCustom.placement(for: .quickSave).marginAnchor == nil, "custom Quick stays in the content box")
     }
 }
 
