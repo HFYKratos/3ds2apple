@@ -575,7 +575,15 @@ The first use shows a short purpose explanation before the local-network permiss
   Retry sits right below.
 - **Create a room**: room name (prefilled `3ds2apple`), optional password and **Start Local
   Play**; the footer says the room starts on this device. This device becomes the room's local
-  relay; nearby devices join from their Nearby rooms list.
+  relay; nearby devices join from their Nearby rooms list. **0.6.2-beta2 (task-101):** while a
+  live room/auto flow is active (host, guest, auto or manual session), the whole Create a room
+  section is hidden — its header marker `local-play-create-room`, the field/start IDs
+  `local-play-auto-room-name`/`local-play-auto-password`/`local-play-auto-start` and the
+  contextual `local-play-auto-start-blocked`/`local-play-auto-leave` are absent. The Current
+  room card keeps Close/Leave (`local-play-current-room-*`, `local-play-capacity`); Nearby rows
+  and the permission section stay visible. Leaving clears the auto/relay/session state and the
+  section reappears. In-room checks should use the current-room/room-name markers, not
+  `local-play-auto-start`/`local-play-auto-leave`.
 - **Nearby rooms**: each row shows the room name, the host's user name, `· Joined X/8`, a lock
   when a password is required, `Active` when active and `Join` (or a red `Full` badge for a
   full room, which is disabled); **Refresh** reloads; tapping a room joins it (password-protected

@@ -2141,3 +2141,46 @@ func runSessionPolicyTests() {
                      "no status yet")
     }
 }
+
+// MARK: - Page visibility (task-101, 0.6.2-beta2)
+
+func runPageVisibilityTests() {
+    tests.test("page visibility: create room is shown when there is no live room") {
+        tests.expect(LocalPlayPageVisibility.showsCreateRoom(isAutoActive: false,
+                                                              relayRunning: false,
+                                                              sessionActive: false),
+                     "idle page shows the Create a room section")
+    }
+
+    tests.test("page visibility: an active auto flow hides the create room section") {
+        tests.expect(!LocalPlayPageVisibility.showsCreateRoom(isAutoActive: true,
+                                                               relayRunning: false,
+                                                               sessionActive: false),
+                     "auto starting/electing/joining/hosting/connected hides create")
+    }
+
+    tests.test("page visibility: a running relay alone hides the create room section") {
+        tests.expect(!LocalPlayPageVisibility.showsCreateRoom(isAutoActive: false,
+                                                               relayRunning: true,
+                                                               sessionActive: false),
+                     "relay running hides create")
+    }
+
+    tests.test("page visibility: a manual/diagnostic session hides the create room section") {
+        tests.expect(!LocalPlayPageVisibility.showsCreateRoom(isAutoActive: false,
+                                                               relayRunning: false,
+                                                               sessionActive: true),
+                     "joining/hosting/connected session hides create")
+    }
+
+    tests.test("page visibility: after leaving (all live flags cleared) create room returns") {
+        tests.expect(LocalPlayPageVisibility.showsCreateRoom(isAutoActive: false,
+                                                              relayRunning: false,
+                                                              sessionActive: false),
+                     "leave clears auto/relay/session, so the section reappears")
+        tests.expect(!LocalPlayPageVisibility.showsCreateRoom(isAutoActive: true,
+                                                               relayRunning: true,
+                                                               sessionActive: true),
+                     "any live flag keeps it hidden")
+    }
+}

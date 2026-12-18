@@ -13,7 +13,10 @@
 //       right below it.
 //    2. Create a room: room name, optional password and Start Local Play. The
 //       nickname is always the System user name internally (no UI row); the
-//       footer only says the room starts on this device.
+//       footer only says the room starts on this device. 0.6.2-beta2 (task-101):
+//       the whole section is hidden while any live room/auto flow/relay is
+//       active; the Current room card keeps Close/Leave and the section returns
+//       after leaving. Nearby rooms and permission stay visible.
 //    3. Nearby rooms: host candidates discovered over Bonjour; each row shows
 //       the active host's member count Joined X/8 (TXT mem/cap). A full room
 //       (X == capacity) is marked Full and cannot be tapped; Refresh reloads.
@@ -43,6 +46,14 @@ struct LocalPlayView: View {
     @State private var selectedRoomPassword = ""
 
     var body: some View {
+        // task-101: in a live room (auto flow/relay/manual session) the whole
+        // Create a room section is hidden; the Current room card keeps the
+        // Close/Leave action, and leaving makes the section reappear.
+        let showsCreateRoom = LocalPlayPageVisibility.showsCreateRoom(
+            isAutoActive: coordinator.isAutoActive,
+            relayRunning: coordinator.relayStatus?.running == true,
+            sessionActive: coordinator.status?.isSessionActive == true
+        )
         SettingsPageScaffold(title: "Local Play (Experimental)") {
             if coordinator.needsPurposeExplanation {
                 purposeSection
@@ -51,7 +62,9 @@ struct LocalPlayView: View {
                 if let presentation = coordinator.activeErrorPresentation {
                     errorSection(presentation)
                 }
-                createRoomSection
+                if showsCreateRoom {
+                    createRoomSection
+                }
                 nearbyRoomsSection
                 permissionSection
             }
@@ -200,6 +213,10 @@ struct LocalPlayView: View {
 
     // MARK: - Create a room
 
+    /// Hidden while a room/auto flow/relay is live (task-101); only the Current
+    /// room card's Close/Leave is shown then. The defensive blocked hint/leave
+    /// below therefore only matters if a live state arrives between render and
+    /// tap; the normal in-room path never renders this section's IDs.
     private var createRoomSection: some View {
         Section {
             TextField(L10n.tr("Room name"), text: $autoRoomName)
@@ -215,7 +232,11 @@ struct LocalPlayView: View {
             .disabled(!coordinator.canStartAuto)
             .accessibilityIdentifier("local-play-auto-start")
         } header: {
+            // task-101: stable marker for QA to assert the whole section is
+            // hidden in-room / present after leaving; child field IDs stay
+            // local-play-auto-* so existing idle-flow selectors keep working.
             Text("Create a room")
+                .accessibilityIdentifier("local-play-create-room")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(LocalPlayDiscoveryCopy.startHint)

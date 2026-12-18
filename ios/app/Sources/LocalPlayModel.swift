@@ -729,6 +729,21 @@ enum LocalPlaySessionPolicy {
     }
 }
 
+/// Create-room section visibility (0.6.2-beta2, task-101). Once any live room
+/// state exists - the automatic flow is active (starting relay/electing/joining/
+/// hosting/connected), the candidate relay is running, or a manual/diagnostic
+/// session is active - the whole Create a room section is hidden. The Current
+/// room card keeps Close/Leave; leaving clears all three flags in the
+/// coordinator, so the create section returns. Nearby rooms and the permission
+/// section stay visible.
+enum LocalPlayPageVisibility {
+    static func showsCreateRoom(isAutoActive: Bool,
+                                relayRunning: Bool,
+                                sessionActive: Bool) -> Bool {
+        !(isAutoActive || relayRunning || sessionActive)
+    }
+}
+
 /// Convenience relay queries used by the page and the auto flow.
 extension LocalPlayStatus {
     /// The candidate relay listening port, nil when the relay is not up.
