@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0013-062b3",
   "mode": "mhxx",
-  "base_commit": "04d6e56b5eed124417fbbb95477f28f6a13395a2",
+  "base_commit": "1f772af2d6740770bee037617b56371fabbd1015",
   "date_utc": "2026-12-17",
   "patch": {
     "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
@@ -176,14 +176,14 @@
     "t1_ref_dir": "/mnt/data/tmp/uds-0012-l4-4-ref (T1_12 964dfb1d...; old uds-0012-ref = round 0012 baseline 1f0e545d...)"
   },
   "qa_focus": [
-    "[beta3 build2] base 04d6e56：含 task-113 修复（① 设置/游戏内 Reset virtual controls 可达；② 皮肤自动隐藏持久化+内置皮肤恢复；③ README 重叠 expected）；其余同 build1（gpu 0013 Hybrid 换位 + task-109 四组）。",
+    "[beta3 build3] base 1f772af：含 task-115 修复（ModernFS/皮肤时 standard+skinLayout 合并 Quick anchors → margin Quick 显示/皮肤 LOAD-SAVE 抑制；custom 不变；GameView onAppear auto-hide/restore）；其余同 build2（task-113 Reset/皮肤自动隐藏 + task-109 + gpu 0013）。",
     "[beta3] base d2727fe：gpu 0013 Hybrid 侧栏上下屏换位（presenter/T1_13 3249d99b；0012/T1_12 不变）+ ios task-109 ①小屏默认右上/旧默认迁移 ②Hybrid 换位设置/readback/GPU 接线 ③Azahar 风格 L/R 药丸+统一 D-pad/面键/摇杆帽 ④Quick 竖屏内收/横屏左侧条。",
     "Hybrid 默认（设置 off）：左大 top 400×240；右上 top 5:3（106.667 高）；右下 bottom 4:3（133.333 高）；触摸在下屏画面（右下槽）映射正确。",
     "Hybrid 换位（设置 on）：左大 top 不变；右上 bottom 4:3（133.333 高）；右下 top 5:3（106.667 高）；总列高 240；触摸映射右上方 bottom 画面（320×240 坐标）；顶部/底部滤镜跟屏幕（top 滤镜随 top 画面在下槽、bottom 滤镜随 bottom 在上槽）；旋转/自定义 layout 不受影响；全局 Swap screens 打开时仍交换所有槽位画面（左大变 bottom，触摸语义保持 0012 旧行为）。",
     "Readback fallback（presenter 不可用）：Swift 合成路径按同一槽位/高度/触摸规则；若不可测，记录为未验证但代码路径已接。",
     "回退：0012-062b2/0012-062（T1_12 4fc4e012）；旧 0012-l4-4/0012/0018-ui。本轮不改 0012/L4。"
   ],
-  "comment": "beta3 build 2: base main 04d6e56b5eed124417fbbb95477f28f6a13395a2 (task-113 Reset/skin auto-hide fixes + task-109 + gpu 0013); T1_13 3249d99b; 13 patches.",
+  "comment": "beta3 build 3: base main 1f772af2d6740770bee037617b56371fabbd1015 (task-115 ModernFS Quick anchor merge + task-113 + task-109 + gpu 0013); T1_13 3249d99b; 13 patches.",
   "version": "0.6.2",
   "hybrid": {
     "feature": "0013 hybrid sidebar swap (0.6.2-beta3, task-108②)",
