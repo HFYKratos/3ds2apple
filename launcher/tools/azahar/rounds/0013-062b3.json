@@ -186,7 +186,7 @@
   "version": "0.6.2",
   "hybrid": {
     "feature": "0013 hybrid sidebar swap (0.6.2-beta3, task-108②)",
-    "base_note": "base_commit = 2edec27e... = product commit with fixed 0013/GROUPS/overlay ABI (0012 unchanged); following commit adds this round spec only",
+    "base_note": "base_commit = d2c7b2f... = final beta3 product main (gpu 0013 fixed/GROUPS/ABI + ios task-109 + licensing/selfchecks; 0012 unchanged); the following round-spec commits add only this round file",
     "patch": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch 212 lines sha256 6393364e...; 0001–0012 unchanged; 13 patches total; T1_13 3249d99b...; ref toolchain/mac/t1-refs/uds-0013-062b3-ref",
     "semantics": "Hybrid sidebar normal: upper slot top 5:3 (106.667 high), lower slot bottom 4:3 (133.333 high); setting on: upper slot bottom 4:3 (133.333), lower slot top 5:3 (106.667); left big top 400x240 unchanged; column total 240; layout size still 578x240; global Swap screens still trades all pictures; non-Hybrid ignores flag",
     "abi": "zk_presenter_set_hybrid_swap(presenter, 0/1); zk_present_touch_map_hybrid(width,height,layout,orientation,screen_swap,hybrid_swap,x,y,out); old zk_present_touch_map kept; header ZakuroBridge.h updated",
