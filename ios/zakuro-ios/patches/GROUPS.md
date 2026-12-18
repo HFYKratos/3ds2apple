@@ -1,9 +1,9 @@
 # Zakuro patch groups
 
-> 维护者：gpu；最后更新：2026-12-18（0.6.2-beta3：新增 0013 Hybrid 侧栏换位，T1_13 `3d3982ab…`；0012/T1_12 仍 `4fc4e012…`）。
+> 维护者：gpu；最后更新：2026-12-18（0.6.2-beta3：新增 0013 Hybrid 侧栏换位，T1_13 `3249d99b…`；0012/T1_12 仍 `4fc4e012…`）。
 > 原合并前 Zakuro base：`14e5786904727f8438600741e6b74b65be5e9f42`（40 个原始 patch）；clean base tree `5ed9e349619744f5a3e1495273089427dd0b0d9a`。
 > **当前 13 个 group patch（联机整合为 3 个）**：**0001–0009 不动**（原 40-patch 体系功能合并组，sha256 保持不变）；**0010–0012 不动**（联机组）；**0013 = 0.6.2-beta3 Hybrid 侧栏换位（新功能）**；**2026-12-17 二次整合（task-65）**：旧 18-group 的 0010–0018 → **0010-uds-protocol.patch（旧 80-group 0010–0017）**、**0011-uds-auth-identity-services.patch（旧 0018–0024）**、**0012-azahar-localplay.patch（旧 0025–0080 + L4-2a/b/c + L4-3；含临时 0019 的全部内容）**。**0013 起为新功能补丁；当前只有 0013 一个新补丁**；0014+ 留给未来；旧 0013–0018（合并前 40-patch/80-group 时代编号）仅保留在 git 历史（`b04c6aa` 及更早）与旧证据/旧轮，只读。
-> 旧 80-group 序列与区间边界保留在 git 历史 `c1fbe44` 与旧证据；本目录只保留 13 个 `.patch`。**round 0012 壳基线树 T1_12 = `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94`（== temp T1_19）；L4-4 后树 T1_12 = `964dfb1d97a8c15062a6e39036d4e7fd111512bb`（0.6.1 最终壳/回退）；0.6.2-beta1 L4-B 后当前 T1_12 = `4fc4e012aff71fb06c37a04de14f425dbd55ef06`（0012 不变）；**0.6.2-beta3 0013 后 T1_13 = `3d3982abdf84e06faf5123a00c29157193aad0f4`**。
+> 旧 80-group 序列与区间边界保留在 git 历史 `c1fbe44` 与旧证据；本目录只保留 13 个 `.patch`。**round 0012 壳基线树 T1_12 = `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94`（== temp T1_19）；L4-4 后树 T1_12 = `964dfb1d97a8c15062a6e39036d4e7fd111512bb`（0.6.1 最终壳/回退）；0.6.2-beta1 L4-B 后当前 T1_12 = `4fc4e012aff71fb06c37a04de14f425dbd55ef06`（0012 不变）；**0.6.2-beta3 0013 后 T1_13 = `3249d99b431f1ae2f379442d54a8ce246da8710f`**。
 
 ## 规则
 1. group patch 必须按编号顺序 apply；不得重排、拆分或跳过。
@@ -53,11 +53,11 @@
 - **给 launcher**：round 标签建议 `0012-062`（或 `0012-l4-b`，最终 Lead/launcher 定）；新 0012/T1/ref 如上；预期 round：A-only G1 判据不变（host-alone 不触发新 Eject/0x0007/Destroy/Deauth，无新 trace）；W2 S1 新增 `guest connect buffer`/`host early sync` trace（行为不变）；S2 host Deauth 现在额外广播 NodeMap（`node_map_tx=1`，2 机时 count=0；B 已 Disconnect，仅为新行为，属 L4-B 要求）；Destroy 若触发则 3×Deauth；EjectSpectators 正常 MHXX 流程不触发。**本轮无需 B**；可选短 B S1/S2 回归 40–60s；early 0x88B6 删除/本地写回需后续 B W1a/W1b。回退：0012-l4-4 壳 `c1287d12…`/旧 T1 `964dfb1d…` 或旧 round 0012 `e9abe6dd…`/0018-ui `aea92092…`。
 
 ## 0013 Hybrid 侧栏换位（0.6.2-beta3，task-108②，2026-12-18）
-- **归属**：新增新功能补丁 **`0013-hybrid-sidebar-swap.patch`**（**199 行，sha256 `9bd5f357a4687e165ed5353a9f534aa41610eb0eae22e2f073c05c27584f4222`**）；0001–0012 **不动**（0012/`4fc4e012…` 不变；旧 rounds/ref 继续有效）；T1_13 **`3d3982abdf84e06faf5123a00c29157193aad0f4`**；ref `/mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0013-062b3-ref`（git repo；T1_13 已核）。
+- **归属**：新增新功能补丁 **`0013-hybrid-sidebar-swap.patch`**（**212 行，sha256 `6393364ed8ed732dd6a1ac23fb0cf9f7bbe719f839387afe3a56bbac57b6632a`**）；0001–0012 **不动**（0012/`4fc4e012…` 不变；旧 rounds/ref 继续有效）；T1_13 **`3249d99b431f1ae2f379442d54a8ce246da8710f`**；ref `/mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0013-062b3-ref`（git repo；T1_13 已核）。
 - **核心改动**（`crates/zakuro-gpu/src/backend/{mod.rs,vulkan.rs}`）：`layout_with_hybrid_swap(..., hybrid_swap: bool)`、`place_with_hybrid_swap(..., hybrid_swap: bool)`（旧 `layout`/`place` 默认 false，ABI 兼容）；`Presenter::set_hybrid_swap`（默认 no-op）；`VulkanPresenter.hybrid_swap` 传给 `place_with_hybrid_swap`。Hybrid 侧栏：正常=bottom 右下(4:3,133.333)/above top 右上(5:3,106.667)；换位=bottom 右上(4:3,133.333)/above top 右下(5:3,106.667)；左大 top(400×240) 不动；总列 240；`size` 仍 578×240；旋转时随 layout 旋转；`stereo.swap` 仍由 backend 在 places 后 `.swapped()` 全局换画面。非 Hybrid 忽略 flag。
 - **Overlay/ABI（`ios/zakuro-ios/src/presenter.rs` + `ios/ZakuroBridge.h`，tracked overlay）**：`zk_presenter_set_hybrid_swap(presenter, u32)`（0 默认；返回 0/-1；与 `set_screen_swap` 同调用纪律）；`zk_present_touch_map_hybrid(width,height,layout,orientation,swap,hybrid_swap,x,y,out)`（旧 `zk_present_touch_map` 保留并 = hybrid_swap 0）；touch 规则：`swap!=0` 仍映射到上位/左大屏 bottom 画面；否则 `hybrid_swap!=0` → 右上天槽（4:3 bottom）；否则右下槽；旋转仍逆变换；custom 不变。`zk_present_layout_size` 不变（Hybrid 578×240/240×578）。
 - **Swift 接口**：ios-ui 接 `UI.hybridSidebarSwap`（Bool 默认 false，仅 Hybrid 生效）；`ROMSession` 3 处 `zk_presenter_set_screen_swap` 后加 `zk_presenter_set_hybrid_swap`；普通 touch 改调 `zk_present_touch_map_hybrid`（传 screenSwapped/hybridSidebarSwap）；readback fallback 由 Swift 镜像槽位/高度/触摸；滤镜按屏幕身份（top/bottom）而非槽位。详见证据 README。
-- **验证**：`cargo test -p zakuro-gpu --lib --features vulkan backend::` **19/19**（含新增 2 项）；strict 13/0/0、roundtrip 0013→T1_12、0012..0001→base、forward→T1_13；markers 不变 **32/17/71/1**；UDS blob 沿用 0012 `5bbc717e…`；`after_prefix` 对 0013 none；round 建议 `0013-062b3`（expect `launcher/tools/azahar/rounds/0013-062b3.json`，base=0013 合并 commit）。
+- **验证**：`cargo test -p zakuro-gpu --lib --features vulkan backend::` **19/19**（修复后复跑）（含新增 2 项）；strict 13/0/0、roundtrip 0013→T1_12、0012..0001→base、forward→T1_13；markers 不变 **32/17/71/1**；UDS blob 沿用 0012 `5bbc717e…`；`after_prefix` 对 0013 none；round 建议 `0013-062b3`（expect `launcher/tools/azahar/rounds/0013-062b3.json`，base=0013 合并 commit）。
 - **证据**：`verification-0.6.2/beta3-hybrid/`（README/T1/patch/test log/round proposed）；组件调研 `verification-0.6.2/research-beta3/` + `.internal/beta3-azahar-components.md`。
 
 ## 删除 vs 保留（2026-12-17 终态）
