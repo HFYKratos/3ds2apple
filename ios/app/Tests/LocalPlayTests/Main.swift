@@ -26,6 +26,7 @@ struct LocalPlayTestsMain {
         runHostElectionLifecycleTests()
         runDiscoveryPublishChurnTests()
         runSessionPolicyTests()
+        runPageVisibilityTests()
         runProtocolConstantTests()
         exit(tests.finish())
     }

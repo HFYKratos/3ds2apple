@@ -105,7 +105,12 @@ struct VirtualControlsView: View {
                     ForEach(ControlElement.allCases) { element in
                         if !element.isDpadDirection,
                            !skippedElements.contains(element),
-                           isVisible(element) {
+                           isVisible(element),
+                           // 0.6.2-beta2 task-101: controls anchored in a
+                           // safe-area margin (quick save/load) are drawn and
+                           // hit-tested by MarginQuickControlsView in the
+                           // full-window layer, never inside the content box.
+                           profile.placement(for: element).marginAnchor == nil {
                             control(element, in: container)
                         }
                     }
@@ -280,7 +285,7 @@ struct VirtualControlsView: View {
 /// One overlay button with its own press state. A `DragGesture(minimumDistance:
 /// 0)` covers the whole button, so the press starts on touch-down (not on a tap
 /// that has already ended) and the release is always reported.
-private struct OverlayButtonControl: View {
+struct OverlayButtonControl: View {
     let symbol: String
     /// SF Symbol for the app-only buttons (nil for console controls).
     let systemImage: String?
