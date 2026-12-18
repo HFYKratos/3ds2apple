@@ -963,7 +963,7 @@ struct LauncherStrings {
         String(format: diagnosticsChecksFormat, ok, total)
     }
 
-    /// "Publisher: Nintendo" line on a Library card.
+    /// "Publisher: Example Publisher" line on a Library card.
     func publisher(_ value: String) -> String {
         String(format: publisherFormat, value)
     }

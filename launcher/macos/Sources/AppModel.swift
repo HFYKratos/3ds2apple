@@ -2466,22 +2466,22 @@ final class AppModel: ObservableObject {
             importPresented = true
             detectedROM = MockFixtures.detectedROM()
         case .library:
-            settings.libraryInstalledTitles = [MockFixtures.titlePokemonY]
+            settings.libraryInstalledTitles = [MockFixtures.titleExampleA]
             settings.installedBundleID = MockFixtures.installedShellBundleID
             settings.libraryIPAPath = MockFixtures.ipaRoot.appendingPathComponent("3ds2apple-library-1-games.ipa").path
             settings.libraryInstalledAt = Date().addingTimeInterval(-3_600)
             (bridge as? MockDeviceBridge)?.markInstalled(MockFixtures.installedShellBundleID)
         case .deploySelection:
             screen = .deploy
-            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+            selectedForDeploy = [MockFixtures.titleExampleA, MockFixtures.titleExampleB]
         case .deployRunning:
             screen = .deploy
-            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+            selectedForDeploy = [MockFixtures.titleExampleA, MockFixtures.titleExampleB]
             var report = DeployReport(
                 state: .running,
                 steps: deployStepTitles(count: 2),
-                selectedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
-                builtTitles: [MockFixtures.titlePokemonY],
+                selectedTitles: [MockFixtures.titleExampleA, MockFixtures.titleExampleB],
+                builtTitles: [MockFixtures.titleExampleA],
                 ipaPath: nil,
                 inspection: nil,
                 installedBundleID: nil,
@@ -2493,9 +2493,9 @@ final class AppModel: ObservableObject {
                 endedAt: nil
             )
             report.steps[0].state = .succeeded
-            report.steps[0].detail = "Kratos iPhone · " + MockFixtures.detectedTeamID
+            report.steps[0].detail = "Example iPhone · " + MockFixtures.detectedTeamID
             report.steps[1].state = .running
-            report.steps[1].detail = "Animal Crossing: New Leaf (mock)"
+            report.steps[1].detail = "Second Example (mock)"
             deployReport = report
             tasks = MockFixtures.tasksForScreenshots().map { task in
                 var copy = task
@@ -2504,13 +2504,13 @@ final class AppModel: ObservableObject {
             }
         case .deployDone:
             screen = .deploy
-            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
-            settings.libraryInstalledTitles = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+            selectedForDeploy = [MockFixtures.titleExampleA, MockFixtures.titleExampleB]
+            settings.libraryInstalledTitles = [MockFixtures.titleExampleA, MockFixtures.titleExampleB]
             settings.installedBundleID = MockFixtures.installedShellBundleID
             settings.libraryIPAPath = MockFixtures.ipaRoot.appendingPathComponent("3ds2apple-library-2-games.ipa").path
             settings.libraryInstalledAt = Date().addingTimeInterval(-600)
             (bridge as? MockDeviceBridge)?.markInstalled(MockFixtures.installedShellBundleID)
-            for title in [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing] {
+            for title in [MockFixtures.titleExampleA, MockFixtures.titleExampleB] {
                 updateGame(title) { entry in
                     entry.phase = .pushed
                     entry.pushedAt = Date().addingTimeInterval(-90)
@@ -2520,12 +2520,12 @@ final class AppModel: ObservableObject {
             var report = DeployReport(
                 state: .succeeded,
                 steps: deployStepTitles(count: 2),
-                selectedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
-                builtTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
+                selectedTitles: [MockFixtures.titleExampleA, MockFixtures.titleExampleB],
+                builtTitles: [MockFixtures.titleExampleA, MockFixtures.titleExampleB],
                 ipaPath: settings.libraryIPAPath,
-                inspection: mockInspection(titles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing], ipaPath: settings.libraryIPAPath),
+                inspection: mockInspection(titles: [MockFixtures.titleExampleA, MockFixtures.titleExampleB], ipaPath: settings.libraryIPAPath),
                 installedBundleID: MockFixtures.installedShellBundleID,
-                pushedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
+                pushedTitles: [MockFixtures.titleExampleA, MockFixtures.titleExampleB],
                 failedStepIndex: nil,
                 failureMessage: nil,
                 failureHint: nil,
@@ -2533,7 +2533,7 @@ final class AppModel: ObservableObject {
                 endedAt: Date().addingTimeInterval(-90)
             )
             report.steps[0].state = .succeeded
-            report.steps[0].detail = "Kratos iPhone · " + MockFixtures.detectedTeamID
+            report.steps[0].detail = "Example iPhone · " + MockFixtures.detectedTeamID
             report.steps[1].state = .succeeded
             report.steps[1].detail = "2 GamePack(s)"
             report.steps[2].state = .succeeded
@@ -2549,24 +2549,24 @@ final class AppModel: ObservableObject {
             deployReport = report
         case .deployFailed:
             screen = .deploy
-            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleMario3DLand]
+            selectedForDeploy = [MockFixtures.titleExampleA, MockFixtures.titleExampleC]
             var report = DeployReport(
                 state: .failed,
                 steps: deployStepTitles(count: 2),
-                selectedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleMario3DLand],
-                builtTitles: [MockFixtures.titlePokemonY],
+                selectedTitles: [MockFixtures.titleExampleA, MockFixtures.titleExampleC],
+                builtTitles: [MockFixtures.titleExampleA],
                 ipaPath: nil,
                 inspection: nil,
                 installedBundleID: nil,
                 pushedTitles: [],
                 failedStepIndex: 1,
-                failureMessage: "The GamePack build failed for " + MockFixtures.titleMario3DLand + ".",
+                failureMessage: "The GamePack build failed for " + MockFixtures.titleExampleC + ".",
                 failureHint: "Open the log; in mock mode this is the labelled failure fixture.",
                 startedAt: Date().addingTimeInterval(-60),
                 endedAt: nil
             )
             report.steps[0].state = .succeeded
-            report.steps[0].detail = "Kratos iPhone · " + MockFixtures.detectedTeamID
+            report.steps[0].detail = "Example iPhone · " + MockFixtures.detectedTeamID
             report.steps[1].state = .failed
             report.steps[1].detail = report.failureMessage ?? ""
             deployReport = report

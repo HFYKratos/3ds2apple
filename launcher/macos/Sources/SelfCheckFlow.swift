@@ -32,15 +32,15 @@ enum SelfCheckFlow {
         expect("logs: UDID redacted", !redacted.contains("00008120-000A1B2C3D4E5F60"))
         expect("logs: e-mail redacted", !redacted.contains("kratos@example.com"))
         expect("logs: SHA-1 redacted", !redacted.contains("0123456789abcdef0123456789abcdef01234567"))
-        expect("logs: normal text kept", LogStore.redact("build finished for 0004000000055E00").contains("0004000000055E00"))
+        expect("logs: normal text kept", LogStore.redact("build finished for 0004000000AA0001").contains("0004000000AA0001"))
 
         // 11. Import a ROM-free package + staged game data
         let importModel = AppModel.mock(scenario: .importDetected)
         importModel.resetForSelfCheck()
         importModel.detectedROM = MockFixtures.detectedROM()
         await importModel.importDetected()
-        expect("import: queues one game", importModel.games.count == 1 && importModel.games.first?.titleID == MockFixtures.titlePokemonY)
-        expect("import: stages the ROM data for the Documents push", importModel.game(id: MockFixtures.titlePokemonY)?.romDataPath != nil)
+        expect("import: queues one game", importModel.games.count == 1 && importModel.games.first?.titleID == MockFixtures.titleExampleA)
+        expect("import: stages the ROM data for the Documents push", importModel.game(id: MockFixtures.titleExampleA)?.romDataPath != nil)
         expect("import: closes the import sheet and lands in the library", importModel.importPresented == false && importModel.screen == .library)
 
         // 11b. Library management: read-only SMDH metadata (Windows 0.2.4
@@ -49,13 +49,13 @@ enum SelfCheckFlow {
         let libraryModel = AppModel.mock(scenario: .library)
         libraryModel.resetForSelfCheck()
         libraryModel.games = MockFixtures.games()
-        let smdhGame = libraryModel.game(id: MockFixtures.titlePokemonY)
+        let smdhGame = libraryModel.game(id: MockFixtures.titleExampleA)
         expect("library: SMDH display names are shown read-only",
-               smdhGame?.displayNames["zh-Hans"] == "宝可梦 Y" && smdhGame?.displayNames["en"] == "Pokemon Y")
-        expect("library: SMDH publisher is shown", smdhGame?.publisher == "Nintendo")
+               smdhGame?.displayNames["zh-Hans"] == "示例游戏" && smdhGame?.displayNames["en"] == "Example Game")
+        expect("library: SMDH publisher is shown", smdhGame?.publisher == "Example Publisher")
         expect("library: the SMDH cover.png path resolves", smdhGame?.coverPath.map { FileProbe.exists($0) } == true)
-        libraryModel.removeGame(titleID: MockFixtures.titleAnimalCrossing)
-        expect("library: remove drops the game", libraryModel.games.count == 2 && libraryModel.game(id: MockFixtures.titleAnimalCrossing) == nil)
+        libraryModel.removeGame(titleID: MockFixtures.titleExampleB)
+        expect("library: remove drops the game", libraryModel.games.count == 2 && libraryModel.game(id: MockFixtures.titleExampleB) == nil)
 
         // 11c. Restore from the portable workspace on launch (games, SMDH
         // metadata, built packs and the staged ROM copy survive a restart).
@@ -64,11 +64,11 @@ enum SelfCheckFlow {
         await restoreModel.restoreLibrary()
         expect("library: restore rebuilds games from the workspace", restoreModel.games.count == 3, String(restoreModel.games.count))
         expect("library: restored game keeps its SMDH metadata",
-               restoreModel.game(id: MockFixtures.titlePokemonY)?.publisher == "Nintendo"
-               && restoreModel.game(id: MockFixtures.titlePokemonY)?.displayNames["zh-Hans"] == "宝可梦 Y")
-        expect("library: restored built pack keeps its AOT state", restoreModel.game(id: MockFixtures.titlePokemonY)?.phase == .built)
+               restoreModel.game(id: MockFixtures.titleExampleA)?.publisher == "Example Publisher"
+               && restoreModel.game(id: MockFixtures.titleExampleA)?.displayNames["zh-Hans"] == "示例游戏")
+        expect("library: restored built pack keeps its AOT state", restoreModel.game(id: MockFixtures.titleExampleA)?.phase == .built)
         expect("library: restored game resolves the staged ROM for the push",
-               restoreModel.game(id: MockFixtures.titlePokemonY)?.romDataPath != nil)
+               restoreModel.game(id: MockFixtures.titleExampleA)?.romDataPath != nil)
         expect("data root: the model uses the mock portable root",
                restoreModel.settings.dataRootPath == MockFixtures.root.path
                && restoreModel.settings.outRootURL.path == MockFixtures.outRoot.path)
@@ -81,22 +81,22 @@ enum SelfCheckFlow {
         model.games = MockFixtures.games()
         await model.detectDevices()
         expect("deploy: device detection selects a device", model.devices.count == 2 && model.selectedDeviceUDID == MockFixtures.devices.first?.udid)
-        model.selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+        model.selectedForDeploy = [MockFixtures.titleExampleA, MockFixtures.titleExampleB]
         await model.deploySelected()
         let report = model.deployReport
         expect("deploy: one-click run succeeds", report?.state == .succeeded, report.map { String(describing: $0.state) } ?? "nil")
         expect("deploy: all 7 steps succeeded", report?.steps.allSatisfy { $0.state == .succeeded } == true)
         expect("deploy: composed IPA contains 2 packs + schema-2 catalogue", report?.inspection?.packCount == 2 && report?.inspection?.catalogSchemaVersion == 2)
         expect("deploy: installed bundle id comes from the install result, not the stale value", report?.installedBundleID == MockFixtures.installedShellBundleID && model.settings.installedBundleID == MockFixtures.installedShellBundleID)
-        let plans = model.pushPlans.filter { [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing].contains($0.key) }.values
+        let plans = model.pushPlans.filter { [MockFixtures.titleExampleA, MockFixtures.titleExampleB].contains($0.key) }.values
         expect("deploy: every push uses the actual installed bundle id", plans.count == 2 && plans.allSatisfy { $0.bundleID == MockFixtures.installedShellBundleID })
         expect("deploy: every push verified (size/sha + listing)", plans.allSatisfy { $0.verified })
-        expect("deploy: both games pushed", report?.pushedTitles.sorted() == [MockFixtures.titleAnimalCrossing, MockFixtures.titlePokemonY].sorted())
-        expect("deploy: installed library titles persisted", Set(model.settings.libraryInstalledTitles) == Set([MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing])
+        expect("deploy: both games pushed", report?.pushedTitles.sorted() == [MockFixtures.titleExampleB, MockFixtures.titleExampleA].sorted())
+        expect("deploy: installed library titles persisted", Set(model.settings.libraryInstalledTitles) == Set([MockFixtures.titleExampleA, MockFixtures.titleExampleB])
                && model.settings.lastInstallableIpaPath == (report?.ipaPath ?? "")
                && !model.settings.lastSignedShellAppPath.isEmpty
                && model.canRefreshSigning)
-        expect("deploy: games marked on device", model.game(id: MockFixtures.titlePokemonY)?.phase == .pushed && model.game(id: MockFixtures.titleAnimalCrossing)?.phase == .pushed)
+        expect("deploy: games marked on device", model.game(id: MockFixtures.titleExampleA)?.phase == .pushed && model.game(id: MockFixtures.titleExampleB)?.phase == .pushed)
         expect("deploy: task recorded as succeeded", model.tasks.first(where: { $0.kind == .deploy })?.state == .succeeded)
         expect("deploy: compile step reports the detected hardware",
                model.logs.contains { $0.category == "build" && $0.message.contains("compile hardware") })
@@ -117,8 +117,8 @@ enum SelfCheckFlow {
         failureModel.resetForSelfCheck()
         failureModel.games = MockFixtures.games()
         await failureModel.detectDevices()
-        (failureModel.pack as? MockPackBackend)?.failingTitles = [MockFixtures.titleMario3DLand]
-        failureModel.selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleMario3DLand]
+        (failureModel.pack as? MockPackBackend)?.failingTitles = [MockFixtures.titleExampleC]
+        failureModel.selectedForDeploy = [MockFixtures.titleExampleA, MockFixtures.titleExampleC]
         await failureModel.deploySelected()
         let failedReport = failureModel.deployReport
         let failedInstaller = failureModel.installer as? MockInstallBackend
@@ -128,7 +128,7 @@ enum SelfCheckFlow {
 
         // 14b. Retry after fixing the build succeeds on the same model.
         (failureModel.pack as? MockPackBackend)?.failingTitles = []
-        failureModel.selectedForDeploy = [MockFixtures.titlePokemonY]
+        failureModel.selectedForDeploy = [MockFixtures.titleExampleA]
         await failureModel.deploySelected()
         expect("deploy: retry after a failure succeeds", failureModel.deployReport?.state == .succeeded && failureModel.settings.installedBundleID == MockFixtures.installedShellBundleID)
 
@@ -150,12 +150,12 @@ enum SelfCheckFlow {
             bytes: 1024
         )
         invalidInstaller?.overrideInspection = badInspection
-        invalidIPAModel.selectedForDeploy = [MockFixtures.titlePokemonY]
+        invalidIPAModel.selectedForDeploy = [MockFixtures.titleExampleA]
         await invalidIPAModel.deploySelected()
         expect("deploy: invalid IPA is refused at the IPA verify step", invalidIPAModel.deployReport?.state == .failed && invalidIPAModel.deployReport?.failedStepIndex == 3)
         expect("deploy: invalid IPA never reaches sign/install", invalidInstaller?.installCalls == 0)
         badInspection.containsBundledROM = true
-        expect("deploy: ROM-full IPA is refused by the shared check", !badInspection.problems(expectedTitles: [MockFixtures.titlePokemonY]).isEmpty)
+        expect("deploy: ROM-full IPA is refused by the shared check", !badInspection.problems(expectedTitles: [MockFixtures.titleExampleA]).isEmpty)
 
         // 16. Task/report progress math
         var synthetic = DeployReport(
@@ -215,12 +215,12 @@ enum SelfCheckFlow {
         // 19. Single-action import: one button -> picker -> header read + staging + entry.
         let oneAction = AppModel.mock(scenario: .library)
         oneAction.resetForSelfCheck()
-        await oneAction.importROM(at: "/tmp/Pokemon Y.cci")
-        expect("import: one action imports the chosen ROM", oneAction.games.count == 1 && oneAction.games.first?.titleID == MockFixtures.titlePokemonY, String(oneAction.games.count))
+        await oneAction.importROM(at: "/tmp/Example Game.cci")
+        expect("import: one action imports the chosen ROM", oneAction.games.count == 1 && oneAction.games.first?.titleID == MockFixtures.titleExampleA, String(oneAction.games.count))
         expect("import: one action stages the ROM data", oneAction.games.first?.romDataPath != nil)
         expect("import: one action lands in the library", oneAction.importPresented == false && oneAction.screen == .library)
         expect("import: SMDH names/publisher come from the pack CLI",
-               oneAction.games.first?.displayNames["zh-Hans"] == "宝可梦 Y" && oneAction.games.first?.publisher == "Nintendo")
+               oneAction.games.first?.displayNames["zh-Hans"] == "示例游戏" && oneAction.games.first?.publisher == "Example Publisher")
         expect("import: the SMDH cover.png is available for the card", oneAction.games.first?.coverPath.map { FileProbe.exists($0) } == true)
 
         // 19b. Re-importing a game that is already in the library passes
@@ -231,7 +231,7 @@ enum SelfCheckFlow {
         expect("import: a first import does not force the pack CLI",
                mockPackBackend?.importCalls.count == 1 && mockPackBackend?.importCalls.first?.force == false,
                String(describing: mockPackBackend?.importCalls))
-        await oneAction.importROM(at: "/tmp/Pokemon Y.cci")
+        await oneAction.importROM(at: "/tmp/Example Game.cci")
         expect("import: re-import of an existing game passes --force (SMDH cover self-heal)",
                mockPackBackend?.importCalls.count == 2 && mockPackBackend?.importCalls.last?.force == true,
                String(describing: mockPackBackend?.importCalls))
@@ -247,15 +247,15 @@ enum SelfCheckFlow {
         dlcModel.games = MockFixtures.games()
         let dlcSourceURL = MockFixtures.root.appendingPathComponent("selfcheck-dlc.cia")
         try? Data([9, 9, 9, 9, 9, 9, 9, 9]).write(to: dlcSourceURL)
-        await dlcModel.importDlc(titleID: MockFixtures.titlePokemonY, sourcePath: dlcSourceURL.path)
-        let dlcGame = dlcModel.game(id: MockFixtures.titlePokemonY)
+        await dlcModel.importDlc(titleID: MockFixtures.titleExampleA, sourcePath: dlcSourceURL.path)
+        let dlcGame = dlcModel.game(id: MockFixtures.titleExampleA)
         expect("dlc: import associates one decrypted DLC",
                dlcGame?.dlc.count == 1 && dlcGame?.dlc.first?.dlcTitleID.hasPrefix("0004008C") == true,
                String(describing: dlcGame?.dlc))
         expect("dlc: import stores the CIA and metadata in the workspace",
                dlcGame?.dlc.first.map { FileProbe.exists($0.ciaPath) } == true
-               && FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titlePokemonY.uppercased() + "/dlc.json").path))
-        let dlcManifest = try? await dlcModel.pack.readManifest(titleID: MockFixtures.titlePokemonY)
+               && FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titleExampleA.uppercased() + "/dlc.json").path))
+        let dlcManifest = try? await dlcModel.pack.readManifest(titleID: MockFixtures.titleExampleA)
         var dlcPlan: PushPlan?
         if let dlcManifest, let dlcGame {
             dlcPlan = try? PushPlanner(outRoot: MockFixtures.outRoot, bundleID: MockFixtures.installedShellBundleID).plan(
@@ -267,7 +267,7 @@ enum SelfCheckFlow {
         }
         let dlcFile = dlcPlan?.files.first { $0.name.hasPrefix("dlc/") }
         expect("dlc: push plan writes Documents/Games/<BASE>/dlc/<dlc>.cia",
-               dlcFile?.remotePath == "Documents/Games/" + MockFixtures.titlePokemonY.uppercased() + "/dlc/" + ((dlcGame?.dlc.first?.dlcTitleID ?? "") + ".cia"),
+               dlcFile?.remotePath == "Documents/Games/" + MockFixtures.titleExampleA.uppercased() + "/dlc/" + ((dlcGame?.dlc.first?.dlcTitleID ?? "") + ".cia"),
                dlcFile?.remotePath ?? "nil")
         var dlcManifestJSON: [String: Any]?
         if let dlcPlan, let data = try? Data(contentsOf: URL(fileURLWithPath: dlcPlan.files.first { $0.name == PushPlanner.gameInfoFileName }?.localPath ?? "")) {
@@ -279,20 +279,20 @@ enum SelfCheckFlow {
                && dlcEntry?["titleID"] != nil && dlcEntry?["version"] != nil && dlcEntry?["size"] != nil
                && dlcEntry?["sha256"] != nil && dlcEntry?["contentCount"] != nil,
                String(describing: dlcEntry))
-        await dlcModel.importDlc(titleID: MockFixtures.titlePokemonY, sourcePath: MockFixtures.root.appendingPathComponent("encrypted-dlc.cia").path)
+        await dlcModel.importDlc(titleID: MockFixtures.titleExampleA, sourcePath: MockFixtures.root.appendingPathComponent("encrypted-dlc.cia").path)
         expect("dlc: an encrypted or non-DLC archive is refused and keeps the imported DLC",
-               dlcModel.game(id: MockFixtures.titlePokemonY)?.dlc.count == 1 && dlcModel.banner?.kind == .error)
-        dlcModel.removeDlc(titleID: MockFixtures.titlePokemonY)
+               dlcModel.game(id: MockFixtures.titleExampleA)?.dlc.count == 1 && dlcModel.banner?.kind == .error)
+        dlcModel.removeDlc(titleID: MockFixtures.titleExampleA)
         expect("dlc: remove clears the association and the workspace folder",
-               dlcModel.game(id: MockFixtures.titlePokemonY)?.dlc.isEmpty == true
-               && !FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titlePokemonY.uppercased()).path))
+               dlcModel.game(id: MockFixtures.titleExampleA)?.dlc.isEmpty == true
+               && !FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titleExampleA.uppercased()).path))
 
 
         // Texture pack coverage diagnostics (T-D2; contract ios/zakuro-ios/docs/texture-coverage.md).
         let sampleCoverage = """
         # zakuro texture pack coverage, schema 1
         schema=1
-        pack=/data/textures/0004000000055E00
+        pack=/data/textures/0004000000AA0001
         pictures=430
         lookups=1024
         matched=876
@@ -358,29 +358,29 @@ enum SelfCheckFlow {
         updateModel.games = MockFixtures.games()
         let updateSourceURL = MockFixtures.root.appendingPathComponent("selfcheck-update.cia")
         try? Data([1, 2, 3, 4, 5, 6, 7, 8]).write(to: updateSourceURL)
-        await updateModel.importUpdate(titleID: MockFixtures.titlePokemonY, sourcePath: updateSourceURL.path)
+        await updateModel.importUpdate(titleID: MockFixtures.titleExampleA, sourcePath: updateSourceURL.path)
         expect("update: import associates the decrypted update and clears the AOT state",
-               updateModel.game(id: MockFixtures.titlePokemonY)?.update != nil
-               && updateModel.game(id: MockFixtures.titlePokemonY)?.update?.aotBuiltAt == nil)
-        await updateModel.buildUpdate(titleID: MockFixtures.titlePokemonY)
-        let builtUpdate = updateModel.game(id: MockFixtures.titlePokemonY)?.update
+               updateModel.game(id: MockFixtures.titleExampleA)?.update != nil
+               && updateModel.game(id: MockFixtures.titleExampleA)?.update?.aotBuiltAt == nil)
+        await updateModel.buildUpdate(titleID: MockFixtures.titleExampleA)
+        let builtUpdate = updateModel.game(id: MockFixtures.titleExampleA)?.update
         expect("update: macOS local AOT build records the update GamePack",
                builtUpdate?.aotBuiltAt != nil && (builtUpdate?.aotPackSha256 ?? "").isEmpty == false,
                builtUpdate?.aotPackSha256 ?? "nil")
         expect("update: the AOT gate keeps a real Mach-O pack under the base title",
-               updateModel.game(id: MockFixtures.titlePokemonY)?.packFormat == "macho")
+               updateModel.game(id: MockFixtures.titleExampleA)?.packFormat == "macho")
         let failingUpdateModel = AppModel.mock(scenario: .library)
         failingUpdateModel.resetForSelfCheck()
         failingUpdateModel.games = MockFixtures.games()
-        await failingUpdateModel.importUpdate(titleID: MockFixtures.titlePokemonY, sourcePath: updateSourceURL.path)
-        (failingUpdateModel.pack as? MockPackBackend)?.failingTitles = [MockFixtures.titlePokemonY]
-        await failingUpdateModel.buildUpdate(titleID: MockFixtures.titlePokemonY)
+        await failingUpdateModel.importUpdate(titleID: MockFixtures.titleExampleA, sourcePath: updateSourceURL.path)
+        (failingUpdateModel.pack as? MockPackBackend)?.failingTitles = [MockFixtures.titleExampleA]
+        await failingUpdateModel.buildUpdate(titleID: MockFixtures.titleExampleA)
         expect("update: a failed AOT build refuses the update and keeps the previous pack (no interpreter fallback)",
-               failingUpdateModel.game(id: MockFixtures.titlePokemonY)?.update?.aotBuiltAt == nil
+               failingUpdateModel.game(id: MockFixtures.titleExampleA)?.update?.aotBuiltAt == nil
                && failingUpdateModel.banner?.kind == .error)
-        updateModel.removeUpdate(titleID: MockFixtures.titlePokemonY)
+        updateModel.removeUpdate(titleID: MockFixtures.titleExampleA)
         expect("update: remove clears the association (next deploy rebuilds the base pack)",
-               updateModel.game(id: MockFixtures.titlePokemonY)?.update == nil)
+               updateModel.game(id: MockFixtures.titleExampleA)?.update == nil)
 
         return checks
     }

@@ -12,9 +12,9 @@
 import Foundation
 
 enum MockFixtures {
-    static let titlePokemonY = "0004000000055E00"
-    static let titleAnimalCrossing = "0004000000086400"
-    static let titleMario3DLand = "0004000000030600"
+    static let titleExampleA = "0004000000AA0001"
+    static let titleExampleB = "0004000000AA0002"
+    static let titleExampleC = "0004000000AA0003"
 
     /// Bundle ID of the app the mock installer reports as actually installed.
     /// It is deliberately read back from the install result (not from a template)
@@ -23,20 +23,20 @@ enum MockFixtures {
     /// A stale value a previous install could have left in UserDefaults; the
     /// self-check proves the Deploy flow replaces it with the install result.
     static let staleInstalledBundleID = "com.kratos.stale.shell"
-    static let detectedTeamID = "ABCDE12345"
+    static let detectedTeamID = "EXAMPLE123"
 
     static let devices: [DeviceInfo] = [
         DeviceInfo(
-            udid: "00008120-000A1B2C3D4E5F60",
-            name: "Kratos iPhone",
+            udid: "00008030-0000000000000001",
+            name: "Example iPhone",
             model: "iPhone 17 Pro",
             iosVersion: "26.5",
             connection: "usb",
             paired: true
         ),
         DeviceInfo(
-            udid: "00008110-0011223344556677",
-            name: "Kratos iPad",
+            udid: "00008030-0000000000000002",
+            name: "Example iPad",
             model: "iPad Pro 13-inch (M5)",
             iosVersion: "26.5",
             connection: "network",
@@ -69,9 +69,9 @@ enum MockFixtures {
     /// Synthetic gradient PNG tiles used as mock SMDH covers on the cards. They
     /// are generated placeholder art (never game pixels) so the screenshots and
     /// self-checks exercise the real cover.png image path.
-    static let mockCoverPokemonBase64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACQklEQVR42g3LoY6AIBgA4HuSq1Szs/0Rk8FAYUaaM7EZTMxGhOAMBAmMZDGRLCYLiUQh3VOcX/9+fhuFmq1qTN1YaHzbnH1z0Saw5p6aZ25e0UTZJN1k0xTX/P38gkKwVWBqsAC+hbOHi0JgcE/wzPAKiBKShmygOPgCVghvFTY1toB9i88eXxQHhu8JPzN+BY4SJ42zwcXhL3QKdVvVmbqz0Pm2O/vuol1g3T11z9y9oouyS7rLpiuu+wJRiGwVMTWxQHxLzp5clARG7ok8M3kFiZIkTbIhxZEvDAoNWzWYerAw+HY4++GiQ2DDPQ3PPLxiiHJIeshmKG74AlOIbRUzNbPAfMvOnl2UBcbuiT0zewWLkiXNsmHFsS+MCo1bNZp6tDD6djz78aJjYOM9jc88vmKMckx6zGYsbvwCV4hvFTc1t8B9y8+eX5QHxu+JPzN/BY+SJ82z4cXxLywKLVu1mHqxsPh2Ofvloktgyz0tz7y8YolySXrJZilu+cKq0LpVq6lXC6tv17NfL7oGtt7T+szrK9Yo16TXbNbi1i9IheRWSVNLC9K38uzlRWVg8p7kM8tXyChl0jIbWZz8glJIbZUytbKgfKvOXl1UBabuST2zeoWKUiWtslHFqS/sCu1btZt6t7D7dj/7/aJ7YPs97c+8v2KPck96z2Yvbv/CodCxVYepDwuHb4+zPy56BHbc0/HMxyuOKI+kj2yO4o4veIX8VnlTewvet/7s/UV9YP6e/DP7V/gofdI+G1+c//sHwIOXsAG9zgUAAAAASUVORK5CYII="
-    static let mockCoverAnimalBase64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACbElEQVR42gXBIQqAMAAAQJ8jGBYWBMOCQTAsGASDwScMZCCDMRBBhCGIsGJaWTJZTCaLacVksphMPsE751Puq9xHubdyL+WeyrXKPZS7K3dT7qrcRbmzco1ytXIn5Trf6L2j94zePXrX6J2jZ0fvGL199LbRW0dvGb159Mzo6dGbRs/5BvAO4BnAPYBrAOcA7ACOAewD2AawDmAZwDwAMwA9gGkAztfDt4dPD+8eXj08e2h7ePRw7+HWw7WHSw/nHpoe6h5OPXQ+6b/Sf6R/S/+S/il9K/1D+rv0N+mv0l+kP0vfSF9Lf5K+83XB2wVPF9xdcHXB2QW2C44u2Ltg64K1C5YumLvAdIHugqkLnK9Fb4ueFt0tulp0tsi26GjR3qKtRWuLlhbNLTIt0i2aWuR8Tfg24dOEdxNeTXg2oW3Cown3JtyacG3CpQnnJjRNqJtwakLnq6O3jp46uuvoqqOzjmwdHXW019FWR2sdLXU015GpI11HUx05n4hfET8ivkV8ifgUsRXxIeJdxJuIVxEvIp5FbESsRTyJ2Pk4fjl+OL45vjg+ObYcHxzvHG8crxwvHM8cG441xxPHzseSlyUPS26WXCw5WWJZcrBkZ8nGkpUlC0tmlhiWaJZMLHG+Kn2r9KnSu0qvKj2r1FbpUaV7lW5VulbpUqVzlZoq1VU6Vanz0eyl2UOzm2YXzU6aWZodNNtpttFspdlCs5lmhmaaZhPNnK/M3zJ/yvwu86vMzzK3ZX6U+V7mW5mvZb6U+Vzmpsx1mU9l7nykeEnxkOImxUWKkxSWFAcpdlJspFhJsZBiJoUhhSbFRIoflBWMMITYaoIAAAAASUVORK5CYII="
-    static let mockCoverMarioBase64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACOElEQVR42gXBwQbAIAAA0H3TjBmJjIxERqLLLrvs0qVLIpHImJGRmNGn7r2ub6D/QP+CvoK+gP4BfQb9DfoL9CfoE+gj6APoPegd6C3ohoaGDw0vGioaChoeNGQ03Gi40HCiIaEhoiGgwaPBocGibmx4/PD44rHiseDxwWPG443HC48nHhMeIx4DHj0eHR4t7qZGpo9ML5kqmQqZHjJlMt1kush0kimRKZIpkMmTyZHJkg40Bj4GXgYqA4WBh4HMwM3AxcDJQGIgMhAY8Aw4BizrYOPw4/DlsHJYOHw4zBzeHF4cnhwmDiOHgUPPoePQ8g41iT6JXomqREWiR6Is0S3RJdEpUZIoShQk8hI5iazs5rbN3za/21y3uWzzs815m+9tvrb53Oa0zXGbwzb7bXbbbLcOtx1/O353XHdcdvzsOO/43vG143PHacdxx2HHfsdux3bvlnYs37G8x1KPpRzLcyz5WO5juY7lPJZ0LPFYwrH4Y3HHYo+ONEU+RV5FqiJFkUeRrMityKXIqUhSJCoSFPGKOEWs6mjT9NP01bRqWjR9NM2a3ppemp6aJk2jpkFTr6nT1OqONcM+w17DqmHFsMewbNht2GXYaVgyLBoWDPOGOcOs6dbm1s+tr1urW4tbH7dmt95uvdx6ujW5Nbo1uNW71bnVuo63wL/A38Br4CXwJ/Ac+B34FfgZeAo8Bh4C94G7wG3oREviS+JNoiZRkniSyEncSVxJnEmkJGISIQmfhEvCph88WDMQpEXUOgAAAABJRU5ErkJggg=="
+    static let mockCoverExampleABase64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACQklEQVR42g3LoY6AIBgA4HuSq1Szs/0Rk8FAYUaaM7EZTMxGhOAMBAmMZDGRLCYLiUQh3VOcX/9+fhuFmq1qTN1YaHzbnH1z0Saw5p6aZ25e0UTZJN1k0xTX/P38gkKwVWBqsAC+hbOHi0JgcE/wzPAKiBKShmygOPgCVghvFTY1toB9i88eXxQHhu8JPzN+BY4SJ42zwcXhL3QKdVvVmbqz0Pm2O/vuol1g3T11z9y9oouyS7rLpiuu+wJRiGwVMTWxQHxLzp5clARG7ok8M3kFiZIkTbIhxZEvDAoNWzWYerAw+HY4++GiQ2DDPQ3PPLxiiHJIeshmKG74AlOIbRUzNbPAfMvOnl2UBcbuiT0zewWLkiXNsmHFsS+MCo1bNZp6tDD6djz78aJjYOM9jc88vmKMckx6zGYsbvwCV4hvFTc1t8B9y8+eX5QHxu+JPzN/BY+SJ82z4cXxLywKLVu1mHqxsPh2Ofvloktgyz0tz7y8YolySXrJZilu+cKq0LpVq6lXC6tv17NfL7oGtt7T+szrK9Yo16TXbNbi1i9IheRWSVNLC9K38uzlRWVg8p7kM8tXyChl0jIbWZz8glJIbZUytbKgfKvOXl1UBabuST2zeoWKUiWtslHFqS/sCu1btZt6t7D7dj/7/aJ7YPs97c+8v2KPck96z2Yvbv/CodCxVYepDwuHb4+zPy56BHbc0/HMxyuOKI+kj2yO4o4veIX8VnlTewvet/7s/UV9YP6e/DP7V/gofdI+G1+c//sHwIOXsAG9zgUAAAAASUVORK5CYII="
+    static let mockCoverExampleBBase64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACbElEQVR42gXBIQqAMAAAQJ8jGBYWBMOCQTAsGASDwScMZCCDMRBBhCGIsGJaWTJZTCaLacVksphMPsE751Puq9xHubdyL+WeyrXKPZS7K3dT7qrcRbmzco1ytXIn5Trf6L2j94zePXrX6J2jZ0fvGL199LbRW0dvGb159Mzo6dGbRs/5BvAO4BnAPYBrAOcA7ACOAewD2AawDmAZwDwAMwA9gGkAztfDt4dPD+8eXj08e2h7ePRw7+HWw7WHSw/nHpoe6h5OPXQ+6b/Sf6R/S/+S/il9K/1D+rv0N+mv0l+kP0vfSF9Lf5K+83XB2wVPF9xdcHXB2QW2C44u2Ltg64K1C5YumLvAdIHugqkLnK9Fb4ueFt0tulp0tsi26GjR3qKtRWuLlhbNLTIt0i2aWuR8Tfg24dOEdxNeTXg2oW3Cown3JtyacG3CpQnnJjRNqJtwakLnq6O3jp46uuvoqqOzjmwdHXW019FWR2sdLXU015GpI11HUx05n4hfET8ivkV8ifgUsRXxIeJdxJuIVxEvIp5FbESsRTyJ2Pk4fjl+OL45vjg+ObYcHxzvHG8crxwvHM8cG441xxPHzseSlyUPS26WXCw5WWJZcrBkZ8nGkpUlC0tmlhiWaJZMLHG+Kn2r9KnSu0qvKj2r1FbpUaV7lW5VulbpUqVzlZoq1VU6Vanz0eyl2UOzm2YXzU6aWZodNNtpttFspdlCs5lmhmaaZhPNnK/M3zJ/yvwu86vMzzK3ZX6U+V7mW5mvZb6U+Vzmpsx1mU9l7nykeEnxkOImxUWKkxSWFAcpdlJspFhJsZBiJoUhhSbFRIoflBWMMITYaoIAAAAASUVORK5CYII="
+    static let mockCoverExampleCBase64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACOElEQVR42gXBwQbAIAAA0H3TjBmJjIxERqLLLrvs0qVLIpHImJGRmNGn7r2ub6D/QP+CvoK+gP4BfQb9DfoL9CfoE+gj6APoPegd6C3ohoaGDw0vGioaChoeNGQ03Gi40HCiIaEhoiGgwaPBocGibmx4/PD44rHiseDxwWPG443HC48nHhMeIx4DHj0eHR4t7qZGpo9ML5kqmQqZHjJlMt1kush0kimRKZIpkMmTyZHJkg40Bj4GXgYqA4WBh4HMwM3AxcDJQGIgMhAY8Aw4BizrYOPw4/DlsHJYOHw4zBzeHF4cnhwmDiOHgUPPoePQ8g41iT6JXomqREWiR6Is0S3RJdEpUZIoShQk8hI5iazs5rbN3za/21y3uWzzs815m+9tvrb53Oa0zXGbwzb7bXbbbLcOtx1/O353XHdcdvzsOO/43vG143PHacdxx2HHfsdux3bvlnYs37G8x1KPpRzLcyz5WO5juY7lPJZ0LPFYwrH4Y3HHYo+ONEU+RV5FqiJFkUeRrMityKXIqUhSJCoSFPGKOEWs6mjT9NP01bRqWjR9NM2a3ppemp6aJk2jpkFTr6nT1OqONcM+w17DqmHFsMewbNht2GXYaVgyLBoWDPOGOcOs6dbm1s+tr1urW4tbH7dmt95uvdx6ujW5Nbo1uNW71bnVuo63wL/A38Br4CXwJ/Ac+B34FfgZeAo8Bh4C94G7wG3oREviS+JNoiZRkniSyEncSVxJnEmkJGISIQmfhEvCph88WDMQpEXUOgAAAABJRU5ErkJggg=="
 
     static func coverPath(titleID: String) -> String {
         outRoot.appendingPathComponent("packages/\(titleID)/cover.png").path
@@ -80,69 +80,69 @@ enum MockFixtures {
     static func games() -> [GameEntry] {
         [
             GameEntry(
-                titleID: titlePokemonY,
-                displayName: "Pokemon Y",
-                displayNames: ["en": "Pokemon Y", "zh-Hans": "宝可梦 Y", "ja": "ポケットモンスター Y"],
-                publisher: "Nintendo",
-                coverPath: coverPath(titleID: titlePokemonY),
-                productCode: "CTR-P-EK2A",
-                romPath: "/Users/you/ROM/Pokemon Y.cci",
+                titleID: titleExampleA,
+                displayName: "Example Game",
+                displayNames: ["en": "Example Game", "zh-Hans": "示例游戏", "ja": "サンプルゲーム"],
+                publisher: "Example Publisher",
+                coverPath: coverPath(titleID: titleExampleA),
+                productCode: "CTR-P-EXA1",
+                romPath: "/Users/you/ROM/Example Game.cci",
                 romBytes: 1_807_118_336,
                 container: "ncsd",
                 aotVersion: 1,
-                buildSlug: "pokemon-y-00055e00",
+                buildSlug: "example-game-00aa0001",
                 phase: .built,
-                packPath: "out/packages/\(titlePokemonY)/GamePack.dylib",
+                packPath: "out/packages/\(titleExampleA)/GamePack.dylib",
                 packBytes: 218_103_808,
                 packSha256: "92bab7aaf4fbe7628ed82d392792f8bbc2085423f8518f830160ec1ba2145da2",
                 packFormat: "macho",
-                saveNamespace: titlePokemonY,
+                saveNamespace: titleExampleA,
                 pushedAt: nil,
                 lastError: nil,
-                romDataPath: "out/launcher-roms/\(titlePokemonY).cci",
+                romDataPath: "out/launcher-roms/\(titleExampleA).cci",
                 romSha256: "7ea17f4d6a1cfefdbf98a6f5b0c4e9a1a9a5f4e6b7c8d9e0f1a2b3c4d5e6f708"
             ),
             GameEntry(
-                titleID: titleAnimalCrossing,
-                displayName: "Animal Crossing: New Leaf",
-                displayNames: ["en": "Animal Crossing: New Leaf", "zh-Hans": "动物森友会", "ja": "とびだせ どうぶつの森"],
-                publisher: "Nintendo",
-                coverPath: coverPath(titleID: titleAnimalCrossing),
-                productCode: "CTR-P-ECJE",
-                romPath: "/Users/you/ROM/Animal Crossing New Leaf.cci",
+                titleID: titleExampleB,
+                displayName: "Second Example",
+                displayNames: ["en": "Second Example", "zh-Hans": "第二个示例", "ja": "セカンドサンプル"],
+                publisher: "Example Publisher",
+                coverPath: coverPath(titleID: titleExampleB),
+                productCode: "CTR-P-EXA2",
+                romPath: "/Users/you/ROM/Second Example.cci",
                 romBytes: 2_147_483_648,
                 container: "ncsd",
                 aotVersion: 1,
-                buildSlug: "animal-crossing-new-leaf-00086400",
+                buildSlug: "second-example-00aa0002",
                 phase: .queued,
                 packPath: nil,
                 packBytes: nil,
                 packSha256: nil,
                 packFormat: nil,
-                saveNamespace: titleAnimalCrossing,
+                saveNamespace: titleExampleB,
                 pushedAt: nil,
                 lastError: nil,
-                romDataPath: "out/launcher-roms/\(titleAnimalCrossing).cci",
+                romDataPath: "out/launcher-roms/\(titleExampleB).cci",
                 romSha256: "aa11bb22cc33dd44ee55ff6600778899aabbccddeeff00112233445566778899"
             ),
             GameEntry(
-                titleID: titleMario3DLand,
-                displayName: "Super Mario 3D Land",
-                displayNames: ["en": "Super Mario 3D Land", "zh-Hans": "超级马力欧 3D 乐园"],
-                publisher: "Nintendo",
-                coverPath: coverPath(titleID: titleMario3DLand),
-                productCode: "CTR-P-AREJ",
-                romPath: "/Users/you/ROM/Super Mario 3D Land.3ds",
+                titleID: titleExampleC,
+                displayName: "Third Example",
+                displayNames: ["en": "Third Example", "zh-Hans": "第三个示例"],
+                publisher: "Example Publisher",
+                coverPath: coverPath(titleID: titleExampleC),
+                productCode: "CTR-P-EXA3",
+                romPath: "/Users/you/ROM/Third Example.3ds",
                 romBytes: 536_870_912,
                 container: "ncsd",
                 aotVersion: 1,
-                buildSlug: "super-mario-3d-land-00030600",
+                buildSlug: "third-example-00aa0003",
                 phase: .failed,
                 packPath: nil,
                 packBytes: nil,
                 packSha256: nil,
                 packFormat: nil,
-                saveNamespace: titleMario3DLand,
+                saveNamespace: titleExampleC,
                 pushedAt: nil,
                 lastError: "Build failed: 3dsrecomp exited with code 1 (mock failure).",
                 romDataPath: nil,
@@ -198,20 +198,20 @@ enum MockFixtures {
 
     static func manifests() -> [String: PackageManifest] {
         [
-            titlePokemonY: builtManifest(for: titlePokemonY),
-            titleAnimalCrossing: queuedManifest(for: titleAnimalCrossing),
-            titleMario3DLand: queuedManifest(for: titleMario3DLand),
+            titleExampleA: builtManifest(for: titleExampleA),
+            titleExampleB: queuedManifest(for: titleExampleB),
+            titleExampleC: queuedManifest(for: titleExampleC),
         ]
     }
 
     static func detectedROM() -> DetectedROM {
         DetectedROM(
-            path: "/Users/you/ROM/Pokemon Y.cci",
-            titleID: titlePokemonY,
-            displayName: "Pokemon Y",
-            displayNames: ["en": "Pokemon Y", "zh-Hans": "宝可梦 Y", "ja": "ポケットモンスター Y"],
-            publisher: "Nintendo",
-            productCode: "CTR-P-EK2A",
+            path: "/Users/you/ROM/Example Game.cci",
+            titleID: titleExampleA,
+            displayName: "Example Game",
+            displayNames: ["en": "Example Game", "zh-Hans": "示例游戏", "ja": "サンプルゲーム"],
+            publisher: "Example Publisher",
+            productCode: "CTR-P-EXA1",
             container: "ncsd",
             bytes: 1_807_118_336,
             contentBytes: 1_446_201_088,
@@ -227,15 +227,15 @@ enum MockFixtures {
         try? fileManager.createDirectory(at: outRoot.appendingPathComponent("packages"), withIntermediateDirectories: true)
         try? fileManager.createDirectory(at: outRoot.appendingPathComponent("launcher-roms"), withIntermediateDirectories: true)
         try? fileManager.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
-        for titleID in [titlePokemonY, titleAnimalCrossing, titleMario3DLand] {
+        for titleID in [titleExampleA, titleExampleB, titleExampleC] {
             try? fileManager.createDirectory(at: outRoot.appendingPathComponent("packages/\(titleID)"), withIntermediateDirectories: true)
         }
-        writePlaceholder(at: outRoot.appendingPathComponent("packages/\(titlePokemonY)/GamePack.dylib"), bytes: 8 * 1024 * 1024)
-        writePlaceholder(at: outRoot.appendingPathComponent("launcher-roms/\(titlePokemonY).cci"), bytes: 8 * 1024 * 1024)
-        writePlaceholder(at: outRoot.appendingPathComponent("launcher-roms/\(titleAnimalCrossing).cci"), bytes: 4 * 1024 * 1024)
-        writeCoverPNG(titleID: titlePokemonY, base64: mockCoverPokemonBase64)
-        writeCoverPNG(titleID: titleAnimalCrossing, base64: mockCoverAnimalBase64)
-        writeCoverPNG(titleID: titleMario3DLand, base64: mockCoverMarioBase64)
+        writePlaceholder(at: outRoot.appendingPathComponent("packages/\(titleExampleA)/GamePack.dylib"), bytes: 8 * 1024 * 1024)
+        writePlaceholder(at: outRoot.appendingPathComponent("launcher-roms/\(titleExampleA).cci"), bytes: 8 * 1024 * 1024)
+        writePlaceholder(at: outRoot.appendingPathComponent("launcher-roms/\(titleExampleB).cci"), bytes: 4 * 1024 * 1024)
+        writeCoverPNG(titleID: titleExampleA, base64: mockCoverExampleABase64)
+        writeCoverPNG(titleID: titleExampleB, base64: mockCoverExampleBBase64)
+        writeCoverPNG(titleID: titleExampleC, base64: mockCoverExampleCBase64)
         try? fileManager.createDirectory(at: ipaRoot, withIntermediateDirectories: true)
         try? fileManager.createDirectory(at: logsRoot, withIntermediateDirectories: true)
     }
@@ -313,8 +313,8 @@ enum MockFixtures {
             titleID: nil,
             state: .running,
             stages: [
-                PipelineStage(title: "Check device & Apple ID", detail: "Kratos iPhone, ABCDE12345", state: .succeeded),
-                PipelineStage(title: "Compile GamePacks", detail: "Animal Crossing: 218 MB generated C (mock)", state: .running),
+                PipelineStage(title: "Check device & Apple ID", detail: "Example iPhone, EXAMPLE123", state: .succeeded),
+                PipelineStage(title: "Compile GamePacks", detail: "Second Example: 218 MB generated C (mock)", state: .running),
                 PipelineStage(title: "Compose ROM-free IPA", detail: "Frameworks/GamePack-*.dylib + GameCatalog.json", state: .pending),
                 PipelineStage(title: "Verify IPA", detail: "schema 2, no ROM", state: .pending),
                 PipelineStage(title: "Sign & install", detail: "Xcode + devicectl", state: .pending),
@@ -332,17 +332,17 @@ enum MockFixtures {
     static func logsForScreenshots() -> [LogEntry] {
         [
             LogEntry(date: Date().addingTimeInterval(-300), level: .info, category: "launcher", message: "3ds2apple launcher started (mock mode)"),
-            LogEntry(date: Date().addingTimeInterval(-295), level: .info, category: "deploy", message: "selected 2 game(s): 0004000000055E00, 0004000000086400"),
-            LogEntry(date: Date().addingTimeInterval(-280), level: .info, category: "deploy", message: "device: Kratos iPhone (iPhone 17 Pro, iOS 26.5)"),
+            LogEntry(date: Date().addingTimeInterval(-295), level: .info, category: "deploy", message: "selected 2 game(s): 0004000000AA0001, 0004000000AA0002"),
+            LogEntry(date: Date().addingTimeInterval(-280), level: .info, category: "deploy", message: "device: Example iPhone (iPhone 17 Pro, iOS 26.5)"),
             LogEntry(date: Date().addingTimeInterval(-240), level: .command, category: "pack", message: "3ds2apple-pack --out <data>/workspace build --queued --execute --json"),
-            LogEntry(date: Date().addingTimeInterval(-200), level: .success, category: "deploy", message: "GamePack built: Frameworks/GamePack-0004000000055E00.dylib (218 MB, macho)"),
+            LogEntry(date: Date().addingTimeInterval(-200), level: .success, category: "deploy", message: "GamePack built: Frameworks/GamePack-0004000000AA0001.dylib (218 MB, macho)"),
             LogEntry(date: Date().addingTimeInterval(-160), level: .command, category: "library", message: "xcodebuild -project ios/app/3ds2apple.xcodeproj -scheme 3ds2apple ... build"),
             LogEntry(date: Date().addingTimeInterval(-140), level: .command, category: "library", message: "3ds2apple-pack pack --title-id ... --execute --base-app ... --ipa-out <data>/ipa --ipa-name 3ds2apple-library"),
             LogEntry(date: Date().addingTimeInterval(-130), level: .success, category: "library", message: "embedded Frameworks/GamePack-*.dylib + GameCatalog.json (ROM-free IPA)"),
             LogEntry(date: Date().addingTimeInterval(-110), level: .success, category: "library", message: "IPA verified: 2 packs, schema-2 catalogue, no Roms/ entry"),
             LogEntry(date: Date().addingTimeInterval(-90), level: .command, category: "install", message: "xcrun devicectl device install app --device <device> <staged app>"),
             LogEntry(date: Date().addingTimeInterval(-70), level: .success, category: "install", message: "installed bundle id: com.kratos.3ds2apple"),
-            LogEntry(date: Date().addingTimeInterval(-50), level: .command, category: "push", message: "devpush put --bundle-id com.kratos.3ds2apple --local GameRom.cci --remote Documents/Games/0004000000055E00/GameRom.cci"),
+            LogEntry(date: Date().addingTimeInterval(-50), level: .command, category: "push", message: "devpush put --bundle-id com.kratos.3ds2apple --local GameRom.cci --remote Documents/Games/0004000000AA0001/GameRom.cci"),
             LogEntry(date: Date().addingTimeInterval(-30), level: .info, category: "push", message: "GameInfo.json is pushed last so the shell never sees a partial game"),
         ]
     }
@@ -350,7 +350,7 @@ enum MockFixtures {
     static func installLogLines() -> [String] {
         [
             "Xcode 26.6 at /Applications/Xcode.app",
-            "Detected Team ID: ABCDE12345",
+            "Detected Team ID: EXAMPLE123",
             "Apple signing assets: 2 certificates, 3 profiles",
             "xcodebuild ... -allowProvisioningUpdates build",
             "3ds2apple-pack pack --title-id ... --execute (ROM-free)",
@@ -375,7 +375,7 @@ final class MockPackBackend: PackBackend {
     let mode: LauncherRunMode = .mock
     let outRoot: URL = MockFixtures.outRoot
     let repoRoot = URL(fileURLWithPath: "/Users/you/3ds2apple", isDirectory: true)
-    var builtTitles: Set<String> = [MockFixtures.titlePokemonY]
+    var builtTitles: Set<String> = [MockFixtures.titleExampleA]
     var failingTitles: Set<String> = []
     /// Captured "packages add" requests so the self-check can prove that a
     /// re-import passes --force while a first import does not.
@@ -391,11 +391,11 @@ final class MockPackBackend: PackBackend {
         var rom = MockFixtures.detectedROM()
         rom.path = path
         if path.lowercased().contains("animal") {
-            rom.titleID = MockFixtures.titleAnimalCrossing
-            rom.displayName = "Animal Crossing: New Leaf"
-            rom.displayNames = ["en": "Animal Crossing: New Leaf", "zh-Hans": "动物森友会", "ja": "とびだせ どうぶつの森"]
-            rom.publisher = "Nintendo"
-            rom.productCode = "CTR-P-ECJE"
+            rom.titleID = MockFixtures.titleExampleB
+            rom.displayName = "Second Example"
+            rom.displayNames = ["en": "Second Example", "zh-Hans": "第二个示例", "ja": "セカンドサンプル"]
+            rom.publisher = "Example Publisher"
+            rom.productCode = "CTR-P-EXA2"
         }
         return rom
     }
@@ -404,18 +404,18 @@ final class MockPackBackend: PackBackend {
         try? await Task.sleep(nanoseconds: 60_000_000)
         importCalls.append(ImportCall(path: path, force: force))
         let isAnimal = path.lowercased().contains("animal")
-        let titleID = isAnimal ? MockFixtures.titleAnimalCrossing : MockFixtures.titlePokemonY
+        let titleID = isAnimal ? MockFixtures.titleExampleB : MockFixtures.titleExampleA
         MockFixtures.ensurePackageTree()
         let fixture = MockFixtures.games().first(where: { $0.titleID == titleID })
         let names = fixture?.displayNames ?? (isAnimal
-            ? ["en": "Animal Crossing: New Leaf", "zh-Hans": "动物森友会"]
-            : ["en": "Pokemon Y", "zh-Hans": "宝可梦 Y"])
+            ? ["en": "Second Example", "zh-Hans": "第二个示例"]
+            : ["en": "Example Game", "zh-Hans": "示例游戏"])
         return DetectedPackage(
             titleID: titleID,
-            displayName: displayName ?? (isAnimal ? "Animal Crossing: New Leaf" : "Pokemon Y"),
-            productCode: isAnimal ? "CTR-P-ECJE" : "CTR-P-EK2A",
+            displayName: displayName ?? (isAnimal ? "Second Example" : "Example Game"),
+            productCode: isAnimal ? "CTR-P-EXA2" : "CTR-P-EXA1",
             displayNames: names,
-            publisher: "Nintendo",
+            publisher: "Example Publisher",
             coverPath: MockFixtures.coverPath(titleID: titleID),
             aotVersion: 1,
             state: "queued",
@@ -551,7 +551,7 @@ final class MockPackBackend: PackBackend {
     func importBuildPackage(path: String, replace: Bool) async throws -> ImportedBuildPackage {
         try? await Task.sleep(nanoseconds: 60_000_000)
         importBuildCalls.append((path: path, replace: replace))
-        let titleID = MockFixtures.titlePokemonY
+        let titleID = MockFixtures.titleExampleA
         builtTitles.insert(titleID)
         MockFixtures.ensurePackageTree()
         let fixture = MockFixtures.builtManifest(for: titleID)
@@ -580,7 +580,7 @@ final class MockPackBackend: PackBackend {
         if lower.contains("base") || lower.contains("update") {
             throw LauncherFailure(code: "dlc_inspect_failed", message: "This is a base game or update CIA (executable code), not DLC.", hint: "Choose a decrypted DLC .cia.", detail: path, exitCode: 1)
         }
-        let base = MockFixtures.titlePokemonY
+        let base = MockFixtures.titleExampleA
         return DlcInspection(
             dlcTitleID: "0004008C" + String(base.suffix(8)),
             baseTitleID: base,
@@ -593,7 +593,7 @@ final class MockPackBackend: PackBackend {
     /// Deterministic decrypted update for the headless self-check (no ROM data).
     func inspectUpdate(_ path: String) async throws -> UpdateInspection {
         try? await Task.sleep(nanoseconds: 20_000_000)
-        let base = MockFixtures.titlePokemonY
+        let base = MockFixtures.titleExampleA
         return UpdateInspection(
             baseTitleID: base,
             updateTitleID: "0004000E" + String(base.suffix(8)),
