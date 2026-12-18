@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。**0.6.2-beta2 内部测试包已构建并验证（2026-12-18，未发布/无 tag）**：main `c085c06`；触摸 UIKit 捕获 + 安全区内容框 + task-99 整皮肤内容框 + 0012 L4-B/early 0x88B6 trace/清理 + 0.6.2；三资产在 `out/release/v0.6.2-beta1/`（verify 40/0/0 + Windows 自动 47 PASS）；A 真机触摸/安全区/两皮肤 after PASS；B/iOS27 真机、G1 复测等未验项见下。0.6.0 及更早见 GitHub Releases 与 git tag。
+> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。**0.6.2-beta3 内部测试包已构建并完成 A/B 回归（2026-12-19，build 4，未发布/无 tag）**：main `bb1f418`（产品树 `892ef30`）；三资产 `out/release/v0.6.2-beta3/`（Win `6f4bbbfc…`/macOS `3a854b34…`/Linux `c4fc9a5a…`；verify 40/0/0 + WinVM 47 PASS；纯测 90/13/112/8/26；macOS 287/287）；小屏默认右上/去（默认）/迁移；Hybrid 上下屏换位（gpu 0013/T1_13）；Azahar 风格 L/R 药丸/统一 D-pad/面键/摇杆帽；Quick 竖屏内收/横屏左侧条；Reset 入口；皮肤 auto-hide 持久化 + 齿轮可达；ModernFS Quick 锚点合并；A/B 实测无 FAIL；未发布。0.6.0 及更早见 GitHub Releases 与 git tag。
 
 ## 0.6.1 已发布（2026-12-17 归档）
 
@@ -39,6 +39,16 @@
 - [ ] 0.6.2 正式发布/公开 beta 决定（tag/Release/站点/截图/README 待用户明确批准）；Windows/macOS 截图仍待补；PR #16 待产品决定
 - [ ] 体验备注：用过 skin 自动隐藏自带控件后切回内置需手动开「显示虚拟控制器」（非 0.6.2 回归，后续 FAQ/提示可改善）
 
+
+
+## 0.6.2-beta3 内部测试（2026-12-19，build 4，未发布）
+- [x] iOS ① 小屏位置默认右上（旧右下默认一次性迁移 + marker；删除「（默认）」；Large 描述右上）；② Hybrid 侧栏「上下屏换位」开关（默认关；自然高度互换/触摸/滤镜随屏/左大屏不变；gpu 0013 ABI + readback）；③ Azahar 风格矢量组件（L/R 2.04:1 药丸、浅灰圆面键、统一 D-pad 32.3% 臂/方形命中/每轴 0.5 死区/相邻对角/双高亮/滑动、摇杆帽 65%/77%；无 PNG 复制；GPL 归属）；④ Quick（竖屏 16%/84% 内收；横屏左侧安全条 16%/84% 上/下；编辑回退/无刘海/iPad fallback/skin 抑制）
+- [x] 修复：task-113 Reset 可达（in-game Virtual controls `menu-reset-controls` + Edit `control-edit-reset`/`control-edit-done`；`resetVirtualControls` 清 auto-hidden/恢复 show/standard）；`UI.controlsAutoHiddenForSkin`+`ControlsAutoHidePolicy`（内置恢复/手动关保持/跨重启）；task-115 ModernFS Quick 锚点合并（`mergingShippedQuickAnchors`/`resolvedForRuntime`；Default+skin 保留 Quick 锚点，custom 不变）+ onAppear auto-hide；task-117 skin auto-hide 时 Settings 齿轮可达（+10 行）
+- [x] gpu 0013 新增补丁（Hybrid 侧栏换位；212 行 `6393364e…`；T1_13 `3249d99b…`；0012/T1_12 不变）；构建修复 `f80a705` ScreenGeometry、`ade4583` AppSettings init、test-only `c17d61a`/`b67883b`/`6929c13`/`8ef895b`；T1 clean-base ref 恢复（`toolchain/mac/t1-refs/`）
+- [x] 构建门：三资产 Win 155,608,376 `6f4bbbfc…`/macOS 6,683,910 `3a854b34…`/Linux 206,308,269 `c4fc9a5a…`（总 368,600,555 B）；verify 40/0/0；WinVM 47 PASS；macOS 287/287（旧 build3 壳 286/287 拒绝）；Linux/Windows self-test OK；纯测 Settings 90/ControlLayout 13/LocalPlay 112/Mapping 8/Skin 26；shell 8,422,492 `dcd2c6bf…`（pin `bb1f418`）；diag 190,464,284 `40eda74c…`（base 892ef30；profile 2026-12-25 18:07Z）；build1–4 归档 `beta3-build{1,2,3,4}/`；beta1/beta2/v0.6.1/v0.6.0 未动；未 tag/Release/Pages
+- [x] QA（A/B）：build4 齿轮修复 PASS（ModernFS auto-hide→齿轮可见→菜单→Reset→Quick 16%/84%+controls 可见；A 单击 20.01/B 14.12）；skin 手动关/内置 show=false 齿轮；B NewAtomic 横屏、A 3DS_FLEX 横屏；B 跨重启/手动关；Edit Reset/Cancel/Done；Hybrid 四组合（B）；B 长稳 4m18s；迁移构造 PASS；无 FAIL；a11y 菜单中 gear 残留=非阻塞 cosmetic；Hybrid/Large 重叠=expected（Azahar 布局固有）；未发布
+- [ ] **beta3 pending（非阻塞）**：A D-pad 对角/四角/双高亮/摇杆/下屏/多键（A hub 被影片卡）；A NewAtomic 横屏；B 矩阵 build4；Hybrid 触摸/滤镜；软键盘/隐私盖；custom+skin；S2（A 无线阻塞）；**实体手柄真机 deferred 0.6.3**；Windows 截图（Avalonia WinVM 挂起）；early 0x88B6 删除；iPad；PR #16 parked；iBuilder 暂不做；清理发布后；**公开发布/转正式版待用户决定**
+- [ ] 体验/已知：skin auto-hide 时齿轮已可达；skin 自带 Home 与 app 齿轮同槽覆盖（后续去重）；Edit 无独立 Cancel（确认弹窗有）；ModernFS auto-hide Reset 后 Quick 回 16%/84%；T1 clean-base ref 已恢复
 
 ## 0.6.2-beta2 内部测试（2026-12-18，未发布）
 - [x] iOS ① LP UI：房内隐藏「创建房间」区块、离房恢复（A/B beta2 截图确认：in-room `local-play-create-room`/`auto-*` absent、current-* present；离房恢复）；LocalPlayTests 112
