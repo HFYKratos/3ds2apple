@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0013-062b3",
   "mode": "mhxx",
-  "base_commit": "d2c7b2f5dced89cb0ec2411242df57d123ed7e68",
+  "base_commit": "f80a7056f3e803a2fd6d41a5130b2b4d3d62c469",
   "date_utc": "2026-12-17",
   "patch": {
     "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
@@ -182,7 +182,7 @@
     "Readback fallback（presenter 不可用）：Swift 合成路径按同一槽位/高度/触摸规则；若不可测，记录为未验证但代码路径已接。",
     "回退：0012-062b2/0012-062（T1_12 4fc4e012）；旧 0012-l4-4/0012/0018-ui。本轮不改 0012/L4。"
   ],
-  "comment": "beta3 build: base main d2c7b2f5dced89cb0ec2411242df57d123ed7e68 (gpu 0013 fixed 212-line patch + ios task-109 5 commits); T1_13 3249d99b; 0012/T1_12 unchanged; 13 patches.",
+  "comment": "beta3 build: base main f80a7056f3e803a2fd6d41a5130b2b4d3d62c469 (d2c7b2f product + one-line ScreenGeometry hybridSlots/scale compile fix); T1_13 3249d99b; 13 patches.",
   "version": "0.6.2",
   "hybrid": {
     "feature": "0013 hybrid sidebar swap (0.6.2-beta3, task-108②)",
