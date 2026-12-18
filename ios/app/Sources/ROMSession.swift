@@ -355,6 +355,11 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// The on-screen Swap screens button's persisted setting (0.1.6-beta2).
     private var screenSwapped = false
+    /// 0.6.2-beta3: landscape Hybrid sidebar top/bottom swap. The GPU presenter
+    /// flag/touch mapping is wired once the 0013 ABI lands; the Swift readback
+    /// path consumes the setting directly. `setHybridSidebarSwap` keeps the
+    /// state in one place for both paths.
+    private var hybridSidebarSwap = false
     /// Turn of the screens inside their area (Settings → Display). Applied the
     /// same way as the layout.
     private(set) var screenRotation: ScreenRotation = .upright
@@ -1167,6 +1172,14 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// every custom-layout edit/rotation change while running.
     /// Applies the Swap screens button to the presenter immediately; the
     /// readback fallback swaps the images in GameView.
+    /// 0.6.2-beta3: Hybrid sidebar swap. Only the landscape Hybrid preset sets
+    /// this true; the presenter flag/touch mapping is wired with 0013, while the
+    /// Swift readback/preview path reads the setting directly.
+    func setHybridSidebarSwap(_ swapped: Bool) {
+        guard swapped != hybridSidebarSwap else { return }
+        hybridSidebarSwap = swapped
+    }
+
     func setScreenSwap(_ swapped: Bool) {
         guard swapped != screenSwapped else { return }
         screenSwapped = swapped

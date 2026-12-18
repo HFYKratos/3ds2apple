@@ -887,6 +887,10 @@ final class AppSettings: ObservableObject {
 
     /// Where the small lower screen sits in the landscape "Large screen" layout.
     @Published var smallScreenPosition: SmallScreenPosition
+    /// 0.6.2-beta3: swap the upper and lower screens in the Hybrid landscape
+    /// sidebar (default off; only effective for the Hybrid preset while no skin
+    /// artwork owns the screen placement). See `usesHybridSidebarSwap`.
+    @Published var hybridSidebarSwap: Bool
 
     // MARK: Camera (0.5.0-beta1)
 
@@ -1403,6 +1407,8 @@ final class AppSettings: ObservableObject {
             defaults.set(true, forKey: Keys.smallScreenDefaultMigrated)
             AppLog.log("[3ds2apple] small screen position: migrated the old lower-right default to upper right")
         }
+        // 0.6.2-beta3: Hybrid sidebar top/bottom screen swap (default off).
+        hybridSidebarSwap = Self.bool(defaults, Keys.hybridSidebarSwap, fallback: false)
 
         // Camera (0.5.1): the real CAMU slots show AR titles reading the outer
         // cameras, so the default is inner blank + both outer slots live front;
@@ -1547,6 +1553,7 @@ final class AppSettings: ObservableObject {
         defaults.set(textureSampling.rawValue, forKey: Keys.textureSampling)
         defaults.set(disableRightEye, forKey: Keys.disableRightEye)
         defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
+        defaults.set(hybridSidebarSwap, forKey: Keys.hybridSidebarSwap)
         if let data = try? JSONEncoder().encode(cameraSettings) {
             defaults.set(data, forKey: Keys.cameraSettings)
         } else {
@@ -1635,6 +1642,20 @@ final class AppSettings: ObservableObject {
             return landscapeScreenLayout.presenterLayout ?? .largeTop
         }
         return portraitScreenLayout.presenterLayout ?? .stacked
+    }
+
+    /// 0.6.2-beta3: whether the landscape Hybrid sidebar shows the upper screen
+    /// in the lower slot and the lower screen in the upper slot. The setting is
+    /// ignored outside the landscape Hybrid preset, while a skin's own screen
+    /// placement is active, or in portrait. The GPU presenter (0013 flag) and
+    /// the Swift readback/preview geometry consume the same decision.
+    func usesHybridSidebarSwap(isLandscape: Bool) -> Bool {
+        HybridSidebarGeometry.applies(
+            setting: hybridSidebarSwap,
+            isLandscape: isLandscape,
+            layoutIsHybrid: landscapeScreenLayout == .hybrid,
+            skinArtworkActive: isSkinArtworkActive(for: .landscape)
+        )
     }
 
     /// Whether this direction's picture is drawn by the app's own readback
@@ -2216,6 +2237,8 @@ final class AppSettings: ObservableObject {
         static let smallScreenPosition = "UI.smallScreenPosition"
         /// 0.6.2-beta3 one-time migration marker: old lower-right default -> upper right.
         static let smallScreenDefaultMigrated = "UI.smallScreenPositionDefaultMigrated"
+        /// 0.6.2-beta3: swap the upper/lower screens in the Hybrid landscape sidebar.
+        static let hybridSidebarSwap = "UI.hybridSidebarSwap"
         static let cameraSettings = "UI.cameraSettings"
         /// 0.5.1 Amiibo page: the last loaded dump name in Documents/Amiibo.
         static let amiiboFileName = "UI.amiiboFileName"

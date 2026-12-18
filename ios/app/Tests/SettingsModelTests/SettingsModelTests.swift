@@ -21,6 +21,7 @@ func runSettingsModelTests() {
     runTextureSamplingTests()
     runRenderResolutionTests()
     runSmallScreenPositionTests()
+    runHybridSidebarSwapTests()
     runCameraTests()
     runCameraDeviceTests()
     runCameraDefaultTests()
@@ -341,6 +342,80 @@ func runSmallScreenPositionTests() {
         // Garbage falls back to the shipped default in both states.
         tests.expectEqual(SmallScreenPosition.migratingStoredDefault("garbage", alreadyMigrated: false), .topRight)
         tests.expectEqual(SmallScreenPosition.migratingStoredDefault("garbage", alreadyMigrated: true), .topRight)
+    }
+}
+
+// MARK: - Hybrid sidebar top/bottom screen swap (0.6.2-beta3)
+
+func runHybridSidebarSwapTests() {
+    tests.test("the Hybrid sidebar swap only applies to landscape Hybrid without skin artwork") {
+        tests.expect(HybridSidebarGeometry.applies(setting: true, isLandscape: true,
+                                                   layoutIsHybrid: true, skinArtworkActive: false))
+        tests.expect(!HybridSidebarGeometry.applies(setting: false, isLandscape: true,
+                                                     layoutIsHybrid: true, skinArtworkActive: false))
+        tests.expect(!HybridSidebarGeometry.applies(setting: true, isLandscape: false,
+                                                     layoutIsHybrid: true, skinArtworkActive: false))
+        tests.expect(!HybridSidebarGeometry.applies(setting: true, isLandscape: true,
+                                                     layoutIsHybrid: false, skinArtworkActive: false))
+        tests.expect(!HybridSidebarGeometry.applies(setting: true, isLandscape: true,
+                                                     layoutIsHybrid: true, skinArtworkActive: true))
+    }
+
+    tests.test("the Hybrid sidebar swaps natural heights (5:3/4:3) and keeps the 240 column and 578 arrangement") {
+        tests.expectEqual(HybridSidebarGeometry.arrangementSize, CGSize(width: 578, height: 240))
+        let normal = HybridSidebarGeometry.slotHeights(sidebarSwapped: false)
+        tests.expectClose(Double(normal.upper), Double(240 / 2.25), 0.0001, "normal upper 5:3")
+        tests.expectClose(Double(normal.lower), Double(240 - 240 / 2.25), 0.0001, "normal lower 4:3")
+        tests.expectClose(Double(normal.upper + normal.lower), 240, 0.0001, "normal total")
+        let swapped = HybridSidebarGeometry.slotHeights(sidebarSwapped: true)
+        tests.expectClose(Double(swapped.upper), Double(240 - 240 / 2.25), 0.0001, "swapped upper 4:3")
+        tests.expectClose(Double(swapped.lower), Double(240 / 2.25), 0.0001, "swapped lower 5:3")
+        tests.expectClose(Double(swapped.upper + swapped.lower), 240, 0.0001, "swapped total")
+        tests.expectClose(Double(normal.upper), Double(swapped.lower), 0.0001, "heights exchange")
+        tests.expectClose(Double(normal.lower), Double(swapped.upper), 0.0001, "heights exchange 2")
+        // x starts after the 400pt large screen; the column is 320/1.8 wide.
+        let normalRects = HybridSidebarGeometry.slotRects(scale: 1, sidebarSwapped: false)
+        let swappedRects = HybridSidebarGeometry.slotRects(scale: 1, sidebarSwapped: true)
+        tests.expectClose(Double(normalRects.upper.minX), 400, 0.0001, "upper x")
+        tests.expectClose(Double(normalRects.upper.width), Double(320 / 1.8), 0.0001, "upper width")
+        tests.expectClose(Double(normalRects.lower.minX), 400, 0.0001, "lower x")
+        tests.expectClose(Double(normalRects.lower.minY), Double(normal.upper), 0.0001, "lower y")
+        tests.expectClose(Double(swappedRects.upper.height), Double(swapped.upper), 0.0001, "swapped upper rect")
+        tests.expectClose(Double(swappedRects.lower.minY), Double(swapped.upper), 0.0001, "swapped lower y")
+        tests.expectClose(Double(swappedRects.lower.maxY), 240, 0.0001, "swapped column bottom")
+        let scaled = HybridSidebarGeometry.slotRects(scale: 2, sidebarSwapped: true)
+        tests.expectClose(Double(scaled.upper.minX), 800, 0.0001, "scaled x")
+        tests.expectClose(Double(scaled.lower.maxY), 480, 0.0001, "scaled column bottom")
+    }
+
+    tests.test("sidebar swap and global swap are orthogonal; touch follows the lower screen's content") {
+        // Normal: left large + upper slot show the upper screen; lower slot is the touchscreen.
+        tests.expect(HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: false))
+        tests.expect(HybridSidebarGeometry.screenIsUpper(slot: .upper, sidebarSwapped: false, globalSwapped: false))
+        tests.expect(!HybridSidebarGeometry.screenIsUpper(slot: .lower, sidebarSwapped: false, globalSwapped: false))
+        tests.expect(!HybridSidebarGeometry.slotIsTouchscreen(slot: .upper, sidebarSwapped: false, globalSwapped: false))
+        tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .lower, sidebarSwapped: false, globalSwapped: false))
+        tests.expect(!HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: false))
+        // Sidebar swap only: upper slot becomes the lower screen (touch); lower slot the upper; large stays upper.
+        tests.expect(HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: false))
+        tests.expect(!HybridSidebarGeometry.screenIsUpper(slot: .upper, sidebarSwapped: true, globalSwapped: false))
+        tests.expect(HybridSidebarGeometry.screenIsUpper(slot: .lower, sidebarSwapped: true, globalSwapped: false))
+        tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .upper, sidebarSwapped: true, globalSwapped: false))
+        tests.expect(!HybridSidebarGeometry.slotIsTouchscreen(slot: .lower, sidebarSwapped: true, globalSwapped: false))
+        tests.expect(!HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: false))
+        // Global swap only: every slot flips; large becomes the lower screen/touch; lower slot is the touchscreen.
+        tests.expect(!HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: true))
+        tests.expect(HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: true))
+        tests.expect(!HybridSidebarGeometry.screenIsUpper(slot: .upper, sidebarSwapped: false, globalSwapped: true))
+        tests.expect(HybridSidebarGeometry.screenIsUpper(slot: .lower, sidebarSwapped: false, globalSwapped: true))
+        tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .upper, sidebarSwapped: false, globalSwapped: true))
+        tests.expect(!HybridSidebarGeometry.slotIsTouchscreen(slot: .lower, sidebarSwapped: false, globalSwapped: true))
+        // Both: upper slot becomes the upper screen (not touch); lower slot is the lower screen (touch); large is the lower screen (touch).
+        tests.expect(!HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: true))
+        tests.expect(HybridSidebarGeometry.screenIsUpper(slot: .upper, sidebarSwapped: true, globalSwapped: true))
+        tests.expect(!HybridSidebarGeometry.screenIsUpper(slot: .lower, sidebarSwapped: true, globalSwapped: true))
+        tests.expect(!HybridSidebarGeometry.slotIsTouchscreen(slot: .upper, sidebarSwapped: true, globalSwapped: true))
+        tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .lower, sidebarSwapped: true, globalSwapped: true))
     }
 }
 

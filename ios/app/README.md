@@ -480,7 +480,7 @@ and `THIRD_PARTY_LICENSES.md`.)
   frames (no auto slowdown, audio muted, same heat/battery warning). **Default
   speed** is 1× / 2× / 3× / 4× (`settings.playbackSpeed`). The old
   Fast-forward and read-only Frame limiter rows are gone.
-- **Layout**: **Screen direction** (Auto / Portrait / Landscape), **Landscape screen layout**, **Rotate screen clockwise** (the same switch as the in-game menu), **Portrait screen layout**, **Small screen position** (defaults to **Top right** since 0.6.2-beta3; the old lower-right default migrates once, an explicit lower-right choice after that is kept, and labels no longer carry a “(default)” suffix), the two numeric **Landscape custom layout** / **Portrait custom layout** pages. The Large screen preset's description/help copy also names the upper-right corner for the portrait small window (it previously said lower-right); the other preset descriptions are unchanged. Swap screens is no longer on this page (it stays in the in-game menu, hotkeys and per-app overrides), and a **Performance monitoring** group holds the **Performance overlay** page. **Skin management** is a top-level category next to Camera/Gamepad: a Screen directions section (Portrait/Landscape) and a Manage section grouping Import skin… with Delete installed skins; the direction pages are visual preview galleries (large Built-in/installed preview cards, accent border + checkmark on the current choice, no visible names/descriptions), and Documents/Skin Imports is the launcher inbox (auto-import on launch/page open, source removed after a successful import).
+- **Layout**: **Screen direction** (Auto / Portrait / Landscape), **Landscape screen layout**, **Rotate screen clockwise** (the same switch as the in-game menu), **Portrait screen layout**, **Small screen position** (defaults to **Top right** since 0.6.2-beta3; the old lower-right default migrates once, an explicit lower-right choice after that is kept, and labels no longer carry a “(default)” suffix), the two numeric **Landscape custom layout** / **Portrait custom layout** pages. The Large screen preset's description/help copy also names the upper-right corner for the portrait small window (it previously said lower-right); the other preset descriptions are unchanged. **Swap top/bottom screens in Hybrid** (default off, `UI.hybridSidebarSwap`) exchanges the two screens in the Hybrid landscape sidebar: normally the small upper screen (5:3) sits above the small lower screen (4:3); when on, the lower screen (4:3) sits above the upper screen (5:3) and the left large screen stays the upper screen. It is orthogonal to Swap screens, only applies to the landscape Hybrid preset while no skin owns the screen placement, and both the readback fallback and the GPU presenter (patch 0013) follow it; touch and screen filters follow the screen identity, so the lower screen remains the touch surface wherever it is shown. Swap screens is no longer on this page (it stays in the in-game menu, hotkeys and per-app overrides), and a **Performance monitoring** group holds the **Performance overlay** page. **Skin management** is a top-level category next to Camera/Gamepad: a Screen directions section (Portrait/Landscape) and a Manage section grouping Import skin… with Delete installed skins; the direction pages are visual preview galleries (large Built-in/installed preview cards, accent border + checkmark on the current choice, no visible names/descriptions), and Documents/Skin Imports is the launcher inbox (auto-import on launch/page open, source removed after a successful import).
   (master switch, background, six positions and the five line switches;
   `settings.performanceOverlay*`) and the **System Metal HUD**
   (`settings.systemMetalHUD`, with the exact reason hint when the HUD cannot
@@ -882,8 +882,12 @@ hint sits above it and the empty area stays inert) saves the current direction's
   - **Side by side** - upper screen left, lower screen right at their native
     sizes (presenter `.sideBySide`);
   - **Hybrid** - the upper screen 400x240 at the left and a right column with
-    the small upper screen above the small lower screen (presenter `.hybrid`,
-    ABI 6; the presenter emits the upper screen twice);
+    the small upper screen (5:3) above the small lower screen (4:3) (presenter
+    `.hybrid`, ABI 6; the presenter emits the upper screen twice). With
+    **Swap top/bottom screens in Hybrid** on, the sidebar becomes the lower
+    screen (4:3) above the upper screen (5:3), while the left large screen
+    stays the upper screen; the column stays 240 high (patch 0013 flag; the
+    readback fallback mirrors the same slots and heights);
   - **Original** - both screens stacked at their native sizes (presenter
     `.stacked`);
   - **Custom layout** - the landscape rectangles from the numeric custom page
@@ -934,8 +938,10 @@ hint sits above it and the empty area stays inert) saves the current direction's
   two screen images are placed by `CustomScreenGeometry` (the lower screen's
   touch surface uses the same rectangles). The no-presenter emergency fallback
   still mirrors every arrangement through `ScreenGeometry.layoutViewports`; for
-  Hybrid that fallback draws the upper screen twice (large and small-top),
-  exactly like the presenter.
+  Hybrid that fallback draws the large upper screen plus the two sidebar slots,
+  in normal or swapped order (touch and filters follow the screen identity),
+  exactly like the presenter; the Hybrid sidebar swap is also applied by this
+  fallback, not only by the GPU flag.
 - **Compatibility (round-2 split).** The persisted shapes are unchanged:
   `CustomScreenLayout` stays Codable with the same fields (now archive version
   3; older versions migrate on read) and the control profiles stay the versioned
@@ -1339,7 +1345,8 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `SaveArchivePicker.swift` | Files picker for importing a save-data ZIP or individual save files. |
 | `ROMSession.swift` | Runtime handle, AOT-only game launch gate, frame loop, presenter lifecycle, input/audio plumbing, software-keyboard polling/answer and the pause it causes, pause/resume/reset and the settings that change runtime behaviour. |
 | `MetalScreenView.swift` | `UIView` with a `CAMetalLayer` the presenter draws into (A1); drawable size for the chosen layout/rotation and the render scale (1×–4×), plus the nearest-pixel magnification filter. |
-| `ScreenGeometry.swift` | The drawable size of each layout/rotation (including the round-3 presenter layouts 543x240, 578x240 and 400x540), the box the screens occupy, `layoutViewports` mirroring all eight presenter arrangements in the fallback/preview path (hybrid draws the upper screen twice), and the custom-only readback placement. |
+| `ScreenGeometry.swift` | The drawable size of each layout/rotation (including the round-3 presenter layouts 543x240, 578x240 and 400x540), the box the screens occupy, `layoutViewports` mirroring all eight presenter arrangements in the fallback/preview path (hybrid draws the left large screen plus the upper/lower sidebar slots, with `hybridSidebarSwap` exchanging the 5:3/4:3 heights), and the custom-only readback placement. |
+| `HybridSidebarSwap.swift` | Pure 0.6.2-beta3 Hybrid sidebar policy: when the swap applies (setting on, landscape, Hybrid, no skin artwork), natural slot heights (5:3/4:3 exchanged, column stays 240), slot rectangles, screen identity in each slot after the orthogonal global Swap screens, and which slot/large screen is the touchscreen (the lower screen content). Shared by the readback/preview geometry and tests; the GPU presenter applies the same rule through patch 0013. |
 | `GameViewGeometry.swift` | The game view's safe-area box model shared by `GameView` and the layout editors: device/safe-area metrics, the `GameViewContentStage` content box (0.6.2-beta1; picture stage, whole skin, screen holes, control container and editors all use it) with full-window black-background metrics, control frames (with the round-4 per-row size scale), alignment snapping and the preview screen viewports. |
 | `GameInfo.swift` | The launcher's `Documents/Games/<TITLEID>/GameInfo.json` manifest (schema 1): authoritative display title, localized `displayNames`/`publisher`/`region` (optional SMDH base info), save namespace and pushed game-data size/SHA-256; the pack fields are informational metadata about the pack embedded in the IPA. |
 | `InstalledGame.swift` | Scans `Documents/Games` for pushed game data, validates it (folder/title ID, manifest, ROM presence/size/path containment), resolves the pushed `cover.png` and verifies the recorded SHA-256 in the background. |
@@ -1404,7 +1411,12 @@ The app has one presentation path and one fallback:
   Only the two Custom layouts skip the presenter and use the readback path above
   (`CustomScreenGeometry`); switching paths applies from the next game load.
   The no-presenter fallback mirrors all arrangements in
-  `ScreenGeometry.layoutViewports` (hybrid draws the upper screen twice).
+  `ScreenGeometry.layoutViewports` (hybrid draws the left large screen plus the
+  upper/lower sidebar slots; with the Hybrid sidebar swap on, the slot heights
+  and screen identities exchange and touch/filters follow the screen identity).
+  Patch 0013 adds the Hybrid sidebar swap flag to the presenter (the layout id
+  and 578x240 arrangement size are unchanged); without that flag the readback
+  fallback still applies the swap.
 - The fallback triggers automatically when `zk_presenter_create` returns `NULL`
   (for example no MoltenVK in the app, or a device that cannot make a Vulkan
   device), when `zk_create_presented` fails (the load is retried once with

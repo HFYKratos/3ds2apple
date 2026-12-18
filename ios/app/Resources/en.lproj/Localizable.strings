@@ -1083,6 +1083,9 @@
 "Small screen position" = "Small screen position";
 "Where the small screen sits in the Large screen layout." = "Where the small screen sits in the Large screen layout.";
 "The shipped arrangement: small screen at the upper right." = "The shipped arrangement: small screen at the upper right.";
+"Swap top/bottom screens in Hybrid" = "Swap top/bottom screens in Hybrid";
+"Put the upper screen in the lower sidebar slot and the lower screen in the upper slot." = "Put the upper screen in the lower sidebar slot and the lower screen in the upper slot.";
+"Only the Hybrid landscape layout uses this swap." = "Only the Hybrid landscape layout uses this swap.";
 "How the two screens are arranged when the device is portrait." = "How the two screens are arranged when the device is portrait.";
 "How the two screens are arranged in landscape." = "How the two screens are arranged in landscape.";
 "Only the Large screen landscape layout uses this place." = "Only the Large screen landscape layout uses this place.";

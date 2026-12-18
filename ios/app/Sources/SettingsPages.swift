@@ -811,6 +811,14 @@ struct LayoutSettingsPage: View {
                 .accessibilityIdentifier("settings-screen-layout")
 
                 SettingsToggleRow(
+                    title: "Swap top/bottom screens in Hybrid",
+                    description: "Put the upper screen in the lower sidebar slot and the lower screen in the upper slot.",
+                    hint: hybridSidebarSwapHint,
+                    isOn: persistedBinding(settings, \.hybridSidebarSwap)
+                )
+                .accessibilityIdentifier("settings-hybrid-sidebar-swap")
+
+                SettingsToggleRow(
                     title: "Rotate screen clockwise",
                     description: "Turn the picture 90° clockwise.",
                     isOn: persistedBinding(settings, \.rotateScreenClockwise)
@@ -883,6 +891,13 @@ struct LayoutSettingsPage: View {
     private var smallScreenPositionHint: String? {
         guard settings.landscapeScreenLayout != .large else { return nil }
         return L10n.tr("Only the Large screen landscape layout uses this place.")
+    }
+
+    /// 0.6.2-beta3: the Hybrid sidebar swap only changes the Hybrid preset; the
+    /// row explains that instead of pretending it applies to every layout.
+    private var hybridSidebarSwapHint: String? {
+        guard settings.landscapeScreenLayout != .hybrid else { return nil }
+        return L10n.tr("Only the Hybrid landscape layout uses this swap.")
     }
 
     /// Why the system Metal HUD switch cannot work right now, if it cannot.

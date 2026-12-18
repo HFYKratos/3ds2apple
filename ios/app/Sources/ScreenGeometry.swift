@@ -133,21 +133,26 @@ enum ScreenGeometry {
     /// the arrangement is scaled uniformly to fit and centred, and a quarter turn
     /// rotates the whole arrangement and every screen's picture.
     ///
-    /// `topSmall` is the hybrid arrangement's second upper-screen image (the
-    /// small top screen above the small bottom screen in the right column); it is
-    /// nil for every other arrangement.
+    /// `topSmall` is the hybrid arrangement's upper sidebar slot and `bottom`
+    /// its lower sidebar slot; normally the upper slot shows the small upper
+    /// screen (5:3) and the lower slot the small lower screen (4:3). With
+    /// `hybridSidebarSwap` the slot heights and screen identities swap (see
+    /// `HybridSidebarGeometry`); `bottom` is then the lower slot (5:3), not the
+    /// lower screen. Both are nil for every other arrangement.
     static func layoutViewports(
         available: CGSize,
         layout: ScreenLayout,
-        rotation: ScreenRotation
+        rotation: ScreenRotation,
+        hybridSidebarSwap: Bool = false
     ) -> (top: CGRect?, bottom: CGRect?, topSmall: CGRect?) {
         guard available.width > 0, available.height > 0 else { return (nil, nil, nil) }
         let topWidth: CGFloat = 400
-        // Hybrid right column: 320/1.8 wide; its small top screen is 240/2.25
-        // tall and the small bottom screen fills the rest of the 240 row.
-        let hybridColumnWidth: CGFloat = 320 / 1.8
-        let hybridSmallTopHeight: CGFloat = 240 / 2.25
-        let hybridSmallBottomHeight: CGFloat = 240 - hybridSmallTopHeight
+        // Hybrid right column: 320/1.8 wide; normal upper slot 240/2.25 tall
+        // (5:3), lower slot 4:3 filling the rest of the 240 row. The swap
+        // exchanges the slot heights/identities (HybridSidebarGeometry).
+        let hybridSlots: (upper: CGRect, lower: CGRect)? = layout == .hybrid
+            ? HybridSidebarGeometry.slotRects(scale: scale, sidebarSwapped: hybridSidebarSwap)
+            : nil
         // LargeTopRight: the lower screen scaled by 1/2.25, at the upper right.
         let largeTopRightSmallWidth: CGFloat = 320 / 2.25
         let largeTopRightSmallHeight: CGFloat = 240 / 2.25
@@ -173,11 +178,7 @@ enum ScreenGeometry {
         let top: CGRect? = layout == .lowerOnly
             ? nil
             : CGRect(x: 0, y: 0, width: topWidth * scale, height: 240 * scale)
-        let topSmall: CGRect? = layout == .hybrid
-            ? CGRect(x: topWidth * scale, y: 0,
-                     width: hybridColumnWidth * scale,
-                     height: hybridSmallTopHeight * scale)
-            : nil
+        let topSmall: CGRect? = hybridSlots?.upper
         let bottom: CGRect?
         switch layout {
         case .stacked:
@@ -212,10 +213,7 @@ enum ScreenGeometry {
                 height: largeTopRightSmallHeight * scale
             )
         case .hybrid:
-            bottom = CGRect(x: topWidth * scale,
-                            y: hybridSmallTopHeight * scale,
-                            width: hybridColumnWidth * scale,
-                            height: hybridSmallBottomHeight * scale)
+            bottom = hybridSlots?.lower
         case .topFullWidth:
             bottom = CGRect(x: 0, y: 240 * scale,
                             width: 400 * scale, height: 300 * scale)

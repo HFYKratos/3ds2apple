@@ -235,6 +235,11 @@ struct GameView: View {
                 // presentation change.
                 syncPresentedLayout(isLandscape)
             }
+            .onChange(of: settings.hybridSidebarSwap) { _ in
+                // 0.6.2-beta3: Hybrid sidebar top/bottom swap. The presenter
+                // flag and the readback/preview slots both follow it.
+                syncPresentedLayout(isLandscape)
+            }
             .onChange(of: settings.playbackSpeed) { _ in
                 // The menu's default speed overrides an active Turbo toggle.
                 fastForwardToggled = false
@@ -876,6 +881,9 @@ struct GameView: View {
             settings.usesReadbackPresentation(isLandscape: isLandscape)
         )
         model.setScreenSwap(presentedSwapScreens(isLandscape))
+        // 0.6.2-beta3: only the landscape Hybrid preset uses the sidebar swap;
+        // the presenter (0013) and readback/preview paths share this decision.
+        model.setHybridSidebarSwap(settings.usesHybridSidebarSwap(isLandscape: isLandscape))
         model.setScreenRotation(presentedScreenRotation(isLandscape))
         model.setIntegerScaling(presentedIntegerScale(isLandscape))
         // The GPU custom layout needs the current direction's rectangles; every
@@ -1388,6 +1396,7 @@ struct GameView: View {
                             stretches: false, alignTop: true, isLandscape: isLandscape)
         } else {
             let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
+            let hybridSidebarSwap = settings.usesHybridSidebarSwap(isLandscape: isLandscape)
             let stretch = presentedScreenAspect(isLandscape) == .stretch
             let arrangementAspect = ScreenGeometry.contentAspect(
                 layout: layout,
@@ -1403,18 +1412,28 @@ struct GameView: View {
             let viewports = ScreenGeometry.layoutViewports(
                 available: layoutBox,
                 layout: layout,
-                rotation: rotation
+                rotation: rotation,
+                hybridSidebarSwap: hybridSidebarSwap
             )
             // The arrangement box is top-aligned in both directions, like the
             // presented layer; a stretched arrangement always fills the area.
             readbackScreens(viewports, layoutBox: layoutBox, area: area,
-                            stretches: stretch, alignTop: true, isLandscape: isLandscape)
+                            stretches: stretch, alignTop: true, isLandscape: isLandscape,
+                            hybridSidebarSwap: hybridSidebarSwap)
         }
     }
 
-    /// Draws the screen images at their viewports. The hybrid arrangement draws
-    /// the upper screen twice (the large one and the small one in the right
-    /// column); every other arrangement has one upper and one lower viewport.
+    /// Draws the screen images at their viewports. The hybrid arrangement has
+    /// the left large screen plus the upper and lower sidebar slots; normally
+    /// the upper slot shows the small upper screen and the lower slot the lower
+    /// screen, and `hybridSidebarSwap` swaps the slots' screens/heights. Every
+    /// other arrangement has one upper and one lower viewport.
+    ///
+    /// Screen identity, touch and filters follow the **screen** (the lower
+    /// screen's content is the touchscreen), never a fixed slot: the global
+    /// `swapScreens` setting flips the identity in every slot, and the hybrid
+    /// sidebar swap only decides which screen starts in which sidebar slot
+    /// (see `HybridSidebarGeometry`).
     /// The presenter-mirror path passes `stretches: true` only for the Stretch
     /// aspect setting (the arrangement is fitted first and then fills the area,
     /// like CoreAnimation scaling the presented layer); every other mode shows
@@ -1425,6 +1444,7 @@ struct GameView: View {
                                  stretches: Bool,
                                  alignTop: Bool,
                                  isLandscape: Bool,
+                                 hybridSidebarSwap: Bool = false,
                                  topFilters: [SkinScreenFilter]? = nil,
                                  bottomFilters: [SkinScreenFilter]? = nil) -> some View {
         let stretchX = stretches && layoutBox.width > 0 ? area.width / layoutBox.width : 1
@@ -1432,39 +1452,48 @@ struct GameView: View {
         return ZStack(alignment: .topLeading) {
             Color.clear
             let swapped = presentedSwapScreens(isLandscape)
+            let sidebarSwapped = hybridSidebarSwap && viewports.topSmall != nil
+            let largeUpper = HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: swapped)
+            let upperSlotUpper = HybridSidebarGeometry.screenIsUpper(
+                slot: .upper, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
+            let lowerSlotUpper = HybridSidebarGeometry.screenIsUpper(
+                slot: .lower, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
             if let top = viewports.top {
                 readbackScreen(
-                    image: screenImage(isUpper: !swapped),
-                    screen: swapped ? bottomScreen : topScreen,
+                    image: screenImage(isUpper: largeUpper),
+                    screen: largeUpper ? topScreen : bottomScreen,
                     identifier: "top-screen",
-                    isTouchscreen: swapped,
+                    isTouchscreen: HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: swapped),
                     isLandscape: isLandscape,
-                    filters: swapped ? bottomFilters : topFilters
+                    filters: largeUpper ? topFilters : bottomFilters
                 )
                 .frame(width: top.width, height: top.height)
                 .offset(x: top.minX, y: top.minY)
             }
-            // Hybrid draws the upper screen a second time as the small top
-            // screen above the small bottom screen in the right column.
+            // Hybrid's upper sidebar slot: normally the small upper screen
+            // (5:3); with the sidebar swap it is the lower screen (4:3).
             if let topSmall = viewports.topSmall {
                 readbackScreen(
-                    image: screenImage(isUpper: !swapped),
-                    screen: swapped ? bottomScreen : topScreen,
+                    image: screenImage(isUpper: upperSlotUpper),
+                    screen: upperSlotUpper ? topScreen : bottomScreen,
                     identifier: "top-small-screen",
-                    isTouchscreen: false,
-                    isLandscape: isLandscape
+                    isTouchscreen: HybridSidebarGeometry.slotIsTouchscreen(
+                        slot: .upper, sidebarSwapped: sidebarSwapped, globalSwapped: swapped),
+                    isLandscape: isLandscape,
+                    filters: upperSlotUpper ? topFilters : bottomFilters
                 )
                 .frame(width: topSmall.width, height: topSmall.height)
                 .offset(x: topSmall.minX, y: topSmall.minY)
             }
             if let bottom = viewports.bottom {
                 readbackScreen(
-                    image: screenImage(isUpper: swapped),
-                    screen: swapped ? topScreen : bottomScreen,
+                    image: screenImage(isUpper: lowerSlotUpper),
+                    screen: lowerSlotUpper ? topScreen : bottomScreen,
                     identifier: "bottom-screen",
-                    isTouchscreen: !swapped,
+                    isTouchscreen: HybridSidebarGeometry.slotIsTouchscreen(
+                        slot: .lower, sidebarSwapped: sidebarSwapped, globalSwapped: swapped),
                     isLandscape: isLandscape,
-                    filters: swapped ? topFilters : bottomFilters
+                    filters: lowerSlotUpper ? topFilters : bottomFilters
                 )
                 .frame(width: bottom.width, height: bottom.height)
                 .offset(x: bottom.minX, y: bottom.minY)

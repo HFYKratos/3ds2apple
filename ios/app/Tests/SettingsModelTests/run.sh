@@ -30,6 +30,7 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/Localization.swift" \
     "$SOURCES/VirtualControlTouchMath.swift" \
     "$SOURCES/GameViewContentStage.swift" \
+    "$SOURCES/HybridSidebarSwap.swift" \
     "$DIR"/*.swift
 echo "running"
 "$OUT/settings-model-tests"
