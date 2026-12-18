@@ -147,12 +147,6 @@ enum ScreenGeometry {
     ) -> (top: CGRect?, bottom: CGRect?, topSmall: CGRect?) {
         guard available.width > 0, available.height > 0 else { return (nil, nil, nil) }
         let topWidth: CGFloat = 400
-        // Hybrid right column: 320/1.8 wide; normal upper slot 240/2.25 tall
-        // (5:3), lower slot 4:3 filling the rest of the 240 row. The swap
-        // exchanges the slot heights/identities (HybridSidebarGeometry).
-        let hybridSlots: (upper: CGRect, lower: CGRect)? = layout == .hybrid
-            ? HybridSidebarGeometry.slotRects(scale: scale, sidebarSwapped: hybridSidebarSwap)
-            : nil
         // LargeTopRight: the lower screen scaled by 1/2.25, at the upper right.
         let largeTopRightSmallWidth: CGFloat = 320 / 2.25
         let largeTopRightSmallHeight: CGFloat = 240 / 2.25
@@ -174,6 +168,13 @@ enum ScreenGeometry {
             : arrangement
         let scale = min(available.width / total.width, available.height / total.height)
         guard scale > 0 else { return (nil, nil, nil) }
+
+        // Hybrid right column: 320/1.8 wide; normal upper slot 240/2.25 tall
+        // (5:3), lower slot 4:3 filling the rest of the 240 row. The swap
+        // exchanges the slot heights/identities (HybridSidebarGeometry).
+        let hybridSlots: (upper: CGRect, lower: CGRect)? = layout == .hybrid
+            ? HybridSidebarGeometry.slotRects(scale: scale, sidebarSwapped: hybridSidebarSwap)
+            : nil
 
         let top: CGRect? = layout == .lowerOnly
             ? nil
