@@ -13,17 +13,36 @@ import Foundation
 enum VirtualControlTouchMath {
     /// The app D-pad has four directions (the skin D-pad keeps its own Delta
     /// 3x3 mapping in SkinHitTesting).
-    enum DpadDirection: Equatable {
+    enum DpadDirection: Hashable {
         case up, down, left, right
     }
 
     /// How far the analog knob travels, as a fraction of the base radius.
     static let analogKnobTravel: CGFloat = 0.62
 
-    /// Stock D-pad mapping: the middle of the cross is neutral; otherwise the
-    /// dominant axis picks one direction. `center` is the cross centre in the
-    /// capture view's coordinates; `diameter` is one arm's thickness (the cross
-    /// spans 2 x diameter).
+    /// 0.6.2-beta3 Azahar-style D-pad mapping: `span` is the square slot /
+    /// cross span (2 x arm size); each axis has a 0.5 dead zone (the central
+    /// ±25% of the slot), and up to two adjacent directions can be active at
+    /// once (a diagonal). `x`/`y` outside the slot keep reporting a direction,
+    /// so a press-and-slide can leave the bounds and turn/reverse.
+    static func dpadDirections(at location: CGPoint,
+                               center: CGPoint,
+                               span: CGFloat) -> Set<DpadDirection> {
+        let half = max(span / 2, 1)
+        let xAxis = (location.x - center.x) / half
+        let yAxis = (location.y - center.y) / half
+        var result: Set<DpadDirection> = []
+        if xAxis < -0.5 { result.insert(.left) }
+        if xAxis > 0.5 { result.insert(.right) }
+        if yAxis < -0.5 { result.insert(.up) }
+        if yAxis > 0.5 { result.insert(.down) }
+        return result
+    }
+
+    /// Legacy 18%-arm D-pad mapping (round 7): the middle of the cross is
+    /// neutral; otherwise the dominant axis picks one direction. Kept for old
+    /// callers/tests; the unified runtime D-pad uses `dpadDirections` above.
+    /// `diameter` is one arm's thickness (the cross spans 2 x diameter).
     static func dpadDirection(at location: CGPoint,
                               center: CGPoint,
                               diameter: CGFloat) -> DpadDirection? {

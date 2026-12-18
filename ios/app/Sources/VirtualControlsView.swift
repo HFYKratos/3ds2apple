@@ -23,6 +23,23 @@
 //  placement, size and opacity) so the in-game menu stays reachable.
 //
 
+//
+//  SPDX-License-Identifier: GPL-3.0-or-later
+//  Portions derived from the Azahar Emulator Android touch-overlay behaviour
+//  (InputOverlay*.kt, res/values/integers.xml; GPL-3.0-or-later; see NOTICE and
+//  THIRD_PARTY_LICENSES.md). Modifications for 3ds2apple (2026-12-18): the
+//  component shapes/behaviour were reimplemented as original SwiftUI vector
+//  drawing; no Azahar PNG/XML assets are copied.
+//
+//  0.6.2-beta3 (task-109 ③): the button/D-pad/stick vector proportions and
+//  interaction follow Azahar Emulator's Android touch-overlay behaviour
+//  (GPL-3.0-or-later; see NOTICE/THIRD_PARTY_LICENSES.md): L/R/ZL/ZR 2.04:1
+//  pills, light-grey circles for face/Start/Select/Settings/Swap, a unified
+//  32.3%-arm cross with square hit/per-axis 0.5 dead zone/two adjacent
+//  directions, and 65%/77% joystick caps. Original SwiftUI vector
+//  reimplementation; no Azahar PNG/XML assets are copied.
+//
+
 import SwiftUI
 import UIKit
 
@@ -131,8 +148,9 @@ struct VirtualControlsView: View {
 
     /// The single cross-shaped D-pad. Its group centre is the average of the four
     /// directional placements and one arm's thickness is their average size; the
-    /// gesture maps the touch position to one direction (supporting a press-and-
-    /// slide to change direction) and reports the matching ZK bit.
+    /// unified cross maps the touch position to up to two adjacent directions
+    /// (per-axis 0.5 dead zone; press-and-slide/reverse) and reports the matching
+    /// ZK bits. Its hit box is the whole square slot.
     private func dpadCross(in container: CGSize) -> some View {
         let group = profile.dpadGroup(in: container, sizeScale: sizeScale(.dpadUp))
         let opacity = min(max(group.opacity * opacityScale, 0.05), 1.0)
@@ -158,6 +176,10 @@ struct VirtualControlsView: View {
                                   in: container,
                                   sizeScale: sizeScale(element))
         let opacity = min(max(placement.opacity * opacityScale, 0.05), 1.0)
+        // 0.6.2-beta3: Azahar-style vector treatment per control (circles for
+        // face/Start/Select/Settings/Swap, 49%-high pills for L/R/ZL/ZR, dark
+        // chips kept for the app-only Quick/Fast-forward buttons).
+        let buttonStyle = AzaharControlMetrics.style(forRawValue: element.rawValue)
         if element.isAnalog {
             AnalogStickControl(
                 label: element.symbol,
@@ -168,6 +190,7 @@ struct VirtualControlsView: View {
                 haptics: haptics,
                 deadzone: CGFloat(deadzone),
                 highContrast: highContrast,
+                capRatio: AzaharControlMetrics.stickCapRatio(isCStick: element == .cStick),
                 onChange: element == .circlePad ? onCirclePad : onCStick
             )
             .position(frame.center)
@@ -180,6 +203,7 @@ struct VirtualControlsView: View {
                 width: frame.width,
                 height: frame.height,
                 cornerFactor: CGFloat(element.shapeCornerFactor),
+                style: buttonStyle,
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
@@ -199,6 +223,7 @@ struct VirtualControlsView: View {
                 width: frame.width,
                 height: frame.height,
                 cornerFactor: CGFloat(element.shapeCornerFactor),
+                style: buttonStyle,
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
@@ -216,6 +241,7 @@ struct VirtualControlsView: View {
                 width: frame.width,
                 height: frame.height,
                 cornerFactor: CGFloat(element.shapeCornerFactor),
+                style: buttonStyle,
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
@@ -233,6 +259,7 @@ struct VirtualControlsView: View {
                 width: frame.width,
                 height: frame.height,
                 cornerFactor: CGFloat(element.shapeCornerFactor),
+                style: buttonStyle,
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
@@ -250,6 +277,7 @@ struct VirtualControlsView: View {
                 width: frame.width,
                 height: frame.height,
                 cornerFactor: CGFloat(element.shapeCornerFactor),
+                style: buttonStyle,
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
@@ -267,6 +295,7 @@ struct VirtualControlsView: View {
                 width: frame.width,
                 height: frame.height,
                 cornerFactor: CGFloat(element.shapeCornerFactor),
+                style: buttonStyle,
                 opacity: opacity,
                 haptics: haptics,
                 highContrast: highContrast,
@@ -285,6 +314,49 @@ struct VirtualControlsView: View {
 /// One overlay button with its own press state. A `DragGesture(minimumDistance:
 /// 0)` covers the whole button, so the press starts on touch-down (not on a tap
 /// that has already ended) and the release is always reported.
+/// The visible vector shape of an overlay button. Chips keep the old rounded
+/// square; Azahar-style face/Start/Select/Home/Swap buttons are circles; L/R/ZL/ZR
+/// are horizontal pills inside their square slot (outer end semicircular, inner
+/// end flat). Hit testing is always the whole square slot.
+struct OverlayButtonShape: Shape {
+    let style: AzaharButtonStyleKind
+
+    func path(in rect: CGRect) -> Path {
+        switch style {
+        case .chip:
+            return RoundedRectangle(cornerRadius: min(rect.width, rect.height) * 0.42,
+                                    style: .continuous).path(in: rect)
+        case .circle:
+            return Path(ellipseIn: rect.insetBy(dx: 0.25, dy: 0.25))
+        case .shoulderPill(let outerLeft):
+            let pill = AzaharControlMetrics.shoulderPillRect(in: rect)
+            let radius = pill.height / 2
+            var path = Path()
+            if outerLeft {
+                path.move(to: CGPoint(x: pill.minX + radius, y: pill.minY))
+                path.addLine(to: CGPoint(x: pill.maxX, y: pill.minY))
+                path.addLine(to: CGPoint(x: pill.maxX, y: pill.maxY))
+                path.addLine(to: CGPoint(x: pill.minX + radius, y: pill.maxY))
+                path.addArc(center: CGPoint(x: pill.minX + radius, y: pill.midY),
+                            radius: radius,
+                            startAngle: .degrees(90), endAngle: .degrees(270),
+                            clockwise: false)
+                path.closeSubpath()
+            } else {
+                path.move(to: CGPoint(x: pill.minX, y: pill.minY))
+                path.addLine(to: CGPoint(x: pill.maxX - radius, y: pill.minY))
+                path.addArc(center: CGPoint(x: pill.maxX - radius, y: pill.midY),
+                            radius: radius,
+                            startAngle: .degrees(270), endAngle: .degrees(90),
+                            clockwise: false)
+                path.addLine(to: CGPoint(x: pill.minX, y: pill.maxY))
+                path.closeSubpath()
+            }
+            return path
+        }
+    }
+}
+
 struct OverlayButtonControl: View {
     let symbol: String
     /// SF Symbol for the app-only buttons (nil for console controls).
@@ -293,8 +365,11 @@ struct OverlayButtonControl: View {
     let identifier: String
     let width: CGFloat
     let height: CGFloat
-    /// Corner-radius factor of the rounded square; 0.16 for the D-pad cross.
+    /// Corner-radius factor of the chip's rounded square; 0.16 for the D-pad cross.
     let cornerFactor: CGFloat
+    /// 0.6.2-beta3 Azahar-style vector treatment (default keeps the app-only
+    /// dark chip; face/Start/Select/Home/Swap use circles; L/R/ZL/ZR use pills).
+    var style: AzaharButtonStyleKind = .chip
     let opacity: Double
     let haptics: Bool
     let highContrast: Bool
@@ -308,29 +383,73 @@ struct OverlayButtonControl: View {
 
     @State private var isPressed = false
 
+    private var shape: OverlayButtonShape { OverlayButtonShape(style: style) }
+
+    /// Chips keep the original dark glass + white glyph high-contrast scheme;
+    /// circles/pills invert between light fill/dark glyph and dark fill/light
+    /// glyph, with a white/black outline in High contrast mode.
+    private var usesLightTreatment: Bool {
+        switch style {
+        case .chip: return false
+        case .circle, .shoulderPill: return true
+        }
+    }
+
+    private var glyphColor: Color {
+        if usesLightTreatment {
+            if highContrast { return isPressed ? .white : .black }
+            return isPressed ? Color(white: 0.875) : Color(white: 0.122)
+        }
+        return .white.opacity(highContrast ? 1.0 : (isPressed ? 1.0 : 0.92))
+    }
+
+    private var lightFill: Color {
+        if highContrast { return isPressed ? .black : .white }
+        return isPressed ? Color(white: 0.082) : Color(white: 0.918)
+    }
+
+    private var backgroundFill: LinearGradient {
+        LinearGradient(
+            colors: isActive
+                ? [Color.accentColor.opacity(0.75), Color.accentColor.opacity(0.50)]
+                : (isPressed
+                    ? [Color.white.opacity(highContrast ? 0.62 : 0.44),
+                       Color.white.opacity(highContrast ? 0.40 : 0.26)]
+                    : [Color.black.opacity(highContrast ? 0.82 : 0.42),
+                       Color.black.opacity(highContrast ? 0.66 : 0.26)]),
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     var body: some View {
         Group {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.system(size: max(min(height * 0.42, 20), 8),
-                                  weight: .semibold))
+                    .font(.system(size: symbolFontSize, weight: .semibold))
             } else {
                 Text(symbol)
-                    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                    .font(.system(size: fontSize,
+                                  weight: usesLightTreatment ? .bold : .semibold,
+                                  design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
         }
-            .foregroundColor(.white.opacity(highContrast ? 1.0 : (isPressed ? 1.0 : 0.92)))
+            .foregroundColor(glyphColor)
             .frame(width: width, height: height)
-            .background(
-                RoundedRectangle(cornerRadius: min(width, height) * 0.42, style: .continuous)
-                    .fill(backgroundFill)
-            )
+            .background {
+                if usesLightTreatment {
+                    shape
+                        .fill(lightFill.opacity(highContrast ? 1.0 : 0.93))
+                        .shadow(color: .black.opacity(highContrast ? 0 : 0.20),
+                                radius: 1, x: 0, y: 1)
+                } else {
+                    shape.fill(backgroundFill)
+                }
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: min(width, height) * 0.42, style: .continuous)
-                    .strokeBorder(Color.white.opacity(highContrast ? 0.95 : (isPressed ? 0.55 : 0.25)),
-                                  lineWidth: highContrast ? 2 : 1)
+                shape.stroke(strokeColor, lineWidth: strokeWidth)
             )
             .scaleEffect(isPressed ? 0.94 : 1.0)
             .animation(.easeOut(duration: 0.08), value: isPressed)
@@ -346,6 +465,20 @@ struct OverlayButtonControl: View {
             )
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(identifier)
+    }
+
+    private var strokeColor: Color {
+        if highContrast {
+            if usesLightTreatment { return isPressed ? .white : .black }
+            return .white.opacity(0.95)
+        }
+        guard !usesLightTreatment else { return .clear }
+        return .white.opacity(isPressed ? 0.55 : 0.25)
+    }
+
+    private var strokeWidth: CGFloat {
+        if highContrast { return 2 }
+        return usesLightTreatment ? 0 : 1
     }
 
     private func press() {
@@ -369,32 +502,37 @@ struct OverlayButtonControl: View {
         onCancel?()
     }
 
+    /// Face glyphs are ~44% of the slot; Start/Select ~22%; the shoulder pill's
+    /// glyph is ~59% of the visible 49%-high pill. Chips keep the old sizes.
     private var fontSize: CGFloat {
-        if symbol.count > 2 { return max(min(height * 0.42, 12), 8) }
-        if symbol.count == 2 { return max(min(height * 0.42, 14), 8) }
-        return max(min(height * 0.45, 20), 9)
+        switch style {
+        case .chip:
+            if symbol.count > 2 { return max(min(height * 0.42, 12), 8) }
+            if symbol.count == 2 { return max(min(height * 0.42, 14), 8) }
+            return max(min(height * 0.45, 20), 9)
+        case .circle:
+            if systemImage != nil { return max(min(height * 0.50, 20), 9) }
+            if symbol.count > 2 { return max(min(height * 0.31, 14), 8) }
+            return max(min(height * 0.62, 30), 10)
+        case .shoulderPill:
+            let pillHeight = AzaharControlMetrics.shoulderPillHeight(slot: height)
+            return max(min(pillHeight * 0.84, 34), 9)
+        }
     }
 
-    private var backgroundFill: LinearGradient {
-        LinearGradient(
-            colors: isActive
-                ? [Color.accentColor.opacity(0.75), Color.accentColor.opacity(0.50)]
-                : (isPressed
-                    ? [Color.white.opacity(highContrast ? 0.62 : 0.44),
-                       Color.white.opacity(highContrast ? 0.40 : 0.26)]
-                    : [Color.black.opacity(highContrast ? 0.82 : 0.42),
-                       Color.black.opacity(highContrast ? 0.66 : 0.26)]),
-            startPoint: .top,
-            endPoint: .bottom
-        )
+    private var symbolFontSize: CGFloat {
+        if usesLightTreatment { return fontSize }
+        return max(min(height * 0.42, 20), 8)
     }
 }
 
 // MARK: - Analog stick
 
-/// The Circle Pad / C-stick. Dragging anywhere in the stick base moves a knob and
-/// reports the vector; releasing recentres it. The knob's travel is limited to
-/// the base, and a small dead zone keeps a resting finger at exactly (0,0).
+/// The Circle Pad / C-stick (0.6.2-beta3 Azahar-style): a full-slot dark
+/// translucent range with a light-grey cap (65% of the slot for the Circle Pad,
+/// 77% for the C-stick). Dragging anywhere in the square slot moves the knob and
+/// reports the vector with the existing analog math/travel; releasing recentres.
+/// The slot hit is square, like Azahar's bounds.
 private struct AnalogStickControl: View {
     let label: String
     let accessibilityLabel: String
@@ -404,6 +542,8 @@ private struct AnalogStickControl: View {
     let haptics: Bool
     let deadzone: CGFloat
     let highContrast: Bool
+    /// Cap diameter as a fraction of the square slot (0.65 Circle Pad / 0.77 C).
+    let capRatio: CGFloat
     let onChange: (Float, Float) -> Void
 
     @State private var knobOffset: CGSize = .zero
@@ -411,35 +551,44 @@ private struct AnalogStickControl: View {
 
     var body: some View {
         ZStack {
+            // Full-slot dark translucent range (Azahar: centre darker, rim lighter).
             Circle()
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color.black.opacity(highContrast ? 0.84 : 0.42),
-                            Color.black.opacity(highContrast ? 0.68 : 0.28)
+                            Color(white: highContrast ? 0.04 : 0.14)
+                                .opacity(highContrast ? 0.88 : 0.58),
+                            Color(white: highContrast ? 0.12 : 0.36)
+                                .opacity(highContrast ? 0.84 : 0.92)
                         ],
-                        startPoint: .top,
-                        endPoint: .bottom
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
                 )
             Circle()
-                .strokeBorder(Color.white.opacity(highContrast ? 0.95 : (isActive ? 0.55 : 0.28)),
+                .strokeBorder(Color.white.opacity(highContrast ? 0.95 : (isActive ? 0.40 : 0.22)),
                               lineWidth: highContrast ? 2 : 1)
+            // Light-grey cap, larger than the old 42% and darker while pressed.
             Circle()
-                .fill(Color.white.opacity(highContrast ? 0.72 : (isActive ? 0.42 : 0.24)))
-                .frame(width: diameter * 0.42, height: diameter * 0.42)
+                .fill(
+                    isActive
+                        ? Color(white: highContrast ? 0.86 : 0.64)
+                        : Color(white: highContrast ? 0.98 : 0.79)
+                )
                 .overlay(
-                    Circle().strokeBorder(Color.white.opacity(highContrast ? 0.85 : 0.30),
+                    Circle().strokeBorder(Color.black.opacity(highContrast ? 0.55 : 0.20),
                                           lineWidth: highContrast ? 1.5 : 1)
                 )
+                .shadow(color: .black.opacity(highContrast ? 0 : 0.28), radius: 2, x: 0, y: 1)
+                .frame(width: diameter * capRatio, height: diameter * capRatio)
                 .offset(knobOffset)
         }
         .frame(width: diameter, height: diameter)
         .opacity(opacity)
-        .contentShape(Circle())
+        .contentShape(Rectangle())
         .overlay(
             TouchCapture(
-                shape: .circle,
+                shape: .rectangle,
                 onBegan: { location in begin(location) },
                 onMoved: { location in update(location) },
                 onEnded: { end() },
@@ -474,30 +623,31 @@ private struct AnalogStickControl: View {
         onChange(0, 0)
     }
 }
+
 // MARK: - D-pad cross
 
-/// One rounded plus: a vertical bar and a horizontal bar of the same thickness
-/// (`diameter`), so the whole cross spans 2 x diameter. The eight outer corners
-/// are rounded; the four inner corners stay sharp like a real D-pad.
+/// One unified rounded plus (Azahar's cross): the cross fills the square slot
+/// (span = side), each arm is 32.3% of the span thick (AzaharControlMetrics),
+/// and the outer tips are rounded (~16% of the arm thickness); the inner corners
+/// stay sharp. The runtime hit box is the whole square slot; this shape is also
+/// used by the editors/previews.
 struct DpadCrossShape: Shape {
     func path(in rect: CGRect) -> Path {
         let side = min(rect.width, rect.height)
         guard side > 1 else { return Path() }
-        let thickness = side / 2
-        let radius = thickness * 0.16
-        let ox = rect.midX - side / 2
-        let oy = rect.midY - side / 2
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: ox + x, y: oy + y)
-        }
-        let t = thickness
+        let arm = AzaharControlMetrics.dpadArmThickness(span: side)
+        let radius = AzaharControlMetrics.dpadTipRadius(span: side)
+        let cx = rect.midX
+        let cy = rect.midY
+        let half = side / 2
+        let a = arm / 2
         let vertices: [CGPoint] = [
-            point(t / 2, 0), point(3 * t / 2, 0),
-            point(3 * t / 2, t / 2), point(2 * t, t / 2),
-            point(2 * t, 3 * t / 2), point(3 * t / 2, 3 * t / 2),
-            point(3 * t / 2, 2 * t), point(t / 2, 2 * t),
-            point(t / 2, 3 * t / 2), point(0, 3 * t / 2),
-            point(0, t / 2), point(t / 2, t / 2)
+            CGPoint(x: cx - a, y: cy - half), CGPoint(x: cx + a, y: cy - half),
+            CGPoint(x: cx + a, y: cy - a), CGPoint(x: cx + half, y: cy - a),
+            CGPoint(x: cx + half, y: cy + a), CGPoint(x: cx + a, y: cy + a),
+            CGPoint(x: cx + a, y: cy + half), CGPoint(x: cx - a, y: cy + half),
+            CGPoint(x: cx - a, y: cy + a), CGPoint(x: cx - half, y: cy + a),
+            CGPoint(x: cx - half, y: cy - a), CGPoint(x: cx - a, y: cy - a)
         ]
         let convex = [true, true, false, true, true, false,
                       true, true, false, true, true, false]
@@ -540,10 +690,13 @@ struct DpadCrossShape: Shape {
     }
 }
 
-/// The single runtime D-pad: a dark translucent plus with four arrows. A drag
-/// over the arms reports one direction at a time; sliding from one arm to
-/// another releases the old bit and presses the new one, and releasing the
-/// gesture releases everything.
+/// The unified runtime D-pad (0.6.2-beta3): one cross in a square slot, square
+/// hit box (the corners no longer fall through to the touchscreen), Azahar's
+/// per-axis 0.5 dead zone and up to two adjacent directions (diagonals) with
+/// press-and-slide/reverse. Normal: light cross + dark short arrow bars; pressed:
+/// dark cross + light bars for the active direction(s) only. High contrast uses
+/// white/black fills + a 2 pt outline. Accessibility keeps the D-pad label/id and
+/// reports the active directions as its value.
 private struct DpadCrossControl: View {
     let center: CGPoint
     let diameter: CGFloat
@@ -552,51 +705,48 @@ private struct DpadCrossControl: View {
     let highContrast: Bool
     let onPress: (ControlElement, Bool) -> Void
 
-    @State private var direction: ControlElement?
+    @State private var pressed: Set<ControlElement> = []
 
     private static let directions: [ControlElement] = ControlLayoutProfile.dpadDirections
-
     private var span: CGFloat { diameter * 2 }
+    private var isActive: Bool { !pressed.isEmpty }
 
     var body: some View {
         let localCenter = CGPoint(x: span / 2, y: span / 2)
+        let fill: Color = highContrast
+            ? (isActive ? .black : .white)
+            : (isActive ? Color(white: 0.082) : Color(white: 0.918))
+        let bar: Color = highContrast
+            ? (isActive ? .white : .black)
+            : (isActive ? Color(white: 0.875) : Color(white: 0.122))
         ZStack {
             DpadCrossShape()
-                .fill(
-                    LinearGradient(
-                        colors: [Color.black.opacity(highContrast ? 0.84 : 0.46),
-                                 Color.black.opacity(highContrast ? 0.68 : 0.30)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .fill(fill.opacity(highContrast ? 1.0 : 0.93))
+                .shadow(color: .black.opacity(highContrast ? 0 : 0.20),
+                        radius: 1, x: 0, y: 1)
             DpadCrossShape()
-                .stroke(Color.white.opacity(highContrast ? 0.95 : (direction == nil ? 0.28 : 0.46)),
-                        lineWidth: highContrast ? 2 : 1)
-            if let direction {
-                Circle()
-                    .fill(Color.white.opacity(0.18))
-                    .frame(width: diameter * 0.62, height: diameter * 0.62)
-                    .position(arrowPosition(for: direction, localCenter: localCenter))
-            }
+                .stroke(highContrast ? (isActive ? Color.white : Color.black) : Color.clear,
+                        lineWidth: highContrast ? 2 : 0)
             ForEach(Self.directions, id: \.self) { element in
-                Text(element.symbol)
-                    .font(.system(size: max(min(diameter * 0.24, 18), 9),
-                                  weight: .semibold, design: .rounded))
-                    .foregroundColor(direction == nil || direction == element
-                                     ? .white.opacity(highContrast ? 1.0 : 0.92)
-                                     : .white.opacity(highContrast ? 0.70 : 0.38))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .position(arrowPosition(for: element, localCenter: localCenter))
+                if pressed.isEmpty || pressed.contains(element) {
+                    let vertical = element == .dpadUp || element == .dpadDown
+                    let length = span * AzaharControlMetrics.dpadBarLengthRatio
+                    let thickness = span * AzaharControlMetrics.dpadBarThicknessRatio
+                    Capsule(style: .continuous)
+                        .fill(bar)
+                        .frame(width: vertical ? thickness : length,
+                               height: vertical ? length : thickness)
+                        .position(barPosition(for: element, localCenter: localCenter))
+                }
             }
         }
         .frame(width: span, height: span)
         .opacity(opacity)
-        .contentShape(DpadCrossShape())
+        .animation(.easeOut(duration: 0.06), value: pressed)
+        .contentShape(Rectangle())
         .overlay(
             TouchCapture(
-                shape: .dpadCross,
+                shape: .rectangle,
                 onBegan: { location in update(location, localCenter: localCenter) },
                 onMoved: { location in update(location, localCenter: localCenter) },
                 onEnded: { release() },
@@ -605,34 +755,42 @@ private struct DpadCrossControl: View {
         )
         .position(center)
         .accessibilityLabel(L10n.tr("D-pad"))
+        .accessibilityValue(Text(pressed.isEmpty
+            ? ""
+            : Self.directions.filter(pressed.contains)
+                .map(\.accessibilityTitle).joined(separator: ", ")))
         .accessibilityIdentifier("dpad-cross")
     }
 
     private func update(_ location: CGPoint, localCenter: CGPoint) {
-        let newDirection = VirtualControlTouchMath.dpadDirection(at: location,
-                                                                  center: localCenter,
-                                                                  diameter: diameter)
-            .map { element(for: $0) }
-        guard newDirection != direction else { return }
-        if let old = direction, let bit = old.buttonBit {
-            onPress(old, false)
+        let directions = VirtualControlTouchMath.dpadDirections(at: location,
+                                                                 center: localCenter,
+                                                                 span: span)
+        let newPressed = Set(directions.map { element(for: $0) })
+        guard newPressed != pressed else { return }
+        let oldPressed = pressed
+        for element in oldPressed.subtracting(newPressed) {
+            if let bit = element.buttonBit { onPress(element, false) }
         }
-        if let newDirection, let bit = newDirection.buttonBit {
-            direction = newDirection
-            if haptics {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        var pressedNewDirection = false
+        for element in newPressed.subtracting(oldPressed) {
+            if let bit = element.buttonBit {
+                onPress(element, true)
+                pressedNewDirection = true
             }
-            onPress(newDirection, true)
-        } else {
-            direction = nil
+        }
+        pressed = newPressed
+        if haptics, pressedNewDirection, !newPressed.isEmpty {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 
     private func release() {
-        if let old = direction, let bit = old.buttonBit {
-            onPress(old, false)
+        guard !pressed.isEmpty else { return }
+        for element in pressed {
+            if let bit = element.buttonBit { onPress(element, false) }
         }
-        direction = nil
+        pressed = []
     }
 
     private func element(for direction: VirtualControlTouchMath.DpadDirection) -> ControlElement {
@@ -644,8 +802,8 @@ private struct DpadCrossControl: View {
         }
     }
 
-    private func arrowPosition(for element: ControlElement, localCenter: CGPoint) -> CGPoint {
-        let offset = diameter * 0.52
+    private func barPosition(for element: ControlElement, localCenter: CGPoint) -> CGPoint {
+        let offset = span * AzaharControlMetrics.dpadBarOffsetRatio
         switch element {
         case .dpadUp: return CGPoint(x: localCenter.x, y: localCenter.y - offset)
         case .dpadDown: return CGPoint(x: localCenter.x, y: localCenter.y + offset)

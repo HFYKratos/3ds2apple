@@ -22,6 +22,7 @@ func runSettingsModelTests() {
     runRenderResolutionTests()
     runSmallScreenPositionTests()
     runHybridSidebarSwapTests()
+    runAzaharControlVisualsTests()
     runCameraTests()
     runCameraDeviceTests()
     runCameraDefaultTests()
@@ -416,6 +417,88 @@ func runHybridSidebarSwapTests() {
         tests.expect(!HybridSidebarGeometry.screenIsUpper(slot: .lower, sidebarSwapped: true, globalSwapped: true))
         tests.expect(!HybridSidebarGeometry.slotIsTouchscreen(slot: .upper, sidebarSwapped: true, globalSwapped: true))
         tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .lower, sidebarSwapped: true, globalSwapped: true))
+    }
+}
+
+// MARK: - Azahar-style control components (0.6.2-beta3 task-109 ③)
+
+func runAzaharControlVisualsTests() {
+    tests.test("Azahar styles: pills for L/R/ZL/ZR, circles for face/Start/Select/Settings/Swap, chips for app-only Quick/FF") {
+        tests.expectEqual(AzaharControlMetrics.style(forRawValue: "buttonL"), .shoulderPill(outerLeft: true))
+        tests.expectEqual(AzaharControlMetrics.style(forRawValue: "buttonZL"), .shoulderPill(outerLeft: true))
+        tests.expectEqual(AzaharControlMetrics.style(forRawValue: "buttonR"), .shoulderPill(outerLeft: false))
+        tests.expectEqual(AzaharControlMetrics.style(forRawValue: "buttonZR"), .shoulderPill(outerLeft: false))
+        for raw in ["buttonA", "buttonB", "buttonX", "buttonY", "buttonStart", "buttonSelect", "settings", "swapScreens"] {
+            tests.expectEqual(AzaharControlMetrics.style(forRawValue: raw), .circle, raw)
+        }
+        for raw in ["quickSave", "quickLoad", "fastForward"] {
+            tests.expectEqual(AzaharControlMetrics.style(forRawValue: raw), .chip, raw)
+        }
+        tests.expectEqual(AzaharControlMetrics.style(forRawValue: "unknown"), .chip)
+    }
+
+    tests.test("Azahar L/R pill: 2.04:1 visible pill at 49% of the slot, vertically centred, square slot/hit unchanged") {
+        for slotSide in [CGFloat(77.4), 69.0, 42.0] {
+            let slot = CGRect(x: 10, y: 20, width: slotSide, height: slotSide)
+            let pill = AzaharControlMetrics.shoulderPillRect(in: slot)
+            tests.expectClose(Double(pill.width), Double(slotSide), 0.0001, "pill width = slot")
+            tests.expectClose(Double(pill.height), Double(slotSide * 0.49), 0.0001, "pill height 49%")
+            tests.expectClose(Double(pill.midY), Double(slot.midY), 0.0001, "vertically centred")
+            tests.expectClose(Double(pill.width / pill.height), 2.0408, 0.002, "2.04:1 aspect")
+            tests.expect(pill.height < slot.height, "the pill does not fill the slot height")
+            tests.expectEqual(AzaharControlMetrics.shoulderPillAspect, 2.04)
+            tests.expectEqual(AzaharControlMetrics.shoulderPillHeightRatio, 0.49)
+            tests.expectEqual(AzaharControlMetrics.shoulderGlyphHeightRatio, 0.59)
+        }
+    }
+
+    tests.test("Azahar D-pad/stick proportions: 32.3% arms, 16% tip radius, 65%/77% caps, existing analog travel kept") {
+        let span: CGFloat = 94.6
+        tests.expectClose(Double(AzaharControlMetrics.dpadArmThickness(span: span)), 30.5558, 0.01, "arm 32.3%")
+        tests.expectClose(Double(AzaharControlMetrics.dpadArmThickness(span: span) / span), 0.323, 0.0001)
+        tests.expectClose(Double(AzaharControlMetrics.dpadTipRadius(span: span)), 4.8889, 0.01, "tip 16% arm")
+        tests.expectClose(Double(AzaharControlMetrics.dpadBarLength(span: span)), 13.244, 0.01)
+        tests.expectClose(Double(AzaharControlMetrics.dpadBarThickness(span: span)), 4.73, 0.01)
+        tests.expectEqual(AzaharControlMetrics.circlePadCapRatio, 0.65)
+        tests.expectEqual(AzaharControlMetrics.cStickCapRatio, 0.77)
+        tests.expectClose(Double(AzaharControlMetrics.stickCapDiameter(slot: 118.3, isCStick: false)), 76.895, 0.01)
+        tests.expectClose(Double(AzaharControlMetrics.stickCapDiameter(slot: 59.1, isCStick: true)), 45.507, 0.01)
+        tests.expectEqual(AzaharControlMetrics.analogKnobTravel, VirtualControlTouchMath.analogKnobTravel,
+                          "touch travel stays at the existing curve")
+    }
+
+    tests.test("Azahar D-pad directions: per-axis 0.5 dead zone, four cardinals, four adjacent diagonals, no three directions, slide/reverse") {
+        let centre = CGPoint(x: 50, y: 50)
+        let span: CGFloat = 100
+        func dirs(_ dx: CGFloat, _ dy: CGFloat) -> Set<VirtualControlTouchMath.DpadDirection> {
+            VirtualControlTouchMath.dpadDirections(at: CGPoint(x: centre.x + dx, y: centre.y + dy),
+                                                    centre: centre, span: span)
+        }
+        tests.expect(dirs(0, 0).isEmpty, "centre is neutral")
+        tests.expect(dirs(24, 0).isEmpty, "inside the +/-25% per-axis dead zone")
+        tests.expect(dirs(24, 24).isEmpty, "diagonal inside the dead zone")
+        tests.expectEqual(dirs(51, 0), [.right])
+        tests.expectEqual(dirs(-51, 0), [.left])
+        tests.expectEqual(dirs(0, 51), [.down])
+        tests.expectEqual(dirs(0, -51), [.up])
+        tests.expectEqual(dirs(60, 60), [.right, .down])
+        tests.expectEqual(dirs(60, -60), [.right, .up])
+        tests.expectEqual(dirs(-60, 60), [.left, .down])
+        tests.expectEqual(dirs(-60, -60), [.left, .up])
+        // Press-and-slide out of the slot still reports; reverse and centre clear.
+        tests.expectEqual(dirs(200, 0), [.right])
+        tests.expectEqual(dirs(-200, 0), [.left])
+        tests.expect(dirs(0, 0).isEmpty)
+        // No combination can ever produce three or four directions.
+        for x in stride(from: -200.0, through: 200.0, by: 25.0) {
+            for y in stride(from: -200.0, through: 200.0, by: 25.0) {
+                tests.expect(dirs(CGFloat(x), CGFloat(y)).count <= 2,
+                             "at most two adjacent directions at (\(x), \(y))")
+            }
+        }
+        // The legacy single-direction helper (arm diameter, 18% dead zone) stays compatible.
+        tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 90, y: 50), center: centre, diameter: 60), .right)
+        tests.expectNil(VirtualControlTouchMath.dpadDirection(at: centre, center: centre, diameter: 60))
     }
 }
 

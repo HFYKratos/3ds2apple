@@ -182,13 +182,16 @@ private struct EditableControlBox: View {
     let opacity: Double
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: min(frame.width, frame.height) * 0.42,
-                             style: .continuous)
+        // 0.6.2-beta3: edit outlines use the same Azahar shapes as the runtime
+        // (circles for face/Start/Select/Settings/Swap, 49%-high pills for
+        // L/R/ZL/ZR, rounded chips for app-only Quick/FF); the hit frame stays
+        // the whole square slot.
+        let shape = OverlayButtonShape(style: AzaharControlMetrics.style(forRawValue: element.rawValue))
+        return ZStack {
+            shape
                 .fill(Color.accentColor.opacity(0.28))
-            RoundedRectangle(cornerRadius: min(frame.width, frame.height) * 0.42,
-                             style: .continuous)
-                .strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5)
+            shape
+                .stroke(Color.white.opacity(0.85), lineWidth: 1.5)
             Group {
                 if let systemImage = element.systemImage {
                     Image(systemName: systemImage)
@@ -242,7 +245,8 @@ private struct EditableDpadCrossBox: View {
     }
 
     private func arrowPosition(for element: ControlElement, localCenter: CGPoint) -> CGPoint {
-        let offset = diameter * 0.52
+        // Match the runtime arrows: 33% of the cross span (span = 2 x diameter).
+        let offset = span * AzaharControlMetrics.dpadBarOffsetRatio
         switch element {
         case .dpadUp: return CGPoint(x: localCenter.x, y: localCenter.y - offset)
         case .dpadDown: return CGPoint(x: localCenter.x, y: localCenter.y + offset)
