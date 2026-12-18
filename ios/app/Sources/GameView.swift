@@ -1051,11 +1051,36 @@ struct GameView: View {
             }
         case .turboHold:
             setTurboHoldActive(pressed)
+        case .cycleLayout:
+            guard pressed, !isMenuPresented, !isEditingControls,
+                  isLoaded || isPreviewingGame else { return }
+            cycleScreenLayout()
         default:
             // The other targets are delivered through onHotkey as legacy
             // HotkeyAction values; nothing left to route here.
             break
         }
+    }
+
+    /// 0.6.2-beta2 P1 Cycle Layout hotkey: advances the current direction's
+    /// screen-layout preset list (Azahar CYCLE_LAYOUT). A selected skin owns the
+    /// screen rectangles, so the cycle is a no-op while skin artwork is active.
+    private func cycleScreenLayout() {
+        let orientation = forcedLandscape
+            ? ControlLayoutOrientation.landscape
+            : GameViewDeviceMetrics.currentLayoutOrientation
+        guard !isSkinArtworkActive(orientation == .landscape) else { return }
+        switch orientation {
+        case .landscape:
+            let all = LandscapeScreenLayout.allCases
+            guard let index = all.firstIndex(of: settings.landscapeScreenLayout) else { return }
+            settings.landscapeScreenLayout = all[(index + 1) % all.count]
+        case .portrait:
+            let all = PortraitScreenLayout.allCases
+            guard let index = all.firstIndex(of: settings.portraitScreenLayout) else { return }
+            settings.portraitScreenLayout = all[(index + 1) % all.count]
+        }
+        settings.persist()
     }
 
     /// Turbo Hold: hold the mapped input for fast forward, release to restore

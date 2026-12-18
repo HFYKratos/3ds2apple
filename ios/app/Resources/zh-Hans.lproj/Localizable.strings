@@ -1459,3 +1459,10 @@
 "Face button layout" = "面键布局";
 "Detected layout" = "检测到的布局";
 "Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels." = "自动识别 Nintendo、Xbox 与 PlayStation 手柄；Xbox/PlayStation 布局在自动映射时按位置交换 A/B 与 X/Y，自定义绑定仍按物理按键标签。";
+
+/* 0.6.2-beta2 task-101 P1: 手柄死区/重置/循环布局。 */
+"Reset controller mapping" = "重置手柄映射";
+"Restores Auto-Map, automatic face layout, standard bindings and clears all hotkeys and Combo Button buttons." = "恢复自动映射、自动面键布局与标准绑定，并清空所有热键和 Combo Button 按键。";
+"Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout." = "清空自定义绑定、热键和 Combo Button 按键，并恢复自动映射与自动面键布局。";
+"Shared by the on-screen sticks and the physical controller thumbsticks." = "屏幕摇杆与实体手柄摇杆共用。";
+"Cycle layout" = "循环切换布局";

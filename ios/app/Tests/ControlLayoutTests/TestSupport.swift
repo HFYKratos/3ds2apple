@@ -33,6 +33,10 @@ final class TestHarness {
         if actual != expected { fail("expected \(expected), got \(actual) \(message)") }
     }
 
+    func expectNil<T>(_ value: T?, _ message: @autoclosure () -> String) {
+        if value != nil { fail(message()) }
+    }
+
     func expectClose(_ actual: Double, _ expected: Double, _ tolerance: Double = 0.0015, _ label: String = "") {
         if abs(actual - expected) > tolerance {
             fail("\(label) expected \(expected), got \(actual) (tol \(tolerance))")

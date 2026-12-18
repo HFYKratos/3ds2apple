@@ -28,20 +28,27 @@ import SwiftUI
 
 struct ControllerGamepadSettingsPage: View {
     @ObservedObject var mapping: ControllerMappingStore
+    /// Used only for the shared analog Deadzone row (0.6.2-beta2 P1); the
+    /// mapping store itself remains the controller mapping's single writer.
+    @ObservedObject var settings: AppSettings
 
     /// The sheet currently presented (a binding sheet or the Combo Button
     /// configuration). One item-driven sheet avoids stacking two sheet
     /// presentations on the same page.
     @State private var presentedSheet: GamepadSheet? = nil
+    @State private var showResetConfirmation = false
 
-    init(mapping: ControllerMappingStore = .shared) {
+    init(mapping: ControllerMappingStore = .shared,
+         settings: AppSettings = .shared) {
         _mapping = ObservedObject(wrappedValue: mapping)
+        _settings = ObservedObject(wrappedValue: settings)
     }
 
     var body: some View {
         SettingsPageScaffold(title: "Gamepad") {
             autoMapSection
             faceLayoutSection
+            deadzoneSection
             ForEach(ControllerMappingSection.allCases) { section in
                 Section {
                     ForEach(section.targets) { target in
@@ -53,6 +60,17 @@ struct ControllerGamepadSettingsPage: View {
             }
             hotkeysSection
             miscellaneousSection
+            resetSection
+        }
+        .confirmationDialog(L10n.tr("Reset controller mapping"),
+                            isPresented: $showResetConfirmation,
+                            titleVisibility: .visible) {
+            Button(L10n.tr("Reset"), role: .destructive) {
+                mapping.resetToDefaults()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(L10n.tr("Restores Auto-Map, automatic face layout, standard bindings and clears all hotkeys and Combo Button buttons."))
         }
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
@@ -111,6 +129,51 @@ struct ControllerGamepadSettingsPage: View {
             Text(L10n.tr("Controller"))
         } footer: {
             Text(L10n.tr("Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Shared analog deadzone (0.6.2-beta2 P1)
+
+    private var deadzoneSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(L10n.tr("Deadzone"))
+                    Spacer()
+                    Text("\(Int((settings.analogDeadzone * 100).rounded()))%")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Slider(value: Binding(
+                    get: { settings.analogDeadzone },
+                    set: { newValue in
+                        settings.analogDeadzone = newValue
+                        settings.persist()
+                    }
+                ), in: 0...0.35, step: 0.01)
+            }
+            .accessibilityIdentifier("gamepad-deadzone")
+        } footer: {
+            Text(L10n.tr("Shared by the on-screen sticks and the physical controller thumbsticks."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Reset (0.6.2-beta2 P1)
+
+    private var resetSection: some View {
+        Section {
+            Button(role: .destructive) {
+                showResetConfirmation = true
+            } label: {
+                Text(L10n.tr("Reset controller mapping"))
+            }
+            .accessibilityIdentifier("gamepad-reset")
+        } footer: {
+            Text(L10n.tr("Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

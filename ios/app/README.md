@@ -501,6 +501,24 @@ and `THIRD_PARTY_LICENSES.md`.)
   "Editable layouts"). Per-application Gamepad profiles (deadzone, appearance,
   a copied button mapping) live in the in-game menu's Per-Application Settings
   page; anything set to Use global follows the Gamepad page.
+  - **0.6.2-beta2 controller additions (task-101 P0/P1):** the mapping page now has
+    a **Face button layout** picker (Auto / Nintendo / Xbox). Auto detects
+    Xbox/PlayStation pads (positional A↔B and X↔Y swap so physical bottom/right/
+    top/left match the 3DS B/A/X/Y) and Nintendo/Switch/Joy-Con pads (identity);
+    unknown/MFi pads keep the pre-beta2 identity Auto-Map. The manual choice
+    overrides Auto; the layout affects **Auto-Map only** — custom bindings still
+    store physical labels. The page shows the connected controller's name and
+    the detected layout (`gamepad-face-layout`, `gamepad-controller-status`,
+    `gamepad-detected-layout`). Also added: a shared **Deadzone** slider
+    (0–35%, the same `settings.analogDeadzone` used by the on-screen sticks and
+    both physical thumbsticks), **Reset controller mapping** (restores Auto-Map,
+    automatic face layout and standard bindings and clears hotkeys/Combo
+    Button), a **Cycle layout** hotkey (advances the current direction's screen
+    layout preset; a no-op while a skin owns the screen rectangles), and
+    lifecycle hardening: the physical controller input mask/sticks are released
+    on controller disconnect, app background/inactive and stop, and the system
+    gesture is disabled for controller Menu/Options/Home so those buttons reach
+    the guest/menu mapping (S2Arm pattern, independent implementation).
 - **Graphics**: render resolution 1×–4× with the exact pixel caption and a
   **Applies while paused** line (the guest 3D renderer's internal scale is read when a
   system loads, so a change takes effect after restarting the app),
@@ -1341,7 +1359,10 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `CustomScreenLayoutValuesView.swift` | The numeric custom screen layout page of one direction: Upper screen / Lower screen sections with X position, Y position, Width and Height as integer percentages of the game view, a live centered preview canvas (blue TOP / purple BOTTOM) under them, editing the CustomScreenLayout archive; also the "Edit by dragging" entry. |
 | `LayoutPresetPickerView.swift` | The radio picker of one screen direction's layout choices, kept as the headless-screenshot host (`-openLayoutPicker landscape|portrait`); a normal launch shows the Settings → Layout **Landscape screen layout** choice row (its system choice row pushes the same radio page) and the in-game **Landscape screen layout** page's menu picker instead. |
 | `CustomTexturesPage.swift` | Settings → Graphics → **Custom textures**: lists the games that have a replacement texture pack in `Documents/data/<TITLEID>/mods/<TITLEID>/textures` (the Citra/Azahar layout the launcher pushes), shows each pack's texture count and `pack.json` marker, toggles one game's pack by renaming the folder to `textures.disabled` (which the runtime never reads, so the state survives and applies on the next game load), and shows an empty state pointing at the desktop launcher. |
-| `GameControllerInput.swift` | GameController-to-3DS bridge: observes connect/disconnect, recomputes the button mask from each physical button through the user's remapping, applies the radial deadzone to both thumbsticks, forwards Circle Pad/C-stick vectors to InputState, detects 2–4 button hotkey combinations (suppressing their buttons from the guest while held) and exposes a recording callback for the Hotkeys page. |
+| `GameControllerInput.swift` | GameController-to-3DS bridge: observes connect/disconnect, detects the controller's face layout (Auto) and mirrors name/layout to the mapping store, builds the mask from the mapping store (Auto-Map with face layout or custom bindings; legacy AppSettings path when no store), applies the radial deadzone to both thumbsticks, forwards Circle Pad/C-stick vectors to InputState, handles hotkeys/Combo/HOME, disables system gestures on Menu/Options/Home, and releases controller input on disconnect/background/inactive/stop. |
+| `ControllerFaceLayout.swift` | Pure 0.6.2-beta2 face-button layout model: Auto/Nintendo/Xbox, productCategory/vendorName/input-profile detection, positional A↔B & X↔Y swap table for Xbox/PlayStation, and Auto/manual resolution; independent implementation referencing Azahar's GamepadHelper behaviour. |
+| `ControllerMappingStore.swift` | Persisted Gamepad mapping model (Auto-Map, per-row bindings, hotkeys, Combo buttons, face layout, connected controller + Auto-detected layout), standard bindings per face layout, effective input/binding titles, binding-sheet capture, and Reset to Defaults. Only Auto-Map is face-layout-normalised; custom bindings keep physical labels. |
+| `ControllerGamepadSettingsPage.swift` | Settings → Gamepad page: Auto-Map switch, face layout picker + controller/detected-layout rows, shared Deadzone slider, mapping rows, hotkeys (including Cycle layout), Combo Button configuration, and Reset controller mapping with confirmation. |
 | `AudioOutput.swift` | Ring buffer and AVAudioEngine output (volume, mute, buffer duration). |
 | `FrameTiming.swift` | Per-phase frame timing for the internal diagnostics report and the fast-forward auto-fallback. |
 | `PerformanceOverlayView.swift` | The Azahar-style in-game performance overlay: builds its text lines from the Performance overlay settings (FPS, frame time, speed, app and available memory), draws an optional background and aligns the text to one of six places at the top edge of the picture; hit-testing is disabled. |
@@ -1445,7 +1466,10 @@ The app has one presentation path and one fallback:
   both orientations.
 - Controller mapping: D-pad → D-pad, A/B/X/Y → A/B/X/Y, L1/R1 → L/R, L2/R2 →
   ZL/ZR, Menu → Start, Options → Select, left stick → Circle Pad, right stick →
-  C-stick.
+  C-stick. On the 0.6.2-beta2 Gamepad page, Auto-Map can normalise face buttons
+  by position (Auto/Nintendo/Xbox): Xbox/PlayStation pads swap A↔B and X↔Y while
+  Nintendo and unknown/MFi pads keep identity; manual bindings always use the
+  physical label.
 - The C-stick has no parameter in `zk_set_input` (that signature is older than
   the New 3DS). `zk_set_cstick(system, x, y)` in `ios/zakuro-ios/src/lib.rs`
   stores the vector in a thread-local slot and the next `zk_set_input` on the

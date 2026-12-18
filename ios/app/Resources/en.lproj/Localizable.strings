@@ -1461,3 +1461,10 @@
 "Face button layout" = "Face button layout";
 "Detected layout" = "Detected layout";
 "Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels." = "Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels.";
+
+/* 0.6.2-beta2 task-101 P1: gamepad deadzone/reset/cycle-layout. */
+"Reset controller mapping" = "Reset controller mapping";
+"Restores Auto-Map, automatic face layout, standard bindings and clears all hotkeys and Combo Button buttons." = "Restores Auto-Map, automatic face layout, standard bindings and clears all hotkeys and Combo Button buttons.";
+"Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout." = "Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout.";
+"Shared by the on-screen sticks and the physical controller thumbsticks." = "Shared by the on-screen sticks and the physical controller thumbsticks.";
+"Cycle layout" = "Cycle layout";

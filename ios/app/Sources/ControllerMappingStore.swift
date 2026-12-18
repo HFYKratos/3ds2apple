@@ -269,6 +269,9 @@ enum ControllerHotkeyTarget: String, CaseIterable, Identifiable, Hashable {
     case turboToggle
     case turboHold
     case comboButton
+    /// 0.6.2-beta2 task-101 P1: cycle the current direction's screen-layout
+    /// preset (Azahar CYCLE_LAYOUT). Handled through onMappingHotkey.
+    case cycleLayout
 
     var id: String { rawValue }
 
@@ -283,6 +286,7 @@ enum ControllerHotkeyTarget: String, CaseIterable, Identifiable, Hashable {
         case .turboToggle: return L10n.tr("Turbo (Toggle)")
         case .turboHold: return L10n.tr("Turbo (Hold)")
         case .comboButton: return L10n.tr("Combo Button")
+        case .cycleLayout: return L10n.tr("Cycle layout")
         }
     }
 
@@ -296,7 +300,7 @@ enum ControllerHotkeyTarget: String, CaseIterable, Identifiable, Hashable {
         case .quickSave: return .quickSave
         case .quickLoad: return .quickLoad
         case .turboToggle: return .toggleTurbo
-        case .hotkeyEnable, .closeGame, .pauseResume, .turboHold, .comboButton:
+        case .hotkeyEnable, .closeGame, .pauseResume, .turboHold, .comboButton, .cycleLayout:
             return nil
         }
     }
@@ -560,6 +564,26 @@ final class ControllerMappingStore: ObservableObject {
                 self.hotkeys.removeValue(forKey: target)
             }
             self.persistHotkeys()
+            self.notifyChange()
+        }
+    }
+
+    /// 0.6.2-beta2 P1: Reset to Defaults. Restores Auto-Map, automatic face
+    /// layout, the standard bindings for the effective layout, and clears every
+    /// hotkey and the Combo Button set.
+    func resetToDefaults() {
+        perform { [weak self] in
+            guard let self else { return }
+            self.autoMapController = true
+            self.faceLayout = .auto
+            self.bindings = Self.standardBindings(for: self.effectiveFaceLayout)
+            self.hotkeys = [:]
+            self.comboButtons = []
+            self.defaults.set(true, forKey: Keys.autoMap)
+            self.defaults.set(ControllerFaceLayout.auto.rawValue, forKey: Keys.faceLayout)
+            self.persistBindings()
+            self.persistHotkeys()
+            self.persistComboButtons()
             self.notifyChange()
         }
     }

@@ -149,7 +149,7 @@ struct SettingsCategoryPage: View {
             case .gamepad:
                 // 0.5.0-beta1 (task-28): the whole gamepad page is the
                 // ios-controls component; this is the only entry point.
-                ControllerGamepadSettingsPage()
+                ControllerGamepadSettingsPage(settings: settings)
             case .localPlay:
                 // 0.6.1: the product Local Play page (Current room, Create a
                 // room, Nearby rooms, permission and error cards). There is no

@@ -32,6 +32,10 @@ final class TestHarness {
         if actual != expected { fail("expected \(expected), got \(actual) \(message)") }
     }
 
+    func expectNil<T>(_ value: T?, _ message: @autoclosure () -> String) {
+        if value != nil { fail(message()) }
+    }
+
     func finish() -> Int32 {
         if failures.isEmpty {
             print("PASS \(testsRun) tests")

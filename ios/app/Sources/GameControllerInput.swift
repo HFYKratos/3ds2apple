@@ -30,6 +30,7 @@
 
 import Foundation
 import GameController
+import UIKit
 
 /// Bridges hardware controllers into the shared `InputState`.
 final class GameControllerManager {
@@ -174,11 +175,44 @@ final class GameControllerManager {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            // 0.6.2-beta2 P1: clear hotkey/combo/home edge state and release the
+            // guest input before recomputing from the remaining pads, so a
+            // disconnect can never leave a stuck button or stick direction.
+            self?.resetInputs()
+            self?.refresh()
+        })
+        // 0.6.2-beta2 P1: background/inactive must not leave a held controller
+        // button latched in the guest; release it and resume cleanly on active.
+        for name in [UIApplication.willResignActiveNotification,
+                     UIApplication.didEnterBackgroundNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.resetInputs()
+            })
+        }
+        observers.append(center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             self?.refresh()
         })
         GCController.controllers().forEach(attach)
         refresh()
         AppLog.log("[3ds2apple] controller support started")
+    }
+
+    /// Releases every guest controller input and clears hotkey/Combo/HOME edge
+    /// state. Used on disconnect, app background/inactive and stop so a held
+    /// physical button cannot stay latched (0.6.2-beta2 P1). Main thread.
+    private func resetInputs() {
+        activeHotkeyButtons = []
+        activeMappingHotkeys = []
+        comboButtonActive = false
+        homeWasActive = false
+        capturedInputs = []
+        input.setControllerButtons(0)
+        input.setControllerStick(x: 0, y: 0)
+        input.setControllerCStick(x: 0, y: 0)
     }
 
     /// Main thread.
