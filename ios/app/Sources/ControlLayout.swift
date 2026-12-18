@@ -1177,7 +1177,7 @@ struct ControlLayoutProfile: Codable, Equatable {
         [zeroTwoShippedPlacements(for: orientation),
          betaOneShippedPlacements(for: orientation),
          betaTwoShippedPlacements(for: orientation),
-         deltaSkinShippedPlacements(for: orientation),
+         Dictionary(uniqueKeysWithValues: deltaSkinShippedPlacements(for: orientation).map { ($0.0.rawValue, $0.1) }),
          betaThreeShippedPlacements(for: orientation),
          beta3ShippedPlacements(for: orientation),
          roundFourShippedPlacements(for: orientation)]
