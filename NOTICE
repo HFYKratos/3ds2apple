@@ -90,6 +90,21 @@ project's own code (main commits f407cb9, 144429c, 50b4a17, 68281eb, a353dad,
 front-end code are used. See THIRD_PARTY_LICENSES.md for the upstream file list,
 modification record and corresponding-source/build information.
 
+Azahar Android touch-overlay defaults (GPL-3.0-or-later, since 0.6.2-beta2). The
+default on-screen control set and geometry (which buttons are enabled by default,
+and their per-mille positions and sizes) are taken from the Azahar Emulator's
+Android N3DS touch overlay: https://github.com/azahar-emu/azahar, commit
+9103e90217ea1ca7252dd03e2cc73d366fe0c91f (2026-12-11), files
+src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlay.kt and
+src/android/app/src/main/res/values/integers.xml (including PR #2468, merged
+2026-08-27). Our Swift implementation in
+ios/app/Sources/AzaharControlDefaults.swift is a new conversion to this
+project's normalised ControlPlacement model with our own app-only mappings
+(Settings at the HOME slot, quick save/load in safe-area margin anchors); no
+Azahar/Citra icons, images, fonts or other UI assets are copied. The
+GPL-3.0-or-later licence and upstream attribution apply; see
+THIRD_PARTY_LICENSES.md.
+
 The Windows launcher bundles the official Impactor v2.7.3 and plumesign release
 files (unmodified) so the user can sign the base shell IPA with their own Apple ID;
 the macOS launcher signs through Xcode and does not bundle Impactor.

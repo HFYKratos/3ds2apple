@@ -1,6 +1,13 @@
 //
 //  AzaharControlDefaults.swift
 //  3ds2apple
+//  SPDX-License-Identifier: GPL-3.0-or-later
+//  Portions derived from the Azahar Emulator's Android touch-overlay defaults
+//  (InputOverlay.kt, res/values/integers.xml; GPL-3.0-or-later; see NOTICE and
+//  THIRD_PARTY_LICENSES.md). Modifications for 3ds2apple (2026-12-18): converted
+//  the per-mille top-left entries to normalised centre/size placements, added
+//  the app-only mappings (Settings=HOME, Quick margin anchors, FF/Swap slots) and
+//  the migration from the previous Delta-skin defaults.
 //
 //  The on-screen control layout shipped by default since 0.6.2-beta2 (task-101
 //  item 2), aligned with Azahar's Android N3DS touch overlay.

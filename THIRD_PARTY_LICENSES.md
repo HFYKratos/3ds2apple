@@ -103,6 +103,29 @@ records in this file (extended through the 12-group consolidation, the former 00
 L4-2a/b/c + L4-3 + L4-4 work on 2026-12-16/17), and 3ds2apple itself is GPL-3.0-or-later. Older statements remain in git
 history and in 0.6.0 and earlier release assets; do not apply them to 0.6.1 and later.
 
+### 2.4 Azahar Android touch-overlay default layout (GPL-3.0-or-later, since 0.6.2-beta2)
+
+| Upstream | Source | Revision | Licence |
+|---|---|---|---|
+| Azahar Emulator — Android N3DS touch overlay | https://github.com/azahar-emu/azahar (`src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlay.kt`, `src/android/app/src/main/res/values/integers.xml`) | `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (2026-12-11; includes PR #2468, merged 2026-08-27) | GPL-3.0-or-later |
+
+Since 0.6.2-beta2 the default on-screen control layout is aligned with Azahar's
+Android N3DS touch overlay. We use as reference data: the default enabled button
+set (A/B/X/Y, L/R, Start/Select, D-pad, Circle Pad enabled; ZL/ZR, C-Stick, Home,
+Swap, Turbo, Combo disabled) and the default per-mille positions/sizes from
+`integers.xml`, including PR #2468's 20-per-mille upward shift of the portrait
+A/B/X/Y buttons. The Swift implementation is
+`ios/app/Sources/AzaharControlDefaults.swift` (SPDX GPL-3.0-or-later): it converts
+the per-mille top-left entries into this project's normalised centre/size
+`ControlPlacement` model at the reference content boxes (932×430 / 430×932),
+derives the D-pad arms from Azahar's 0.22 cross, maps our app-only controls
+(Settings to Azahar's HOME slot, Fast-forward to Turbo, Swap to Swap, and Quick
+save/load to our own safe-area margin anchors) and keeps our 0.85 opacity. No
+Azahar/Citra icons, PNG drawables, fonts, layouts or other UI assets are copied,
+and no Azahar Kotlin/Java code is translated. Modifications for 3ds2apple
+(2026-12-18): normalisation, the app-only mapping, quick margin anchors and the
+one-time migration from the previous Delta-skin default.
+
 ## 3. Corresponding source and build instructions (GPLv3)
 
 For every release from 0.6.1 on:
@@ -154,6 +177,7 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 | Component | Licence | Notes |
 |---|---|---|
 | Azahar Emulator / Citra Emulator Project (NWM_UDS) | GPL-3.0-or-later | Translated/ported since 0.6.1 (group 0012 of the 12-group stack, the former 0025–0080 layers plus L4-1, L4-2a/b/c, L4-3 and L4-4); attribution and modifications in section 2 |
+| Azahar Emulator (Android touch-overlay defaults) | GPL-3.0-or-later | Default on-screen control set/layout data since 0.6.2-beta2; attribution and modifications in section 2.4; no assets copied |
 | Zakuro | MIT | HLE runtime and PICA200 renderer patches |
 | 3dsrecomp | MIT (declared in Cargo.toml) | Build tool only; pinned revision; not vendored |
 | MoltenVK 1.4.2 | Apache-2.0 | Unmodified framework; licence text at `licenses/Apache-2.0.txt` and in `THIRD_PARTY.md` |

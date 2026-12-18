@@ -489,21 +489,19 @@ check "control layout has the Circle Pad" contains ios/app/Sources/ControlLayout
 check "control layout has the C-stick" contains ios/app/Sources/ControlLayout.swift 'case cStick'
 check "control layout carries ZL/ZR" contains ios/app/Sources/ControlLayout.swift 'case buttonZL'
 check "layout persistence is versioned" contains ios/app/Sources/ControlLayout.swift 'currentVersion'
-check "default control layout uses the 0.2.1 ModernFS / ModernHybrid skin values" \
-  bash -c 'grep -q "x: 0.18583, y: 0.80797, size: 0.27778" ios/app/Sources/ControlLayout.swift && grep -q "x: 0.16425, y: 0.82589, size: 0.24155" ios/app/Sources/ControlLayout.swift && grep -q "x: 0.058, y: 0.71652, size: 0.055" ios/app/Sources/ControlLayout.swift && grep -q "x: 0.16908, y: 0.71652, size: 0.07729" ios/app/Sources/ControlLayout.swift && grep -q "x: 0.44686, y: 0.82868, size: 0.12319" ios/app/Sources/ControlLayout.swift && grep -q "x: 0.92, y: 0.885, size: 0.08" ios/app/Sources/ControlLayout.swift && grep -q "ModernFS" ios/app/Sources/ControlLayout.swift && grep -q "ModernHybrid" ios/app/Sources/ControlLayout.swift'
-section 'Default layout Settings HOME slot / notch SAVE-LOAD / hidden app buttons (0.2.1-beta3)'
+check "default control layout follows Azahar's N3DS touch overlay (PR #2468 portrait values)" \
+  bash -c 'grep -Fq -- ".buttonA: Entry(x: 930, y: 620, scale: 0.11)" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- ".buttonA: Entry(x: 810, y: 850, scale: 0.11)" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- ".buttonB: Entry(x: 710, y: 905, scale: 0.11)" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- ".buttonX: Entry(x: 710, y: 795, scale: 0.11)" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- ".buttonY: Entry(x: 610, y: 850, scale: 0.11)" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- "AzaharControlDefaults.placements(for: orientation)" ios/app/Sources/ControlLayout.swift && grep -Fq -- "PR #2468" ios/app/Sources/ControlLayout.swift'
+section 'Default layout Settings HOME slot / safe-area Quick anchors / hidden app buttons (0.6.2-beta2)'
 check "layout keeps the Settings button and drops the separate Menu control" \
   bash -c 'grep -Fq -- "case settings" ios/app/Sources/ControlLayout.swift && ! grep -Fq -- "case menu" ios/app/Sources/ControlLayout.swift'
-check "portrait keeps Settings in the skin HOME slot" \
-  bash -c 'grep -Fq -- "ControlPlacement(x: 0.50242, y: 0.71652" ios/app/Sources/ControlLayout.swift'
-check "portrait puts SAVE/LOAD at the notch top corners" \
-  bash -c 'grep -Fq -- "ControlPlacement(x: 0.25725, y: 0.03" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ControlPlacement(x: 0.74275, y: 0.03" ios/app/Sources/ControlLayout.swift'
-check "landscape puts SAVE/LOAD symmetrically around the left notch" \
-  bash -c 'grep -Fq -- "ControlPlacement(x: 0.02902, y: 0.30" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ControlPlacement(x: 0.02902, y: 0.70" ios/app/Sources/ControlLayout.swift'
-check "fast-forward and swap screens ship hidden behind the findable top row" \
-  bash -c 'grep -Fq -- "return [.cStick, .buttonZL, .buttonZR, .fastForward, .swapScreens]" ios/app/Sources/AppSettings.swift && grep -Fq -- "ControlPlacement(x: 0.39, y: 0.13" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ControlPlacement(x: 0.61, y: 0.13" ios/app/Sources/ControlLayout.swift'
-check "beta1/beta2 shipped defaults stay recognised for the one-time migration" \
-  bash -c 'grep -Fq -- "betaOneShippedPlacements" ios/app/Sources/ControlLayout.swift && grep -Fq -- "betaTwoShippedPlacements" ios/app/Sources/ControlLayout.swift'
+check "Settings maps to Azahar's HOME slot in both orientations" \
+  bash -c 'grep -Fq -- ".settings: Entry(x: 460, y: 840, scale: 0.08)" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- ".settings: Entry(x: 510, y: 850, scale: 0.08)" ios/app/Sources/AzaharControlDefaults.swift'
+check "Quick save/load stay visible and are anchored in the safe-area margins" \
+  bash -c 'grep -Fq -- "marginAnchor: .topLeading" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- "marginAnchor: .topTrailing" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- "marginAnchor: .leadingUpper" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- "marginAnchor: .trailingUpper" ios/app/Sources/AzaharControlDefaults.swift && grep -Fq -- "enum ControlMarginLayout" ios/app/Sources/ControlMarginLayout.swift && grep -Fq -- "MarginQuickControlsView" ios/app/Sources/GameView.swift'
+check "fast-forward, swap, ZL/ZR and C-stick ship hidden like Azahar's disabled rows" \
+  bash -c 'grep -Fq -- "static let shippedDefaultHidden" ios/app/Sources/ControlLayout.swift && grep -Fq -- ".cStick, .buttonZL, .buttonZR, .fastForward, .swapScreens" ios/app/Sources/ControlLayout.swift && grep -Fq -- "return ControlOptionItem.shippedDefaultHidden" ios/app/Sources/AppSettings.swift'
+check "0.6.2-beta1 Delta defaults stay recognised for the one-time Azahar migration" \
+  bash -c 'grep -Fq -- "deltaSkinShippedDefault" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ModernFS" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ModernHybrid" ios/app/Sources/ControlLayout.swift && grep -Fq -- "betaOneShippedPlacements" ios/app/Sources/ControlLayout.swift && grep -Fq -- "betaTwoShippedPlacements" ios/app/Sources/ControlLayout.swift'
 check "runtime overlay wires the Settings button to the in-game menu" \
   bash -c 'grep -Fq -- "onSettings: () -> Void" ios/app/Sources/VirtualControlsView.swift && ! grep -Fq -- "onMenu: () -> Void" ios/app/Sources/VirtualControlsView.swift && grep -Fq -- "onSettings: { openInGameMenu() }" ios/app/Sources/GameView.swift'
 check "game view hides the status bar and top-aligns the landscape picture" \
@@ -603,8 +601,8 @@ check "en strings cover the split layout pages" \
   bash -c 'grep -q "^\"Landscape screen layout\"" ios/app/Resources/en.lproj/Localizable.strings && grep -q "^\"Virtual controls\"" ios/app/Resources/en.lproj/Localizable.strings'
 check "zh-Hans strings cover the split layout pages" \
   bash -c 'grep -q "^\"Landscape screen layout\" = \"横向屏幕布局\"" ios/app/Resources/zh-Hans.lproj/Localizable.strings && grep -q "^\"Virtual controls\" = \"虚拟按键选项\"" ios/app/Resources/zh-Hans.lproj/Localizable.strings'
-check "no GPL project text copied into the new layout code" \
-  bash -c '! grep -riE "azahar|citra" ios/app/Sources/ControlLayout.swift ios/app/Sources/VirtualControlsView.swift ios/app/Sources/CustomScreenLayout.swift ios/app/Sources/ControlLayoutEditorView.swift ios/app/Sources/ScreenLayoutEditorView.swift ios/app/Sources/ControlLayoutSettingsView.swift ios/app/Sources/ControlOptionsViews.swift ios/app/Sources/InGameControlEditOverlay.swift'
+check "Azahar touch-overlay defaults are attributed under GPL-3.0-or-later and no Azahar/Citra UI code or assets are copied" \
+  bash -c 'grep -Fq "Azahar Android touch-overlay defaults" NOTICE && grep -Fq "InputOverlay.kt" THIRD_PARTY_LICENSES.md && grep -Fq "SPDX-License-Identifier: GPL-3.0-or-later" ios/app/Sources/AzaharControlDefaults.swift && ! grep -riE "azahar|citra" ios/app/Sources/VirtualControlsView.swift ios/app/Sources/CustomScreenLayout.swift ios/app/Sources/ControlLayoutEditorView.swift ios/app/Sources/ScreenLayoutEditorView.swift ios/app/Sources/ControlLayoutSettingsView.swift ios/app/Sources/ControlOptionsViews.swift ios/app/Sources/InGameControlEditOverlay.swift'
 
 section 'GPU execution timing and renderer A/B switches (0.1.3)'
 check "perf exposes the GPU execution time" contains ios/zakuro-ios/src/perf.rs 'pub fn last_gpu_exec_micros_per_frame()'
