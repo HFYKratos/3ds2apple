@@ -204,7 +204,7 @@ func runControlLayoutTests() {
         // A profile that only stored a subset heals with the Azahar default + anchors.
         let partial = ControlLayoutProfile(placements: ["buttonA": newDefault.placement(for: .buttonA)])
         let healed = partial.withDefaultsFilled(for: .portrait)
-        tests.expectEqual(healed.placement(for: .quickSave).marginAnchor, .topTrailing)
+        tests.expectEqual(healed.placement(for: .quickSave).marginAnchor, .some(.topTrailing))
         tests.expectEqual(healed.placement(for: .buttonB).x, newDefault.placement(for: .buttonB).x)
     }
 
@@ -214,8 +214,8 @@ func runControlLayoutTests() {
               let decoded = ControlLayoutProfile.decode(data, orientation: .portrait) else {
             tests.fail("round trip failed"); return
         }
-        tests.expectEqual(decoded.placement(for: .quickSave).marginAnchor, .topTrailing)
-        tests.expectEqual(decoded.placement(for: .quickLoad).marginAnchor, .topLeading)
+        tests.expectEqual(decoded.placement(for: .quickSave).marginAnchor, .some(.topTrailing))
+        tests.expectEqual(decoded.placement(for: .quickLoad).marginAnchor, .some(.topLeading))
         let legacy = ControlLayoutProfile.deltaSkinShippedDefault(for: .portrait)
         guard let legacyData = legacy.encoded(),
               let legacyDecoded = ControlLayoutProfile.decode(legacyData, orientation: .portrait) else {
@@ -236,7 +236,7 @@ func runControlLayoutTests() {
 
     tests.test("centeredDefault (app controls over a skin) keeps anchors and centres the cluster") {
         let centered = ControlLayoutProfile.centeredDefault(for: .portrait)
-        tests.expectEqual(centered.placement(for: .quickSave).marginAnchor, .topTrailing)
+        tests.expectEqual(centered.placement(for: .quickSave).marginAnchor, .some(.topTrailing))
         let xs = centered.placements.values.map(\.x)
         let ys = centered.placements.values.map(\.y)
         tests.expectClose((xs.min()! + xs.max()!) / 2, 0.5, 0.02, "cluster x centre")
@@ -291,7 +291,7 @@ func runControlLayoutTests() {
                     // adjacent because our content box is slightly wider than
                     // Azahar's 932x430 reference; allow a sub-point touch only.
                     tests.expect(ov <= 0.75,
-                                 "\(name) overlap \(rects[i].0.rawValue)/\(rects[j].0.0.rawValue) = \(ov) pt")
+                                 "\(name) overlap \(rects[i].0.rawValue)/\(rects[j].0.rawValue) = \(ov) pt")
                 }
             }
             // D-pad cross and Circle Pad stay inside the content box (window coords).
