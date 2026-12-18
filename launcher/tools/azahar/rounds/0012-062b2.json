@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0012-062b2",
   "mode": "mhxx",
-  "base_commit": "f04b656cf02c2c0440ed553fec90c2e02518b7ca",
+  "base_commit": "0482d82144e2630e30d1e623750c9a2f1cb47632",
   "date_utc": "2026-12-17",
   "patch": {
     "file": "ios/zakuro-ios/patches/0012-azahar-localplay.patch",
@@ -214,6 +214,6 @@
     "rollback": "0012-l4-4 shell c1287d12... / T1 964dfb1d...; old round 0012 e9abe6dd... / 0018-ui aea92092... retained",
     "t1_ref_dir": "/mnt/data/tmp/uds-0012-062-ref (T1_12 d20211a8...); old T1 964dfb1d... rebuildable from old 6596-line 0012 patch; old round 0012 T1 1f0e545d..."
   },
-  "comment": "beta2 rebuild: base main f04b656cf02c2c0440ed553fec90c2e02518b7ca; same T1 4fc4e012 / patch 9f9e7145 (0012 unchanged).",
+  "comment": "beta2 rebuild: base main 0482d82144e2630e30d1e623750c9a2f1cb47632 (f04b656 + one-line ControlLayout dictionary fix); same T1 4fc4e012 / patch 9f9e7145 (0012 unchanged).",
   "version": "0.6.2"
 }
