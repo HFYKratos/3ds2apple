@@ -30,8 +30,11 @@
 - [x] 版本 0.6.2 + product shell `7b82023c…`/8,361,783 B（pin `cb0a857`）；beta1 三资产（Win 155,533,887 `955eaff4…`；macOS 6,681,977 `5f8a31ed…`；Linux 206,234,792 `85df4571…`；verify 40/0/0；macOS 287/287+旧 pin 拒绝；WinVM 自动 47 PASS）；**不 tag/Release/Pages**
 - [x] Windows VM selftest 自动化：ONSTART SYSTEM 全自动 47 PASS（根因=自写 run-selftest.cmd 括号语法 bug；fallback 改 opt-in；fresh-install autounattend 路径未验证）
 - [x] 内部说明草稿：`out/release/release-notes-0.6.2-beta1.md` + `verification-0.6.2/docs/`（docs 回填 build 2/QA 中）
-- [ ] **A-only G1 复测**：本轮未完成（QA 工具对 0.6.2 内容框分类/导航未适配：教学弹窗误判 setup、comm/setup 混淆、建房入厅未识别；`g1-062/b/c/d` 记录；**非 app/0012 FAIL，不宣称通过**）；旁证新壳建房+入厅成功；0012 运行时未变（历史 `0012-l4-4` G1/长稳通过）；待 QA 工具修复后补；A 已收尾 20:22 锁屏/WDA 停/extdata 未变
-- [ ] **B（iOS26.7.3）**：触摸/安全区（灵动岛）+ 短 B S1/S2 待用户接入；**iOS27 真机**待其他用户反馈（修复基于根因+UIKit 捕获）
+- [x] **host-alone G1/长稳（12-18 补验）**：12-17 A-only 因 QA 工具阻塞未完成（历史保留）；**12-18 B-host 0012-062 G1 60.321s + 5min 长稳 270.104s PASS**（`azahar-062/g1-062-bhost`、`long-062-bhost`；tx176=[1]、429B only、无 48/Eject/Unbind/Shutdown/Destroy、新 trace host-alone=0、extdata 不变）→ 等效覆盖 0012-062 运行时；A/B 收尾 12-18 09:46 锁屏/WDA 停/extdata 未变
+- [x] **B（iOS26.7.3 灵动岛）触摸/安全区**：stock 竖/横、ModernFS 竖、New Atomic 横全 PASS（content 顶 59/横侧 59；R +1pt 可接受）；触摸 T（单击/长按/D-pad/摇杆/下屏/多键/皮肤）PASS；extdata `611d810b…` 未变（`touch-safezone-062-b`）
+- [x] **A-host B-guest S1（12-18）**：PASS（`azahar-062/b-s1-062`；host phase stable 32.814s；EAPoL→c2 +35.0ms；guest first176=c2/52 counter=2/40·112/40+268；hall 40s；B row2 QA 存档、用户 row1 未动）
+- [ ] **S2（可选）**：B hall「通信切断」0.6.2 触摸坐标/手势未适配（`b-s2-probe-062`；无 Deauth 证据/无负面结论）；待 3DS 按钮/扫描定位后补 `w2_deauth`+`w2_reconnect`（预期 A `node_map_tx=1`、2 机 count=0）
+- [ ] **iOS27 真机**待其他用户反馈（修复基于根因+UIKit 捕获）；**G2/G3**（键盘/后台/隐私盖/sheet/编辑器）、3DS_FLEX/3DS fixtures、iPad 未测
 - [ ] **early 0x88B6 删除/本地写回**：需后续 B W1a/W1b 专项（本轮保留最小 sync+trace）
 - [ ] 0.6.2 正式发布/公开 beta 决定（tag/Release/站点/截图/README 待用户明确批准）；Windows/macOS 截图仍待补；PR #16 待产品决定
 - [ ] 体验备注：用过 skin 自动隐藏自带控件后切回内置需手动开「显示虚拟控制器」（非 0.6.2 回归，后续 FAQ/提示可改善）
