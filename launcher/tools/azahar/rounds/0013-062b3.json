@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0013-062b3",
   "mode": "mhxx",
-  "base_commit": "2edec27e2bce335842af56055ba50160f1d6538f",
+  "base_commit": "d2c7b2f5dced89cb0ec2411242df57d123ed7e68",
   "date_utc": "2026-12-17",
   "patch": {
     "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
@@ -176,13 +176,13 @@
     "t1_ref_dir": "/mnt/data/tmp/uds-0012-l4-4-ref (T1_12 964dfb1d...; old uds-0012-ref = round 0012 baseline 1f0e545d...)"
   },
   "qa_focus": [
-    "round 0013-062b3（Hybrid 侧栏换位；MHXX-only；base 2edec27e；13 patches；T1_13 3249d99b...；markers 32/17/71/1；UDS blob 0012 5bbc717e；after_prefix none）：A-only G1 判据同 0012-062/beta2（presenter-only 改动不触 UDS/手柄/触控外观外的行为）；markers 同 32/17/71/1；lib/uds blob 记录实际（uds 不变）。",
+    "[beta3] base d2727fe：gpu 0013 Hybrid 侧栏上下屏换位（presenter/T1_13 3249d99b；0012/T1_12 不变）+ ios task-109 ①小屏默认右上/旧默认迁移 ②Hybrid 换位设置/readback/GPU 接线 ③Azahar 风格 L/R 药丸+统一 D-pad/面键/摇杆帽 ④Quick 竖屏内收/横屏左侧条。",
     "Hybrid 默认（设置 off）：左大 top 400×240；右上 top 5:3（106.667 高）；右下 bottom 4:3（133.333 高）；触摸在下屏画面（右下槽）映射正确。",
     "Hybrid 换位（设置 on）：左大 top 不变；右上 bottom 4:3（133.333 高）；右下 top 5:3（106.667 高）；总列高 240；触摸映射右上方 bottom 画面（320×240 坐标）；顶部/底部滤镜跟屏幕（top 滤镜随 top 画面在下槽、bottom 滤镜随 bottom 在上槽）；旋转/自定义 layout 不受影响；全局 Swap screens 打开时仍交换所有槽位画面（左大变 bottom，触摸语义保持 0012 旧行为）。",
     "Readback fallback（presenter 不可用）：Swift 合成路径按同一槽位/高度/触摸规则；若不可测，记录为未验证但代码路径已接。",
     "回退：0012-062b2/0012-062（T1_12 4fc4e012）；旧 0012-l4-4/0012/0018-ui。本轮不改 0012/L4。"
   ],
-  "comment": "round spec base_commit = C1 = product commit with fixed 0013/GROUPS/overlay ABI; updated before VM build. Old 0013 (199 lines, T1 3d3982ab) superseded.",
+  "comment": "beta3 build: base main d2c7b2f5dced89cb0ec2411242df57d123ed7e68 (gpu 0013 fixed 212-line patch + ios task-109 5 commits); T1_13 3249d99b; 0012/T1_12 unchanged; 13 patches.",
   "version": "0.6.2",
   "hybrid": {
     "feature": "0013 hybrid sidebar swap (0.6.2-beta3, task-108②)",
