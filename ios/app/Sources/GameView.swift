@@ -434,6 +434,16 @@ struct GameView: View {
                                                 skippedElements: [],
                                                 profile: skinVectorControlsProfile(isLandscape: isLandscape))
                                     .disabled(!isGameInputEnabled)
+                            } else {
+                                // 0.6.2-beta3 build 4 (task-117): a skin auto-hides
+                                // the app's controls, but the Settings button must
+                                // stay reachable exactly like stock (Settings-only
+                                // overlay at its HOME-slot place). This overlay is
+                                // above the skin layer, so the skin's hit frames
+                                // cannot swallow the gear; the in-game menu, Save
+                                // states and Reset virtual controls stay available.
+                                controlsOverlay(isLandscape: isLandscape)
+                                    .disabled(!isGameInputEnabled)
                             }
                         } else {
                             controlsOverlay(isLandscape: isLandscape)
