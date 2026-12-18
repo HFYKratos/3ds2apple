@@ -363,10 +363,15 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
 /// notch / Dynamic Island band on every device instead of covering the picture.
 /// Profiles without an anchor keep the normal content-box placement.
 enum ControlMarginAnchor: String, Codable, Equatable {
-    /// Portrait top safe-area band, left / right of the notch or island.
+    /// Portrait top safe-area band, left / right of the notch or island. Since
+    /// 0.6.2-beta3 the resolver places these inward at 16% / 84% of the width
+    /// (not the top corners; see ControlMarginLayout).
     case topLeading
     case topTrailing
-    /// Landscape side safe-area strip, upper / lower third.
+    /// Landscape side safe-area strip. Since 0.6.2-beta3 both Quick buttons use
+    /// the leading strip: `.leadingUpper` above the sensor housing and
+    /// `.leadingLower` below it (16% / 84% of the full height, not the corners).
+    /// `trailing*` remains for old/custom profiles.
     case leadingUpper
     case leadingLower
     case trailingUpper

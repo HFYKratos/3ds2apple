@@ -737,21 +737,31 @@ headless-screenshot host, and the round-4 drag editor is described below.
     not touch. The layout stays exact for Azahar parity; `ControlLayoutTests`
     compares portrait face pairs by centre distance and keeps the 0.75 pt
     rectangle limit for every other pair.
-  - **Quick save/Quick load margin anchors (user rule, 0.6.2-beta2).** Both stay visible and are
-    anchored **outside the content box**, so they never cover the game picture or the sensor
-    housing: portrait in the top safe-area band left/right of the notch/Dynamic Island
-    (`topLeading`/`topTrailing`); landscape in the leading/trailing side safe-area strips in the
-    upper third (`leadingUpper`/`trailingUpper`, clear of the centre notch/island and the home
-    indicator). `ControlMarginLayout` resolves them from the live insets: A (44 pt notch) and B
-    (59 pt island) both fit; with no notch/status-bar margin or a too-short band (old phones,
-    iPad) they fall back inside the content box's top corners (landscape: top-centre, because
-    L/R occupy the corners). This applies to stock and skin: when a skin is active its own
-    SAVE/LOAD chips are suppressed and the margin buttons (`control-quickSave`/
-    `control-quickLoad`) take over, so there is no duplicate; a custom profile without anchors
-    keeps Quick inside the content box. The in-game control editor's canvas is the content box,
-    so entering Edit layout clears the margin anchors (Quick appears at its in-content fallback
-    and can be dragged); Done saves a content-relative custom profile, and the margin anchors
-    return with Reset virtual controls.
+  - **Quick save/Quick load margin anchors (user rules, 0.6.2-beta2; moved inward 0.6.2-beta3).**
+    Both stay visible and anchored **outside the content box**, so they never cover the picture
+    or the sensor housing: **portrait** keeps the top safe-area band left/right of the notch or
+    Dynamic Island, but centres the buttons inward at **16% / 84% of the window width** instead
+    of hugging the corners (`topLeading`/`topTrailing`). With A's notch at x≈83..292 pt the
+    buttons sit at about x=47..73 / 302..328 (top band y 9..35); with B's island at x≈152..278
+    they sit at about x=54..84 / 346..376 (y 14..45) — a clear gap from the housing, clear of
+    the picture. **Landscape** puts **both** buttons in the **leading side safe-area strip**
+    (`leadingUpper` = Quick load above the sensor, `leadingLower` = Quick save below it), at
+    **16% / 84% of the full window height** — upper/lower quarters, not the corners: A notch
+    y≈83..292 gives y≈47..73 / 302..328; B island y≈152..278 gives y≈54..83 / 347..376; both
+    sit in the left strip (x 9..35 for A, 15..44 for B), which is safe in either landscape
+    orientation and keeps the pair reachable regardless of which side the sensor sits on; the
+    27–30 pt buttons fit the 44/59 pt strips. `ControlMarginLayout` resolves them from the live
+    insets. Fallbacks: portrait with no usable top band (old phones, iPad) puts the buttons at
+    16% / 84% inside the content box's top band; landscape with no side strip puts the pair at
+    the content box's top centre 40% / 60% (clear of Azahar's L/R corners). This applies to stock
+    and skin: when a skin is active its own SAVE/LOAD chips are suppressed and the margin buttons
+    (`control-quickSave`/`control-quickLoad`) take over, so there is no duplicate; a custom
+    profile without anchors keeps Quick inside the content box. The in-game control editor's
+    canvas is the content box, so entering Edit layout clears the margin anchors (Quick appears
+    at its in-content fallback x/y and can be dragged); Done saves a content-relative custom
+    profile, and the margin anchors return with Reset virtual controls. `ControlLayoutTests`
+    checks the 16%/84% centres, sensor clearance, corner margins and no-overlap for A/B, plus
+    the no-notch/iPad fallbacks.
   - **D-pad** is ONE cross-shaped control: the four directions keep independent placements/input
     bits/visibility/size semantics; the runtime and editors draw and drag a single rounded plus.
     A touch reports the arm under the finger and a press-and-slide changes direction.
@@ -1360,8 +1370,8 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `KeyboardRequest.swift` | One 3DS software-keyboard request: the schema-1 JSON decode, the applet's confirmation rules (`Request::accepts`), UTF-16 limit handling and the localized rejection lines. |
 | `KeyboardOverlayView.swift` | The full-screen overlay that answers a software-keyboard request: hint, pre-filled text field, character counter, applet buttons and validation; portrait and landscape, above the system keyboard. |
 | `ControlLayout.swift` | Editable control layout model: the full New 3DS set plus app-only Settings, Fast-forward, Quick save, Quick load and Swap, normalised placements (centre/size/opacity, relative to the safe-area content box; optional `marginAnchor` for safe-area-margin quick buttons), per-orientation profiles and versioned Codable persistence. Since 0.6.2-beta2 the shipped default is the Azahar-aligned table in `AzaharControlDefaults.swift`; the pre-beta2 Delta ModernFS/Hybrid layout (`deltaSkinShippedDefault`) is kept only as a migration fingerprint, so an untouched old profile moves once to Azahar while a customised one is kept. All buttons are square (`widthRatio = 1.0`); the D-pad is one cross (`dpadGroup`); hidden rows live in `ControlOptionItem.shippedDefaultHidden`; Settings can never be hidden; `clearingMarginAnchors()` is used when entering the content-box editor. |
-| `AzaharControlDefaults.swift` | The 0.6.2-beta2 Azahar default table (GPL-3.0-or-later attribution in the header): per-mille top-left positions + square scales from Azahar's `integers.xml`/`InputOverlay.kt`, portrait PR #2468, app-only mapping (Settings=HOME, FF=Turbo, Swap=Swap, quick keep fallbacks/anchors), conversion to normalised centres/sizes and D-pad arm derivation. |
-| `ControlMarginLayout.swift` | Pure safe-area margin resolver for anchored Quick save/load: portrait top band left/right of the notch/island, landscape leading/trailing side strips upper third; A (44) / B (59) fit; no-notch/iPad fall back to content top corners (landscape top-centre), tested for A/B/no-notch/iPad. |
+| `AzaharControlDefaults.swift` | The 0.6.2-beta2 Azahar default table (GPL-3.0-or-later attribution in the header): per-mille top-left positions + square scales from Azahar's `integers.xml`/`InputOverlay.kt`, portrait PR #2468, app-only mapping (Settings=HOME, FF=Turbo, Swap=Swap, quick keep fallbacks + 0.6.2-beta3 anchors: portrait topLeading/topTrailing, landscape leadingUpper/leadingLower), conversion to normalised centres/sizes and D-pad arm derivation. |
+| `ControlMarginLayout.swift` | Pure safe-area margin resolver for anchored Quick save/load (0.6.2-beta3 placement): portrait top band inward at 16% / 84% width, clear of the notch/island and not at the corners; landscape both in the leading side strip at 16% / 84% full height, above and below the sensor; A (44) / B (59) fit; no-notch/iPad fall back inside content (portrait 16%/84% top band; landscape top-centre 40%/60%), tested for A/B/no-notch/iPad with sensor bands/corner margins. |
 | `MarginQuickControlsView.swift` | Full-window layer drawing/hit-testing the margin-anchored Quick save/load with the shared `OverlayButtonControl` style, haptics and `control-quickSave`/`control-quickLoad` IDs; VirtualControlsView skips anchored placements and the skin's own quick items are suppressed when anchored. |
 | `ControlLayoutSupport.swift` | Pure `SkinDefaultControlCluster` position helper shared by ControlLayout and the skin artwork layer (moved out of SkinScreenSupport so ControlLayout has its own pure test suite). |
 | `VirtualControlsView.swift` | Runtime overlay: draws one button / analog stick per control, each backed by a UIKit `TouchCapture` layer (multi-touch across targets; zero-movement press, slide-off hold, release always reported; app actions only on release), plus the single cross-shaped D-pad (`DpadCrossShape`) whose touch position selects the direction; its app-only Settings button opens the in-game menu (the other app buttons run their own actions) and reports no 3DS button bit; with `showsOnlySettings` set while Show virtual controls is off it draws only the Settings button at its normal placement, size and opacity; reports ZK_BUTTON_* bits, Circle Pad and C-stick vectors; applies the analog deadzone, the built-in Standard / High contrast appearance, per-control visibility and the per-row size scale. |

@@ -195,7 +195,7 @@ func runControlLayoutTests() {
         checkPlacement(pt, .fastForward, x: 0.5030, y: 0.7431, size: 0.10, label: "pt turbo slot")
         checkPlacement(ls, .swapScreens, x: 0.3885, y: 0.89, size: 0.08, label: "ls swap slot")
         checkPlacement(pt, .swapScreens, x: 0.50, y: 0.6935, size: 0.08, label: "pt swap slot")
-        tests.expectEqual(placement(ls, .quickSave).marginAnchor, .trailingUpper)
+        tests.expectEqual(placement(ls, .quickSave).marginAnchor, .leadingLower)
         tests.expectEqual(placement(ls, .quickLoad).marginAnchor, .leadingUpper)
         tests.expectEqual(placement(pt, .quickSave).marginAnchor, .topTrailing)
         tests.expectEqual(placement(pt, .quickLoad).marginAnchor, .topLeading)
@@ -335,21 +335,26 @@ func runControlLayoutTests() {
                          "\(name) Circle Pad inside")
         }
     }
-    tests.test("margin anchors: A/B portrait top band and landscape side strips stay outside the picture") {
-        let cases: [(String, CGSize, CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            ("A portrait", CGSize(width: 375, height: 812), 44, 0, 34, 0),
-            ("B portrait", CGSize(width: 430, height: 932), 59, 0, 34, 0),
-            ("A landscape", CGSize(width: 812, height: 375), 0, 44, 21, 44),
-            ("B landscape", CGSize(width: 932, height: 430), 0, 59, 21, 59)
+    tests.test("margin anchors: portrait inward beside the sensor; landscape both in the leading strip above/below the sensor") {
+        // The sensor bands model the physical housing in the current orientation:
+        // A notch x 83..292 in portrait / y 83..292 in landscape; B island
+        // x 152..278 in portrait / y 152..278 in landscape. Quick buttons must
+        // clear them with a gap, sit in the margin, stay out of the corners and
+        // keep at least 40 pt from the top/bottom window edges.
+        let cases: [(String, CGSize, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, Bool)] = [
+            ("A portrait", CGSize(width: 375, height: 812), 44, 0, 34, 0, 83, 292, false),
+            ("B portrait", CGSize(width: 430, height: 932), 59, 0, 34, 0, 152, 278, false),
+            ("A landscape", CGSize(width: 812, height: 375), 0, 44, 21, 44, 83, 292, true),
+            ("B landscape", CGSize(width: 932, height: 430), 0, 59, 21, 59, 152, 278, true)
         ]
-        for (name, full, top, leading, bottom, trailing) in cases {
+        for (name, full, top, leading, bottom, trailing, sensorMin, sensorMax, isLandscape) in cases {
             let content = contentStage(full: full, top: top, leading: leading, bottom: bottom, trailing: trailing)
-            let orientation: ControlLayoutOrientation = full.width > full.height ? .landscape : .portrait
+            let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
             let profile = ControlLayoutProfile.standard(for: orientation)
-            for element in [ControlElement.quickSave, .quickLoad] {
+            let short = ControlLayoutMetrics.sizeReferenceShortSide(for: content.size)
+            for element in [ControlElement.quickLoad, .quickSave] {
                 let p = placement(profile, element)
                 guard let anchor = p.marginAnchor else { tests.fail("\(name) \(element.rawValue) anchor"); continue }
-                let short = ControlLayoutMetrics.sizeReferenceShortSide(for: content.size)
                 let diameter = max(short * CGFloat(p.size), ControlElement.minimumDiameter)
                 let resolved = ControlMarginLayout.frame(for: anchor, diameter: diameter, content: content)
                 tests.expect(resolved.isInMargin, "\(name) \(element.rawValue) resolves in margin")
@@ -357,18 +362,34 @@ func runControlLayoutTests() {
                                   width: diameter, height: diameter)
                 tests.expect(rect.minX >= 0 && rect.maxX <= full.width && rect.minY >= 0 && rect.maxY <= full.height,
                              "\(name) \(element.rawValue) inside window: \(rect)")
-                switch anchor {
-                case .topLeading, .topTrailing:
+                if !isLandscape {
+                    let isLoad = element == .quickLoad
+                    tests.expectEqual(anchor, isLoad ? .topLeading : .topTrailing)
+                    let cx = resolved.center.x / full.width
+                    tests.expect(cx >= 0.14 && cx <= 0.18 || cx >= 0.82 && cx <= 0.86,
+                                 "\(name) \(element.rawValue) x centre inward (~16%/84%): \(cx)")
+                    tests.expect(isLoad ? (cx >= 0.14 && cx <= 0.18) : (cx >= 0.82 && cx <= 0.86),
+                                 "\(name) \(element.rawValue) on its side of the sensor")
                     tests.expect(rect.maxY <= content.rect.minY + 0.01,
-                                 "\(name) \(element.rawValue) sits in top band: \(rect) vs content top \(content.rect.minY)")
-                    tests.expect(anchor == .topLeading ? rect.maxX < content.rect.midX : rect.minX > content.rect.midX,
-                                 "\(name) \(element.rawValue) sits on its side of the sensor housing")
-                case .leadingUpper, .leadingLower:
+                                 "\(name) \(element.rawValue) sits in top band: \(rect)")
+                    tests.expect(isLoad ? rect.maxX <= sensorMin - 4 : rect.minX >= sensorMax + 4,
+                                 "\(name) \(element.rawValue) clears the sensor housing: \(rect) vs \(sensorMin)..\(sensorMax)")
+                    // Inward, not hugging the top corners.
+                    tests.expect(rect.minX >= 4 && rect.maxX <= full.width - 4 && rect.minY >= 4,
+                                 "\(name) \(element.rawValue) is not in a corner: \(rect)")
+                } else {
+                    let isLoad = element == .quickLoad
+                    tests.expectEqual(anchor, isLoad ? .leadingUpper : .leadingLower)
                     tests.expect(rect.maxX <= content.rect.minX + 0.01,
-                                 "\(name) \(element.rawValue) sits in leading strip: \(rect) vs content left \(content.rect.minX)")
-                case .trailingUpper, .trailingLower:
-                    tests.expect(rect.minX >= content.rect.maxX - 0.01,
-                                 "\(name) \(element.rawValue) sits in trailing strip: \(rect) vs content right \(content.rect.maxX)")
+                                 "\(name) \(element.rawValue) in leading strip: \(rect) vs content left \(content.rect.minX)")
+                    let cy = resolved.center.y / full.height
+                    tests.expect(isLoad ? (cy >= 0.14 && cy <= 0.18) : (cy >= 0.82 && cy <= 0.86),
+                                 "\(name) \(element.rawValue) in upper/lower quarter (~16%/84%): \(cy)")
+                    tests.expect(isLoad ? rect.maxY <= sensorMin - 4 : rect.minY >= sensorMax + 4,
+                                 "\(name) \(element.rawValue) clears the sensor housing: \(rect) vs \(sensorMin)..\(sensorMax)")
+                    // Not hugging the top/bottom window corners.
+                    tests.expect(rect.minY >= 40 && rect.maxY <= full.height - 40,
+                                 "\(name) \(element.rawValue) is not in a corner: \(rect)")
                 }
             }
         }

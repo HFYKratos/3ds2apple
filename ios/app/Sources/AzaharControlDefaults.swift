@@ -113,15 +113,17 @@ enum AzaharControlDefaults {
 
     /// App-only quick save/load have no Azahar equivalent and stay visible, but
     /// since 0.6.2-beta2 they are anchored in the safe-area MARGIN outside the
-    /// content box (user requirement): portrait in the top notch/island band
-    /// left/right; landscape in the leading/trailing side strips, upper third
-    /// (clear of the centre notch/island and the home indicator). The resolver
-    /// in ControlMarginLayout places them from the live insets; the x/y here are
-    /// only the in-content fallback if the anchor is cleared (editor/custom) or
-    /// the margin is too small (no-notch/iPad fallback).
+    /// content box (user requirement). 0.6.2-beta3 (task-109 ④): portrait sits
+    /// in the top notch/island band at 16% / 84% of the width (inward, clear of
+    /// the sensor, not the corners); landscape puts BOTH buttons in the leading
+    /// side strip, upper/lower (16% / 84% of the height, above and below the
+    /// sensor housing, not the corners). The resolver in ControlMarginLayout
+    /// places them from the live insets; the x/y here are only the in-content
+    /// fallback if the anchor is cleared (editor/custom) or the margin is too
+    /// small (no-notch/iPad fallback).
     static let landscapeQuick: [(ControlElement, ControlPlacement)] = [
         (.quickSave, ControlPlacement(x: 0.92, y: 0.08, size: 0.07, opacity: opacity,
-                                      marginAnchor: .trailingUpper)),
+                                      marginAnchor: .leadingLower)),
         (.quickLoad, ControlPlacement(x: 0.08, y: 0.08, size: 0.07, opacity: opacity,
                                       marginAnchor: .leadingUpper))
     ]
