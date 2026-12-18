@@ -1,0 +1,199 @@
+diff --git a/crates/zakuro-gpu/src/backend/mod.rs b/crates/zakuro-gpu/src/backend/mod.rs
+index ecc5b20..cd1750d 100644
+--- a/crates/zakuro-gpu/src/backend/mod.rs
++++ b/crates/zakuro-gpu/src/backend/mod.rs
+@@ -197,12 +197,20 @@ const HYBRID_COLUMN_SCALE: f32 = 1.8;
+ /// rotating and centering them, scaled by a whole number when integer asks and the window has room
+ /// a screen that doesn't show has no place
+ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool) -> (Option<Viewport>, Option<Viewport>) {
+-    let (top, bottom, _) = layout_screens(window_width, window_height, arrangement, orientation, top_w, integer);
++    layout_with_hybrid_swap(window_width, window_height, arrangement, orientation, top_w, integer, false)
++}
++
++/// [`layout`], with the hybrid layout's sidebar setting: normally the small top screen sits above the small
++/// bottom screen in the right column; while `hybrid_swap` is true the sidebar trades them (and their natural
++/// heights: the 4:3 bottom screen goes in the upper slot and the 5:3 top screen in the lower slot), while the
++/// big top screen on the left stays where it is. Other layouts ignore the flag.
++pub fn layout_with_hybrid_swap(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool, hybrid_swap: bool) -> (Option<Viewport>, Option<Viewport>) {
++    let (top, bottom, _) = layout_screens(window_width, window_height, arrangement, orientation, top_w, integer, hybrid_swap);
+     (top, bottom)
+ }
+ 
+ /// [`layout`], and the hybrid layout's small top screen beside the big one as a third place
+-fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool) -> (Option<Viewport>, Option<Viewport>, Option<Viewport>) {
++fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool, hybrid_swap: bool) -> (Option<Viewport>, Option<Viewport>, Option<Viewport>) {
+     // the custom layout's places come from the app, not from the arrangement
+     if arrangement == ScreenLayout::Custom {
+         return (None, None, None);
+@@ -271,12 +279,13 @@ fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayo
+                 height: 240.0 * small,
+             })
+         }
+-        // the small bottom one under the small top one in the right column
++        // the small bottom one in the right column: below the small top one normally, in the upper slot
++        // (with its 4:3 natural height) while the app swaps the sidebar
+         ScreenLayout::Hybrid => {
+             let small = small_scale(HYBRID_COLUMN_SCALE);
+             Some(Viewport {
+                 x: top_w * scale,
+-                y: 240.0 * scale - 240.0 * small,
++                y: if hybrid_swap { 0.0 } else { 240.0 * scale - 240.0 * small },
+                 width: 320.0 * small,
+                 height: 240.0 * small,
+             })
+@@ -297,12 +306,13 @@ fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayo
+         }),
+         ScreenLayout::Custom => None,
+     };
+-    // the rest of the hybrid right column is the small top screen
++    // the rest of the hybrid right column is the small top screen: above the bottom screen normally, in the
++    // lower slot (with its 5:3 natural height) while the app swaps the sidebar
+     let above = (arrangement == ScreenLayout::Hybrid).then(|| {
+         let small = small_scale(HYBRID_COLUMN_SCALE);
+         Viewport {
+             x: top_w * scale,
+-            y: 0.0,
++            y: if hybrid_swap { 240.0 * small } else { 0.0 },
+             width: 320.0 * small,
+             height: 240.0 * scale - 240.0 * small,
+         }
+@@ -391,6 +401,13 @@ impl Shown {
+ /// side by side shows the left one's twice otherwise so a 3D TV keeps its halves
+ /// the hybrid layout's small top screen is a third place, drawn w/ the top screen's picture
+ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_width: f32, integer: bool, stereo: Stereo, right: bool) -> Vec<(Viewport, Shown)> {
++    place_with_hybrid_swap(window_width, window_height, arrangement, orientation, top_width, integer, stereo, right, false)
++}
++
++/// [`place`], with the hybrid layout's sidebar swap (see [`layout_with_hybrid_swap`]). The flag only changes
++/// which sidebar slot shows the bottom screen (and the extra top screen's slot); the caller's screen swap is
++/// applied afterwards as usual, trading the pictures in every place.
++pub fn place_with_hybrid_swap(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_width: f32, integer: bool, stereo: Stereo, right: bool, hybrid_swap: bool) -> Vec<(Viewport, Shown)> {
+     let screens = |(top, bottom): (Option<Viewport>, Option<Viewport>), eye: Shown| {
+         top.map(|viewport| (viewport, eye)).into_iter().chain(bottom.map(|viewport| (viewport, Shown::Bottom)))
+     };
+@@ -401,23 +418,23 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
+     };
+     match stereo.mode {
+         StereoMode::Off => {
+-            let (top, bottom, above) = layout_screens(window_width, window_height, arrangement, orientation, top_width, integer);
++            let (top, bottom, above) = layout_screens(window_width, window_height, arrangement, orientation, top_width, integer, hybrid_swap);
+             screens((top, bottom), Shown::Top).chain(above.map(|viewport| (viewport, Shown::Top))).collect()
+         }
+         StereoMode::Anaglyph | StereoMode::Interlaced => {
+             let top = if right { Shown::Both } else { Shown::Top };
+-            screens(layout(window_width, window_height, arrangement, orientation, top_width, integer), top).collect()
++            screens(layout_with_hybrid_swap(window_width, window_height, arrangement, orientation, top_width, integer, hybrid_swap), top).collect()
+         }
+         StereoMode::SideBySide => {
+             // each half a window of its own
+             let half = window_width / 2;
+-            let places = layout(half, window_height, arrangement, orientation, top_width, integer);
++            let places = layout_with_hybrid_swap(half, window_height, arrangement, orientation, top_width, integer, hybrid_swap);
+             let moved = |(viewport, shown): (Viewport, Shown)| (Viewport { x: viewport.x + half as f32, ..viewport }, shown);
+             screens(places, first).chain(screens(places, second).map(moved)).collect()
+         }
+         StereoMode::HalfSideBySide => {
+             // the whole window's places, squeezed into each half
+-            let places = layout(window_width, window_height, arrangement, orientation, top_width, integer);
++            let places = layout_with_hybrid_swap(window_width, window_height, arrangement, orientation, top_width, integer, hybrid_swap);
+             let half = window_width as f32 / 2.0;
+             let squeezed = |by: f32| move |(viewport, shown): (Viewport, Shown)| {
+                 (Viewport { x: viewport.x / 2.0 + by, width: viewport.width / 2.0, ..viewport }, shown)
+@@ -489,6 +506,10 @@ pub trait Presenter {
+     /// the places stay put, so presets look exactly as before while this is off
+     fn set_screen_swap(&mut self, _swap: bool) {}
+ 
++    /// swaps the hybrid layout's sidebar slots (and their natural heights), from the next frame on;
++    /// the big top screen on the left does not move; other layouts ignore it
++    fn set_hybrid_swap(&mut self, _swap: bool) {}
++
+     /// sets the orientation of both screens
+     fn set_orientation(&mut self, orientation: ScreenOrientation);
+ 
+@@ -845,4 +866,36 @@ mod tests {
+             assert_eq!(rotation.clockwise_angle(), degrees, "{rotation:?}");
+         }
+     }
++
++    #[test]
++    fn hybrid_sidebar_swap_trades_slots_and_heights() {
++        let (top, bottom) = layout_with_hybrid_swap(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, true);
++        assert!(close_layout((top.map(bounds), bottom.map(bounds)), (Some((0.111, 0.0, 400.0, 240.0)), Some((400.111, 0.0, 177.778, 133.333)))), "got {top:?} {bottom:?}");
++        let places = place_with_hybrid_swap(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, true, true);
++        assert_eq!(places.len(), 3, "big top + sidebar bottom + sidebar top");
++        let at = |x: f32| places.iter().find(|(viewport, _)| (viewport.x - x).abs() < 0.01).expect("a place at x");
++        assert_eq!(at(0.111).1, Shown::Top);
++        assert_eq!(at(400.111).1, Shown::Bottom, "upper sidebar slot shows the bottom screen");
++        let extra = places.iter().find(|(viewport, _)| viewport.y > 100.0).expect("extra top screen below");
++        assert!((extra.0.y - 133.333).abs() < 0.01 && (extra.0.height - 106.667).abs() < 0.01);
++        assert_eq!(extra.1, Shown::Top);
++        let swapped: Vec<_> = places.iter().map(|(viewport, shown)| (*viewport, shown.swapped())).collect();
++        assert_eq!(swapped.iter().find(|(v, _)| (v.x - 0.111).abs() < 0.01).unwrap().1, Shown::Bottom);
++        assert!(swapped.iter().any(|(v, s)| (v.x - 400.111).abs() < 0.01 && *s == Shown::Top));
++        let normal = layout_with_hybrid_swap(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, false);
++        assert!(close_layout((normal.0.map(bounds), normal.1.map(bounds)), (Some((0.111, 0.0, 400.0, 240.0)), Some((400.111, 106.667, 177.778, 133.333)))));
++        let stacked = layout_with_hybrid_swap(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, true);
++        let plain = layout(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false);
++        assert!(close_layout((stacked.0.map(bounds), stacked.1.map(bounds)), (plain.0.map(bounds), plain.1.map(bounds))), "non-hybrid layouts ignore the flag");
++    }
++
++    #[test]
++    fn hybrid_sidebar_swap_rotates_with_the_layout() {
++        let (top, bottom) = layout_with_hybrid_swap(240, 578, ScreenLayout::Hybrid, ScreenOrientation::East, TOP_WIDTH, false, true);
++        assert!(close_layout((top.map(bounds), bottom.map(bounds)), (Some((0.0, 0.111, 240.0, 400.0)), Some((106.667, 400.111, 133.333, 177.778)))), "got {top:?} {bottom:?}");
++        let places = place_with_hybrid_swap(240, 578, ScreenLayout::Hybrid, ScreenOrientation::East, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, true);
++        assert_eq!(places.len(), 3);
++        assert!(places.iter().any(|(v, s)| (v.x - 0.0).abs() < 0.01 && (v.y - 400.111).abs() < 0.01 && *s == Shown::Top), "extra top in the lower slot");
++        assert!(places.iter().any(|(v, s)| (v.x - 106.667).abs() < 0.01 && (v.y - 400.111).abs() < 0.01 && *s == Shown::Bottom));
++    }
+ }
+diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/backend/vulkan.rs
+index 45f7051..b9fdd8a 100644
+--- a/crates/zakuro-gpu/src/backend/vulkan.rs
++++ b/crates/zakuro-gpu/src/backend/vulkan.rs
+@@ -8,7 +8,7 @@ use ash::vk;
+ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+ 
+ use super::vulkan_overlay::OverlayPainter;
+-use super::{place, place_custom, CustomViewports, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
++use super::{place, place_custom, place_with_hybrid_swap, CustomViewports, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
+ use crate::raster::hardware::{can_render, render_device};
+ use crate::SharedDevice;
+ 
+@@ -129,6 +129,8 @@ pub struct VulkanPresenter {
+     custom_rotation: ScreenOrientation,
+     /// the app asked for the two screens' pictures to trade places
+     swap: bool,
++    /// the app asked the hybrid layout's sidebar slots to trade places (and heights)
++    hybrid_swap: bool,
+     orientation: ScreenOrientation,
+     top_width: f32,
+     filter: ScreenFilter,
+@@ -411,6 +413,7 @@ impl VulkanPresenter {
+             custom: CustomViewports::default(),
+             custom_rotation: ScreenOrientation::default(),
+             swap: false,
++            hybrid_swap: false,
+             orientation: ScreenOrientation::default(),
+             top_width: super::TOP_WIDTH,
+             filter: ScreenFilter::default(),
+@@ -777,7 +780,7 @@ impl VulkanPresenter {
+                 // the app gives the custom layout both places itself, in window pixels already
+                 place_custom(self.extent.width, self.extent.height, self.custom)
+             } else {
+-                place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right)
++                place_with_hybrid_swap(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right, self.hybrid_swap)
+             };
+             // the custom layout turns each picture inside the app's place; the
+             // presets turn the whole arrangement, viewports included, above
+@@ -978,6 +981,10 @@ impl Presenter for VulkanPresenter {
+         self.swap = swap;
+     }
+ 
++    fn set_hybrid_swap(&mut self, hybrid_swap: bool) {
++        self.hybrid_swap = hybrid_swap;
++    }
++
+     fn set_orientation(&mut self, orientation: ScreenOrientation) {
+         self.orientation = orientation;
+     }

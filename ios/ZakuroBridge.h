@@ -655,6 +655,19 @@ int32_t zk_presenter_set_custom_rotation(zk_presenter_t presenter, uint32_t rota
 int32_t zk_presenter_set_screen_swap(zk_presenter_t presenter, uint32_t swap);
 
 /**
+ * Swaps the hybrid layout's sidebar slots and natural heights (ZK_LAYOUT_HYBRID),
+ * from the next zk_present() on. Normally the small top screen (5:3) sits above
+ * the small bottom screen (4:3) in the right column; while `swap` is nonzero the
+ * bottom screen takes the upper slot (4:3, 133.333 of the 240 column) and the
+ * small top screen the lower slot (5:3, 106.667). The big top screen on the left
+ * does not move; this is independent of zk_presenter_set_screen_swap() (which
+ * trades the pictures in every place). Other layouts ignore the flag. Call it
+ * like zk_presenter_set_screen_swap() on load and when the setting/layout
+ * changes. Returns 0, or -1 for a NULL presenter.
+ */
+int32_t zk_presenter_set_hybrid_swap(zk_presenter_t presenter, uint32_t swap);
+
+/**
  * Sets which way the screens are turned on the layer, from the next
  * zk_present() on (see ZK_ORIENTATION_*). Called the same way as
  * zk_presenter_set_layout(). Returns 0, or -1 for a NULL presenter or an
@@ -705,6 +718,19 @@ int32_t zk_present_touch_map(uint32_t width, uint32_t height,
                              uint32_t layout, uint32_t orientation, uint32_t swap,
                              float x, float y,
                              uint16_t *out_x, uint16_t *out_y);
+
+/**
+ * Like zk_present_touch_map(), with the hybrid layout's sidebar-swap flag
+ * (zk_presenter_set_hybrid_swap()) as well. When `hybrid_swap` is nonzero and
+ * the layout is ZK_LAYOUT_HYBRID, the lower screen's picture is in the upper
+ * sidebar slot (the 4:3 place); `swap` keeps its meaning (lower picture in the
+ * upper place, i.e. the big left screen for hybrid). Other layouts ignore
+ * `hybrid_swap`. Same return values and 0...320 / 0...240 output pixels.
+ */
+int32_t zk_present_touch_map_hybrid(uint32_t width, uint32_t height,
+                                    uint32_t layout, uint32_t orientation, uint32_t swap,
+                                    uint32_t hybrid_swap, float x, float y,
+                                    uint16_t *out_x, uint16_t *out_y);
 
 /**
  * Maps a touch in the presented layer to lower-screen pixels when the presenter

@@ -61,7 +61,7 @@ use zakuro_core::System;
 use zakuro_gpu::backend::vulkan::VulkanPresenter;
 use zakuro_gpu::backend::TOP_WIDTH;
 use zakuro_gpu::{
-    layout, CustomViewports, Overlay, PresentError, Presenter, ScreenImage, ScreenLayout,
+    layout, layout_with_hybrid_swap, CustomViewports, Overlay, PresentError, Presenter, ScreenImage, ScreenLayout,
     ScreenOrientation,
 };
 
@@ -548,6 +548,27 @@ pub extern "C" fn zk_presenter_set_screen_swap(presenter: *mut c_void, swap: u32
     0
 }
 
+/// Swaps the hybrid layout's sidebar slots (and their natural heights), from the
+/// next [`zk_present`] on, independently of [`zk_presenter_set_screen_swap`]:
+/// normally the small top screen (5:3) sits above the small bottom screen (4:3)
+/// in the right column; while `swap` is nonzero the bottom screen takes the
+/// upper slot (with its 4:3 natural height, 133.333 of the 240 column) and the
+/// small top screen the lower slot (5:3, 106.667). The big top screen on the
+/// left does not move, so this is not the same as `zk_presenter_set_screen_swap`
+/// (which trades the pictures in every place). Other layouts ignore the flag.
+/// The app keeps its hybrid-sidebar setting and calls this on load and when the
+/// setting or layout changes; [`zk_present_touch_map_hybrid`] takes the same
+/// flag. Returns 0, or -1 for a `NULL` presenter.
+#[no_mangle]
+pub extern "C" fn zk_presenter_set_hybrid_swap(presenter: *mut c_void, swap: u32) -> i32 {
+    let Some(presenter) = (unsafe { (presenter as *mut PresenterHandle).as_mut() }) else {
+        return -1;
+    };
+    eprintln!("zk_presenter_set_hybrid_swap: hybrid sidebar swapped {}", swap != 0);
+    presenter.presenter.set_hybrid_swap(swap != 0);
+    0
+}
+
 /// Reports the drawable size, in pixels, that shows a layout without
 /// letterboxing: the two 3DS screens at their own resolution, arranged and
 /// turned as asked.
@@ -798,6 +819,50 @@ pub extern "C" fn zk_present_touch_map(
     out_x: *mut u16,
     out_y: *mut u16,
 ) -> i32 {
+    touch_map_impl(width, height, layout_id, orientation_id, swap, 0, x, y, out_x, out_y)
+}
+
+/// Maps a touch to lower-screen pixels like [`zk_present_touch_map`], with the
+/// hybrid layout's sidebar-swap flag ([`zk_presenter_set_hybrid_swap`]) as well:
+/// when `hybrid_swap` is nonzero and the layout is [`ZK_LAYOUT_HYBRID`], the
+/// lower screen's picture is in the upper sidebar slot (the 4:3 place) instead
+/// of the lower one. `swap` keeps its meaning: while it is nonzero the lower
+/// screen's picture is in the upper place (the big left screen for hybrid), as
+/// before. Other layouts ignore `hybrid_swap`. Same return values and output
+/// pixels as [`zk_present_touch_map`].
+///
+/// # Safety
+///
+/// `out_x` and `out_y` must be `NULL` or point to writable `uint16_t`s; they
+/// are only written when the function returns 1.
+#[no_mangle]
+pub extern "C" fn zk_present_touch_map_hybrid(
+    width: u32,
+    height: u32,
+    layout_id: u32,
+    orientation_id: u32,
+    swap: u32,
+    hybrid_swap: u32,
+    x: f32,
+    y: f32,
+    out_x: *mut u16,
+    out_y: *mut u16,
+) -> i32 {
+    touch_map_impl(width, height, layout_id, orientation_id, swap, hybrid_swap, x, y, out_x, out_y)
+}
+
+fn touch_map_impl(
+    width: u32,
+    height: u32,
+    layout_id: u32,
+    orientation_id: u32,
+    swap: u32,
+    hybrid_swap: u32,
+    x: f32,
+    y: f32,
+    out_x: *mut u16,
+    out_y: *mut u16,
+) -> i32 {
     if width == 0 || height == 0 || out_x.is_null() || out_y.is_null() {
         return 0;
     }
@@ -806,7 +871,7 @@ pub extern "C" fn zk_present_touch_map(
     else {
         return 0;
     };
-    let (top, bottom) = layout(width, height, arrangement, turned, TOP_WIDTH, false);
+    let (top, bottom) = layout_with_hybrid_swap(width, height, arrangement, turned, TOP_WIDTH, false, hybrid_swap != 0);
     // the lower screen's picture is drawn in its own place normally and in the
     // upper place while the app has swapped the screens
     let viewport = if swap != 0 { top } else { bottom };
