@@ -295,15 +295,52 @@ func runRenderResolutionTests() {
 // MARK: - Small screen position
 
 func runSmallScreenPositionTests() {
-    tests.test("the small screen has the eight reference places") {
+    tests.test("the small screen has the eight reference places, defaulting to the upper right") {
         tests.expectEqual(SmallScreenPosition.allCases.count, 8)
-        tests.expectEqual(SmallScreenPosition.shippedDefault, .bottomRight)
+        tests.expectEqual(SmallScreenPosition.shippedDefault, .topRight)
         tests.expectEqual(SmallScreenPosition.topRight.rawValue, "topRight")
+        tests.expectEqual(SmallScreenPosition.bottomRight.rawValue, "bottomRight")
         tests.expectEqual(SmallScreenPosition.bottom.rawValue, "bottom")
         for position in SmallScreenPosition.allCases {
             tests.expect(!position.title.isEmpty, "title for \(position.rawValue)")
             tests.expect(!position.detail.isEmpty, "detail for \(position.rawValue)")
+            tests.expect(!position.title.contains("(default)"),
+                         "no default suffix on \(position.rawValue)")
+            tests.expect(!position.title.contains("（默认）"),
+                         "no zh default suffix on \(position.rawValue)")
         }
+        tests.expectEqual(SmallScreenPosition.topRight.title, "Top right")
+        tests.expectEqual(SmallScreenPosition.bottomRight.title, "Bottom right")
+        tests.expectEqual(SmallScreenPosition.topRight.detail,
+                          "The shipped arrangement: small screen at the upper right.")
+        tests.expect(SmallScreenPosition.bottomRight.detail != SmallScreenPosition.topRight.detail,
+                     "only the default place has the shipped-arrangement hint")
+    }
+
+    tests.test("the Large screen preset stays the landscape default and pairs with the upper-right arrangement") {
+        tests.expectEqual(LandscapeScreenLayout.defaultLayout, .large)
+        tests.expectEqual(LandscapeScreenLayout.large.presenterLayout, .largeTopRight)
+        tests.expectEqual(LandscapeScreenLayout.large.title, "Large screen")
+        tests.expectEqual(LandscapeScreenLayout.hybrid.title, "Hybrid")
+        tests.expectEqual(LandscapeScreenLayout.allCases.count, 6)
+    }
+
+    tests.test("the old lower-right default migrates to upper right once; explicit choices survive") {
+        // Fresh install / missing value -> new default.
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault(nil, alreadyMigrated: false), .topRight)
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault(nil, alreadyMigrated: true), .topRight)
+        // Pre-beta3 untouched default (lower right) -> upper right once.
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("bottomRight", alreadyMigrated: false), .topRight)
+        // Any other old choice is kept and the marker is written by AppSettings.
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("topLeft", alreadyMigrated: false), .topLeft)
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("middleRight", alreadyMigrated: false), .middleRight)
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("topRight", alreadyMigrated: false), .topRight)
+        // After the marker, an explicit lower-right choice is respected.
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("bottomRight", alreadyMigrated: true), .bottomRight)
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("bottomLeft", alreadyMigrated: true), .bottomLeft)
+        // Garbage falls back to the shipped default in both states.
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("garbage", alreadyMigrated: false), .topRight)
+        tests.expectEqual(SmallScreenPosition.migratingStoredDefault("garbage", alreadyMigrated: true), .topRight)
     }
 }
 

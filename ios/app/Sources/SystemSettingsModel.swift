@@ -637,8 +637,10 @@ enum RenderResolution: String, CaseIterable, Identifiable {
 // MARK: - Small screen position
 
 /// Where the small lower screen sits inside the landscape "Large screen"
-/// layout. The eight places mirror the reference settings page; the default is
-/// the lower right, the shipped presenter arrangement (ABI 5).
+/// layout. The eight places mirror the reference settings page; since
+/// 0.6.2-beta3 the default is the **upper right** (matching the shipped
+/// presenter's LargeTopRight arrangement). The old lower-right default is
+/// migrated once in `migratingStoredDefault`.
 enum SmallScreenPosition: String, CaseIterable, Identifiable {
     case topRight
     case middleRight
@@ -651,13 +653,13 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static let shippedDefault: SmallScreenPosition = .bottomRight
+    static let shippedDefault: SmallScreenPosition = .topRight
 
     var title: String {
         switch self {
         case .topRight: return L10n.tr("Top right")
         case .middleRight: return L10n.tr("Middle right")
-        case .bottomRight: return L10n.tr("Bottom right (default)")
+        case .bottomRight: return L10n.tr("Bottom right")
         case .topLeft: return L10n.tr("Top left")
         case .middleLeft: return L10n.tr("Middle left")
         case .bottomLeft: return L10n.tr("Bottom left")
@@ -668,9 +670,27 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
 
     var detail: String {
         if self == .shippedDefault {
-            return L10n.tr("The shipped arrangement: small screen at the lower right.")
+            return L10n.tr("The shipped arrangement: small screen at the upper right.")
         }
         return L10n.tr("Places the small screen at this point of the large screen; the large screen keeps its size.")
+    }
+
+    /// 0.6.2-beta3 default migration. The shipped default moved from
+    /// `.bottomRight` to `.topRight` and the "(default)" label was removed. A
+    /// stored lower-right value from before the migration marker is treated as
+    /// the old untouched default and moves to the upper right once; after the
+    /// marker, an explicit lower-right choice is kept. Missing/unreadable
+    /// values use the shipped default. The caller persists the result and the
+    /// marker so this runs exactly once.
+    static func migratingStoredDefault(_ storedRaw: String?,
+                                       alreadyMigrated: Bool) -> SmallScreenPosition {
+        if alreadyMigrated {
+            return SmallScreenPosition(rawValue: storedRaw ?? "") ?? .shippedDefault
+        }
+        guard let storedRaw, let stored = SmallScreenPosition(rawValue: storedRaw) else {
+            return .shippedDefault
+        }
+        return stored == .bottomRight ? .shippedDefault : stored
     }
 }
 

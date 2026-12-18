@@ -1388,9 +1388,21 @@ final class AppSettings: ObservableObject {
 
         // Layout / in-game menu (0.5.0-beta1). The removed side-menu lock
         // setting's stored key is simply ignored from 0.5.1 on.
-        smallScreenPosition = SmallScreenPosition(
-            rawValue: defaults.string(forKey: Keys.smallScreenPosition) ?? ""
-        ) ?? .shippedDefault
+        // 0.6.2-beta3: the shipped default moved from lower right to upper
+        // right. An old untouched lower-right value migrates once (the marker
+        // makes an explicit lower-right choice after the upgrade stick); the
+        // migrated value is written back so later launches do not re-migrate.
+        let smallScreenMigrated = Self.bool(defaults, Keys.smallScreenDefaultMigrated,
+                                            fallback: false)
+        smallScreenPosition = SmallScreenPosition.migratingStoredDefault(
+            defaults.string(forKey: Keys.smallScreenPosition),
+            alreadyMigrated: smallScreenMigrated
+        )
+        if !smallScreenMigrated {
+            defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
+            defaults.set(true, forKey: Keys.smallScreenDefaultMigrated)
+            AppLog.log("[3ds2apple] small screen position: migrated the old lower-right default to upper right")
+        }
 
         // Camera (0.5.1): the real CAMU slots show AR titles reading the outer
         // cameras, so the default is inner blank + both outer slots live front;
@@ -2202,6 +2214,8 @@ final class AppSettings: ObservableObject {
         static let disableRightEye = "UI.disableRightEye"
         // 0.5.0-beta1 layout / in-game menu / camera / debug.
         static let smallScreenPosition = "UI.smallScreenPosition"
+        /// 0.6.2-beta3 one-time migration marker: old lower-right default -> upper right.
+        static let smallScreenDefaultMigrated = "UI.smallScreenPositionDefaultMigrated"
         static let cameraSettings = "UI.cameraSettings"
         /// 0.5.1 Amiibo page: the last loaded dump name in Documents/Amiibo.
         static let amiiboFileName = "UI.amiiboFileName"

@@ -601,7 +601,7 @@
 "Hybrid" = "Hybrid";
 "Both screens at their native size, stacked as on the console and scaled together." = "Both screens at their native size, stacked as on the console and scaled together.";
 "The upper screen only, as large as the game view allows." = "The upper screen only, as large as the game view allows.";
-"A large upper screen; in portrait the lower screen sits small in the bottom-right corner." = "A large upper screen; in portrait the lower screen sits small in the bottom-right corner.";
+"A large upper screen; in portrait the lower screen sits small in the upper-right corner." = "A large upper screen; in portrait the lower screen sits small in the upper-right corner.";
 "The upper and lower screens side by side at their native size." = "The upper and lower screens side by side at their native size.";
 "A large upper screen with the lower screen below it, about 60% of its width." = "A large upper screen with the lower screen below it, about 60% of its width.";
 "Place each screen by hand, one layout for each device direction." = "Place each screen by hand, one layout for each device direction.";
@@ -1079,10 +1079,10 @@
 "Disk shader cache" = "Disk shader cache";
 "Shader cache" = "Shader cache";
 "Middle right" = "Middle right";
-"Bottom right (default)" = "Bottom right (default)";
 "Middle left" = "Middle left";
 "Small screen position" = "Small screen position";
 "Where the small screen sits in the Large screen layout." = "Where the small screen sits in the Large screen layout.";
+"The shipped arrangement: small screen at the upper right." = "The shipped arrangement: small screen at the upper right.";
 "How the two screens are arranged when the device is portrait." = "How the two screens are arranged when the device is portrait.";
 "How the two screens are arranged in landscape." = "How the two screens are arranged in landscape.";
 "Only the Large screen landscape layout uses this place." = "Only the Large screen landscape layout uses this place.";
@@ -1221,7 +1221,6 @@
 "Linear filtering: smoother texels. Helps harsh-looking textures." = "Linear filtering: smoother texels. Helps harsh-looking textures.";
 "Fits the 3DS picture at the largest whole scale the screen can show (up to 8×)." = "Fits the 3DS picture at the largest whole scale the screen can show (up to 8×).";
 "Sharper but costs GPU time; applies after reloading the game." = "Sharper but costs GPU time; applies after reloading the game.";
-"The shipped arrangement: small screen at the lower right." = "The shipped arrangement: small screen at the lower right.";
 "The cameras see the chosen picture; applies after reloading the game." = "The cameras see the chosen picture; applies after reloading the game.";
 "User name, MAC and read-only device ID; applied after reloading the game." = "User name, MAC and read-only device ID; applied after reloading the game.";
 "Custom layouts place screens by percentage; applied from the next game load." = "Custom layouts place screens by percentage; applied from the next game load.";
