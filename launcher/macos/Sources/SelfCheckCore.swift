@@ -204,7 +204,7 @@ enum SelfCheckCore {
                 expect("push plan: no dylib in Documents", plan.files.allSatisfy { !$0.name.hasSuffix(".dylib") })
                 expect("push plan: cover.png is pushed before the manifest", plan.files.count == 3 && plan.files[1].name == "cover.png", plan.files.map { $0.name }.joined(separator: ","))
                 expect("push plan: GameInfo.json is last", plan.files.last?.name == "GameInfo.json", plan.files.last?.name ?? "nil")
-                expect("push plan: remote path uses Documents/Games/TITLEID", plan.files.allSatisfy { $0.remotePath.hasPrefix("Documents/Games/0004000000055E00/") })
+                expect("push plan: remote path uses Documents/Games/TITLEID", plan.files.allSatisfy { $0.remotePath.hasPrefix("Documents/Games/0004000000AA0001/") })
                 expect("push plan: uses the passed installed bundle id", plan.bundleID == actualInstalledBundleID)
                 expect("push plan: bundle id and device recorded", plan.bundleID == actualInstalledBundleID && plan.deviceUDID == MockFixtures.devices.first?.udid)
                 expect("push plan: rom hash comes from the staged game data", plan.files[0].sha256 == game.romSha256)
@@ -271,14 +271,14 @@ enum SelfCheckCore {
                        textureFiles.count == 2 && texturedPlan.files.last?.name == "GameInfo.json",
                        texturedPlan.files.map { $0.name }.joined(separator: ","))
                 expect("push plan: texture remote path uses Documents/data/<TITLEID>/mods/<TITLEID>/textures",
-                       textureFiles.allSatisfy { $0.remotePath.hasPrefix("Documents/data/0004000000055E00/mods/0004000000055E00/textures/") })
+                       textureFiles.allSatisfy { $0.remotePath.hasPrefix("Documents/data/0004000000AA0001/mods/0004000000AA0001/textures/") })
                 if let infoPath = texturedPlan.files.last?.localPath,
                    let data = FileManager.default.contents(atPath: infoPath),
                    let object = PackJSON.object(data),
                    let metadata = object["texturePack"] as? [String: Any] {
                     expect("shell GameInfo: texturePack metadata from the imported pack",
                            metadata["name"] as? String == "Plan Pack"
-                           && metadata["path"] as? String == "Documents/data/0004000000055E00/mods/0004000000055E00/textures")
+                           && metadata["path"] as? String == "Documents/data/0004000000AA0001/mods/0004000000AA0001/textures")
                 } else {
                     expect("shell GameInfo: texturePack metadata from the imported pack", false, "GameInfo.json not readable")
                 }
@@ -313,7 +313,7 @@ enum SelfCheckCore {
                        && updatePlan.files.last?.name == "GameInfo.json",
                        updatePlan.files.map { $0.name }.joined(separator: ","))
                 expect("push plan: update remote path is Documents/Games/<BASE_TITLEID>/update.cia",
-                       updatePlan.files[updatePlan.files.count - 2].remotePath == "Documents/Games/0004000000055E00/update.cia")
+                       updatePlan.files[updatePlan.files.count - 2].remotePath == "Documents/Games/0004000000AA0001/update.cia")
                 if let infoPath = updatePlan.files.last?.localPath,
                    let data = FileManager.default.contents(atPath: infoPath),
                    let object = PackJSON.object(data),
