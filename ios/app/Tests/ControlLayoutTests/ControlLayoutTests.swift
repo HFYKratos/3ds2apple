@@ -46,6 +46,27 @@ private func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
     return max(0, min(w, h))
 }
 
+/// The four face buttons are arranged diagonally (Azahar's default layout) and
+/// have circular/rounded faces. Their axis-aligned bounding boxes can overlap by
+/// up to ~4 pt on narrower phones even though the visible faces do not overlap
+/// at all, so face-button pairs are checked by centre distance instead of
+/// bounding-box intersection. All other pairs keep the conservative rectangle
+/// overlap.
+private let roundFaceElements: Set<ControlElement> = [
+    .buttonA, .buttonB, .buttonX, .buttonY
+]
+
+private func materialOverlap(_ a: (ControlElement, CGRect), _ b: (ControlElement, CGRect)) -> CGFloat {
+    if roundFaceElements.contains(a.0), roundFaceElements.contains(b.0) {
+        let ra = min(a.1.width, a.1.height) / 2
+        let rb = min(b.1.width, b.1.height) / 2
+        let dx = a.1.midX - b.1.midX
+        let dy = a.1.midY - b.1.midY
+        return max(0, ra + rb - sqrt(dx * dx + dy * dy))
+    }
+    return overlap(a.1, b.1)
+}
+
 private func contentStage(full: CGSize, top: CGFloat, leading: CGFloat,
                           bottom: CGFloat, trailing: CGFloat) -> GameViewContentStage {
     GameViewContentStage(fullSize: full, top: top, leading: leading,
@@ -286,10 +307,13 @@ func runControlLayoutTests() {
             }
             for i in 0..<rects.count {
                 for j in (i + 1)..<rects.count {
-                    let ov = overlap(rects[i].1, rects[j].1)
+                    let ov = materialOverlap(rects[i], rects[j])
                     // B landscape's Start/Settings/Select squares are 0.24 pt
                     // adjacent because our content box is slightly wider than
                     // Azahar's 932x430 reference; allow a sub-point touch only.
+                    // Face-button pairs are compared as round faces (see
+                    // materialOverlap): Azahar's diagonal cluster has slightly
+                    // overlapping bounding boxes but no visible overlap.
                     tests.expect(ov <= 0.75,
                                  "\(name) overlap \(rects[i].0.rawValue)/\(rects[j].0.rawValue) = \(ov) pt")
                 }
@@ -376,7 +400,7 @@ func runControlLayoutTests() {
             }
             for i in 0..<nonQuickRects.count {
                 for j in (i + 1)..<nonQuickRects.count {
-                    let ov = overlap(nonQuickRects[i].1, nonQuickRects[j].1)
+                    let ov = materialOverlap(nonQuickRects[i], nonQuickRects[j])
                     tests.expect(ov <= 0.75,
                                  "\(name) overlap \(nonQuickRects[i].0.rawValue)/\(nonQuickRects[j].0.rawValue) = \(ov) pt")
                 }
