@@ -49,19 +49,20 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.2-beta3 build 3 ROM-free shell IPA (product build from main
-    /// 8ef895b: task-115 ModernFS shipped Quick anchor merge, task-113 Reset +
-    /// skin auto-hide, task-109 small-screen/Hybrid/Azahar controls/Quick,
-    /// task-99 skin content box, touch/safe-area, 13-patch T1_13 3249d99b;
-    /// 0.6.2 version, GPLv3 texts; unsigned ROM-free template, empty catalog,
-    /// MoltenVK embedded; built 2026-12-19).
+    /// Final 0.6.2-beta3 build 4 ROM-free shell IPA (product build from main
+    /// ebcb5d0: task-117 Settings gear reachable under skin auto-hide,
+    /// task-115 ModernFS Quick anchor merge, task-113 Reset + skin auto-hide,
+    /// task-109 small-screen/Hybrid/Azahar controls/Quick, task-99 skin content
+    /// box, touch/safe-area, 13-patch T1_13 3249d99b; 0.6.2 version, GPLv3
+    /// texts; unsigned ROM-free template, empty catalog, MoltenVK embedded;
+    /// built 2026-12-19).
     /// (CFBundleShortVersionString 0.6.2, CFBundleVersion 1, package label
     /// 0.6.2; includes the Zakuro runtime + Local Play product integration and
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the runtime's
     /// built-in character set by default, and accepts a user-supplied console
     /// shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_421_560
-    static let pinnedTemplateSHA256 = "e867bc2b8672f26040349f16ae4a9053a9fb120ebd1c089cdbaf87b992ec91ca"
+    static let pinnedTemplateBytes: Int64 = 8_422_492
+    static let pinnedTemplateSHA256 = "dcd2c6bf48c2ab90d7a4ae02877ece90a3639bbb6ba4a3d9c19093f0dc993b51"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.6.2"
