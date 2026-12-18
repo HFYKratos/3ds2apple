@@ -1398,12 +1398,13 @@ final class AppSettings: ObservableObject {
         // migrated value is written back so later launches do not re-migrate.
         let smallScreenMigrated = Self.bool(defaults, Keys.smallScreenDefaultMigrated,
                                             fallback: false)
-        smallScreenPosition = SmallScreenPosition.migratingStoredDefault(
+        let resolvedSmallScreenPosition = SmallScreenPosition.migratingStoredDefault(
             defaults.string(forKey: Keys.smallScreenPosition),
             alreadyMigrated: smallScreenMigrated
         )
+        smallScreenPosition = resolvedSmallScreenPosition
         if !smallScreenMigrated {
-            defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
+            defaults.set(resolvedSmallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
             defaults.set(true, forKey: Keys.smallScreenDefaultMigrated)
             AppLog.log("[3ds2apple] small screen position: migrated the old lower-right default to upper right")
         }
