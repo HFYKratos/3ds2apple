@@ -1172,12 +1172,15 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// every custom-layout edit/rotation change while running.
     /// Applies the Swap screens button to the presenter immediately; the
     /// readback fallback swaps the images in GameView.
-    /// 0.6.2-beta3: Hybrid sidebar swap. Only the landscape Hybrid preset sets
-    /// this true; the presenter flag/touch mapping is wired with 0013, while the
-    /// Swift readback/preview path reads the setting directly.
+    /// 0.6.2-beta3: Hybrid sidebar swap (patch 0013). Only the landscape Hybrid
+    /// preset sets this true; the presenter flag is sent with the layout and the
+    /// touch map receives it as `zk_present_touch_map_hybrid`'s `hybrid_swap`.
+    /// The Swift readback/preview path reads the setting directly.
     func setHybridSidebarSwap(_ swapped: Bool) {
         guard swapped != hybridSidebarSwap else { return }
         hybridSidebarSwap = swapped
+        AppLog.log("[3ds2apple] hybrid sidebar swap: %@", swapped ? "on" : "off")
+        applyPresentedGeometry()
     }
 
     func setScreenSwap(_ swapped: Bool) {
@@ -1499,6 +1502,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let width = UInt32(max(1, size.width.rounded()))
         let height = UInt32(max(1, size.height.rounded()))
         let customViewports = layout == 8 ? customPresenterViewports(for: size) : nil
+        let hybridSwap = hybridSidebarSwap
         runtimeQueue.async { [weak self] in
             // Only a system mid-presentation needs the live change; a load that
             // is about to start gets the layout from presenterForLoadOnMain.
@@ -1507,6 +1511,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             _ = zk_presenter_set_orientation(presenter, rotation)
             _ = zk_presenter_resize(presenter, width, height)
             _ = zk_presenter_set_screen_swap(presenter, screenSwapped ? 1 : 0)
+            _ = zk_presenter_set_hybrid_swap(presenter, hybridSwap ? 1 : 0)
             if layout == 8 {
                 _ = zk_presenter_set_custom_rotation(presenter, rotation)
             }
@@ -2258,6 +2263,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         _ = zk_presenter_set_orientation(handle, rotation)
 
         _ = zk_presenter_set_screen_swap(handle, screenSwapped ? 1 : 0)
+        _ = zk_presenter_set_hybrid_swap(handle, hybridSidebarSwap ? 1 : 0)
         if layout == 8 {
             // Custom GPU layout: the rects are normalised to the upright canvas
             // and the presenter rotates the two pictures for the screen-rotation
@@ -2310,6 +2316,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let layout = screenLayout.presenterValue
         let rotation = screenRotation.presenterValue
         let swapped = screenSwapped
+        let hybridSwap = hybridSidebarSwap
         let customViewports = layout == 8 ? customPresenterViewports(for: size) : nil
         runtimeQueue.async { [weak self] in
             guard let self, self.framePresenter != nil else { return }
@@ -2318,6 +2325,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             _ = zk_presenter_set_layout(presenter, layout)
             _ = zk_presenter_set_orientation(presenter, rotation)
             _ = zk_presenter_set_screen_swap(presenter, swapped ? 1 : 0)
+            _ = zk_presenter_set_hybrid_swap(presenter, hybridSwap ? 1 : 0)
             _ = zk_presenter_set_custom_rotation(presenter, rotation)
             if let customViewports {
                 _ = zk_presenter_set_custom_viewports(
@@ -2333,7 +2341,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// A1: drag/tap on the presented layer, normalised to the view's 0...1
     /// space. Only the part of the layer that holds the lower screen is a touch
-    /// surface; the runtime maps the point with `zk_present_touch_map()`.
+    /// surface; the runtime maps the point with `zk_present_touch_map_hybrid()`
+    /// (the plain `zk_present_touch_map()` remains for old callers/readback).
     /// Main queue only.
     func setPresentedTouch(normalisedX: CGFloat, normalisedY: CGFloat) {
         guard displayPath.usesMetalLayer else {
@@ -2365,12 +2374,18 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 onLowerScreen = 0
             }
         } else {
-            onLowerScreen = zk_present_touch_map(
+            // 0.6.2-beta3 (patch 0013): the hybrid sidebar swap is passed as the
+            // extra `hybrid_swap` argument; other layouts ignore it. Global swap
+            // keeps its old meaning (lower picture in the upper place / large
+            // left screen for Hybrid); without global swap, hybrid_swap maps a
+            // touch on the upper sidebar slot (the 4:3 lower-screen picture).
+            onLowerScreen = zk_present_touch_map_hybrid(
                 UInt32(size.width.rounded()),
                 UInt32(size.height.rounded()),
                 screenLayout.presenterValue,
                 screenRotation.presenterValue,
                 screenSwapped ? 1 : 0,
+                hybridSidebarSwap ? 1 : 0,
                 normX,
                 normY,
                 &x,
