@@ -1454,3 +1454,10 @@
 "Joined %ld/%ld" = "Joined %ld/%ld";
 "Full" = "Full";
 "Starts a room on this device." = "Starts a room on this device.";
+
+/* 0.6.2-beta2 task-101: controller face-button layout (Auto/Nintendo/Xbox). */
+"Nintendo" = "Nintendo";
+"Xbox" = "Xbox";
+"Face button layout" = "Face button layout";
+"Detected layout" = "Detected layout";
+"Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels." = "Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels.";

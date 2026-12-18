@@ -325,8 +325,9 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
     /// Azahar: ZL/ZR, C-stick, Swap, Turbo are off by default; Home is off in
     /// Azahar but our Settings button maps to HOME and is always visible).
     /// App-only Fast-forward is hidden like Azahar's Turbo; Quick save/load
-    /// have no Azahar equivalent and stay visible. Turbo/Combo/Home do not
-    /// exist as separate app rows.
+    /// stay visible and are anchored in the safe-area margin (portrait notch
+    /// sides / landscape side strips; the editor falls back to content-box
+    /// positions). Turbo/Combo/Home do not exist as separate app rows.
     static let shippedDefaultHidden: Set<ControlOptionItem> = [
         .cStick, .buttonZL, .buttonZR, .fastForward, .swapScreens
     ]
@@ -574,8 +575,9 @@ struct ControlLayoutProfile: Codable, Equatable {
     ///
     /// App-only mapping: Settings is the only menu entry and maps to Azahar's
     /// HOME slot, visible and unhideable; Quick save/load have no Azahar
-    /// equivalent and keep their existing positions/sizes, visible. Opacity
-    /// stays our 0.85. The whole skin still owns its own geometry when selected
+    /// equivalent, stay visible and are anchored in the safe-area margin
+    /// (portrait notch sides / landscape side strips; editing clears the anchor
+    /// and falls back to content-box x/y). Opacity stays our 0.85. The whole skin still owns its own geometry when selected
     /// (`centeredDefault` is used only when the user turns app controls back
     /// on over a skin).
     ///

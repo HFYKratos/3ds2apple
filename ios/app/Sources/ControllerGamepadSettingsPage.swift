@@ -41,6 +41,7 @@ struct ControllerGamepadSettingsPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Gamepad") {
             autoMapSection
+            faceLayoutSection
             ForEach(ControllerMappingSection.allCases) { section in
                 Section {
                     ForEach(section.targets) { target in
@@ -79,6 +80,39 @@ struct ControllerGamepadSettingsPage: View {
                 )
             )
             .accessibilityIdentifier("gamepad-auto-map")
+        }
+    }
+
+    // MARK: - Face button layout (0.6.2-beta2 task-101)
+
+    /// Auto / Nintendo / Xbox face layout for Auto-Map, plus the connected
+    /// controller and the Auto-detected layout. Manual custom bindings are
+    /// physical labels and are not affected; the footer explains that.
+    private var faceLayoutSection: some View {
+        Section {
+            Picker(L10n.tr("Face button layout"),
+                   selection: Binding(
+                       get: { mapping.faceLayout },
+                       set: { mapping.setFaceLayout($0) }
+                   )) {
+                ForEach(ControllerFaceLayout.allCases) { layout in
+                    Text(layout.title).tag(layout)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("gamepad-face-layout")
+            SettingsInfoRow(title: "Controller",
+                            value: mapping.controllerName ?? L10n.tr("Not connected"))
+                .accessibilityIdentifier("gamepad-controller-status")
+            SettingsInfoRow(title: "Detected layout",
+                            value: mapping.detectedFaceLayout.title)
+                .accessibilityIdentifier("gamepad-detected-layout")
+        } header: {
+            Text(L10n.tr("Controller"))
+        } footer: {
+            Text(L10n.tr("Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

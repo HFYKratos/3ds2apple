@@ -390,6 +390,13 @@ final class ControllerMappingStore: ObservableObject {
     @Published private(set) var hotkeys: [ControllerHotkeyTarget: ControllerPhysicalInput]
     /// The buttons the Combo Button injects while it is held.
     @Published private(set) var comboButtons: Set<ControllerComboButton>
+    /// 0.6.2-beta2 task-101: face-button layout for Auto-Map. `.auto` detects
+    /// from the connected controller; manual `.nintendo`/`.xbox` overrides it.
+    /// Custom bindings (Auto-Map off) keep physical labels and are unaffected.
+    @Published private(set) var faceLayout: ControllerFaceLayout
+    /// What Auto detected for the connected controller (`.nintendo` when none
+    /// or unknown, preserving the pre-beta2 identity Auto-Map).
+    @Published private(set) var detectedFaceLayout: ControllerFaceLayout = .nintendo
 
     /// Set by GameControllerManager when the app connects the store; weak so
     /// the manager keeps its own lifetime.
@@ -407,20 +414,36 @@ final class ControllerMappingStore: ObservableObject {
             ? defaults.bool(forKey: Keys.autoMap)
             : true
         autoMapController = storedAutoMap
+        let storedFace = (defaults.string(forKey: Keys.faceLayout)
+            .flatMap(ControllerFaceLayout.init(rawValue:))) ?? .auto
+        faceLayout = storedFace
+        let initialLayout = ControllerFaceLayoutResolver.effective(selection: storedFace,
+                                                                   detected: .nintendo)
         // A stored bindings table is authoritative (a cleared row stays
         // cleared); without one this is a fresh install and the standard
         // mapping seeds the rows the page shows while Auto-Map is on.
-        bindings = Self.decodeBindings(defaults) ?? Self.standardBindings
+        bindings = Self.decodeBindings(defaults) ?? Self.standardBindings(for: initialLayout)
         hotkeys = Self.decodeHotkeys(defaults)
         comboButtons = Set(Self.decodeComboButtons(defaults))
     }
 
     // MARK: Reads
 
+    /// The layout Auto-Map applies: the manual choice when set, otherwise the
+    /// detected controller layout (never `.auto`).
+    var effectiveFaceLayout: ControllerFaceLayout {
+        ControllerFaceLayoutResolver.effective(selection: faceLayout,
+                                               detected: detectedFaceLayout)
+    }
+
     /// The binding the live controller bridge uses for a console input: the
-    /// standard layout while Auto-Map is on, the custom table otherwise.
+    /// standard layout while Auto-Map is on (face buttons swapped for the
+    /// Xbox/PlayStation positional layout when effective), the custom table
+    /// otherwise. Custom bindings always use physical labels.
     func effectiveInput(for target: ControllerMappingTarget) -> ControllerPhysicalInput? {
-        autoMapController ? target.standardInput : bindings[target]
+        autoMapController
+            ? Self.standardInput(for: target, layout: effectiveFaceLayout)
+            : bindings[target]
     }
 
     /// The custom binding for a console input (what the row edits).
@@ -450,13 +473,47 @@ final class ControllerMappingStore: ObservableObject {
         hotkeyInput(for: target)?.title ?? L10n.tr("Not set")
     }
 
-    /// Mirrors the controller bridge's connection state. Called by
-    /// GameControllerManager on every refresh; this is not a mapping change, so
-    /// it does not notify changeHandler.
-    func updateControllerName(_ name: String?) {
+    /// Mirrors the controller bridge's connection state and Auto-detected
+    /// layout. Called by GameControllerManager on every refresh; not a mapping
+    /// change, so it does not notify changeHandler (the manager recomputes the
+    /// live mask in the same refresh and @Published updates the page).
+    func updateControllerInfo(_ name: String?, faceLayout: ControllerFaceLayout? = nil) {
         perform { [weak self] in
-            guard let self, self.controllerName != name else { return }
-            self.controllerName = name
+            guard let self else { return }
+            var changed = false
+            if self.controllerName != name {
+                self.controllerName = name
+                changed = true
+            }
+            if let faceLayout, self.detectedFaceLayout != faceLayout {
+                self.detectedFaceLayout = faceLayout
+                changed = true
+            }
+            if changed, self.autoMapController {
+                self.bindings = Self.standardBindings(for: self.effectiveFaceLayout)
+            }
+        }
+    }
+
+    /// Backwards-compatible name (disconnect / old callers): a nil name also
+    /// resets the Auto-detected layout to the identity default.
+    func updateControllerName(_ name: String?) {
+        updateControllerInfo(name, faceLayout: name == nil ? .nintendo : nil)
+    }
+
+    /// Sets the face-button layout preference. Manual choices affect Auto-Map
+    /// only; the custom table is re-seeded with the standard bindings for the
+    /// new layout while Auto-Map is on so turning it off shows matching rows.
+    func setFaceLayout(_ layout: ControllerFaceLayout) {
+        perform { [weak self] in
+            guard let self, self.faceLayout != layout else { return }
+            self.faceLayout = layout
+            if self.autoMapController {
+                self.bindings = Self.standardBindings(for: self.effectiveFaceLayout)
+                self.persistBindings()
+            }
+            self.defaults.set(layout.rawValue, forKey: Keys.faceLayout)
+            self.notifyChange()
         }
     }
 
@@ -469,7 +526,7 @@ final class ControllerMappingStore: ObservableObject {
             guard let self, self.autoMapController != enabled else { return }
             self.autoMapController = enabled
             if enabled {
-                self.bindings = Self.standardBindings
+                self.bindings = Self.standardBindings(for: self.effectiveFaceLayout)
                 self.persistBindings()
             } else {
                 self.persistAutoMap()
@@ -632,17 +689,36 @@ final class ControllerMappingStore: ObservableObject {
         return raw.compactMap(ControllerComboButton.init(rawValue:))
     }
 
-    /// The standard gamepad layout the Auto-Map switch applies.
+    /// The standard input for one target under a face-button layout. Only the
+    /// four face buttons swap on Xbox/PlayStation positional layouts; all other
+    /// targets use their identity standard input.
+    static func standardInput(for target: ControllerMappingTarget,
+                              layout: ControllerFaceLayout) -> ControllerPhysicalInput {
+        if layout == .xbox,
+           let raw = ControllerFaceLayoutResolver.swappedInputRaw(forTargetRaw: target.rawValue),
+           let input = ControllerPhysicalInput(rawValue: raw) {
+            return input
+        }
+        return target.standardInput
+    }
+
+    /// The standard gamepad layout the Auto-Map switch applies (identity; kept
+    /// for callers/tests that do not need a face layout).
     static var standardBindings: [ControllerMappingTarget: ControllerPhysicalInput] {
+        standardBindings(for: .nintendo)
+    }
+
+    static func standardBindings(for layout: ControllerFaceLayout) -> [ControllerMappingTarget: ControllerPhysicalInput] {
         var result: [ControllerMappingTarget: ControllerPhysicalInput] = [:]
         for target in ControllerMappingTarget.allCases {
-            result[target] = target.standardInput
+            result[target] = standardInput(for: target, layout: layout)
         }
         return result
     }
 
     private enum Keys {
         static let autoMap = "ControllerMapping.autoMap"
+        static let faceLayout = "ControllerMapping.faceLayout.v1"
         static let bindings = "ControllerMapping.bindings.v1"
         static let hotkeys = "ControllerMapping.hotkeys.v1"
         static let comboButtons = "ControllerMapping.comboButtons.v1"

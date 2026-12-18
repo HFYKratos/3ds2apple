@@ -109,7 +109,7 @@ final class GameControllerManager {
     func setMappingStore(_ store: ControllerMappingStore?) {
         if mappingStore !== store {
             mappingStore?.changeHandler = nil
-            mappingStore?.updateControllerName(nil)
+            mappingStore?.updateControllerInfo(nil, faceLayout: .nintendo)
         }
         mappingStore = store
         if let store {
@@ -200,7 +200,7 @@ final class GameControllerManager {
         if let mappingStore {
             mappingStore.changeHandler = nil
             mappingStore.captureDelegate = nil
-            mappingStore.updateControllerName(nil)
+            mappingStore.updateControllerInfo(nil, faceLayout: .nintendo)
         }
         input.clearController()
     }
@@ -215,10 +215,16 @@ final class GameControllerManager {
         for button in Self.allInputs(of: gamepad) {
             button.valueChangedHandler = handler
         }
+        // 0.6.2-beta2 P1 (S2Arm pattern, independent implementation): keep the
+        // system from consuming Options/Home/Menu as a system gesture before
+        // the guest/menu mapping sees them.
+        gamepad.buttonMenu.preferredSystemGestureState = .disabled
         if let options = gamepad.buttonOptions {
+            options.preferredSystemGestureState = .disabled
             options.valueChangedHandler = handler
         }
         if let home = gamepad.buttonHome {
+            home.preferredSystemGestureState = .disabled
             home.valueChangedHandler = handler
         }
         gamepad.leftThumbstick.valueChangedHandler = { [weak self] _, _, _ in
@@ -229,12 +235,26 @@ final class GameControllerManager {
         }
     }
 
+    /// Auto face-layout detection for one controller (0.6.2-beta2): Xbox and
+    /// PlayStation pads use the positional A/B & X/Y swap; Nintendo/Switch and
+    /// unknown/MFi pads use the identity layout (preserving pre-beta2 Auto-Map).
+    private static func detectedFaceLayout(for controller: GCController) -> ControllerFaceLayout {
+        let profile = controller.physicalInputProfile
+        return ControllerFaceLayoutResolver.detected(
+            productCategory: controller.productCategory,
+            vendorName: controller.vendorName,
+            isXboxProfile: profile is GCXboxGamepad,
+            isPlayStationProfile: profile is GCDualSenseGamepad || profile is GCDualShockGamepad
+        )
+    }
+
     /// Recomputes buttons + sticks from the currently connected pads.
     /// Runs on the main thread (notification queue and input handlers).
     private func refresh() {
         var pressed: Set<PhysicalControllerButton> = []
         var gamepads: [GCExtendedGamepad] = []
         var controllerName: String?
+        var detectedFaceLayout: ControllerFaceLayout = .nintendo
         var stickX: Float = 0
         var stickY: Float = 0
         var cStickX: Float = 0
@@ -246,6 +266,7 @@ final class GameControllerManager {
             pressed.formUnion(pressedButtons(on: gamepad))
             if controllerName == nil {
                 controllerName = controller.vendorName
+                detectedFaceLayout = Self.detectedFaceLayout(for: controller)
             }
             if stickX == 0 && stickY == 0 {
                 (stickX, stickY) = Self.applyDeadzone(
@@ -263,9 +284,9 @@ final class GameControllerManager {
             }
         }
         connectedControllerName = controllerName
-        // Mirror the connection so the Gamepad page's binding sheet can show
-        // whether a controller can feed it right now.
-        mappingStore?.updateControllerName(controllerName)
+        // Mirror the connection and Auto-detected face layout so the Gamepad
+        // page/binding sheet can show the controller and the layout Auto-Map uses.
+        mappingStore?.updateControllerInfo(controllerName, faceLayout: detectedFaceLayout)
 
         // Gamepad page binding sheet: publish the first new button/stick input,
         // but do not send any controller input to the guest while it is open.
@@ -395,73 +416,42 @@ final class GameControllerManager {
         var cStickY: Float = 0
         var homeActive = false
 
-        if store.autoMapController {
-            // Standard layout: the stock 0.2.0+ behaviour, with hotkey inputs
-            // suppressed.
-            for gamepad in gamepads {
-                for button in PhysicalControllerButton.allCases where Self.isPressed(button, on: gamepad) {
-                    let physical = Self.physicalInput(for: button)
-                    guard !suppressed.contains(physical) else { continue }
-                    mask |= button.defaultAction.buttonBit
-                }
-                let left = Self.filterSuppressedStick(
-                    Self.applyDeadzone(x: gamepad.leftThumbstick.xAxis.value,
-                                       y: gamepad.leftThumbstick.yAxis.value,
-                                       deadzone: deadzone),
-                    negativeX: .leftStickLeft,
-                    positiveX: .leftStickRight,
-                    negativeY: .leftStickDown,
-                    positiveY: .leftStickUp,
-                    suppressed: suppressed
-                )
-                if circleX == 0 && circleY == 0 {
-                    circleX = left.0
-                    circleY = left.1
-                }
-                let right = Self.filterSuppressedStick(
-                    Self.applyDeadzone(x: gamepad.rightThumbstick.xAxis.value,
-                                       y: gamepad.rightThumbstick.yAxis.value,
-                                       deadzone: deadzone),
-                    negativeX: .rightStickLeft,
-                    positiveX: .rightStickRight,
-                    negativeY: .rightStickDown,
-                    positiveY: .rightStickUp,
-                    suppressed: suppressed
-                )
-                if cStickX == 0 && cStickY == 0 {
-                    cStickX = right.0
-                    cStickY = right.1
-                }
+        // 0.6.2-beta2: one target-driven loop for both modes. Auto-Map uses
+        // the standard layout for the effective face layout (Xbox/PlayStation
+        // positional A/B & X/Y swap; Nintendo/unknown identity); Auto-Map off
+        // uses the custom physical-label bindings. Face layout never changes a
+        // custom binding.
+        for target in ControllerMappingTarget.allCases {
+            let physical: ControllerPhysicalInput?
+            if store.autoMapController {
+                physical = store.effectiveInput(for: target)
+            } else {
+                physical = store.boundInput(for: target)
             }
-            homeActive = active.contains(.buttonHome) && !suppressed.contains(.buttonHome)
-        } else {
-            for target in ControllerMappingTarget.allCases {
-                guard let physical = store.boundInput(for: target) else { continue }
-                guard !suppressed.contains(physical) else { continue }
-                switch target {
-                case .circleUp:
-                    circleY += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .circleDown:
-                    circleY -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .circleLeft:
-                    circleX -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .circleRight:
-                    circleX += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .cStickUp:
-                    cStickY += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .cStickDown:
-                    cStickY -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .cStickLeft:
-                    cStickX -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .cStickRight:
-                    cStickX += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
-                case .home:
-                    homeActive = Self.isPhysicalInputActive(physical, on: gamepads)
-                default:
-                    guard let bit = target.buttonBit else { continue }
-                    if Self.isPhysicalInputActive(physical, on: gamepads) {
-                        mask |= bit
-                    }
+            guard let physical, !suppressed.contains(physical) else { continue }
+            switch target {
+            case .circleUp:
+                circleY += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .circleDown:
+                circleY -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .circleLeft:
+                circleX -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .circleRight:
+                circleX += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .cStickUp:
+                cStickY += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .cStickDown:
+                cStickY -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .cStickLeft:
+                cStickX -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .cStickRight:
+                cStickX += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+            case .home:
+                homeActive = Self.isPhysicalInputActive(physical, on: gamepads)
+            default:
+                guard let bit = target.buttonBit else { continue }
+                if Self.isPhysicalInputActive(physical, on: gamepads) {
+                    mask |= bit
                 }
             }
         }

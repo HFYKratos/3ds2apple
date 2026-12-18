@@ -35,8 +35,10 @@
 //
 //  App-only mapping (Lead decision for 0.6.2-beta2): Settings is our only menu
 //  entry and maps to Azahar's HOME slot, staying visible and unhideable;
-//  Quick save/load have no Azahar equivalent, so they keep their existing
-//  positions/sizes and stay visible; Fast-forward maps to Turbo, Swap screens
+//  Quick save/load have no Azahar equivalent, so they stay visible and are
+//  anchored in the safe-area margin (portrait notch sides / landscape side
+//  strips; the content-box editor falls back to their in-content x/y);
+//  Fast-forward maps to Turbo, Swap screens
 //  to Swap, ZL/ZR and C-stick to Azahar's slots, and those stay hidden by
 //  default exactly like Azahar's disabled items. Opacity stays our shipped
 //  0.85 (Azahar's 50% is a readability trade-off we do not copy).

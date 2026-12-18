@@ -1452,3 +1452,10 @@
 "Joined %ld/%ld" = "已加入 %ld/%ld";
 "Full" = "已满";
 "Starts a room on this device." = "在本机创建房间。";
+
+/* 0.6.2-beta2 task-101: 手柄面键布局（自动/Nintendo/Xbox）。 */
+"Nintendo" = "Nintendo";
+"Xbox" = "Xbox";
+"Face button layout" = "面键布局";
+"Detected layout" = "检测到的布局";
+"Auto identifies Nintendo, Xbox and PlayStation controllers; Xbox/PlayStation layout swaps A/B and X/Y by position for Auto-Map. Custom bindings keep physical labels." = "自动识别 Nintendo、Xbox 与 PlayStation 手柄；Xbox/PlayStation 布局在自动映射时按位置交换 A/B 与 X/Y，自定义绑定仍按物理按键标签。";
