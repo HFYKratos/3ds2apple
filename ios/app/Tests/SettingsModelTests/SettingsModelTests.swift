@@ -472,7 +472,7 @@ func runAzaharControlVisualsTests() {
         let span: CGFloat = 100
         func dirs(_ dx: CGFloat, _ dy: CGFloat) -> Set<VirtualControlTouchMath.DpadDirection> {
             VirtualControlTouchMath.dpadDirections(at: CGPoint(x: centre.x + dx, y: centre.y + dy),
-                                                    centre: centre, span: span)
+                                                    center: centre, span: span)
         }
         tests.expect(dirs(0, 0).isEmpty, "centre is neutral")
         tests.expect(dirs(24, 0).isEmpty, "inside the +/-25% per-axis dead zone")
