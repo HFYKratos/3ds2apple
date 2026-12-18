@@ -89,14 +89,20 @@ audio advances behind it.
   thumbstick knobs are rendered in the skin's coordinate space; normal skins draw the background above the opaque stage and punch the two
   outputFrame screens out of it, while ManicEMU translucent overlay skins keep
   their own alpha above the picture. A skin item the skin declares without artwork draws nothing (the
-  skin's background art owns its look) and its hit area still works. While skin
-  skin controls the look, the app's own virtual controls are hidden (the in-game
+  skin's background art owns its look) and its hit area still works. While a skin
+  controls the look, the app's own virtual controls are hidden (the in-game
   "Show virtual controls" switch is turned off when a skin starts controlling
-  the look); if the user turns that switch back on, the app's shipped default
-  controls appear as one centred cluster and can be moved/resized with the normal
-  layout editor. Inputs the skin does not declare at all have no control while
-  the app's buttons are hidden. With no skin selected, the app's default virtual
-  controls are unchanged. Selecting a skin always enables its artwork, sounds
+  the look). Since 0.6.2-beta3 build 2 the automatic-hide reason is persisted
+  (`UI.controlsAutoHiddenForSkin`): selecting **Built-in** — or launching
+  without the skin (e.g. it was changed while no game view was mounted) — restores
+  the controls **only if they were hidden automatically**; a user's manual off
+  choice is never overridden. Manually turning the controls on clears the
+  automatic flag. Old installs already auto-hidden before the flag existed need
+  one manual enable. If the user turns that switch back on, the app's shipped
+  default controls appear as one centred cluster and can be moved/resized with
+  the normal layout editor. Inputs the skin does not declare at all have no
+  control while the app's buttons are hidden. With no skin selected, the app's
+  default virtual controls are unchanged. Selecting a skin always enables its artwork, sounds
   and switch animations: the controller-skin page has no Behaviour section and
   the in-game page has no artwork switch, so there is no toggle to turn any of
   it off. Long-tail format support
@@ -736,7 +742,15 @@ headless-screenshot host, and the round-4 drag editor is described below.
     41.25 pt, B ~63.1 vs 47.3, old 16:9 ~52.5 vs 41.25), so the visible faces do
     not touch. The layout stays exact for Azahar parity; `ControlLayoutTests`
     compares portrait face pairs by centre distance and keeps the 0.75 pt
-    rectangle limit for every other pair.
+    rectangle limit for every other pair. **Hybrid / Large overlap (expected):**
+    Azahar's default puts A/B/X/Y and L/R on the right, while the Hybrid sidebar
+    and the Large preset's upper-right small screen also occupy the right side;
+    those controls therefore float above the small-screen slots (Hybrid: face
+    buttons over the lower sidebar slot, R over the upper slot; Large: R over the
+    upper-right small screen). This is inherent to the Azahar table (not a beta3
+    regression); the controls stay usable above the picture. Choose Single/Side/
+    Original, hide the controls, or Edit layout to move them; a screen-slot-aware
+    avoidance mode is future work.
   - **Quick save/Quick load margin anchors (user rules, 0.6.2-beta2; moved inward 0.6.2-beta3).**
     Both stay visible and anchored **outside the content box**, so they never cover the picture
     or the sensor housing: **portrait** keeps the top safe-area band left/right of the notch or
@@ -811,7 +825,8 @@ headless-screenshot host, and the round-4 drag editor is described below.
   in the safe-area margin outside the content box (above). The pause menu's **Virtual
   controls** page (opened from the in-game menu's first row) has: **Show virtual controls**, **Show performance
   stats** (the performance overlay), **Haptic feedback**, **Edit layout**, **Toggle
-  controls**, **Adjust size**, **Adjust opacity** and **Reset virtual controls**.
+  controls**, **Adjust size**, **Adjust opacity** and **Reset virtual controls**
+  (`menu-reset-controls`, wired to the confirmation alert; build 2).
   Turning **Show virtual controls** off hides every virtual control except the
   Settings button, which keeps its HOME-slot placement, size and opacity and
   still opens the in-game menu (0.2.1), so Settings stays reachable with
@@ -819,9 +834,10 @@ headless-screenshot host, and the round-4 drag editor is described below.
   - **Edit layout** closes the menu, keeps the runtime paused, hides the pause/overlay
     HUD and returns to the frozen game picture with the on-screen controls
     draggable (a light haptic tick when a control is picked up). Dragging moves a
-    control live; a **Done** pill in the exact centre of the screen (round 8; the
-hint sits above it and the empty area stays inert) saves the current direction's profile,
-    leaves edit mode and resumes the game directly (no extra pause/resume).
+    control live; the centre row has **Reset** (`control-edit-reset`, asks first) and
+    **Done** (`control-edit-done`) pills — the empty area stays inert. Done saves the
+    current direction's profile as Custom, leaves edit mode and resumes the game
+    directly; since build 2 Reset restores the shipped defaults and resumes.
   - **Toggle controls** opens a checkbox sheet for A, B, X, Y, L, R, ZL, ZR,
     Start, Select, the D-pad (all four directions as one group), the Circle Pad,
     the C-stick and the app-only Fast-forward, Quick save, Quick load and Swap
@@ -839,9 +855,16 @@ hint sits above it and the empty area stays inert) saves the current direction's
     sticks included) and persists; the D-pad group scales all four directions.
   - **Adjust opacity** opens the existing global overlay-opacity slider
     (15%-100%).
-  - **Reset virtual controls** asks for confirmation and restores the shipped
-    positions for both orientations, every row to 100% and the shipped hidden
-    set (C-stick and ZL/ZR hidden in both directions).
+  - **Reset virtual controls** (this page's **Reset virtual controls** row,
+    `menu-reset-controls`, and the **Reset** pill in the editor's centre
+    row, `control-edit-reset`) asks for confirmation and restores the
+    shipped positions for both orientations, every row to 100%, the shipped
+    hidden set (C-stick and ZL/ZR hidden in both directions), **Show virtual
+    controls on** and the Quick save/load margin anchors (standard profiles); it
+    clears the custom layout and the auto-hidden-for-skin flag. It does not
+    change the small-screen position or the Hybrid sidebar swap. The legacy
+    `ControlLayoutSettingsView` / `ControlLayoutEditorView` pages stay unlinked
+    (no Settings → Layout row; controls live in the in-game menu).
   - The D-pad is drawn and edited as **one cross**: dragging it moves all four
     directional placements together, snapping uses the cross centre, and the
     Toggle controls / Adjust size sheets keep their single D-pad row.
@@ -1385,6 +1408,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `MetalScreenView.swift` | `UIView` with a `CAMetalLayer` the presenter draws into (A1); drawable size for the chosen layout/rotation and the render scale (1×–4×), plus the nearest-pixel magnification filter. |
 | `ScreenGeometry.swift` | The drawable size of each layout/rotation (including the round-3 presenter layouts 543x240, 578x240 and 400x540), the box the screens occupy, `layoutViewports` mirroring all eight presenter arrangements in the fallback/preview path (hybrid draws the left large screen plus the upper/lower sidebar slots, with `hybridSidebarSwap` exchanging the 5:3/4:3 heights), and the custom-only readback placement. |
 | `HybridSidebarSwap.swift` | Pure 0.6.2-beta3 Hybrid sidebar policy: when the swap applies (setting on, landscape, Hybrid, no skin artwork), natural slot heights (5:3/4:3 exchanged, column stays 240), slot rectangles, screen identity in each slot after the orthogonal global Swap screens, and which slot/large screen is the touchscreen (the lower screen content). Shared by the readback/preview geometry and tests; the GPU presenter applies the same rule through patch 0013. |
+| `ControlsAutoHidePolicy.swift` | Pure 0.6.2-beta3 build 2 state transitions for the persisted auto-hidden-for-skin controls flag: skin artwork active + shown → auto-hide; skin gone + auto-hidden → restore; manual on clears the flag; manual off stays off; launch reconcile restores only when the skin is gone. Used by GameView with `UI.controlsAutoHiddenForSkin` and unit-tested in SettingsModelTests. |
 | `AzaharControlVisuals.swift` | Pure 0.6.2-beta3 Azahar vector metrics/styles: pill 2.04:1 at 49% slot height, face 44% / Start 22% glyphs, D-pad arm 32.3% span / tip 16% arm / per-axis 0.5 dead zone / bar ratios, joystick caps 65%/77%, and the raw-value style mapping (pills L/R/ZL/ZR, circles face/Start/Select/Settings/Swap, chips Quick/Fast-forward). Shared by the runtime, edit overlay and SettingsModelTests; no Azahar assets. |
 | `GameViewGeometry.swift` | The game view's safe-area box model shared by `GameView` and the layout editors: device/safe-area metrics, the `GameViewContentStage` content box (0.6.2-beta1; picture stage, whole skin, screen holes, control container and editors all use it) with full-window black-background metrics, control frames (with the round-4 per-row size scale), alignment snapping and the preview screen viewports. |
 | `GameInfo.swift` | The launcher's `Documents/Games/<TITLEID>/GameInfo.json` manifest (schema 1): authoritative display title, localized `displayNames`/`publisher`/`region` (optional SMDH base info), save namespace and pushed game-data size/SHA-256; the pack fields are informational metadata about the pack embedded in the IPA. |
@@ -1406,7 +1430,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `VirtualControlsView.swift` | Runtime overlay: Azahar-style vector controls (0.6.2-beta3): light circles for face/Start/Select/Settings/Swap, 2.04:1 outer-round/inner-flat pills for L/R/ZL/ZR (square slot/hit), dark app-only chips for Quick/Fast-forward, unified cross D-pad (32.3% arms, 0.5 per-axis dead zone, adjacent diagonals, 1/2 bars, square hit), dark-range/light-cap sticks (65%/77%); each backed by a UIKit `TouchCapture` layer (multi-touch, zero-movement press, slide-off hold, guaranteed release; app actions on release only); Settings opens the in-game menu; `showsOnlySettings` keeps the Settings button; reports ZK_BUTTON_* bits and stick vectors; applies deadzone, Standard/High contrast, visibility and size scale. |
 | `ControlLayoutEditorView.swift` | Legacy full-screen control layout editor kept for the `-openLayoutEditor control` screenshot hook; the app no longer links it (round-4 editing happens in-game). It draws/moves the D-pad as one cross and edits its group size/opacity/reset. |
 | `ControlLayoutSettingsView.swift` | Legacy control layout page (not linked from Settings since round 4); kept for compatibility of the old screenshot hook. |
-| `InGameControlEditOverlay.swift` | Round-4 in-game control editing: draggable controls over the frozen paused picture (gestures attach before `.position`, so each control's hit area is its own shape), the D-pad as one draggable cross, per-row visibility/size, a Done pill centered on the screen that saves the current direction and resumes the game. |
+| `InGameControlEditOverlay.swift` | In-game control editing: draggable controls over the frozen paused picture (stationary canvas gesture + local preview, committed on release), the Azahar-shaped outlines, D-pad as one draggable cross, per-row visibility/size, and a centred Reset + Done row (build 2: Reset confirms and restores defaults; Done saves the direction as Custom and resumes). |
 | `ControlOptionsViews.swift` | The pause menu's virtual-control option sheets: Toggle controls (a checkbox per console and app-only row; the always-visible Settings button is excluded because it cannot be hidden), Adjust size (10%-200% slider per row, Settings included) and Adjust opacity (the global overlay opacity). |
 | `CustomScreenLayout.swift` | Custom screen layout model (archive v3 with the ratio-lock flag; older archives migrate to the round-2 measured defaults) plus `CustomScreenGeometry`: per-orientation screen rectangles, rotation, integer scaling. |
 | `ScreenLayoutEditorView.swift` | Full-screen custom screen layout drag editor (one direction per editor, opened from the numeric custom page's "Edit by dragging"): safe-area content-box canvas (0.6.2-beta1; black background edge-to-edge) with the current control layout overlaid for reference, direct screen drag, a ≥44 pt corner handle or pinch to resize, edge snapping and one clear Done pill centered on the screen (round-8; hint above it, no bottom toolbar). |

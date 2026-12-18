@@ -393,7 +393,10 @@ struct InGameMenuView: View {
             // layout" entry (the vector control editor).
             scrollable(VirtualControlsOptionsPage(settings: settings,
                                                  orientation: orientation,
-                                                 onEditLayout: onEditControls))
+                                                 onEditLayout: onEditControls,
+                                                 onResetControls: {
+                                                     isResetControlsConfirmationPresented = true
+                                                 }))
         default:
             scrollable(content(for: page))
         }

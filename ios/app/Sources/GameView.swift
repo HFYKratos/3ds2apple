@@ -58,9 +58,6 @@ struct GameView: View {
     /// paused and the on-screen controls are dragged over the frozen picture.
     @State private var isEditingControls = false
     @State private var controlDraft: ControlLayoutProfile?
-    /// True while the app's default controls were hidden because a skin owns the
-    /// look (0.5.1 beta6); turning the skin off restores them.
-    @State private var autoHiddenControlsForSkin = false
     /// The direction whose profile is being edited (fixed when edit mode opens).
     @State private var editingOrientation: ControlLayoutOrientation = .portrait
     @State private var sheet: GameSheet?
@@ -179,7 +176,10 @@ struct GameView: View {
                     handleMappingHotkey(target, pressed: pressed)
                 }
                 syncPresentedLayout(isLandscape)
-                autoHideDefaultControlsForSkinIfNeeded(isLandscape: isLandscape)
+                // 0.6.2-beta3 build 2: restore controls that were auto-hidden for
+                // a skin if the skin is gone (e.g. Built-in selected while no
+                // GameView was mounted, or removed before launch).
+                reconcileAutoHiddenControlsForSkin(isLandscape: isLandscape)
                 logSkinRendererDiagnostics(isLandscape: isLandscape)
                 // Headless screenshot hooks; inert in normal launches.
                 if DebugLaunch.previewPauseMenu {
@@ -192,6 +192,7 @@ struct GameView: View {
             }
             .onChange(of: isLandscape) { newValue in
                 syncPresentedLayout(newValue)
+                reconcileAutoHiddenControlsForSkin(isLandscape: newValue)
             }
             .onReceive(NotificationCenter.default.publisher(
                 for: UIDevice.orientationDidChangeNotification
@@ -222,9 +223,19 @@ struct GameView: View {
                 skinControlsModeDidChange(isLandscape: isLandscape)
             }
             .onChange(of: settings.showTouchControls) { shown in
-                // The user turned the app's controls on manually: the next skin
-                // deselection must not "restore" them again.
-                if shown { autoHiddenControlsForSkin = false }
+                // The user turned the app's controls on manually: clear the
+                // persisted auto-hidden-for-skin flag so a later skin change or
+                // Built-in selection does not treat this as automatic. A manual
+                // off leaves the flag alone (an auto-hidden state stays restorable).
+                let current = ControlsAutoHideState(
+                    autoHidden: settings.controlsAutoHiddenForSkin,
+                    showControls: settings.showTouchControls
+                )
+                let next = ControlsAutoHidePolicy.afterManualShowToggle(current, showControls: shown)
+                if next != current {
+                    settings.controlsAutoHiddenForSkin = next.autoHidden
+                    settings.persist()
+                }
             }
             .onChange(of: settings.customScreenLayout) { _ in
                 syncPresentedLayout(isLandscape)
@@ -402,7 +413,8 @@ struct GameView: View {
                             opacityScale: settings.controlsBackgroundOpacity,
                             haptics: settings.haptics,
                             onMove: { element, point in moveControl(element, to: point) },
-                            onDone: { finishControlEditing() }
+                            onDone: { finishControlEditing() },
+                            onReset: { resetControlsFromEditor() }
                         )
                     } else if isLoaded || isRuntimeStarting || isPreviewingGame {
                         if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
@@ -529,14 +541,23 @@ struct GameView: View {
         return ControlLayoutProfile.centeredDefault(for: orientation)
     }
 
-    /// Selecting a skin turns the app's own controls off (the skin is the whole
-    /// look). The switch state is persisted so the in-game virtual
-    /// controls page shows it off; the user can turn it back on at any time.
-    private func autoHideDefaultControlsForSkinIfNeeded(isLandscape: Bool) {
-        guard isSkinArtworkActive(isLandscape), settings.showTouchControls else { return }
-        autoHiddenControlsForSkin = true
-        settings.showTouchControls = false
-        settings.persist()
+    /// 0.6.2-beta3 build 2: startup/rotation reconciliation for the persisted
+    /// auto-hidden-for-skin flag. Restores Show virtual controls only when the
+    /// controls were hidden automatically and the skin no longer owns the look;
+    /// a manual off state and an active skin keep the current switch value.
+    private func reconcileAutoHiddenControlsForSkin(isLandscape: Bool) {
+        let current = ControlsAutoHideState(
+            autoHidden: settings.controlsAutoHiddenForSkin,
+            showControls: settings.showTouchControls
+        )
+        let next = ControlsAutoHidePolicy.reconcileAtLaunch(
+            current, skinArtworkActive: isSkinArtworkActive(isLandscape)
+        )
+        if next != current {
+            settings.controlsAutoHiddenForSkin = next.autoHidden
+            settings.showTouchControls = next.showControls
+            settings.persist()
+        }
     }
 
     /// One syslog line per direction change that explains whether the skin
@@ -579,13 +600,19 @@ struct GameView: View {
 
     /// A skin was selected/deselected or its artwork was toggled: hide the app's
     /// controls when skin artwork becomes active, and restore them when it goes
-    /// away if they were only hidden automatically.
+    /// away if they were only hidden automatically (persisted flag, 0.6.2-beta3
+    /// build 2). The decision logic is the pure ControlsAutoHidePolicy.
     private func skinControlsModeDidChange(isLandscape: Bool) {
-        if isSkinArtworkActive(isLandscape) {
-            autoHideDefaultControlsForSkinIfNeeded(isLandscape: isLandscape)
-        } else if autoHiddenControlsForSkin {
-            autoHiddenControlsForSkin = false
-            settings.showTouchControls = true
+        let current = ControlsAutoHideState(
+            autoHidden: settings.controlsAutoHiddenForSkin,
+            showControls: settings.showTouchControls
+        )
+        let next = ControlsAutoHidePolicy.afterSkinArtworkChange(
+            current, skinArtworkActive: isSkinArtworkActive(isLandscape)
+        )
+        if next != current {
+            settings.controlsAutoHiddenForSkin = next.autoHidden
+            settings.showTouchControls = next.showControls
             settings.persist()
         }
         logSkinRendererDiagnostics(isLandscape: isLandscape)
@@ -1013,6 +1040,20 @@ struct GameView: View {
             settings.controlLayoutMode = .custom
             settings.persist()
         }
+        controlDraft = nil
+        isEditingControls = false
+        if !isPreviewingGame {
+            model.resumeFromMenu()
+        }
+    }
+
+    /// 0.6.2-beta3 build 2 (task-113): the edit overlay's Reset. Restores the
+    /// shipped virtual controls (standard profiles + Quick margin anchors,
+    /// default hidden rows, 100% sizes, Show virtual controls on, auto-hidden
+    /// flag cleared), discards the draft, leaves edit mode and resumes.
+    private func resetControlsFromEditor() {
+        guard isEditingControls else { return }
+        settings.resetVirtualControls()
         controlDraft = nil
         isEditingControls = false
         if !isPreviewingGame {

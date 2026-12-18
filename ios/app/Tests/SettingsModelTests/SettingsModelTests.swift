@@ -23,6 +23,7 @@ func runSettingsModelTests() {
     runSmallScreenPositionTests()
     runHybridSidebarSwapTests()
     runAzaharControlVisualsTests()
+    runControlsAutoHidePolicyTests()
     runCameraTests()
     runCameraDeviceTests()
     runCameraDefaultTests()
@@ -499,6 +500,56 @@ func runAzaharControlVisualsTests() {
         // The legacy single-direction helper (arm diameter, 18% dead zone) stays compatible.
         tests.expectEqual(VirtualControlTouchMath.dpadDirection(at: CGPoint(x: 90, y: 50), center: centre, diameter: 60), .right)
         tests.expectNil(VirtualControlTouchMath.dpadDirection(at: centre, center: centre, diameter: 60))
+    }
+}
+
+// MARK: - Auto-hidden-for-skin controls (0.6.2-beta3 build 2 task-113)
+
+func runControlsAutoHidePolicyTests() {
+    tests.test("auto-hidden controls restore when the skin stops owning the look; manual off stays off") {
+        // Controls shown, skin selected -> auto-hide and remember the reason.
+        let shown = ControlsAutoHideState(autoHidden: false, showControls: true)
+        let hidden = ControlsAutoHidePolicy.afterSkinArtworkChange(shown, skinArtworkActive: true)
+        tests.expectEqual(hidden, ControlsAutoHideState(autoHidden: true, showControls: false))
+        // Skin deselected (Built-in) -> restore and clear the automatic flag.
+        let restored = ControlsAutoHidePolicy.afterSkinArtworkChange(hidden, skinArtworkActive: false)
+        tests.expectEqual(restored, ControlsAutoHideState(autoHidden: false, showControls: true))
+        // Already hidden while the skin is still active -> keep both values.
+        tests.expectEqual(ControlsAutoHidePolicy.afterSkinArtworkChange(hidden, skinArtworkActive: true), hidden)
+        // A manual off while no skin is active is never turned back on by a skin change.
+        let manualOff = ControlsAutoHideState(autoHidden: false, showControls: false)
+        tests.expectEqual(ControlsAutoHidePolicy.afterSkinArtworkChange(manualOff, skinArtworkActive: true), manualOff)
+        tests.expectEqual(ControlsAutoHidePolicy.afterSkinArtworkChange(manualOff, skinArtworkActive: false), manualOff)
+        // Manually turning the controls on clears the automatic flag (so the next
+        // skin change does not treat them as auto-hidden).
+        let manualOn = ControlsAutoHidePolicy.afterManualShowToggle(hidden, showControls: true)
+        tests.expectEqual(manualOn, ControlsAutoHideState(autoHidden: false, showControls: true))
+        // Toggling off manually leaves an auto-hidden state restorable.
+        let toggledOff = ControlsAutoHidePolicy.afterManualShowToggle(shown, showControls: false)
+        tests.expectEqual(toggledOff, ControlsAutoHideState(autoHidden: false, showControls: false))
+        tests.expectEqual(ControlsAutoHidePolicy.afterManualShowToggle(hidden, showControls: false), hidden)
+    }
+
+    tests.test("launch reconciliation restores only auto-hidden controls when the skin is gone; active skin/manual off keep state") {
+        let autoHidden = ControlsAutoHideState(autoHidden: true, showControls: false)
+        // Built-in selected while no GameView was mounted (or skin removed before launch).
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(autoHidden, skinArtworkActive: false),
+                          ControlsAutoHideState(autoHidden: false, showControls: true))
+        // Skin still active: keep the controls hidden; selecting Built-in later restores via afterSkinArtworkChange.
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(autoHidden, skinArtworkActive: true), autoHidden)
+        // The user had turned the controls on before the relaunch: stale automatic flag is cleared.
+        let stale = ControlsAutoHideState(autoHidden: true, showControls: true)
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(stale, skinArtworkActive: true),
+                          ControlsAutoHideState(autoHidden: false, showControls: true))
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(stale, skinArtworkActive: false),
+                          ControlsAutoHideState(autoHidden: false, showControls: true))
+        // Manual off without the automatic flag is never changed at launch.
+        let manualOff = ControlsAutoHideState(autoHidden: false, showControls: false)
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(manualOff, skinArtworkActive: false), manualOff)
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(manualOff, skinArtworkActive: true), manualOff)
+        // Reconcile is idempotent on the restored state.
+        let restored = ControlsAutoHideState(autoHidden: false, showControls: true)
+        tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(restored, skinArtworkActive: false), restored)
     }
 }
 

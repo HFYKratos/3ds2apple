@@ -34,6 +34,9 @@ struct VirtualControlsOptionsPage: View {
     /// GameView's beginControlEditing(isLandscape:) - the caller keeps the skin
     /// artwork refusal and the menu close/editor transition.
     let onEditLayout: () -> Void
+    /// 0.6.2-beta3 build 2 (task-113): shows the parent's Reset confirmation
+    /// alert (InGameMenuView owns the .alert and calls settings.resetVirtualControls()).
+    let onResetControls: () -> Void
 
     @State private var presentedSheet: VirtualControlsSheet? = nil
 
@@ -60,6 +63,7 @@ struct VirtualControlsOptionsPage: View {
     private var tintPink: Color { Color(.systemPink) }
     private var tintPurple: Color { Color(.systemPurple) }
     private var tintTeal: Color { Color(.systemTeal) }
+    private var tintRed: Color { Color(.systemRed) }
 
     /// The page's item-driven sheet: the per-control hidden list.
     private enum VirtualControlsSheet: String, Identifiable {
@@ -70,10 +74,12 @@ struct VirtualControlsOptionsPage: View {
 
     init(settings: AppSettings,
          orientation: ControlLayoutOrientation,
-         onEditLayout: @escaping () -> Void) {
+         onEditLayout: @escaping () -> Void,
+         onResetControls: @escaping () -> Void = {}) {
         _settings = ObservedObject(wrappedValue: settings)
         self.orientation = orientation
         self.onEditLayout = onEditLayout
+        self.onResetControls = onResetControls
     }
 
     var body: some View {
@@ -82,6 +88,7 @@ struct VirtualControlsOptionsPage: View {
             opacityCard
             inputCard
             layoutCard
+            resetCard
         }
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
@@ -167,6 +174,22 @@ struct VirtualControlsOptionsPage: View {
                 tint: tintIndigo,
                 identifier: "menu-edit-controls",
                 action: onEditLayout
+            )
+        }
+    }
+
+    /// 0.6.2-beta3 build 2 (task-113): the user-reachable Reset entry. The
+    /// confirmation alert lives in InGameMenuView; it calls
+    /// settings.resetVirtualControls() (positions/hidden/sizes/Quick anchors,
+    /// shows the controls).
+    private var resetCard: some View {
+        card {
+            actionRow(
+                L10n.tr("Reset virtual controls"),
+                systemImage: "arrow.counterclockwise",
+                tint: tintRed,
+                identifier: "menu-reset-controls",
+                action: onResetControls
             )
         }
     }

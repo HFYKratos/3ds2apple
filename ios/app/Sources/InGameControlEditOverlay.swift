@@ -30,6 +30,10 @@ struct InGameControlEditOverlay: View {
     /// Committed once per drag; the point is normalised to the container.
     var onMove: (ControlElement, CGPoint) -> Void
     var onDone: () -> Void
+    /// 0.6.2-beta3 build 2 (task-113): Reset asks for confirmation then restores
+    /// the shipped virtual controls (positions/hidden/sizes/Quick anchors) and
+    /// leaves edit mode; GameView performs the reset and resumes.
+    var onReset: () -> Void = {}
 
     private enum DragTarget {
         case control(ControlElement, base: CGPoint, frame: ControlFrame)
@@ -41,6 +45,7 @@ struct InGameControlEditOverlay: View {
     @State private var target: DragTarget?
     @State private var dragStart: CGPoint?
     @State private var didMove = false
+    @State private var isResetConfirmationPresented = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -58,6 +63,14 @@ struct InGameControlEditOverlay: View {
         }
         .ignoresSafeArea()
         .accessibilityIdentifier("control-edit-overlay")
+        .alert(L10n.tr("Reset virtual controls?"), isPresented: $isResetConfirmationPresented) {
+            Button(L10n.tr("Reset"), role: .destructive) {
+                onReset()
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("Restores default positions and toggled-off controls; sizes return to 100% in both orientations."))
+        }
     }
 
     private func canvasGesture(container: CGSize) -> some Gesture {
@@ -160,22 +173,43 @@ struct InGameControlEditOverlay: View {
         .allowsHitTesting(false)
     }
 
+    /// Center row: Reset (confirm first) + Done. Reset restores the shipped
+    /// controls and leaves edit mode; Done keeps the edited draft as custom.
     private var doneOverlay: some View {
-        Button(action: onDone) {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark")
-                Text(L10n.tr("Done"))
+        HStack(spacing: 12) {
+            Button {
+                isResetConfirmationPresented = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.counterclockwise")
+                    Text(L10n.tr("Reset"))
+                }
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 13)
+                .background(Capsule().fill(Color.red.opacity(0.88)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
             }
-            .font(.body.weight(.semibold))
-            .foregroundColor(.white)
-            .padding(.horizontal, 26)
-            .padding(.vertical, 13)
-            .background(Capsule().fill(Color.accentColor))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("control-edit-reset")
+            Button(action: onDone) {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark")
+                    Text(L10n.tr("Done"))
+                }
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 13)
+                .background(Capsule().fill(Color.accentColor))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("control-edit-done")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("control-edit-done")
     }
 }
 

@@ -32,6 +32,7 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/GameViewContentStage.swift" \
     "$SOURCES/HybridSidebarSwap.swift" \
     "$SOURCES/AzaharControlVisuals.swift" \
+    "$SOURCES/ControlsAutoHidePolicy.swift" \
     "$DIR"/*.swift
 echo "running"
 "$OUT/settings-model-tests"

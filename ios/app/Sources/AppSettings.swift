@@ -733,6 +733,11 @@ final class AppSettings: ObservableObject {
     @Published var audioBuffer: AudioBufferSize
 
     @Published var showTouchControls: Bool
+    /// 0.6.2-beta3 build 2 (task-113): true only while the controls are off
+    /// because selecting a skin hid them automatically. Persisted so selecting
+    /// Built-in after a relaunch (or launching without the skin) restores them;
+    /// a user's manual off is never overridden (see ControlsAutoHidePolicy).
+    @Published var controlsAutoHiddenForSkin: Bool
     @Published var controlsOpacity: Double
     @Published var haptics: Bool
     /// Analog-stick dead zone, 0...0.35, shared by the on-screen sticks and the
@@ -1007,6 +1012,8 @@ final class AppSettings: ObservableObject {
         ) ?? .balanced
 
         showTouchControls = Self.bool(defaults, Keys.showTouchControls, fallback: true)
+        controlsAutoHiddenForSkin = Self.bool(defaults, Keys.controlsAutoHiddenForSkin,
+                                              fallback: false)
         if defaults.object(forKey: Keys.controlsOpacity) != nil {
             controlsOpacity = Self.clampOpacity(defaults.double(forKey: Keys.controlsOpacity))
         } else {
@@ -1493,6 +1500,7 @@ final class AppSettings: ObservableObject {
         defaults.set(audioMuted, forKey: Keys.audioMuted)
         defaults.set(audioBuffer.rawValue, forKey: Keys.audioBuffer)
         defaults.set(showTouchControls, forKey: Keys.showTouchControls)
+        defaults.set(controlsAutoHiddenForSkin, forKey: Keys.controlsAutoHiddenForSkin)
         defaults.set(controlsOpacity, forKey: Keys.controlsOpacity)
         defaults.set(haptics, forKey: Keys.haptics)
         defaults.set(analogDeadzone, forKey: Keys.analogDeadzone)
@@ -1983,7 +1991,11 @@ final class AppSettings: ObservableObject {
     }
 
     /// Restores the shipped placements for both orientations, every row to
-    /// 100% and the shipped hidden rows (the pause menu's Reset action).
+    /// 100% and the shipped hidden rows, shows the virtual controls again and
+    /// clears the auto-hidden-for-skin flag (the pause menu's Reset action and
+    /// the edit overlay's Reset; 0.6.2-beta3 build 2). Reset never changes the
+    /// small-screen position or Hybrid sidebar swap (those are screen-layout
+    /// settings, not virtual controls).
     func resetVirtualControls() {
         controlLayoutMode = .standard
         controlLayoutPortrait = .standard(for: .portrait)
@@ -1991,6 +2003,8 @@ final class AppSettings: ObservableObject {
         hiddenControlItemsPortrait = Self.defaultHiddenItems(for: .portrait)
         hiddenControlItemsLandscape = Self.defaultHiddenItems(for: .landscape)
         controlSizeScales = [:]
+        showTouchControls = true
+        controlsAutoHiddenForSkin = false
         persist()
     }
 
@@ -2294,6 +2308,8 @@ final class AppSettings: ObservableObject {
         // Keys already used by earlier builds; kept so existing installs keep
         // their preference.
         static let showTouchControls = "I3.showTouchControls"
+        /// 0.6.2-beta3 build 2: controls were hidden automatically by a skin.
+        static let controlsAutoHiddenForSkin = "UI.controlsAutoHiddenForSkin"
         static let audioMuted = "I3.audioMuted"
     }
 
