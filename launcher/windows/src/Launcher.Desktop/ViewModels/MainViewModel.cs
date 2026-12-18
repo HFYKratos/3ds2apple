@@ -2690,7 +2690,8 @@ public sealed partial class MainViewModel : ObservableObject
         Games.Clear();
         var built = new LibraryEntry
         {
-            TitleID = "0004000000055E00",
+            // Dev-only screenshot fixture: synthetic title ID (never a retail ID).
+            TitleID = "0004000000AA0001",
             DisplayName = "Example Game",
             DisplayNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
