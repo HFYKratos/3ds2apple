@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。**0.6.2-beta1 内部测试包已构建（2026-12-17，未发布/无 tag）**：main `cb0a857`；触摸 UIKit 捕获 + 安全区内容框 + task-99 整皮肤内容框 + 0012 L4-B/early 0x88B6 trace/清理 + 0.6.2；三资产在 `out/release/v0.6.2-beta1/`（verify 40/0/0 + Windows 自动 47 PASS）；A 真机触摸/安全区/两皮肤 after PASS；B/iOS27 真机、G1 复测等未验项见下。0.6.0 及更早见 GitHub Releases 与 git tag。
+> 当前已发布：**0.6.1**（2026-12-17，tag `v0.6.1` / GitHub Latest / Pages 已上线）。**0.6.2-beta2 内部测试包已构建并验证（2026-12-18，未发布/无 tag）**：main `c085c06`；触摸 UIKit 捕获 + 安全区内容框 + task-99 整皮肤内容框 + 0012 L4-B/early 0x88B6 trace/清理 + 0.6.2；三资产在 `out/release/v0.6.2-beta1/`（verify 40/0/0 + Windows 自动 47 PASS）；A 真机触摸/安全区/两皮肤 after PASS；B/iOS27 真机、G1 复测等未验项见下。0.6.0 及更早见 GitHub Releases 与 git tag。
 
 ## 0.6.1 已发布（2026-12-17 归档）
 
@@ -38,6 +38,19 @@
 - [ ] **early 0x88B6 删除/本地写回**：需后续 B W1a/W1b 专项（本轮保留最小 sync+trace）
 - [ ] 0.6.2 正式发布/公开 beta 决定（tag/Release/站点/截图/README 待用户明确批准）；Windows/macOS 截图仍待补；PR #16 待产品决定
 - [ ] 体验备注：用过 skin 自动隐藏自带控件后切回内置需手动开「显示虚拟控制器」（非 0.6.2 回归，后续 FAQ/提示可改善）
+
+
+## 0.6.2-beta2 内部测试（2026-12-18，未发布）
+- [x] iOS ① LP UI：房内隐藏「创建房间」区块、离房恢复（A/B beta2 截图确认：in-room `local-play-create-room`/`auto-*` absent、current-* present；离房恢复）；LocalPlayTests 112
+- [x] iOS ② 默认虚拟按键对齐 Azahar（A/B/X/Y、L/R、Start/Select、D-pad/CirclePad 可见；ZL/ZR/C-stick/Swap/FF 隐藏；PR#2468；方形 L/R/Start/Select；旧默认迁移；Settings=HOME）；Quick save/load 保留并锚定安全区边距（竖屏刘海两侧/横屏侧条；A/B 实测；ModernFS 皮肤 chips 抑制无重复；编辑回退内容框）；ControlLayoutTests 13
+- [x] iOS ③ 手柄 P0/P1：Auto/Nintendo/Xbox 面键布局（仅 Auto-Map）、Reset、共享 Deadzone、Cycle Layout、后台/断连清输入、系统手势禁用、Gamepad 页状态；ControllerMappingTests 8；无实体手柄真机验证（用户后续测）
+- [x] beta2 资产：`out/release/v0.6.2-beta2/` Win 155,573,232 `0f7776ad…` / macOS 6,682,874 `01d75cd3…` / Linux 206,276,242 `f794dc87…`（总 368,532,348 B）；shell `ecf1aef0…`/8,398,027 B（pin `f1c3eff`）；diag `0012-062b2` `db99e5dd…`/190,439,860 B（base 0482d82；T1 4fc4e012；`--no-t1-ref` 记录）；verify-release **40/0/0**；WinVM 47 PASS；5 套纯测 8/13/112/77/26；macOS 287/287（旧 pin 286/287）；Linux self-test OK；beta1 未动；未 tag/Release/Pages
+- [x] WDA-iOS27 评估：**可用**（隔离/主 pmd3 11.78.1 + cryptex DDI + WDA17.2.1；tap/XML/截图/launch/pkill PASS；首次 DDI 重试；**iOS27 Enable UI Automation 密码确认机制**已记录；文本输入丢字 FB24932647 限制）；主 `/home/kratos/pmd3` 已升级 **11.78.1** 并冒烟；`tools/pmd3-ios27` 保留回退；`.internal/wda-ios27-assessment.md` + `verification-0.6.2/wda-ios27/`
+- [x] QA beta2：A/B LP UI PASS；B iOS27 触摸（A 4.64/Start/D-pad/摇杆/下屏/B/多键）、横屏安全区+Quick 侧条、A 单击；A iOS16 Azahar 布局/Quick 顶带与侧带/旋转/ModernFS/可见性/Gamepad 页；无 FAIL；A/B 收尾锁屏、extdata 未变；证据 `beta2-regression-{a,b}/`
+- [x] 内部说明 `out/release/release-notes-0.6.2-beta2.md`（37,321 B `19621640…`；docs 正回填 QA 最终）；beta2 证据 `verification-0.6.2/beta2/`
+- [ ] **beta2 pending（非阻塞）**：S2（A 先切断通信后 3DS 无线关闭，待恢复后 A+B 短窗口；坐标已备）；B 的 ModernFS/New Atomic、软键盘/隐私盖；A 的 New Atomic 横屏/Edit anchor→Reset/3DS Standard 单点/软键盘/deadzone·Reset 定位；实体手柄真机；长稳/early 0x88B6 删除；Windows 截图（Avalonia WinVM 挂起，诊断已存）；macOS safe-18 已完成；PR #16 parked；**公开发布/转 0.6.2 正式版待用户决定**
+- [ ] 体验备注：A `showTouchControls=false`（选 ModernFS 自动隐藏自带控件；恢复内置后窗口内未重开 → 进游戏齿轮→虚拟按键选项→显示虚拟控制器 1 步恢复；非 beta2 回归）
+- [ ] 环境：A/B 已锁屏；`/mnt/data/tmp` 待清；`out/launchers` staging 可清；保留 v0.6.0/v0.6.1/v0.6.2-beta1/v0.6.2-beta2
 
 ## 0.6.1 后技术债 / 候选（非阻塞）
 
