@@ -527,7 +527,8 @@ func runControllerSkinArtworkTests() {
         guard let item = layout.items.first else { tests.fail("no item"); return }
         tests.expectClose(Double(item.frame.midX), 825, tolerance: 0.1, "item art centre x full-window")
         tests.expectClose(Double(item.frame.midY), 305, tolerance: 0.1, "item art centre y full-window")
-        tests.expect(full.contains(item.hitFrame), "hit frame inside the full window: \(item.hitFrame)")
+        tests.expect(CGRect(origin: .zero, size: full).contains(item.hitFrame),
+                     "hit frame inside the full window: \(item.hitFrame)")
 
         // A layout built at the old content-box stage would be fitted and offset
         // differently; its holes shifted into window coordinates do not match the
