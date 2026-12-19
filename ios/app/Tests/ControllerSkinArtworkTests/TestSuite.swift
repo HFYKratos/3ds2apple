@@ -495,7 +495,7 @@ func runControllerSkinArtworkTests() {
         // Background art, item art, hit frames and screens all share one container.
         tests.expectEqual(layout.frame.containerSize, full)
         tests.expectEqual(layout.frame.mappingSize, mapping.cgSize)
-        tests.expectClose(Double(layout.frame.scale), 1.0, 0.02,
+        tests.expectClose(Double(layout.frame.scale), 1.0, tolerance: 0.02,
                           "mappingSize matches the window: ~1:1 full-screen skin")
 
         // Background holes == outputFrame rects == picture viewports in full-window coords.
@@ -509,14 +509,14 @@ func runControllerSkinArtworkTests() {
         guard let layoutScreens = layout.screens else { tests.fail("no layout screens"); return }
         let expectedTop = layoutScreens.normalizedTop.cgRect(in: full)
         let expectedBottom = layoutScreens.normalizedBottom.cgRect(in: full)
-        tests.expectClose(Double(holes[0].minX), Double(expectedTop.minX), 0.001)
-        tests.expectClose(Double(holes[0].minY), Double(expectedTop.minY), 0.001)
-        tests.expectClose(Double(holes[0].width), Double(expectedTop.width), 0.001)
-        tests.expectClose(Double(holes[1].minX), Double(expectedBottom.minX), 0.001)
-        tests.expectClose(Double(holes[1].minY), Double(expectedBottom.minY), 0.001)
-        tests.expectClose(Double(holes[1].width), Double(expectedBottom.width), 0.001)
-        tests.expectClose(Double(holes[0].minX), 60, 0.05, "top outputFrame x at full-window scale")
-        tests.expectClose(Double(holes[0].minY), 20, 0.05, "top outputFrame y at full-window scale")
+        tests.expectClose(Double(holes[0].minX), Double(expectedTop.minX), tolerance: 0.001)
+        tests.expectClose(Double(holes[0].minY), Double(expectedTop.minY), tolerance: 0.001)
+        tests.expectClose(Double(holes[0].width), Double(expectedTop.width), tolerance: 0.001)
+        tests.expectClose(Double(holes[1].minX), Double(expectedBottom.minX), tolerance: 0.001)
+        tests.expectClose(Double(holes[1].minY), Double(expectedBottom.minY), tolerance: 0.001)
+        tests.expectClose(Double(holes[1].width), Double(expectedBottom.width), tolerance: 0.001)
+        tests.expectClose(Double(holes[0].minX), 60, tolerance: 0.05, "top outputFrame x at full-window scale")
+        tests.expectClose(Double(holes[0].minY), 20, tolerance: 0.05, "top outputFrame y at full-window scale")
         // The stock content-box origin (59, 0) must not be added a second time
         // (that double offset was the task-99 landscape ghosting/drift bug).
         tests.expect(holes[0].minX < content.rect.minX,
@@ -525,8 +525,8 @@ func runControllerSkinArtworkTests() {
 
         // Item art and hit frames are in the same full-window coordinates.
         guard let item = layout.items.first else { tests.fail("no item"); return }
-        tests.expectClose(Double(item.frame.midX), 825, 0.1, "item art centre x full-window")
-        tests.expectClose(Double(item.frame.midY), 305, 0.1, "item art centre y full-window")
+        tests.expectClose(Double(item.frame.midX), 825, tolerance: 0.1, "item art centre x full-window")
+        tests.expectClose(Double(item.frame.midY), 305, tolerance: 0.1, "item art centre y full-window")
         tests.expect(full.contains(item.hitFrame), "hit frame inside the full window: \(item.hitFrame)")
 
         // A layout built at the old content-box stage would be fitted and offset

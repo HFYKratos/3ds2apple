@@ -647,7 +647,7 @@ func runControlEditGeometryTests() {
             tests.expectClose(Double(overlayX), Double(preview.x), 0.05, "\(item.name): overlay x")
             tests.expectClose(Double(overlayY), Double(preview.y), 0.05, "\(item.name): overlay y")
             // Untouched Quick anchors stay anchored and unchanged.
-            let untouchedQuick = moved.itemFrame(for: .quickSave, profile: profile, sizeScale: 1)
+            let untouchedQuick = geo.itemFrame(for: .quickSave, profile: moved, sizeScale: 1)
             tests.expect(untouchedQuick.isAnchored, "\(item.name): untouched Quick keeps its anchor")
             tests.expectEqual(moved.placement(for: .quickSave).marginAnchor,
                               profile.placement(for: .quickSave).marginAnchor)
