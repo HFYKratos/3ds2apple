@@ -601,7 +601,7 @@
 "Hybrid" = "Hybrid";
 "Both screens at their native size, stacked as on the console and scaled together." = "Both screens at their native size, stacked as on the console and scaled together.";
 "The upper screen only, as large as the game view allows." = "The upper screen only, as large as the game view allows.";
-"A large upper screen in landscape, with the small screen at the chosen position (upper right by default)." = "A large upper screen in landscape, with the small screen at the chosen position (upper right by default).";
+"A large upper screen in landscape, with the small screen at the chosen position (the upper-right corner by default)." = "A large upper screen in landscape, with the small screen at the chosen position (the upper-right corner by default).";
 "The upper and lower screens side by side at their native size." = "The upper and lower screens side by side at their native size.";
 "A large upper screen with the lower screen below it, about 60% of its width." = "A large upper screen with the lower screen below it, about 60% of its width.";
 "Place each screen by hand, one layout for each device direction." = "Place each screen by hand, one layout for each device direction.";

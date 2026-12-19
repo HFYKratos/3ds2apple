@@ -599,7 +599,7 @@
 "Hybrid" = "混合式屏幕";
 "Both screens at their native size, stacked as on the console and scaled together." = "两块屏幕按原生尺寸上下叠放，像掌机一样，并一起缩放。";
 "The upper screen only, as large as the game view allows." = "只显示上屏，尽可能放大。";
-"A large upper screen in landscape, with the small screen at the chosen position (upper right by default)." = "横屏大上屏，小屏按所选位置摆放（默认右上）。";
+"A large upper screen in landscape, with the small screen at the chosen position (the upper-right corner by default)." = "横屏大上屏，小屏按所选位置摆放（默认位于右上角）。";
 "The upper and lower screens side by side at their native size." = "上下两屏并排，保持原生尺寸。";
 "A large upper screen with the lower screen below it, about 60% of its width." = "大上屏，下屏放在其下方，宽度约为上屏的 60%。";
 "Place each screen by hand, one layout for each device direction." = "手动摆放两块屏幕，竖屏与横屏各保存一套。";
