@@ -519,7 +519,9 @@ func runControllerSkinArtworkTests() {
         tests.expectClose(Double(holes[0].minY), 20, tolerance: 0.05, "top outputFrame y at full-window scale")
         // The stock content-box origin (59, 0) must not be added a second time
         // (that double offset was the task-99 landscape ghosting/drift bug).
-        tests.expect(holes[0].minX < content.rect.minX,
+        // A second content-box offset would put the hole at 59 + 60 = 119; the
+        // full-window hole is at 60 (already pinned by the assertion above).
+        tests.expect(holes[0].minX < content.rect.minX + 60,
                      "the hole is not shifted by the content-box inset")
         tests.expect(holes[1].maxX <= full.width + 0.01, "the hole stays in the full window")
 
