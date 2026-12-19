@@ -15,11 +15,13 @@ import Foundation
 
 extension GameViewPreviewGeometry {
     /// Where the app's built-in screens go inside a stage, from the shared
-    /// `BuiltInScreenPreviewGeometry` (the exact fit / top-align / rotation /
-    /// stretch / integer-scale / sidebar-swap rules GameView's readback path
-    /// uses). Used by the Built-in gallery card (with the current built-in
-    /// layout settings, ignoring any selected skin) and by the layout editors'
-    /// screen reference.
+    /// `BuiltInScreenPreviewGeometry` (the exact Azahar-aligned fit / centring /
+    /// top-align / rotation / stretch / integer-scale / sidebar-swap rules
+    /// GameView's readback path uses). Used by the Built-in gallery card (with
+    /// the current built-in layout settings, ignoring any selected skin) and by
+    /// the layout editors' screen reference. The global Swap screens setting is
+    /// the preview's swap state (per-game overrides only exist in a running
+    /// game).
     static func screenViewports(in stage: CGSize,
                                 settings: AppSettings,
                                 orientation: ControlLayoutOrientation,
@@ -31,6 +33,8 @@ extension GameViewPreviewGeometry {
             portraitLayout: settings.portraitScreenLayout,
             customLayout: settings.customScreenLayout,
             smallScreen: settings.smallScreenPosition,
+            largeScreenProportion: settings.largeScreenProportion,
+            swapped: settings.swapScreens,
             rotation: settings.screenRotation,
             aspect: settings.screenAspect,
             integerScale: settings.integerScale,

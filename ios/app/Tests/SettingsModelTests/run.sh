@@ -17,7 +17,7 @@ OUT="/tmp/3ds2apple-settings-model-tests"
 mkdir -p "$OUT"
 
 echo "compiling SettingsModel tests"
-echo "  sources: $SOURCES (SystemSettingsModel.swift, Localization.swift)"
+echo "  sources: $SOURCES (SystemSettingsModel.swift, Localization.swift, pure screen/control geometry)"
 echo "  tests:   $DIR"
 
 swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
@@ -41,6 +41,7 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/ControlEditGeometry.swift" \
     "$SOURCES/CustomScreenLayout.swift" \
     "$SOURCES/ScreenGeometry.swift" \
+    "$SOURCES/AzaharScreenLayoutGeometry.swift" \
     "$SOURCES/BuiltInScreenPreviewGeometry.swift" \
     "$DIR"/*.swift
 echo "running"

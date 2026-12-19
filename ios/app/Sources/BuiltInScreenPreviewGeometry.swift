@@ -3,15 +3,17 @@
 //  3ds2apple
 //
 //  Pure screen viewports for the Built-in gallery preview and the layout
-//  editors' screen reference: the same fit / top-align / rotation / stretch /
-//  integer-scale / sidebar-swap rules the running game's readback path uses for
-//  the app's own (no skin) screen arrangements.
+//  editors' screen reference: the same Azahar-aligned geometry the running game's
+//  readback path uses for the app's own (no skin) screen arrangements.
 //
-//  Split out of GameViewGeometry.swift so the pure test runners can verify that
-//  the Settings -> Skin Built-in card shows the real built-in layout (portrait
-//  Default = 400x240 + 400x300 top-aligned; landscape Default = Large: upper
-//  screen left + small lower screen at the upper right) without hard-coded
-//  fractions or overflow.
+//  Landscape arrangements are centred in the stage (Azahar's MaxRectangle +
+//  TranslateX/TranslateY); portrait arrangements are centred horizontally and
+//  top-aligned (Portrait*FrameLayout's shiftY). Large uses the Azahar
+//  proportion/place geometry (including its swapped form), Single shows the
+//  4:3 lower screen when Swap screens is on, and the swapped forms of Side /
+//  Original / Portrait Default / Portrait Original use the same custom-placement
+//  geometry as the runtime. Hybrid keeps the current 578x240 runtime geometry
+//  until the presenter ABI can draw Azahar's swapped 497.78x240 three-slot form.
 //
 
 import CoreGraphics
@@ -28,17 +30,22 @@ enum BuiltInScreenPreviewGeometry {
     }
 
     /// The built-in screen arrangement for one direction inside `stage`, with no
-    /// skin applied. Mirrors the runtime's readback geometry:
-    /// - landscape Large / Custom use the custom-placement viewport path;
-    /// - portrait Custom uses the user's stored rectangles;
-    /// - every other preset is a fitted arrangement, top-aligned and centred
-    ///   horizontally in the stage (or stretched to the stage for Stretch).
+    /// skin applied. Mirrors the runtime readback geometry:
+    /// - Large / swapped Side / swapped Original / swapped Portrait layouts use
+    ///   the Azahar custom-placement viewport path;
+    /// - Single uses the upper screen, or the lower 4:3 screen while Swap screens
+    ///   is on;
+    /// - every other preset is a fitted arrangement, centred both ways in
+    ///   landscape and top-aligned in portrait (or stretched to the stage for
+    ///   Stretch).
     static func viewports(stage: CGSize,
                           orientation: ControlLayoutOrientation,
                           landscapeLayout: LandscapeScreenLayout,
                           portraitLayout: PortraitScreenLayout,
                           customLayout: CustomScreenLayout,
                           smallScreen: SmallScreenPosition,
+                          largeScreenProportion: Double = AzaharScreenLayoutGeometry.defaultLargeProportion,
+                          swapped: Bool = false,
                           rotation: ScreenRotation,
                           aspect: ScreenAspect,
                           integerScale: Bool,
@@ -51,69 +58,146 @@ enum BuiltInScreenPreviewGeometry {
         case .landscape:
             switch landscapeLayout {
             case .large:
-                let placement = CustomScreenPlacement.largeLandscape(stage: stage,
-                                                                     smallScreen: smallScreen)
-                let viewports = CustomScreenGeometry.viewports(
-                    available: stage,
-                    placement: placement,
-                    rotation: rotation,
-                    displayScale: displayScale,
-                    integerScale: integerScale
+                let placement = AzaharScreenLayoutGeometry.largePlacement(
+                    stage: stage,
+                    proportion: largeScreenProportion,
+                    smallScreen: smallScreen,
+                    swapped: swapped
                 )
-                return Viewports(top: viewports.top, bottom: viewports.bottom, topSmall: nil)
-            case .custom:
-                let placement = customLayout.placement(for: .landscape)
-                let viewports = CustomScreenGeometry.viewports(
-                    available: stage,
-                    placement: placement,
-                    rotation: rotation,
-                    displayScale: displayScale,
-                    integerScale: integerScale
-                )
-                return Viewports(top: viewports.top, bottom: viewports.bottom, topSmall: nil)
-            case .single, .side, .hybrid, .original:
-                let layout = landscapeLayout.presenterLayout ?? .largeTop
+                return placementViewports(stage: stage, placement: placement,
+                                          swapped: swapped, rotation: rotation,
+                                          displayScale: displayScale,
+                                          integerScale: integerScale)
+            case .single:
                 return presetViewports(stage: stage,
-                                       layout: layout,
-                                       rotation: rotation,
-                                       aspect: aspect,
+                                       layout: swapped ? .lowerOnly : .upperOnly,
+                                       rotation: rotation, aspect: aspect,
                                        integerScale: integerScale,
                                        displayScale: displayScale,
-                                       hybridSidebarSwap: hybridSidebarSwap)
+                                       hybridSidebarSwap: false,
+                                       centerVertically: true)
+            case .side:
+                if swapped {
+                    let placement = AzaharScreenLayoutGeometry.sidePlacement(stage: stage,
+                                                                             swapped: true)
+                    return placementViewports(stage: stage, placement: placement,
+                                              swapped: true, rotation: rotation,
+                                              displayScale: displayScale,
+                                              integerScale: integerScale)
+                }
+                return presetViewports(stage: stage, layout: .sideBySide,
+                                       rotation: rotation, aspect: aspect,
+                                       integerScale: integerScale,
+                                       displayScale: displayScale,
+                                       hybridSidebarSwap: false,
+                                       centerVertically: true)
+            case .hybrid:
+                // The runtime keeps the 578x240 Hybrid + sidebar-swap feature
+                // until Azahar's swapped 497.78x240 three-slot geometry has
+                // presenter support; the placeholders only need those shapes.
+                return presetViewports(stage: stage, layout: .hybrid,
+                                       rotation: rotation, aspect: aspect,
+                                       integerScale: integerScale,
+                                       displayScale: displayScale,
+                                       hybridSidebarSwap: hybridSidebarSwap,
+                                       centerVertically: true)
+            case .original:
+                if swapped {
+                    let placement = AzaharScreenLayoutGeometry.originalPlacement(stage: stage,
+                                                                                 swapped: true)
+                    return placementViewports(stage: stage, placement: placement,
+                                              swapped: true, rotation: rotation,
+                                              displayScale: displayScale,
+                                              integerScale: integerScale)
+                }
+                return presetViewports(stage: stage, layout: .stacked,
+                                       rotation: rotation, aspect: aspect,
+                                       integerScale: integerScale,
+                                       displayScale: displayScale,
+                                       hybridSidebarSwap: false,
+                                       centerVertically: true)
+            case .custom:
+                let placement = customLayout.placement(for: .landscape)
+                return placementViewports(stage: stage, placement: placement,
+                                          swapped: swapped, rotation: rotation,
+                                          displayScale: displayScale,
+                                          integerScale: integerScale)
             }
         case .portrait:
             switch portraitLayout {
-            case .custom:
-                let placement = customLayout.placement(for: .portrait)
-                let viewports = CustomScreenGeometry.viewports(
-                    available: stage,
-                    placement: placement,
-                    rotation: rotation,
-                    displayScale: displayScale,
-                    integerScale: integerScale
-                )
-                return Viewports(top: viewports.top, bottom: viewports.bottom, topSmall: nil)
-            case .topFullWidth, .original:
-                let layout = portraitLayout.presenterLayout ?? .stacked
-                return presetViewports(stage: stage,
-                                       layout: layout,
-                                       rotation: rotation,
-                                       aspect: aspect,
+            case .topFullWidth:
+                if swapped {
+                    let placement = AzaharScreenLayoutGeometry.portraitTopFullWidthPlacement(
+                        stage: stage, swapped: true)
+                    return placementViewports(stage: stage, placement: placement,
+                                              swapped: true, rotation: rotation,
+                                              displayScale: displayScale,
+                                              integerScale: integerScale)
+                }
+                return presetViewports(stage: stage, layout: .topFullWidth,
+                                       rotation: rotation, aspect: aspect,
                                        integerScale: integerScale,
                                        displayScale: displayScale,
-                                       hybridSidebarSwap: false)
+                                       hybridSidebarSwap: false,
+                                       centerVertically: false)
+            case .original:
+                if swapped {
+                    let placement = AzaharScreenLayoutGeometry.portraitOriginalPlacement(
+                        stage: stage, swapped: true)
+                    return placementViewports(stage: stage, placement: placement,
+                                              swapped: true, rotation: rotation,
+                                              displayScale: displayScale,
+                                              integerScale: integerScale)
+                }
+                return presetViewports(stage: stage, layout: .stacked,
+                                       rotation: rotation, aspect: aspect,
+                                       integerScale: integerScale,
+                                       displayScale: displayScale,
+                                       hybridSidebarSwap: false,
+                                       centerVertically: false)
+            case .custom:
+                let placement = customLayout.placement(for: .portrait)
+                return placementViewports(stage: stage, placement: placement,
+                                          swapped: swapped, rotation: rotation,
+                                          displayScale: displayScale,
+                                          integerScale: integerScale)
             }
         }
     }
 
-    /// Presenter-arrangement mirror (the readback path in GameView).
+    /// Custom ABI 8 placement -> screen viewports. The placement's `top` slot is
+    /// the large/first slot and `bottom` the small/second slot; with Swap screens
+    /// on, the large slot shows the lower screen and the small slot the upper one.
+    private static func placementViewports(stage: CGSize,
+                                           placement: CustomScreenPlacement,
+                                           swapped: Bool,
+                                           rotation: ScreenRotation,
+                                           displayScale: CGFloat,
+                                           integerScale: Bool) -> Viewports {
+        let slots = CustomScreenGeometry.viewports(
+            available: stage,
+            placement: placement,
+            rotation: rotation,
+            displayScale: displayScale,
+            integerScale: integerScale
+        )
+        let screens = AzaharScreenLayoutGeometry.screenViewports(
+            fromSlots: (top: slots.top, bottom: slots.bottom),
+            swapped: swapped
+        )
+        return Viewports(top: screens.top, bottom: screens.bottom, topSmall: nil)
+    }
+
+    /// Presenter-arrangement mirror (the readback path in GameView): fit, then
+    /// centre horizontally and (landscape) vertically or (portrait) top-align.
     private static func presetViewports(stage: CGSize,
                                         layout: ScreenLayout,
                                         rotation: ScreenRotation,
                                         aspect: ScreenAspect,
                                         integerScale: Bool,
                                         displayScale: CGFloat,
-                                        hybridSidebarSwap: Bool) -> Viewports {
+                                        hybridSidebarSwap: Bool,
+                                        centerVertically: Bool) -> Viewports {
         let stretch = aspect == .stretch
         let arrangementAspect = ScreenGeometry.contentAspect(layout: layout,
                                                               rotation: rotation)
@@ -149,11 +233,12 @@ enum BuiltInScreenPreviewGeometry {
                              bottom: scaled(viewports.bottom),
                              topSmall: scaled(viewports.topSmall))
         }
-        // The runtime frames the fitted box top-aligned and horizontally centred
-        // in the stage; apply the same offset so the preview matches the game.
+        // Azahar centres landscape arrangements in the window and top-aligns
+        // portrait ones; the runtime mirrors the same offset.
         let offsetX = (stage.width - box.width) / 2
+        let offsetY = centerVertically ? (stage.height - box.height) / 2 : 0
         func placed(_ rect: CGRect?) -> CGRect? {
-            rect?.offsetBy(dx: offsetX, dy: 0)
+            rect?.offsetBy(dx: offsetX, dy: offsetY)
         }
         return Viewports(top: placed(viewports.top),
                          bottom: placed(viewports.bottom),

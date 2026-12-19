@@ -1468,3 +1468,8 @@
 "Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout." = "清空自定义绑定、热键和 Combo Button 按键，并恢复自动映射与自动面键布局。";
 "Shared by the on-screen sticks and the physical controller thumbsticks." = "屏幕摇杆与实体手柄摇杆共用。";
 "Cycle layout" = "循环切换布局";
+
+/* 0.6.3 task-6: Azahar 屏幕布局对齐（大屏幕比例）。 */
+"Large screen proportion" = "大屏幕比例";
+"How many times larger the large screen is than the small screen in the Large screen layout." = "在“大屏幕”布局中，大屏幕比小屏幕大多少倍。";
+"Only the Large screen landscape layout uses this proportion." = "只有横屏“大屏幕”布局使用此比例。";

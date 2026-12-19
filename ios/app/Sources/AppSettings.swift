@@ -701,6 +701,14 @@ enum PerformanceOverlayPosition: String, CaseIterable, Identifiable, Codable {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
+    /// 0.6.3: Large Screen Proportion slider range/step and clamping, shared by
+    /// the Settings row and the layout geometry (default 2.25, range 1...5).
+    static let largeScreenProportionRange = AzaharScreenLayoutGeometry.largeProportionRange
+    static let largeScreenProportionStep = AzaharScreenLayoutGeometry.largeProportionStep
+    static func clampedLargeScreenProportion(_ value: Double) -> Double {
+        AzaharScreenLayoutGeometry.clampedLargeProportion(value)
+    }
+
     /// The picture-aspect choice was removed in 0.5.0-beta1: the layouts are
     /// presenter arrangements and a custom layout places its own rectangles, so
     /// the stored value is ignored and the property stays at fit for the skin /
@@ -892,6 +900,11 @@ final class AppSettings: ObservableObject {
 
     /// Where the small lower screen sits in the landscape "Large screen" layout.
     @Published var smallScreenPosition: SmallScreenPosition
+    /// 0.6.3 (Azahar alignment): how many times larger the large screen is than
+    /// the small screen in the landscape "Large screen" layout. Default 2.25,
+    /// range 1...5 (Azahar Android's Large Screen Proportion slider). Older
+    /// installs have no stored value and start on the Azahar default.
+    @Published var largeScreenProportion: Double
     /// 0.6.2-beta3: swap the upper and lower screens in the Hybrid landscape
     /// sidebar (default off; only effective for the Hybrid preset while no skin
     /// artwork owns the screen placement). See `usesHybridSidebarSwap`.
@@ -1415,6 +1428,20 @@ final class AppSettings: ObservableObject {
             defaults.set(true, forKey: Keys.smallScreenDefaultMigrated)
             AppLog.log("[3ds2apple] small screen position: migrated the old lower-right default to upper right")
         }
+        // 0.6.3 (Azahar alignment): Large Screen Proportion (default 2.25, slider
+        // 1...5). No migration marker is needed: an install without the key and
+        // an out-of-range/garbage stored value both land on the clamped default.
+        let storedLargeProportion: Double
+        if let number = defaults.object(forKey: Keys.largeScreenProportion) as? NSNumber {
+            storedLargeProportion = number.doubleValue
+        } else {
+            storedLargeProportion = AzaharScreenLayoutGeometry.defaultLargeProportion
+        }
+        let resolvedLargeProportion = AzaharScreenLayoutGeometry.clampedLargeProportion(storedLargeProportion)
+        largeScreenProportion = resolvedLargeProportion
+        if resolvedLargeProportion != storedLargeProportion {
+            defaults.set(resolvedLargeProportion, forKey: Keys.largeScreenProportion)
+        }
         // 0.6.2-beta3: Hybrid sidebar top/bottom screen swap (default off).
         hybridSidebarSwap = Self.bool(defaults, Keys.hybridSidebarSwap, fallback: false)
 
@@ -1562,6 +1589,9 @@ final class AppSettings: ObservableObject {
         defaults.set(textureSampling.rawValue, forKey: Keys.textureSampling)
         defaults.set(disableRightEye, forKey: Keys.disableRightEye)
         defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
+        let clampedLargeProportion = AzaharScreenLayoutGeometry.clampedLargeProportion(largeScreenProportion)
+        largeScreenProportion = clampedLargeProportion
+        defaults.set(clampedLargeProportion, forKey: Keys.largeScreenProportion)
         defaults.set(hybridSidebarSwap, forKey: Keys.hybridSidebarSwap)
         if let data = try? JSONEncoder().encode(cameraSettings) {
             defaults.set(data, forKey: Keys.cameraSettings)
@@ -1635,22 +1665,33 @@ final class AppSettings: ObservableObject {
     /// The presenter arrangement for a direction. Choices the presenter cannot
     /// draw return a sensible fallback; those directions use the readback path
     /// instead (see `usesReadbackPresentation(isLandscape:)`).
-    func effectiveScreenLayout(isLandscape: Bool) -> ScreenLayout {
+    ///
+    /// 0.6.3 Azahar alignment: the landscape Large screen and the swapped forms
+    /// of Side / Original / Portrait Default / Portrait Original use the custom
+    /// viewport path (ABI 8), so their Azahar geometry works on both the GPU
+    /// presenter and the readback fallback. A swapped Single screen uses the
+    /// lower-only presenter arrangement (4:3) instead of swapping pictures
+    /// inside the upper-only arrangement. `swappedOverride` lets a running game
+    /// pass its per-game Swap screens override; previews/defaults use the global
+    /// `swapScreens` value.
+    func effectiveScreenLayout(isLandscape: Bool, swappedOverride: Bool? = nil) -> ScreenLayout {
         let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
-        if isSkinArtworkActive(for: orientation) {
-            // The skin supplies both screen rectangles; the custom presenter (and
-            // the readback fallback) place the pictures there.
-            return .custom
-        }
-        if isLandscape {
-            // 0.5.0-beta1: the "Large screen" arrangement is drawn by the custom
-            // viewport path so the small lower screen can sit at the eight
-            // SmallScreenPosition places; the other presets keep their presenter
-            // arrangement.
-            if landscapeScreenLayout == .large { return .custom }
-            return landscapeScreenLayout.presenterLayout ?? .largeTop
-        }
-        return portraitScreenLayout.presenterLayout ?? .stacked
+        return AzaharScreenLayoutGeometry.effectiveLayout(
+            isLandscape: isLandscape,
+            landscapeLayout: landscapeScreenLayout,
+            portraitLayout: portraitScreenLayout,
+            skinActive: isSkinArtworkActive(for: orientation),
+            swapped: swappedOverride ?? swapScreens
+        )
+    }
+
+    /// Whether the presenter/readback slots should swap screen identities for
+    /// this direction. Single screen encodes the swap in its arrangement
+    /// (`.lowerOnly`), so it never also flips the slots.
+    func effectiveSlotSwap(isLandscape: Bool, swappedOverride: Bool? = nil) -> Bool {
+        let rawSwap = swappedOverride ?? swapScreens
+        let layout = effectiveScreenLayout(isLandscape: isLandscape, swappedOverride: rawSwap)
+        return AzaharScreenLayoutGeometry.slotSwapApplies(layout: layout, rawSwap: rawSwap)
     }
 
     /// 0.6.2-beta3: whether the landscape Hybrid sidebar shows the upper screen
@@ -1701,19 +1742,12 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Whether the active choice for one direction is the custom layout. A
-    /// skin's presentation also uses the custom screen placement (the skin's
-    /// rectangles instead of the user's stored custom layout).
+    /// Whether the active presentation for one direction uses the custom screen
+    /// placement path: the user's Custom layout, the landscape Large screen (any
+    /// proportion/place), the swapped Side / Original / Portrait forms while
+    /// Swap screens is on, or a skin's own rectangles.
     func usesCustomLayout(for orientation: ControlLayoutOrientation) -> Bool {
-        if isSkinArtworkActive(for: orientation) { return true }
-        switch orientation {
-        case .landscape:
-            // The Large screen preset is placed by the custom viewport path in
-            // 0.5.0-beta1 (small-screen position), so it is a custom placement
-            // too even though the user did not hand-place anything.
-            return landscapeScreenLayout == .custom || landscapeScreenLayout == .large
-        case .portrait: return portraitScreenLayout == .custom
-        }
+        effectiveScreenLayout(isLandscape: orientation == .landscape) == .custom
     }
 
     /// The control profile the runtime should draw: the shipped default (or the
@@ -1776,27 +1810,53 @@ final class AppSettings: ObservableObject {
         return ControllerSkins.shared.controlLayout(identifier: identifier, orientation: orientation)
     }
 
-    /// The skin's screen rectangles as the custom screen placement the presenter
-    /// and the readback path consume, normalised to the whole game-view stage.
-    /// This is the single source of truth for the skin presentation: callers
-    /// must use it instead of reading `customScreenLayout` directly. When the
-    /// direction has no skin artwork the user's stored custom layout is returned.
+    /// The custom-screen placement the presenter and the readback path consume,
+    /// normalised to the stage. This is the single source of truth for every
+    /// custom-viewport presentation: the selected skin's rectangles, the Azahar
+    /// Large screen geometry (proportion / eight places / global Swap geometry),
+    /// the swapped Side / Original / Portrait Default / Portrait Original
+    /// geometry, and the user's hand-placed Custom layout.
     func effectiveCustomScreenPlacement(for orientation: ControlLayoutOrientation,
-                                        stage: CGSize) -> CustomScreenPlacement {
-        // 0.5.0-beta1: the landscape Large screen preset uses the custom viewport
-        // path to place the small lower screen at the chosen place. The custom
-        // rectangles still drive the hand-placed Custom layout below.
-        if orientation == .landscape, landscapeScreenLayout == .large,
-           !isSkinArtworkActive(for: .landscape) {
-            return CustomScreenPlacement.largeLandscape(stage: stage,
-                                                        smallScreen: smallScreenPosition)
+                                        stage: CGSize,
+                                        swappedOverride: Bool? = nil) -> CustomScreenPlacement {
+        let swapped = swappedOverride ?? swapScreens
+        if isSkinArtworkActive(for: orientation) {
+            if let identifier = storedSkinIdentifier(for: orientation),
+               let placement = ControllerSkins.shared.screenPlacement(identifier: identifier,
+                                                                      orientation: orientation,
+                                                                      stage: stage) {
+                return placement
+            }
+            return customScreenLayout.placement(for: orientation)
         }
-        if isSkinArtworkActive(for: orientation),
-           let identifier = storedSkinIdentifier(for: orientation),
-           let placement = ControllerSkins.shared.screenPlacement(identifier: identifier,
-                                                                  orientation: orientation,
-                                                                  stage: stage) {
-            return placement
+        switch orientation {
+        case .landscape:
+            switch landscapeScreenLayout {
+            case .large:
+                return AzaharScreenLayoutGeometry.largePlacement(
+                    stage: stage,
+                    proportion: largeScreenProportion,
+                    smallScreen: smallScreenPosition,
+                    swapped: swapped
+                )
+            case .side where swapped:
+                return AzaharScreenLayoutGeometry.sidePlacement(stage: stage, swapped: true)
+            case .original where swapped:
+                return AzaharScreenLayoutGeometry.originalPlacement(stage: stage, swapped: true)
+            default:
+                break
+            }
+        case .portrait:
+            switch portraitScreenLayout {
+            case .topFullWidth where swapped:
+                return AzaharScreenLayoutGeometry.portraitTopFullWidthPlacement(stage: stage,
+                                                                                swapped: true)
+            case .original where swapped:
+                return AzaharScreenLayoutGeometry.portraitOriginalPlacement(stage: stage,
+                                                                             swapped: true)
+            default:
+                break
+            }
         }
         return customScreenLayout.placement(for: orientation)
     }
@@ -2256,6 +2316,8 @@ final class AppSettings: ObservableObject {
         static let disableRightEye = "UI.disableRightEye"
         // 0.5.0-beta1 layout / in-game menu / camera / debug.
         static let smallScreenPosition = "UI.smallScreenPosition"
+        /// 0.6.3 (Azahar alignment): Large Screen Proportion, default 2.25.
+        static let largeScreenProportion = "UI.largeScreenProportion"
         /// 0.6.2-beta3 one-time migration marker: old lower-right default -> upper right.
         static let smallScreenDefaultMigrated = "UI.smallScreenPositionDefaultMigrated"
         /// 0.6.2-beta3: swap the upper/lower screens in the Hybrid landscape sidebar.

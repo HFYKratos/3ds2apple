@@ -250,6 +250,22 @@ struct GameView: View {
                 // presentation change.
                 syncPresentedLayout(isLandscape)
             }
+            .onChange(of: settings.largeScreenProportion) { _ in
+                // 0.6.3 (Azahar alignment): the Large screen proportion changes
+                // the arrangement through the same custom viewport path.
+                syncPresentedLayout(isLandscape)
+            }
+            .onChange(of: settings.swapScreens) { _ in
+                // 0.6.3: Swap screens changes the Azahar geometry of Large, Side,
+                // Original and Portrait layouts (not only the screen identities),
+                // so the presenter/readback placement must be re-applied.
+                syncPresentedLayout(isLandscape)
+            }
+            .onChange(of: settings.perGameOverrides) { _ in
+                // A per-game swap/rotation override changes the effective layout
+                // geometry as well; GameView owns the presented placement.
+                syncPresentedLayout(isLandscape)
+            }
             .onChange(of: settings.hybridSidebarSwap) { _ in
                 // 0.6.2-beta3: Hybrid sidebar top/bottom swap. The presenter
                 // flag and the readback/preview slots both follow it.
@@ -944,14 +960,19 @@ struct GameView: View {
 
     private func syncPresentedLayout(_ isLandscape: Bool) {
         let orientation = presentationOrientation(isLandscape)
-        let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
+        let rawSwap = presentedSwapScreens(isLandscape)
+        let layout = settings.effectiveScreenLayout(isLandscape: isLandscape,
+                                                    swappedOverride: rawSwap)
         if model.screenLayout != layout {
             model.setScreenLayout(layout)
         }
         model.setReadbackPresentationRequired(
             settings.usesReadbackPresentation(isLandscape: isLandscape)
         )
-        model.setScreenSwap(presentedSwapScreens(isLandscape))
+        // A swapped Single screen is already the lower-only arrangement; every
+        // other swapped layout keeps swapping the slot screen identities.
+        model.setScreenSwap(settings.effectiveSlotSwap(isLandscape: isLandscape,
+                                                       swappedOverride: rawSwap))
         // 0.6.2-beta3: only the landscape Hybrid preset uses the sidebar swap;
         // the presenter (0013) and readback/preview paths share this decision.
         model.setHybridSidebarSwap(settings.usesHybridSidebarSwap(isLandscape: isLandscape))
@@ -967,7 +988,8 @@ struct GameView: View {
         // presenter viewports, holes, picture and touch map share one box.
         let stage = presentationStage(isLandscape)
         let placement = settings.effectiveCustomScreenPlacement(for: orientation,
-                                                                stage: stage)
+                                                                stage: stage,
+                                                                swappedOverride: rawSwap)
         // 0.5.1 beta6: skin outputFrames are the exact picture rectangles
         // (stretched); the user's own custom layout keeps the native-shape fit.
         let skinArtwork = isSkinArtworkActive(isLandscape)
@@ -1155,8 +1177,9 @@ struct GameView: View {
     }
 
     /// 0.6.2-beta2 P1 Cycle Layout hotkey: advances the current direction's
-    /// screen-layout preset list (Azahar CYCLE_LAYOUT). A selected skin owns the
-    /// screen rectangles, so the cycle is a no-op while skin artwork is active.
+    /// screen-layout preset list (Azahar CYCLE_LAYOUT; landscape order follows
+    /// Azahar's landscapeValues, portrait the picker order). A selected skin owns
+    /// the screen rectangles, so the cycle is a no-op while skin artwork is active.
     private func cycleScreenLayout() {
         let orientation = forcedLandscape
             ? ControlLayoutOrientation.landscape
@@ -1164,11 +1187,11 @@ struct GameView: View {
         guard !isSkinArtworkActive(orientation == .landscape) else { return }
         switch orientation {
         case .landscape:
-            let all = LandscapeScreenLayout.allCases
+            let all = AzaharScreenLayoutGeometry.landscapeCycleOrder
             guard let index = all.firstIndex(of: settings.landscapeScreenLayout) else { return }
             settings.landscapeScreenLayout = all[(index + 1) % all.count]
         case .portrait:
-            let all = PortraitScreenLayout.allCases
+            let all = AzaharScreenLayoutGeometry.portraitCycleOrder
             guard let index = all.firstIndex(of: settings.portraitScreenLayout) else { return }
             settings.portraitScreenLayout = all[(index + 1) % all.count]
         }
@@ -1265,8 +1288,10 @@ struct GameView: View {
         }
     }
 
-    /// Swap screens: toggles the persisted setting; the session applies it to
-    /// the GPU presenter immediately (the readback fallback swaps the images).
+    /// Swap screens: toggles the persisted setting (or the per-game override) and
+    /// re-applies the presented layout: the Azahar geometry of Large, Side,
+    /// Original and the portrait layouts depends on the swap, and Single switches
+    /// between the upper and lower arrangement.
     private func performSwapScreens() {
         guard !isSkinScreenLayoutLocked else {
             showToast(L10n.tr("Screen layout and screen rotation are controlled by the active skin."))
@@ -1280,7 +1305,7 @@ struct GameView: View {
             settings.swapScreens = !current
             settings.persist()
         }
-        model.setScreenSwap(!current)
+        syncPresentedLayout(currentLayoutIsLandscape)
         if settings.haptics {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
@@ -1409,23 +1434,30 @@ struct GameView: View {
                 // A1: the presenter draws the chosen arrangement into the app's
                 // CAMetalLayer; SwiftUI centres the layer and CoreAnimation
                 // scales it into the box.
-                let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
+                let rawSwap = presentedSwapScreens(isLandscape)
+                let layout = settings.effectiveScreenLayout(isLandscape: isLandscape,
+                                                            swappedOverride: rawSwap)
                 // A custom GPU layout fills the whole content stage (the
-                // presenter draws the two screens at their user rectangles); the
-                // arrangements keep their fitted box.
+                // presenter draws the two screens at the effective rectangles:
+                // user custom layout, Azahar Large, swapped Side/Original/Portrait,
+                // or the skin outputFrames); the fixed arrangements keep their
+                // fitted box.
                 let box = layout == .custom
                     ? available
                     : contentSize(in: available, layout: layout, isLandscape: isLandscape)
-                ZStack {
+                // Azahar alignment: landscape arrangements are centred in the
+                // stage and portrait ones are top-aligned (the console stack
+                // starts at the top). A full-stage custom placement fills the box
+                // either way.
+                if isLandscape {
                     presentedSurface(view: metalView, size: box)
+                        .frame(width: available.width, height: available.height,
+                               alignment: .center)
+                } else {
+                    presentedSurface(view: metalView, size: box)
+                        .frame(width: available.width, height: available.height,
+                               alignment: .top)
                 }
-                // The picture box is top-aligned in the stage in both
-                // directions: portrait shows the console stack at the top and
-                // landscape removes the black band above the screens (the
-                // full-stage custom layout fills the box either way).
-                .frame(width: available.width,
-                       height: available.height,
-                       alignment: .top)
             } else {
                 readbackArrangement(in: available, isLandscape: isLandscape)
             }
@@ -1451,10 +1483,15 @@ struct GameView: View {
     private func readbackArrangement(in area: CGSize, isLandscape: Bool) -> some View {
         let orientation = presentationOrientation(isLandscape)
         let rotation = presentedScreenRotation(isLandscape)
+        let rawSwap = presentedSwapScreens(isLandscape)
+        let layout = settings.effectiveScreenLayout(isLandscape: isLandscape,
+                                                    swappedOverride: rawSwap)
         if isSkinArtworkActive(isLandscape) {
             // P1-B fallback: the skin's own rectangles keep the picture and the
             // custom touch map aligned when the Metal presenter is unavailable.
-            let placement = settings.effectiveCustomScreenPlacement(for: orientation, stage: area)
+            let placement = settings.effectiveCustomScreenPlacement(for: orientation,
+                                                                    stage: area,
+                                                                    swappedOverride: rawSwap)
             let viewports = CustomScreenGeometry.viewports(
                 available: area,
                 placement: placement,
@@ -1465,7 +1502,8 @@ struct GameView: View {
             let skinLayout = activeSkinArtworkLayout(isLandscape)
             readbackScreens((top: viewports.top, bottom: viewports.bottom, topSmall: nil),
                             layoutBox: area, area: area,
-                            stretches: false, alignTop: true, isLandscape: isLandscape,
+                            stretches: false, alignTop: !isLandscape, isLandscape: isLandscape,
+                            screenSwapped: rawSwap,
                             topFilters: skinLayout?.screens?.topFilters,
                             bottomFilters: skinLayout?.screens?.bottomFilters)
         } else if let viewports = PresetScreenGeometry.readbackViewports(
@@ -1474,12 +1512,13 @@ struct GameView: View {
             stage: area,
             rotation: rotation,
             displayScale: displayScale,
-            integerScale: presentedIntegerScale(isLandscape)
+            integerScale: presentedIntegerScale(isLandscape),
+            swappedOverride: rawSwap
         ) {
             readbackScreens(viewports, layoutBox: area, area: area,
-                            stretches: false, alignTop: true, isLandscape: isLandscape)
+                            stretches: false, alignTop: !isLandscape, isLandscape: isLandscape,
+                            screenSwapped: rawSwap)
         } else {
-            let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
             let hybridSidebarSwap = settings.usesHybridSidebarSwap(isLandscape: isLandscape)
             let stretch = presentedScreenAspect(isLandscape) == .stretch
             let arrangementAspect = ScreenGeometry.contentAspect(
@@ -1499,11 +1538,16 @@ struct GameView: View {
                 rotation: rotation,
                 hybridSidebarSwap: hybridSidebarSwap
             )
-            // The arrangement box is top-aligned in both directions, like the
-            // presented layer; a stretched arrangement always fills the area.
+            // Azahar alignment: the landscape arrangement box is centred in the
+            // stage, the portrait one top-aligned; a stretched arrangement always
+            // fills the area. A swapped Single screen is already `.lowerOnly`, so
+            // it does not also flip the slot identities.
+            let slotsSwapped = settings.effectiveSlotSwap(isLandscape: isLandscape,
+                                                          swappedOverride: rawSwap)
             readbackScreens(viewports, layoutBox: layoutBox, area: area,
-                            stretches: stretch, alignTop: true, isLandscape: isLandscape,
-                            hybridSidebarSwap: hybridSidebarSwap)
+                            stretches: stretch, alignTop: !isLandscape, isLandscape: isLandscape,
+                            hybridSidebarSwap: hybridSidebarSwap,
+                            screenSwapped: slotsSwapped)
         }
     }
 
@@ -1529,13 +1573,14 @@ struct GameView: View {
                                  alignTop: Bool,
                                  isLandscape: Bool,
                                  hybridSidebarSwap: Bool = false,
+                                 screenSwapped: Bool? = nil,
                                  topFilters: [SkinScreenFilter]? = nil,
                                  bottomFilters: [SkinScreenFilter]? = nil) -> some View {
         let stretchX = stretches && layoutBox.width > 0 ? area.width / layoutBox.width : 1
         let stretchY = stretches && layoutBox.height > 0 ? area.height / layoutBox.height : 1
         return ZStack(alignment: .topLeading) {
             Color.clear
-            let swapped = presentedSwapScreens(isLandscape)
+            let swapped = screenSwapped ?? presentedSwapScreens(isLandscape)
             let sidebarSwapped = hybridSidebarSwap && viewports.topSmall != nil
             let largeUpper = HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: swapped)
             let upperSlotUpper = HybridSidebarGeometry.screenIsUpper(

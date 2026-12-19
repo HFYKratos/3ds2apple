@@ -7,8 +7,9 @@
 //  pure runner). Keep in sync with AppSettings.swift: ScreenLayout cases,
 //  LandscapeScreenLayout / PortraitScreenLayout cases/presenterLayout/title/
 //  defaultLayout, ScreenRotation cases and ScreenAspect cases (the pure
-//  ScreenGeometry / CustomScreenLayout / BuiltInScreenPreviewGeometry sources
-//  compiled by this runner use only those cases).
+//  ScreenGeometry / CustomScreenLayout / AzaharScreenLayoutGeometry /
+//  BuiltInScreenPreviewGeometry sources compiled by this runner use only those
+//  cases).
 //
 
 import Foundation

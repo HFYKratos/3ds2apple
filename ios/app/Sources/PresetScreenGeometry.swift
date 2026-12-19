@@ -2,7 +2,9 @@
 //  PresetScreenGeometry.swift
 //  3ds2apple
 //
-//  The readback viewports of the app's custom (and Large-screen) presets.
+//  The readback viewports of the custom-placement presentations (the user's
+//  Custom layout, the Azahar Large screen geometry, the swapped Side / Original /
+//  Portrait forms while Swap screens is on, and a skin's own rectangles).
 //  Split out of ScreenGeometry.swift so the pure geometry file has no AppSettings
 //  dependency and can run in the host-pure test runners (0.6.3).
 //
@@ -12,40 +14,34 @@ import Foundation
 
 // MARK: - Custom readback placement
 
-/// The custom screen layouts (one per direction) are the only presets still
-/// drawn by the app's own readback placement: every other choice is a presenter
-/// arrangement (ABI 1-7), including landscape large / hybrid and portrait top
-/// full width as of round 3. The no-presenter emergency fallback still mirrors
-/// every arrangement through `ScreenGeometry.layoutViewports`.
+/// The custom-placement presentations: the app's own readback placement mirrors
+/// exactly what the ABI 8 custom presenter path draws (the effective placement
+/// normalised to the stage). Presenter arrangements (Single, Side unswapped,
+/// Hybrid, Original unswapped, Portrait Default/Original unswapped) return nil
+/// and are mirrored by `ScreenGeometry.layoutViewports`.
 enum PresetScreenGeometry {
-    /// The readback viewports of a custom layout, or nil when the direction's
-    /// choice is a presenter arrangement.
+    /// The readback viewports of a custom-placement presentation, or nil when
+    /// the direction's effective arrangement is a fixed presenter layout.
+    /// `swappedOverride` lets a running game pass its per-game Swap screens
+    /// override; nil uses the global setting.
     static func readbackViewports(
         settings: AppSettings,
         orientation: ControlLayoutOrientation,
         stage: CGSize,
         rotation: ScreenRotation,
         displayScale: CGFloat,
-        integerScale: Bool
+        integerScale: Bool,
+        swappedOverride: Bool? = nil
     ) -> (top: CGRect?, bottom: CGRect?, topSmall: CGRect?)? {
-        let placement: CustomScreenPlacement
-        switch orientation {
-        case .landscape:
-            if settings.landscapeScreenLayout == .custom {
-                placement = settings.customScreenLayout.placement(for: .landscape)
-            } else if settings.landscapeScreenLayout == .large {
-                // 0.5.0-beta1: the Large screen preset is placed through the
-                // custom viewport path (small-screen position), so the readback
-                // fallback has to use the same effective placement.
-                placement = settings.effectiveCustomScreenPlacement(for: .landscape,
-                                                                    stage: stage)
-            } else {
-                return nil
-            }
-        case .portrait:
-            guard settings.portraitScreenLayout == .custom else { return nil }
-            placement = settings.customScreenLayout.placement(for: .portrait)
-        }
+        let isLandscape = orientation == .landscape
+        let layout = settings.effectiveScreenLayout(isLandscape: isLandscape,
+                                                    swappedOverride: swappedOverride)
+        guard layout == .custom else { return nil }
+        let placement = settings.effectiveCustomScreenPlacement(
+            for: orientation,
+            stage: stage,
+            swappedOverride: swappedOverride
+        )
         let viewports = CustomScreenGeometry.viewports(
             available: stage,
             placement: placement,

@@ -247,34 +247,22 @@ struct ContentView: View {
             model.setScreenRotation(sessionScreenRotation(titleID: model.currentGame?.titleID))
         }
         .onChange(of: settings.landscapeScreenLayout) { _ in
-            let isLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-            model.setReadbackPresentationRequired(
-                settings.usesReadbackPresentation(isLandscape: isLandscape)
-            )
-            if !isSkinScreenLayoutPinned {
-                model.setCustomScreenPlacement(
-                    settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
-                )
-            }
+            syncSessionPresentation()
         }
         .onChange(of: settings.portraitScreenLayout) { _ in
-            let isLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-            model.setReadbackPresentationRequired(
-                settings.usesReadbackPresentation(isLandscape: isLandscape)
-            )
-            if !isSkinScreenLayoutPinned {
-                model.setCustomScreenPlacement(
-                    settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
-                )
-            }
+            syncSessionPresentation()
         }
         .onChange(of: settings.customScreenLayout) { _ in
-            let isLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-            if !isSkinScreenLayoutPinned {
-                model.setCustomScreenPlacement(
-                    settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
-                )
-            }
+            syncSessionPresentation()
+        }
+        .onChange(of: settings.smallScreenPosition) { _ in
+            syncSessionPresentation()
+        }
+        .onChange(of: settings.largeScreenProportion) { _ in
+            syncSessionPresentation()
+        }
+        .onChange(of: settings.hybridSidebarSwap) { _ in
+            syncSessionPresentation()
         }
         .onChange(of: settings.integerScale) { _ in
             model.setIntegerScaling(sessionIntegerScale(titleID: model.currentGame?.titleID))
@@ -286,21 +274,17 @@ struct ContentView: View {
             model.setPlaybackSpeed(speed.rawValue)
         }
         .onChange(of: settings.swapScreens) { _ in
-            model.setScreenSwap(sessionSwapScreens(titleID: model.currentGame?.titleID))
+            syncSessionPresentation()
         }
         .onChange(of: settings.perGameOverrides) { _ in
             let titleID = model.currentGame?.titleID
-            model.setScreenRotation(sessionScreenRotation(titleID: titleID))
-            model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
-            model.setScreenSwap(sessionSwapScreens(titleID: titleID))
+            syncSessionPresentation()
             model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: titleID))
             model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: titleID))
         }
         .onChange(of: model.currentGame?.titleID) { _ in
             let titleID = model.currentGame?.titleID
-            model.setScreenRotation(sessionScreenRotation(titleID: titleID))
-            model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
-            model.setScreenSwap(sessionSwapScreens(titleID: titleID))
+            syncSessionPresentation()
             model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: titleID))
             model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: titleID))
         }
@@ -341,14 +325,6 @@ struct ContentView: View {
     /// and menus write for the same direction).
     private var sessionLayoutOrientation: ControlLayoutOrientation {
         GameViewDeviceMetrics.currentLayoutOrientation
-    }
-
-    /// True while the active skin pins the picture to its own screen rectangles
-    /// in this direction: the presentation values below must not be overridden
-    /// from Settings, menus or per-app overrides (design D5/D9). GameView's
-    /// syncPresentedLayout uses the same rule.
-    private var isSkinScreenLayoutPinned: Bool {
-        settings.isSkinArtworkActive(for: sessionLayoutOrientation)
     }
 
     private func sessionScreenRotation(titleID: String?) -> ScreenRotation {
@@ -397,19 +373,8 @@ struct ContentView: View {
         model.setAudioVolume(Float(settings.audioVolume))
         model.setAudioBufferDuration(settings.audioBuffer.duration)
         model.setFrameRateCap(settings.frameCap.rawValue)
-        model.setScreenLayout(settings.effectiveScreenLayout(isLandscape: false))
-        if !isSkinScreenLayoutPinned {
-            model.setCustomScreenPlacement(
-                settings.customScreenLayout.placement(
-                    for: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-                        ? .landscape : .portrait
-                )
-            )
-        }
         let titleID = model.currentGame?.titleID
-        model.setScreenRotation(sessionScreenRotation(titleID: titleID))
-        model.setScreenSwap(sessionSwapScreens(titleID: titleID))
-        model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
+        syncSessionPresentation()
         model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
             for: settings.renderResolution)))
         model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: model.currentGame?.titleID))
@@ -420,10 +385,40 @@ struct ContentView: View {
         model.setTurboLimitEnabled(settings.turboLimit)
         model.setRunSpeedLimitEnabled(settings.runSpeedLimit)
         model.setTurboUnlimited(false)
+    }
+
+    /// Re-applies the current direction's presentation into the session: the
+    /// effective Azahar layout (Large proportion/place, swapped Side / Original /
+    /// Portrait geometry, Single upper/lower arrangement), its custom placement,
+    /// slot swap, Hybrid sidebar swap, rotation, integer scaling and readback
+    /// flag. GameView's `syncPresentedLayout` resolves the same values from the
+    /// same AppSettings methods, so a settings change cannot leave the presenter
+    /// with stale geometry.
+    private func syncSessionPresentation() {
+        let orientation = sessionLayoutOrientation
+        let isLandscape = orientation == .landscape
+        let titleID = model.currentGame?.titleID
+        let rawSwap = sessionSwapScreens(titleID: titleID)
+        let skinActive = settings.isSkinArtworkActive(for: orientation)
+        let layout = settings.effectiveScreenLayout(isLandscape: isLandscape,
+                                                    swappedOverride: rawSwap)
+        model.setScreenLayout(layout)
+        model.setCustomScreenStretch(skinActive)
+        let metrics = GameViewDeviceMetrics.current()
+        let content = metrics.contentStage(for: orientation)
+        let stage = content.stageRect(skinArtworkActive: skinActive)
+        model.setCustomScreenPlacement(settings.effectiveCustomScreenPlacement(
+            for: orientation,
+            stage: stage.size,
+            swappedOverride: rawSwap
+        ))
+        model.setScreenSwap(settings.effectiveSlotSwap(isLandscape: isLandscape,
+                                                       swappedOverride: rawSwap))
+        model.setHybridSidebarSwap(settings.usesHybridSidebarSwap(isLandscape: isLandscape))
+        model.setScreenRotation(sessionScreenRotation(titleID: titleID))
+        model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
         model.setReadbackPresentationRequired(
-            settings.usesReadbackPresentation(
-                isLandscape: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-            )
+            settings.usesReadbackPresentation(isLandscape: isLandscape)
         )
     }
 

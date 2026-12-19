@@ -40,6 +40,7 @@ func runSettingsModelTests() {
     runVirtualControlTouchMathTests()
     runGameViewContentStageTests()
     runBuiltInPreviewGeometryTests()
+    runAzaharScreenLayoutGeometryTests()
 }
 
 // MARK: - Region
@@ -1454,6 +1455,8 @@ private func builtInPreview(_ stage: CGSize,
                             portrait: PortraitScreenLayout = .topFullWidth,
                             custom: CustomScreenLayout = .standard(),
                             smallScreen: SmallScreenPosition = .topRight,
+                            largeScreenProportion: Double = AzaharScreenLayoutGeometry.defaultLargeProportion,
+                            swapped: Bool = false,
                             rotation: ScreenRotation = .upright,
                             aspect: ScreenAspect = .fit,
                             integerScale: Bool = false,
@@ -1466,6 +1469,8 @@ private func builtInPreview(_ stage: CGSize,
         portraitLayout: portrait,
         customLayout: custom,
         smallScreen: smallScreen,
+        largeScreenProportion: largeScreenProportion,
+        swapped: swapped,
         rotation: rotation,
         aspect: aspect,
         integerScale: integerScale,
@@ -1510,10 +1515,11 @@ func runBuiltInPreviewGeometryTests() {
         }
     }
 
-    tests.test("built-in preview: landscape Default is the real Large layout (small lower screen upper right)") {
+    tests.test("built-in preview: landscape Default is the real Azahar Large layout (small lower screen upper right, centred)") {
         // A landscape card is ~398x200; the shared stage inside the 10 pt inset is
-        // 378x180. Large = 400x240 upper screen left + 320/1.8 = 177.78 wide
-        // sidebar, small lower screen (4:3) at the upper right.
+        // 378x180. Azahar LargeFrameLayout = 400x240 upper screen left + 320/2.25
+        // = 142.22x106.67 small lower screen (4:3) at the upper right; the whole
+        // 542.22x240 arrangement is fitted and centred in the stage.
         let stage = CGSize(width: 378, height: 180)
         let viewports = builtInPreview(stage, orientation: .landscape)
         guard let top = viewports.top, let bottom = viewports.bottom else {
@@ -1522,18 +1528,21 @@ func runBuiltInPreviewGeometryTests() {
         tests.expectNil(viewports.topSmall, "Large has no hybrid sidebar slot")
         let union = CGSize(width: 400 + 320 / 2.25, height: 240)
         let scale = min(stage.width / union.width, stage.height / union.height)
+        let offsetY = (stage.height - union.height * scale) / 2
         tests.expectClose(Double(top.minX), 0, 0.02, "large screen at the left")
-        tests.expectClose(Double(top.minY), 0, 0.02, "large screen top-aligned")
+        tests.expectClose(Double(top.minY), Double(offsetY), 0.02, "Large is centred vertically in the stage")
+        tests.expect(top.minY > 1, "Large no longer sticks to the top edge")
         tests.expectClose(Double(top.width), 400 * Double(scale), 0.03, "large screen width")
         tests.expectClose(Double(top.height), 240 * Double(scale), 0.03, "large screen height")
         tests.expectClose(Double(top.width / top.height), 5.0 / 3.0, 0.001, "large top aspect")
         tests.expectClose(Double(bottom.minX), Double(top.maxX), 0.03, "small lower screen right of the large screen")
-        tests.expectClose(Double(bottom.minY), 0, 0.02, "small lower screen upper right")
+        tests.expectClose(Double(bottom.minY), Double(top.minY), 0.02, "small lower screen upper right (same top as the large one)")
         tests.expectClose(Double(bottom.width), (320 / 2.25) * Double(scale), 0.03, "small lower screen width")
         tests.expectClose(Double(bottom.height), (240 / 2.25) * Double(scale), 0.03, "small lower screen height (4:3)")
         tests.expectClose(Double(bottom.width / bottom.height), 4.0 / 3.0, 0.001, "small lower screen aspect")
         tests.expect(bottom.maxX <= stage.width + 0.01, "Large fits the card width")
-        tests.expect(bottom.maxY < stage.height - 2, "Large is top-aligned with black below")
+        tests.expectClose(Double(top.maxY),
+                          Double(stage.height - offsetY), 0.03, "Large has equal top/bottom margins")
         // Not the old side-by-side drawing (which would make both screens equally
         // tall and the lower one right of a 5:3 top screen).
         tests.expect(bottom.height < top.height * 0.6, "the lower screen is the small Large-screen inset")
@@ -1543,17 +1552,19 @@ func runBuiltInPreviewGeometryTests() {
                          "rect \(rect) fits the card stage")
         }
         // At the real B landscape content-box stage (814x409) the shared geometry
-        // reproduces the screenshot-03 runtime Large screens (top 600.4x360.2 at
-        // the content-box origin, small lower screen 213.6x160.1 at the upper
-        // right); preview and runtime therefore agree.
+        // gives the Azahar Large screens: top 600.49x360.30 centred with 24.35 pt
+        // top/bottom margins, small lower screen 213.51x160.13 at the upper right;
+        // preview and runtime agree.
         let runtime = builtInPreview(CGSize(width: 814, height: 409), orientation: .landscape)
         guard let rt = runtime.top, let rb = runtime.bottom else { tests.fail("runtime Large"); return }
+        let runtimeOffset = (409.0 - 240.0 * 814.0 / (400.0 + 320.0 / 2.25)) / 2
         tests.expectClose(Double(rt.width), 814 / (400 + 320 / 2.25) * 400, 0.1, "runtime Large top width")
         tests.expectClose(Double(rt.height), Double(rt.width) * 240 / 400, 0.1, "runtime Large top height")
         tests.expectClose(Double(rb.width), Double(rt.width) * (320 / 2.25) / 400, 0.1, "runtime Large small width")
         tests.expectClose(Double(rb.height), 160.1, 0.2, "runtime Large small height")
         tests.expectClose(Double(rb.minX), Double(rt.maxX), 0.1, "runtime Large small screen adjoins the big one")
-        tests.expectClose(Double(rb.minY), 0, 0.01, "runtime Large small screen top-right")
+        tests.expectClose(Double(rt.minY), runtimeOffset, 0.1, "runtime Large top screen centred vertically")
+        tests.expectClose(Double(rb.minY), Double(rt.minY), 0.01, "runtime Large small screen top-right")
     }
 
     tests.test("built-in preview: every built-in choice fits the portrait/landscape card stages without overflow") {
@@ -1561,39 +1572,51 @@ func runBuiltInPreviewGeometryTests() {
                          ("tall portrait card", CGSize(width: 230, height: 420))]
         for (name, stage) in portraits {
             for layout in PortraitScreenLayout.allCases {
-                let viewports = builtInPreview(stage, orientation: .portrait, portrait: layout)
-                for rect in rectsOf(viewports) {
-                    tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
-                                 && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
-                                 "\(name) \(layout.rawValue) overflow: \(rect)")
+                for swapped in [false, true] {
+                    let viewports = builtInPreview(stage, orientation: .portrait,
+                                                   portrait: layout, swapped: swapped)
+                    for rect in rectsOf(viewports) {
+                        tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
+                                     && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
+                                     "\(name) \(layout.rawValue) swapped=\(swapped) overflow: \(rect)")
+                    }
+                    tests.expect(viewports.top != nil, "\(name) \(layout.rawValue) swapped=\(swapped) draws the top screen")
+                    tests.expect(viewports.bottom != nil, "\(name) \(layout.rawValue) swapped=\(swapped) draws the bottom screen")
                 }
-                tests.expect(viewports.top != nil, "\(name) \(layout.rawValue) draws the top screen")
             }
         }
         let landscapes = [("landscape card", CGSize(width: 378, height: 180)),
                           ("wide landscape card", CGSize(width: 620, height: 240))]
         for (name, stage) in landscapes {
             for layout in LandscapeScreenLayout.allCases {
-                let viewports = builtInPreview(stage, orientation: .landscape, landscape: layout)
-                for rect in rectsOf(viewports) {
-                    tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
-                                 && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
-                                 "\(name) \(layout.rawValue) overflow: \(rect)")
-                }
-                tests.expect(viewports.top != nil, "\(name) \(layout.rawValue) draws the top screen")
-                if layout == .single {
-                    tests.expectNil(viewports.bottom, "\(name) single draws only the upper screen")
-                } else if layout == .hybrid {
-                    tests.expect(viewports.topSmall != nil, "\(name) hybrid draws the upper sidebar slot")
-                    tests.expect(viewports.bottom != nil, "\(name) hybrid draws the lower sidebar slot")
-                } else {
-                    tests.expectNil(viewports.topSmall, "\(name) \(layout.rawValue) has no sidebar slot")
+                for swapped in [false, true] {
+                    let viewports = builtInPreview(stage, orientation: .landscape,
+                                                   landscape: layout, swapped: swapped)
+                    for rect in rectsOf(viewports) {
+                        tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
+                                     && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
+                                     "\(name) \(layout.rawValue) swapped=\(swapped) overflow: \(rect)")
+                    }
+                    if layout == .single && swapped {
+                        tests.expectNil(viewports.top, "\(name) swapped single shows only the lower screen")
+                        tests.expect(viewports.bottom != nil, "\(name) swapped single draws the lower screen")
+                    } else {
+                        tests.expect(viewports.top != nil, "\(name) \(layout.rawValue) swapped=\(swapped) draws the top screen")
+                    }
+                    if layout == .single && !swapped {
+                        tests.expectNil(viewports.bottom, "\(name) single draws only the upper screen")
+                    } else if layout == .hybrid {
+                        tests.expect(viewports.topSmall != nil, "\(name) hybrid draws the upper sidebar slot")
+                        tests.expect(viewports.bottom != nil, "\(name) hybrid draws the lower sidebar slot")
+                    } else if layout != .single {
+                        tests.expectNil(viewports.topSmall, "\(name) \(layout.rawValue) has no sidebar slot")
+                    }
                 }
             }
         }
     }
 
-    tests.test("built-in preview: Original/Single/hybrid/custom share the runtime fit and top-align rules") {
+    tests.test("built-in preview: Original/Single/hybrid/custom share the runtime fit, centring and top-align rules") {
         // Portrait Original: 400x480 stack fitted by width; the lower 320x240
         // screen is centred horizontally in the 400-wide stack, top-aligned.
         let portrait = builtInPreview(CGSize(width: 173, height: 310), orientation: .portrait,
@@ -1608,8 +1631,7 @@ func runBuiltInPreviewGeometryTests() {
         tests.expectClose(Double(pBottom.minX), (400 - 320) / 2 * pScale, 0.02, "original bottom centred under top")
         tests.expectClose(Double(pBottom.minY), Double(pTop.maxY), 0.02, "original bottom under top")
 
-        // Landscape Single: upper screen only, fitted by height and centred
-        // horizontally (the runtime top-aligns the fitted box and centres it).
+        // Landscape Single: upper screen only, fitted by height and centred.
         let single = builtInPreview(CGSize(width: 378, height: 180), orientation: .landscape,
                                     landscape: .single)
         guard let sTop = single.top else { tests.fail("single top"); return }
@@ -1617,7 +1639,7 @@ func runBuiltInPreviewGeometryTests() {
         tests.expectClose(Double(sTop.height), 180, 0.02, "single fills the stage height")
         tests.expectClose(Double(sTop.width), 300, 0.05, "single keeps 5:3")
         tests.expectClose(Double(sTop.minX), 39, 0.05, "single is horizontally centred")
-        tests.expectClose(Double(sTop.minY), 0, 0.01, "single is top-aligned")
+        tests.expectClose(Double(sTop.minY), 0, 0.01, "single fills the stage height")
 
         // Landscape Hybrid: large upper screen left + upper/lower sidebar slots;
         // the sidebar swap exchanges the slot heights (normal upper 5:3, lower 4:3).
@@ -1626,8 +1648,11 @@ func runBuiltInPreviewGeometryTests() {
         guard let nTop = normal.top, let nUpper = normal.topSmall, let nLower = normal.bottom else {
             tests.fail("hybrid normal viewports"); return
         }
+        let hybridScale = min(378.0 / (400.0 + 320.0 / 1.8), 180.0 / 240.0)
+        let hybridOffsetY = (180.0 - 240.0 * hybridScale) / 2
+        tests.expectClose(Double(nTop.minY), hybridOffsetY, 0.06, "hybrid centred vertically")
         tests.expectClose(Double(nUpper.minX), Double(nTop.maxX), 0.02, "sidebar starts at the large screen edge")
-        tests.expectClose(Double(nUpper.minY), 0, 0.02, "upper slot top-aligned")
+        tests.expectClose(Double(nUpper.minY), Double(nTop.minY), 0.02, "upper slot aligned with the large screen top")
         tests.expectClose(Double(nLower.minY), Double(nUpper.maxY), 0.02, "lower slot under upper")
         tests.expect(nUpper.height < nLower.height, "normal upper slot is the shorter 5:3 slot")
         let swapped = builtInPreview(hybridStage, orientation: .landscape, landscape: .hybrid,
@@ -1663,5 +1688,358 @@ func runBuiltInPreviewGeometryTests() {
         tests.expectNil(empty.top, "zero stage") ; tests.expectNil(empty.bottom, "zero stage")
         let negative = builtInPreview(CGSize(width: -10, height: 20), orientation: .portrait)
         tests.expectNil(negative.top, "negative stage") ; tests.expectNil(negative.bottom, "negative stage")
+    }
+}
+
+// MARK: - Azahar screen-layout alignment (0.6.3 task-6)
+
+private func placementScreenRects(_ placement: CustomScreenPlacement,
+                                  stage: CGSize,
+                                  swapped: Bool) -> (top: CGRect, bottom: CGRect) {
+    let slots = CustomScreenGeometry.viewports(available: stage,
+                                              placement: placement,
+                                              rotation: .upright,
+                                              displayScale: 3,
+                                              integerScale: false)
+    let screens = AzaharScreenLayoutGeometry.screenViewports(
+        fromSlots: (top: slots.top, bottom: slots.bottom),
+        swapped: swapped
+    )
+    return (screens.top ?? .zero, screens.bottom ?? .zero)
+}
+
+private func expectRect(_ rect: CGRect, _ expected: CGRect, tolerance: Double = 0.15,
+                        _ label: @autoclosure () -> String = "") {
+    tests.expectClose(Double(rect.minX), Double(expected.minX), tolerance, label() + " x")
+    tests.expectClose(Double(rect.minY), Double(expected.minY), tolerance, label() + " y")
+    tests.expectClose(Double(rect.width), Double(expected.width), tolerance, label() + " width")
+    tests.expectClose(Double(rect.height), Double(expected.height), tolerance, label() + " height")
+}
+
+private func expectCentred(_ top: CGRect, _ bottom: CGRect, in stage: CGSize,
+                           tolerance: Double = 0.2, _ label: @autoclosure () -> String = "") {
+    let union = top.union(bottom)
+    tests.expectClose(Double(union.minX), Double(stage.width - union.width) / 2, tolerance,
+                      label() + " horizontal centring")
+    tests.expectClose(Double(union.minY), Double(stage.height - union.height) / 2, tolerance,
+                      label() + " vertical centring")
+}
+
+func runAzaharScreenLayoutGeometryTests() {
+    tests.test("Azahar alignment: Large Screen Proportion defaults to 2.25, range 1...5, step 0.05") {
+        tests.expectClose(AzaharScreenLayoutGeometry.defaultLargeProportion, 2.25, 0.0001)
+        tests.expectEqual(AzaharScreenLayoutGeometry.largeProportionRange, 1.0...5.0)
+        tests.expectClose(AzaharScreenLayoutGeometry.largeProportionStep, 0.05, 0.0001)
+        tests.expectClose(AzaharScreenLayoutGeometry.clampedLargeProportion(2.25), 2.25, 0.0001)
+        tests.expectClose(AzaharScreenLayoutGeometry.clampedLargeProportion(0.4), 1.0, 0.0001)
+        tests.expectClose(AzaharScreenLayoutGeometry.clampedLargeProportion(9), 5.0, 0.0001)
+        tests.expectClose(AzaharScreenLayoutGeometry.clampedLargeProportion(.nan), 2.25, 0.0001)
+        tests.expectClose(AzaharScreenLayoutGeometry.clampedLargeProportion(.infinity), 2.25, 0.0001)
+        tests.expectEqual(AzaharScreenLayoutGeometry.largeTopRightScale, 2.25)
+        tests.expectClose(AzaharScreenLayoutGeometry.hybridColumnScale, 1.8, 0.0001)
+        tests.expectClose(AzaharScreenLayoutGeometry.hybridSwappedScale, 2.25, 0.0001)
+    }
+
+    tests.test("Azahar alignment: cycle order matches landscapeValues and the portrait picker order") {
+        tests.expectEqual(AzaharScreenLayoutGeometry.landscapeCycleOrder,
+                          [.large, .single, .side, .hybrid, .original, .custom])
+        tests.expectEqual(AzaharScreenLayoutGeometry.landscapeCycleOrder.map(\.rawValue),
+                          ["large", "single", "side", "hybrid", "original", "custom"])
+        tests.expectEqual(LandscapeScreenLayout.allCases.map(\.rawValue),
+                          ["large", "single", "side", "hybrid", "original", "custom"])
+        tests.expectEqual(AzaharScreenLayoutGeometry.portraitCycleOrder,
+                          [.topFullWidth, .original, .custom])
+        tests.expectEqual(AzaharScreenLayoutGeometry.portraitCycleOrder.map(\.rawValue),
+                          ["topFullWidth", "original", "custom"])
+        tests.expectEqual(PortraitScreenLayout.allCases.map(\.rawValue),
+                          ["topFullWidth", "original", "custom"])
+    }
+
+    tests.test("Azahar alignment: effective layout maps every preset and swap to the presenter/custom path") {
+        for swapped in [false, true] {
+            for skin in [false, true] {
+                for layout in LandscapeScreenLayout.allCases {
+                    let expected: ScreenLayout
+                    if skin {
+                        expected = .custom
+                    } else {
+                        switch layout {
+                        case .large: expected = .custom
+                        case .single: expected = swapped ? .lowerOnly : .upperOnly
+                        case .side: expected = swapped ? .custom : .sideBySide
+                        case .hybrid: expected = .hybrid
+                        case .original: expected = swapped ? .custom : .stacked
+                        case .custom: expected = .custom
+                        }
+                    }
+                    let got = AzaharScreenLayoutGeometry.effectiveLayout(
+                        isLandscape: true, landscapeLayout: layout,
+                        portraitLayout: .topFullWidth, skinActive: skin, swapped: swapped)
+                    tests.expectEqual(got, expected, "landscape \(layout.rawValue) swapped=\(swapped) skin=\(skin)")
+                }
+                for layout in PortraitScreenLayout.allCases {
+                    let expected: ScreenLayout
+                    if skin {
+                        expected = .custom
+                    } else {
+                        switch layout {
+                        case .topFullWidth: expected = swapped ? .custom : .topFullWidth
+                        case .original: expected = swapped ? .custom : .stacked
+                        case .custom: expected = .custom
+                        }
+                    }
+                    let got = AzaharScreenLayoutGeometry.effectiveLayout(
+                        isLandscape: false, landscapeLayout: .large,
+                        portraitLayout: layout, skinActive: skin, swapped: swapped)
+                    tests.expectEqual(got, expected, "portrait \(layout.rawValue) swapped=\(swapped) skin=\(skin)")
+                }
+            }
+        }
+        // Single encodes the swap in its layout; every other swapped layout flips slots.
+        tests.expect(!AzaharScreenLayoutGeometry.slotSwapApplies(layout: .upperOnly, rawSwap: true))
+        tests.expect(!AzaharScreenLayoutGeometry.slotSwapApplies(layout: .lowerOnly, rawSwap: true))
+        tests.expect(!AzaharScreenLayoutGeometry.slotSwapApplies(layout: .sideBySide, rawSwap: false))
+        for layout in [ScreenLayout.sideBySide, .stacked, .hybrid, .custom] {
+            tests.expect(AzaharScreenLayoutGeometry.slotSwapApplies(layout: layout, rawSwap: true),
+                         "\(layout.rawValue) flips its slots when swapped")
+        }
+    }
+
+    tests.test("Azahar Large: 2.25 at the upper right is 400x240 left + 142.22x106.67 right, centred") {
+        let arrangement = AzaharScreenLayoutGeometry.largeArrangement(proportion: 2.25,
+                                                                      smallScreen: .topRight,
+                                                                      swapped: false)
+        tests.expectClose(Double(arrangement.size.width), 400 + 320 / 2.25, 0.01, "arrangement width")
+        tests.expectClose(Double(arrangement.size.height), 240, 0.01, "arrangement height")
+        expectRect(arrangement.top, CGRect(x: 0, y: 0, width: 400, height: 240), tolerance: 0.01, "top screen")
+        expectRect(arrangement.bottom,
+                   CGRect(x: 400, y: 0, width: 320 / 2.25, height: 240 / 2.25),
+                   tolerance: 0.01, "small lower screen")
+        let stage = CGSize(width: 932, height: 430)
+        let placement = AzaharScreenLayoutGeometry.largePlacement(stage: stage, proportion: 2.25,
+                                                                  smallScreen: .topRight, swapped: false)
+        let rects = placementScreenRects(placement, stage: stage, swapped: false)
+        // 542.22x240 fitted in 932x430: width fills, 412.52 tall, 8.74 top/bottom margins.
+        expectRect(rects.top, CGRect(x: 0, y: 8.74, width: 687.54, height: 412.52), tolerance: 0.15, "B landscape large")
+        expectRect(rects.bottom, CGRect(x: 687.54, y: 8.74, width: 244.46, height: 183.34), tolerance: 0.15, "B landscape small")
+        expectCentred(rects.top, rects.bottom, in: stage, "B landscape Large")
+        tests.expect(rects.bottom.minX >= rects.top.maxX - 0.01, "small screen does not overlap the large one")
+    }
+
+    tests.test("Azahar Large: all eight small-screen places keep their relative position and the arrangement is centred") {
+        let stage = CGSize(width: 932, height: 430)
+        for place in SmallScreenPosition.allCases {
+            let placement = AzaharScreenLayoutGeometry.largePlacement(stage: stage, proportion: 2.25,
+                                                                      smallScreen: place, swapped: false)
+            let rects = placementScreenRects(placement, stage: stage, swapped: false)
+            let large = rects.top, small = rects.bottom
+            expectCentred(large, small, in: stage, "\(place.rawValue)")
+            tests.expect(large.minX >= -0.05 && large.minY >= -0.05
+                         && large.maxX <= stage.width + 0.05 && large.maxY <= stage.height + 0.05,
+                         "\(place.rawValue) large screen inside the stage")
+            tests.expect(small.minX >= -0.05 && small.minY >= -0.05
+                         && small.maxX <= stage.width + 0.05 && small.maxY <= stage.height + 0.05,
+                         "\(place.rawValue) small screen inside the stage")
+            switch place {
+            case .topRight:
+                tests.expectClose(Double(small.minX), Double(large.maxX), 0.15)
+                tests.expectClose(Double(small.minY), Double(large.minY), 0.15)
+            case .middleRight:
+                tests.expectClose(Double(small.minX), Double(large.maxX), 0.15)
+                tests.expectClose(Double(small.midY), Double(large.midY), 0.15)
+            case .bottomRight:
+                tests.expectClose(Double(small.minX), Double(large.maxX), 0.15)
+                tests.expectClose(Double(small.maxY), Double(large.maxY), 0.15)
+            case .topLeft:
+                tests.expectClose(Double(small.maxX), Double(large.minX), 0.15)
+                tests.expectClose(Double(small.minY), Double(large.minY), 0.15)
+            case .middleLeft:
+                tests.expectClose(Double(small.maxX), Double(large.minX), 0.15)
+                tests.expectClose(Double(small.midY), Double(large.midY), 0.15)
+            case .bottomLeft:
+                tests.expectClose(Double(small.maxX), Double(large.minX), 0.15)
+                tests.expectClose(Double(small.maxY), Double(large.maxY), 0.15)
+            case .top:
+                tests.expectClose(Double(small.midX), Double(large.midX), 0.15)
+                tests.expectClose(Double(small.maxY), Double(large.minY), 0.15)
+            case .bottom:
+                tests.expectClose(Double(small.midX), Double(large.midX), 0.15)
+                tests.expectClose(Double(small.minY), Double(large.maxY), 0.15)
+            }
+        }
+    }
+
+    tests.test("Azahar Large: the 1...5 proportion slider scales the small screen and keeps the arrangement fitted") {
+        let stage = CGSize(width: 932, height: 430)
+        for p in [1.0, 1.25, 2.25, 4.0, 5.0] {
+            let arrangement = AzaharScreenLayoutGeometry.largeArrangement(proportion: p,
+                                                                          smallScreen: .topRight,
+                                                                          swapped: false)
+            tests.expectClose(Double(arrangement.bottom.width / arrangement.top.width), 0.8 / p, 0.001,
+                              "p=\(p) small/large width ratio")
+            tests.expectClose(Double(arrangement.bottom.height / arrangement.top.height), 1.0 / p, 0.001,
+                              "p=\(p) small/large height ratio")
+            let placement = AzaharScreenLayoutGeometry.largePlacement(stage: stage, proportion: p,
+                                                                      smallScreen: .topRight, swapped: false)
+            let rects = placementScreenRects(placement, stage: stage, swapped: false)
+            expectCentred(rects.top, rects.bottom, in: stage, "p=\(p)")
+            tests.expectClose(Double(rects.top.midY), Double(stage.height) / 2, 0.2,
+                              "p=\(p) large screen vertically centred")
+            tests.expect(rects.top.minX >= -0.05 && rects.top.maxX <= stage.width + 0.05
+                         && rects.bottom.maxX <= stage.width + 0.05,
+                         "p=\(p) stays inside the stage")
+            tests.expectClose(Double(rects.bottom.height), Double(rects.top.height) / p, 0.2,
+                              "p=\(p) rendered small height")
+            tests.expectClose(Double(rects.bottom.width), Double(rects.top.width) * 0.8 / p, 0.2,
+                              "p=\(p) rendered small width")
+        }
+    }
+
+    tests.test("Azahar Large + Swap screens: large lower 320x240 left, upper 400/proportion screen at the place") {
+        let stage = CGSize(width: 932, height: 430)
+        let topRight = AzaharScreenLayoutGeometry.largePlacement(stage: stage, proportion: 2.25,
+                                                                 smallScreen: .topRight, swapped: true)
+        let rects = placementScreenRects(topRight, stage: stage, swapped: true)
+        // 497.78x240 fitted in 932x430: height fills, 891.86 wide, 20.07 side margins.
+        expectRect(rects.top, CGRect(x: 593.41, y: 0, width: 318.52, height: 191.11),
+                   tolerance: 0.2, "swapped top screen (small, upper right)")
+        expectRect(rects.bottom, CGRect(x: 20.07, y: 0, width: 573.33, height: 430.0),
+                   tolerance: 0.2, "swapped bottom screen (large, left)")
+        tests.expectClose(Double(rects.top.width / rects.top.height), 5.0 / 3.0, 0.001, "small is the 5:3 upper screen")
+        tests.expectClose(Double(rects.bottom.width / rects.bottom.height), 4.0 / 3.0, 0.001, "large is the 4:3 lower screen")
+        tests.expectClose(Double(rects.top.minX), Double(rects.bottom.maxX), 0.2, "upper screen right of the lower one")
+        tests.expectClose(Double(rects.top.minY), 0, 0.2, "top-right place aligns the top screen top")
+        // All eight places: the top (small) screen sits relative to the bottom (large) screen.
+        for place in SmallScreenPosition.allCases {
+            let placement = AzaharScreenLayoutGeometry.largePlacement(stage: stage, proportion: 2.25,
+                                                                      smallScreen: place, swapped: true)
+            let r = placementScreenRects(placement, stage: stage, swapped: true)
+            let top = r.top, bottom = r.bottom
+            expectCentred(top, bottom, in: stage, "swapped \(place.rawValue)")
+            switch place {
+            case .topRight:
+                tests.expectClose(Double(top.minX), Double(bottom.maxX), 0.2)
+                tests.expectClose(Double(top.minY), Double(bottom.minY), 0.2)
+            case .middleRight:
+                tests.expectClose(Double(top.minX), Double(bottom.maxX), 0.2)
+                tests.expectClose(Double(top.midY), Double(bottom.midY), 0.2)
+            case .bottomRight:
+                tests.expectClose(Double(top.minX), Double(bottom.maxX), 0.2)
+                tests.expectClose(Double(top.maxY), Double(bottom.maxY), 0.2)
+            case .topLeft:
+                tests.expectClose(Double(top.maxX), Double(bottom.minX), 0.2)
+                tests.expectClose(Double(top.minY), Double(bottom.minY), 0.2)
+            case .middleLeft:
+                tests.expectClose(Double(top.maxX), Double(bottom.minX), 0.2)
+                tests.expectClose(Double(top.midY), Double(bottom.midY), 0.2)
+            case .bottomLeft:
+                tests.expectClose(Double(top.maxX), Double(bottom.minX), 0.2)
+                tests.expectClose(Double(top.maxY), Double(bottom.maxY), 0.2)
+            case .top:
+                tests.expectClose(Double(top.midX), Double(bottom.midX), 0.2)
+                tests.expectClose(Double(top.maxY), Double(bottom.minY), 0.2)
+            case .bottom:
+                tests.expectClose(Double(top.midX), Double(bottom.midX), 0.2)
+                tests.expectClose(Double(top.minY), Double(bottom.maxY), 0.2)
+            }
+        }
+    }
+
+    tests.test("Azahar Side/Original landscape: centred; Swap moves the lower 320x240 screen left/top") {
+        let stage = CGSize(width: 932, height: 430)
+        // Side unswapped: 720x240 fitted width, centred vertically (59.67 margins).
+        let side = builtInPreview(stage, orientation: .landscape, landscape: .side)
+        expectRect(side.top ?? .zero, CGRect(x: 0, y: 59.67, width: 517.78, height: 310.67),
+                   tolerance: 0.2, "side top")
+        expectRect(side.bottom ?? .zero, CGRect(x: 517.78, y: 59.67, width: 414.22, height: 310.67),
+                   tolerance: 0.2, "side bottom")
+        // Side swapped: lower 320x240 left, upper 400x240 right.
+        let sideSwapped = builtInPreview(stage, orientation: .landscape, landscape: .side, swapped: true)
+        expectRect(sideSwapped.top ?? .zero, CGRect(x: 414.22, y: 59.67, width: 517.78, height: 310.67),
+                   tolerance: 0.2, "swapped side top")
+        expectRect(sideSwapped.bottom ?? .zero, CGRect(x: 0, y: 59.67, width: 414.22, height: 310.67),
+                   tolerance: 0.2, "swapped side bottom")
+        // Original unswapped: 400x480 centred horizontally (286.83 margins), height fills.
+        let original = builtInPreview(stage, orientation: .landscape, landscape: .original)
+        expectRect(original.top ?? .zero, CGRect(x: 286.83, y: 0, width: 358.33, height: 215.0),
+                   tolerance: 0.2, "original top")
+        expectRect(original.bottom ?? .zero, CGRect(x: 322.67, y: 215.0, width: 286.67, height: 215.0),
+                   tolerance: 0.2, "original bottom")
+        // Original swapped: lower 320x240 top row, upper 400x240 bottom row.
+        let originalSwapped = builtInPreview(stage, orientation: .landscape, landscape: .original, swapped: true)
+        expectRect(originalSwapped.top ?? .zero, CGRect(x: 286.83, y: 215.0, width: 358.33, height: 215.0),
+                   tolerance: 0.2, "swapped original top")
+        expectRect(originalSwapped.bottom ?? .zero, CGRect(x: 322.67, y: 0, width: 286.67, height: 215.0),
+                   tolerance: 0.2, "swapped original bottom")
+    }
+
+    tests.test("Azahar Portrait Default/Original: top-aligned; Swap uses the 320x432 / swapped-row geometry") {
+        let stage = CGSize(width: 430, height: 932)
+        let defaultValue = builtInPreview(stage, orientation: .portrait, portrait: .topFullWidth)
+        expectRect(defaultValue.top ?? .zero, CGRect(x: 0, y: 0, width: 430, height: 258),
+                   tolerance: 0.2, "portrait default top")
+        expectRect(defaultValue.bottom ?? .zero, CGRect(x: 0, y: 258, width: 430, height: 322.5),
+                   tolerance: 0.2, "portrait default bottom")
+        let defaultSwapped = builtInPreview(stage, orientation: .portrait, portrait: .topFullWidth,
+                                            swapped: true)
+        expectRect(defaultSwapped.top ?? .zero, CGRect(x: 0, y: 322.5, width: 430, height: 258),
+                   tolerance: 0.2, "swapped portrait default top screen")
+        expectRect(defaultSwapped.bottom ?? .zero, CGRect(x: 0, y: 0, width: 430, height: 322.5),
+                   tolerance: 0.2, "swapped portrait default bottom screen")
+        let original = builtInPreview(stage, orientation: .portrait, portrait: .original)
+        expectRect(original.top ?? .zero, CGRect(x: 0, y: 0, width: 430, height: 258),
+                   tolerance: 0.2, "portrait original top")
+        expectRect(original.bottom ?? .zero, CGRect(x: 43, y: 258, width: 344, height: 258),
+                   tolerance: 0.2, "portrait original bottom")
+        let originalSwapped = builtInPreview(stage, orientation: .portrait, portrait: .original,
+                                             swapped: true)
+        expectRect(originalSwapped.top ?? .zero, CGRect(x: 0, y: 258, width: 430, height: 258),
+                   tolerance: 0.2, "swapped portrait original top screen")
+        expectRect(originalSwapped.bottom ?? .zero, CGRect(x: 43, y: 0, width: 344, height: 258),
+                   tolerance: 0.2, "swapped portrait original bottom screen")
+    }
+
+    tests.test("Azahar Single: centred; Swap shows the lower 4:3 screen centred") {
+        let stage = CGSize(width: 932, height: 430)
+        let upper = builtInPreview(stage, orientation: .landscape, landscape: .single)
+        tests.expectNil(upper.bottom, "unswapped Single shows only the upper screen")
+        expectRect(upper.top ?? .zero, CGRect(x: 107.67, y: 0, width: 716.67, height: 430),
+                   tolerance: 0.2, "single upper")
+        tests.expectClose(Double((upper.top ?? .zero).width / (upper.top ?? .zero).height), 5.0 / 3.0, 0.001)
+        let lower = builtInPreview(stage, orientation: .landscape, landscape: .single, swapped: true)
+        tests.expectNil(lower.top, "swapped Single shows only the lower screen")
+        expectRect(lower.bottom ?? .zero, CGRect(x: 179.33, y: 0, width: 573.33, height: 430),
+                   tolerance: 0.2, "swapped single lower")
+        tests.expectClose(Double((lower.bottom ?? .zero).width / (lower.bottom ?? .zero).height), 4.0 / 3.0, 0.001)
+    }
+
+    tests.test("Azahar Hybrid reference: normal 578x240; swapped 497.78x240 with a third lower-screen slot (analysis)") {
+        let normal = AzaharScreenLayoutGeometry.hybridArrangement(swapped: false)
+        tests.expectClose(Double(normal.size.width), 400 + 320 / 1.8, 0.01)
+        tests.expectClose(Double(normal.size.height), 240, 0.01)
+        expectRect(normal.top, CGRect(x: 0, y: 0, width: 400, height: 240), tolerance: 0.01, "hybrid top")
+        expectRect(normal.additionalUpper ?? .zero,
+                   CGRect(x: 400, y: 0, width: 320 / 1.8, height: 240 / 2.25), tolerance: 0.01, "hybrid upper slot")
+        expectRect(normal.bottom,
+                   CGRect(x: 400, y: 240 / 2.25, width: 320 / 1.8, height: 240 - 240 / 2.25),
+                   tolerance: 0.01, "hybrid lower slot")
+        let swapped = AzaharScreenLayoutGeometry.hybridArrangement(swapped: true)
+        tests.expectClose(Double(swapped.size.width), 320 + 400 / 2.25, 0.01, "swapped hybrid width 497.78")
+        tests.expectClose(Double(swapped.size.height), 240, 0.01)
+        expectRect(swapped.top,
+                   CGRect(x: 320, y: 0, width: 400 / 2.25, height: 240 / 2.25), tolerance: 0.01,
+                   "swapped hybrid upper sidebar (top screen)")
+        expectRect(swapped.bottom, CGRect(x: 0, y: 0, width: 320, height: 240), tolerance: 0.01,
+                   "swapped hybrid large left (bottom screen)")
+        expectRect(swapped.additionalLower ?? .zero,
+                   CGRect(x: 320, y: 240 / 2.25, width: 400 / 2.25, height: 240 - 240 / 2.25),
+                   tolerance: 0.01, "swapped hybrid lower sidebar (bottom screen again)")
+        tests.expectNil(swapped.additionalUpper, "swapped hybrid has no additional top-screen slot")
+        // The runtime/preview still draws the existing 578x240 Hybrid + screen swap
+        // until the presenter can draw Azahar's 497.78x240 three-slot form.
+        let preview = builtInPreview(CGSize(width: 932, height: 430), orientation: .landscape,
+                                     landscape: .hybrid, swapped: true)
+        tests.expectClose(Double((preview.top ?? .zero).width), 644.98, 0.5,
+                          "runtime Hybrid keeps the 578-wide geometry under global swap")
     }
 }

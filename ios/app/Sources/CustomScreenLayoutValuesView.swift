@@ -97,9 +97,12 @@ struct CustomScreenLayoutValuesView: View {
     }
 
     /// Opening (or editing) a custom layout makes it the active choice for this
-    /// direction; the picker stays the authority for the other direction.
+    /// direction; the picker stays the authority for the other direction. Only
+    /// a skin pins the layout: presets that use the custom placement path
+    /// internally (Large, the swapped Side / Original / Portrait forms) must not
+    /// leave this page editing rectangles the game is not showing.
     private func selectCustomLayout() {
-        guard !settings.usesCustomLayout(for: orientation) else { return }
+        guard !settings.isSkinArtworkActive(for: orientation) else { return }
         settings.selectCustomScreenLayout(for: orientation)
         settings.persist()
     }

@@ -1470,3 +1470,8 @@
 "Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout." = "Clears custom bindings, hotkeys and the Combo Button set, and restores Auto-Map with automatic face layout.";
 "Shared by the on-screen sticks and the physical controller thumbsticks." = "Shared by the on-screen sticks and the physical controller thumbsticks.";
 "Cycle layout" = "Cycle layout";
+
+/* 0.6.3 task-6: Azahar screen-layout alignment (Large Screen Proportion). */
+"Large screen proportion" = "Large screen proportion";
+"How many times larger the large screen is than the small screen in the Large screen layout." = "How many times larger the large screen is than the small screen in the Large screen layout.";
+"Only the Large screen landscape layout uses this proportion." = "Only the Large screen landscape layout uses this proportion.";

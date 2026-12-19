@@ -437,14 +437,31 @@ struct SettingsSegmentedRow<Choice: Hashable>: View {
 struct SettingsSliderRow: View {
     let title: LocalizedStringKey
     let description: LocalizedStringKey
+    let hint: String?
     let valueText: String
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
 
+    init(title: LocalizedStringKey,
+         description: LocalizedStringKey,
+         hint: String? = nil,
+         valueText: String,
+         value: Binding<Double>,
+         range: ClosedRange<Double>,
+         step: Double) {
+        self.title = title
+        self.description = description
+        self.hint = hint
+        self.valueText = valueText
+        self._value = value
+        self.range = range
+        self.step = step
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingsRowShell(title: title, description: description) {
+            SettingsRowShell(title: title, description: description, hint: hint) {
                 Text(valueText)
                     .font(.body)
                     .foregroundStyle(.secondary)
@@ -844,6 +861,17 @@ struct LayoutSettingsPage: View {
                 )
                 .accessibilityIdentifier("settings-small-screen-position")
 
+                SettingsSliderRow(
+                    title: "Large screen proportion",
+                    description: "How many times larger the large screen is than the small screen in the Large screen layout.",
+                    hint: largeScreenProportionHint,
+                    valueText: largeScreenProportionText,
+                    value: persistedBinding(settings, \.largeScreenProportion),
+                    range: AppSettings.largeScreenProportionRange,
+                    step: AppSettings.largeScreenProportionStep
+                )
+                .accessibilityIdentifier("settings-large-screen-proportion")
+
                 SettingsNavigationRow(
                     title: "Landscape custom layout",
                     description: "Place both screens by percentage.",
@@ -891,6 +919,18 @@ struct LayoutSettingsPage: View {
     private var smallScreenPositionHint: String? {
         guard settings.landscapeScreenLayout != .large else { return nil }
         return L10n.tr("Only the Large screen landscape layout uses this place.")
+    }
+
+    /// 0.6.3: the Large Screen Proportion slider only changes the Large screen
+    /// layout; elsewhere the row explains that.
+    private var largeScreenProportionHint: String? {
+        guard settings.landscapeScreenLayout != .large else { return nil }
+        return L10n.tr("Only the Large screen landscape layout uses this proportion.")
+    }
+
+    /// The slider's current value as a multiplier (e.g. "2.25×").
+    private var largeScreenProportionText: String {
+        String(format: "%.2f×", AppSettings.clampedLargeScreenProportion(settings.largeScreenProportion))
     }
 
     /// 0.6.2-beta3: the Hybrid sidebar swap only changes the Hybrid preset; the
