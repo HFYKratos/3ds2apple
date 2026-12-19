@@ -42,6 +42,11 @@
 
 
 ## 0.6.2-beta3 内部测试（2026-12-19，build 4，未发布）
+
+- [x] **发布前补测（2026-12-19 08:13–10:06，无 FAIL；`verification-0.6.2/pre-release-062/`）**：A 无线恢复根因（LP 房未 up 时启游戏→先 LP 自动房 up 再启游戏）；S2 PASS；W1a 13/13（旧 0010 判据由 gpu 修正）；W1b 13/13（紧凑重做+gpu 复核；首跑 4/13 为 B AppLog 2MiB 截断 capture-limited）；容量 14/14；隐私盖 PASS（用户手动 App Switcher：黑底+pause+已暂停）；B 长稳 5min；A/B 3DS 软键盘（A「あか」发送）；A Edit build4（取消/Reset→standard/Done→custom）；A custom+skin 旧行为；B Gamepad Reset popover 确认→自动布局；B sheet auto-hide；A/B 矩阵（A 菜单 D-pad/摇杆/下屏；B 对角双高亮 dvt 截图/摇杆/多键）；B NewAtomic 横屏；A 3DS Standard 横屏单点；A NewAtomic 横屏 build4 PASS；A 全局 Swap+Hybrid 4/4 真机 PASS；Hybrid normal 触摸 PASS（B 侧栏下槽→菜单 56.82）；滤镜仅 readback fallback/无声明 filters 皮肤（代码+单测）；Windows 0.6.2 截图 9/9 交付（empty 可直接公开；settings/deploy 需裁剪/真机重拍）；`release-notes-0.6.2-beta3.md` 发布前定稿（task-126）；early 0x88B6 C1 只读评估完成（→0.6.3 立项，当前保持 documented sync）
+- [ ] **发布前最终 pending（非阻塞）**：Hybrid global/swap-only 触摸未真机（normal PASS；槽位身份已证）；Hybrid 滤镜真机（无声明 filters 皮肤）；实体手柄真机 deferred **0.6.3**；iPad 无设备；PR #16 parked；iBuilder 暂不做；清理发布后（tmp 845M/out/launchers 1.8G）；**公开发布决定待用户**（tag/Release/Pages/公开 README×4/网站/press/media-kit/公开 notes/Windows 截图选用）
+
+
 - [x] iOS ① 小屏位置默认右上（旧右下默认一次性迁移 + marker；删除「（默认）」；Large 描述右上）；② Hybrid 侧栏「上下屏换位」开关（默认关；自然高度互换/触摸/滤镜随屏/左大屏不变；gpu 0013 ABI + readback）；③ Azahar 风格矢量组件（L/R 2.04:1 药丸、浅灰圆面键、统一 D-pad 32.3% 臂/方形命中/每轴 0.5 死区/相邻对角/双高亮/滑动、摇杆帽 65%/77%；无 PNG 复制；GPL 归属）；④ Quick（竖屏 16%/84% 内收；横屏左侧安全条 16%/84% 上/下；编辑回退/无刘海/iPad fallback/skin 抑制）
 - [x] 修复：task-113 Reset 可达（in-game Virtual controls `menu-reset-controls` + Edit `control-edit-reset`/`control-edit-done`；`resetVirtualControls` 清 auto-hidden/恢复 show/standard）；`UI.controlsAutoHiddenForSkin`+`ControlsAutoHidePolicy`（内置恢复/手动关保持/跨重启）；task-115 ModernFS Quick 锚点合并（`mergingShippedQuickAnchors`/`resolvedForRuntime`；Default+skin 保留 Quick 锚点，custom 不变）+ onAppear auto-hide；task-117 skin auto-hide 时 Settings 齿轮可达（+10 行）
 - [x] gpu 0013 新增补丁（Hybrid 侧栏换位；212 行 `6393364e…`；T1_13 `3249d99b…`；0012/T1_12 不变）；构建修复 `f80a705` ScreenGeometry、`ade4583` AppSettings init、test-only `c17d61a`/`b67883b`/`6929c13`/`8ef895b`；T1 clean-base ref 恢复（`toolchain/mac/t1-refs/`）
