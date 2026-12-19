@@ -266,6 +266,7 @@ private struct SkinSelectionView: View {
                 } label: {
                     SkinGalleryCard(preview: .builtIn,
                                     orientation: orientation,
+                                    settings: settings,
                                     selected: selectedIdentifier == nil,
                                     enabled: true,
                                     accessibilityName: L10n.tr("Built-in"))
@@ -280,6 +281,7 @@ private struct SkinSelectionView: View {
                     } label: {
                         SkinGalleryCard(preview: .skin(skin.identifier),
                                         orientation: orientation,
+                                        settings: settings,
                                         selected: selectedIdentifier == skin.identifier,
                                         enabled: supported,
                                         accessibilityName: skin.name)
@@ -322,6 +324,7 @@ private struct SkinGalleryCard: View {
 
     let preview: Preview
     let orientation: ControlLayoutOrientation
+    let settings: AppSettings
     let selected: Bool
     let enabled: Bool
     let accessibilityName: String
@@ -332,7 +335,9 @@ private struct SkinGalleryCard: View {
 
     var body: some View {
         ZStack {
-            SkinGalleryPreview(preview: preview, orientation: orientation)
+            SkinGalleryPreview(preview: preview,
+                               orientation: orientation,
+                               settings: settings)
                 .frame(maxWidth: .infinity)
                 .frame(height: cardHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -366,6 +371,7 @@ private struct SkinGalleryCard: View {
 private struct SkinGalleryPreview: View {
     let preview: SkinGalleryCard.Preview
     let orientation: ControlLayoutOrientation
+    let settings: AppSettings
 
     var body: some View {
         GeometryReader { proxy in
@@ -374,7 +380,7 @@ private struct SkinGalleryPreview: View {
             Group {
                 switch preview {
                 case .builtIn:
-                    BuiltInSkinPreview(orientation: orientation)
+                    BuiltInSkinPreview(orientation: orientation, settings: settings)
                 case .skin(let identifier):
                     if let source = ControllerSkins.shared.previewSource(identifier: identifier,
                                                                           orientation: orientation,
@@ -401,50 +407,62 @@ private struct SkinGalleryPreview: View {
 }
 
 /// Drawn preview of the app's own (no skin) screen arrangement, so Built-in is
-/// recognisable in the gallery without any label.
+/// recognisable in the gallery without any label. The rectangles come from the
+/// same shared geometry the running game uses (`BuiltInScreenPreviewGeometry` ->
+/// `ScreenGeometry` / `CustomScreenGeometry`) for the current built-in screen
+/// layout settings: portrait Default is the real 400x240 + 400x300 top-aligned
+/// stack, landscape Default is the real Large arrangement (upper screen left,
+/// small lower screen at the upper right). The arrangement is fitted inside the
+/// card with padding, top-aligned like the runtime, and never overflows.
 private struct BuiltInSkinPreview: View {
     let orientation: ControlLayoutOrientation
-
-    private let topAspect: CGFloat = 400.0 / 240.0
-    private let bottomAspect: CGFloat = 320.0 / 240.0
+    @ObservedObject var settings: AppSettings
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         GeometryReader { proxy in
-            let width = max(proxy.size.width, 1)
-            let height = max(proxy.size.height, 1)
-            ZStack {
+            let card = CGSize(width: max(proxy.size.width, 1),
+                              height: max(proxy.size.height, 1))
+            // Keep a small inset so the rounded card border never clips a
+            // screen; the shared geometry fits the arrangement into this stage.
+            let pad = min(10, min(card.width, card.height) * 0.08)
+            let stage = CGSize(width: max(card.width - pad * 2, 1),
+                               height: max(card.height - pad * 2, 1))
+            let viewports = GameViewPreviewGeometry.screenViewports(
+                in: stage,
+                settings: settings,
+                orientation: orientation,
+                displayScale: displayScale
+            )
+            ZStack(alignment: .topLeading) {
                 Color.black
-                if orientation == .portrait {
-                    let widthScale = min(height * 0.85, width * 1.6)
-                    VStack(spacing: max(6, widthScale * 0.025)) {
-                        screen(width: widthScale * 0.74,
-                               aspect: topAspect)
-                        screen(width: widthScale * 0.58,
-                               aspect: bottomAspect)
-                    }
-                } else {
-                    let gap = max(8, width * 0.025)
-                    let available = max(width * 0.9 - gap, 1)
-                    let screenHeight = available / (topAspect + bottomAspect)
-                    HStack(spacing: gap) {
-                        screen(width: screenHeight * topAspect,
-                               aspect: topAspect)
-                        screen(width: screenHeight * bottomAspect,
-                               aspect: bottomAspect)
-                    }
+                ZStack(alignment: .topLeading) {
+                    screen(viewports.top)
+                    screen(viewports.bottom)
+                    screen(viewports.topSmall)
                 }
+                .frame(width: stage.width, height: stage.height,
+                       alignment: .topLeading)
+                .offset(x: pad, y: pad)
             }
+            .frame(width: card.width, height: card.height, alignment: .topLeading)
+            .clipped()
         }
     }
 
-    private func screen(width: CGFloat, aspect: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(Color(white: 0.16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-            )
-            .frame(width: width, height: width / aspect)
+    @ViewBuilder
+    private func screen(_ rect: CGRect?) -> some View {
+        if let rect, rect.width >= 1, rect.height >= 1 {
+            let radius = max(min(rect.width, rect.height) * 0.09, 3)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Color(white: 0.16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                )
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+        }
     }
 }
 

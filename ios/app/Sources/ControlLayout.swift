@@ -390,8 +390,9 @@ struct ControlPlacement: Codable, Equatable {
     var opacity: Double
     /// 0.6.2-beta2: when set, the runtime anchors this control in the safe-area
     /// margin (outside the content box) and `x`/`y` are only the in-content
-    /// fallback used by the control editor when it clears the anchor. Default
-    /// nil keeps the normal content-box placement (old profiles decode as nil).
+    /// fallback used when the anchor is cleared (for example dragging the
+    /// button in the editor, or an old/margin-less profile). Default nil keeps
+    /// the normal runtime-container placement (old profiles decode as nil).
     var marginAnchor: ControlMarginAnchor?
 
     init(x: Double, y: Double, size: Double, opacity: Double = 0.9,
@@ -471,11 +472,10 @@ struct ControlLayoutProfile: Codable, Equatable {
         return profile
     }
 
-    /// Removes every margin anchor, keeping the in-content x/y fallback. The
-    /// control editor's canvas is the content box, so entering edit mode clears
-    /// the quick save/load margin anchors: the quick buttons appear at their
-    /// fallback corners inside the content box and can be dragged normally;
-    /// saving writes a Content-relative custom profile (task-101 trade-off).
+    /// Removes every margin anchor, keeping the in-content x/y fallback. Kept
+    /// for profile sanitising/downgrade helpers; the in-game editor no longer
+    /// clears anchors on entry (an untouched Quick button keeps its safe-area
+    /// anchor and dragging one clears only that anchor; see ControlEditGeometry).
     func clearingMarginAnchors() -> ControlLayoutProfile {
         var copy = self
         for (key, var placement) in copy.placements {

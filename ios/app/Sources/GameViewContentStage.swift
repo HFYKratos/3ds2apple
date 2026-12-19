@@ -2,14 +2,20 @@
 //  GameViewContentStage.swift
 //  3ds2apple
 //
-//  The safe-area content box inside the full game window (0.6.2-beta1).
+//  The safe-area content box inside the full game window.
 //
-//  The picture, the on-screen controls, the whole skin (background art, item
-//  art, holes and hit frames) and the touchscreen mapping all live in this box,
-//  so a notch or Dynamic Island never covers the top screen and landscape
-//  screens/controls/skins stay clear of the sensor housing. Only the black
-//  window background stays edge-to-edge; the whole skin is content-inset since
-//  task-99 (a full-window skin background drifted from the content-box items).
+//  Without a skin (stock), the picture, the app's on-screen controls, the
+//  touchscreen mapping and the layout editors all live in this box, so a notch
+//  or Dynamic Island never covers the top screen and landscape
+//  screens/controls stay clear of the sensor housing. Only the black window
+//  background stays edge-to-edge.
+//
+//  With a skin active (0.6.3) the whole skin is full-window: the skin's
+//  background art, item art, hit frames, outputFrames/holes, screens and touch
+//  mapping use the whole window (`stageRect(skinArtworkActive: true)`), so the
+//  skin is not cut off at the notch / Dynamic Island / home indicator. The
+//  safe-area content box is still used for the app-only Quick save/load margin
+//  anchors in both modes: they stay clear of the sensor and the picture.
 //
 //  Pure Foundation/CoreGraphics so the box maths can be unit tested on the host
 //  (SettingsModelTests); GameViewDeviceMetrics supplies the live insets.
@@ -50,9 +56,23 @@ struct GameViewContentStage: Equatable {
     var size: CGSize { rect.size }
     var origin: CGPoint { rect.origin }
 
+    /// The stage the running game content is laid out in: the whole game window
+    /// while a skin owns the look (0.6.3: background art, item art, hit frames,
+    /// outputFrames/holes, screens, touch mapping, app controls, Settings gear,
+    /// HUD and the control editor all share one full-window coordinate space),
+    /// or the safe-area content box for the app's own (stock) layout.
+    func stageRect(skinArtworkActive: Bool) -> CGRect {
+        skinArtworkActive ? CGRect(origin: .zero, size: fullSize) : rect
+    }
+
+    /// `stageRect(skinArtworkActive:).size`.
+    func stageSize(skinArtworkActive: Bool) -> CGSize {
+        stageRect(skinArtworkActive: skinArtworkActive).size
+    }
+
     /// A content-coordinate rectangle expressed in full-window coordinates.
-    /// Kept as a general helper and unit-tested; since task-99 the skin
-    /// background layer and its holes stay in content coordinates.
+    /// Kept as a general helper and unit-tested (mapping helpers for the
+    /// stock stage and the safe-area margin math).
     func rectInFull(_ contentRect: CGRect) -> CGRect {
         contentRect.offsetBy(dx: rect.minX, dy: rect.minY)
     }

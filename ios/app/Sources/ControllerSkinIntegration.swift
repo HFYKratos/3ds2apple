@@ -430,10 +430,6 @@ final class ControllerSkins {
                                    options: options)
     }
 
-    /// The skin's two screens as the custom screen placement the GPU presenter
-    /// and the readback path consume, normalised to the whole game-view stage
-    /// (the skin art mode uses the full screen, see the design doc section
-    /// 6.7.5). nil when the selected skin cannot supply both screens.
     /// Whether the skin supplies both console screen rectangles for a
     /// direction. The skin's screen takeover needs them; a skin that
     /// only draws controls keeps the user's screen layout (validation reports
@@ -446,6 +442,11 @@ final class ControllerSkins {
         return (node.screens?.count ?? 0) >= 2
     }
 
+    /// The skin's two screens as the custom screen placement the GPU presenter
+    /// and the readback path consume, normalised to the stage (the whole game
+    /// window while a skin owns the look, 0.6.3 whole-skin full-screen; see the
+    /// design doc section 6.7.5). nil when the selected skin cannot supply both
+    /// screens.
     func screenPlacement(identifier: String,
                          orientation: ControlLayoutOrientation,
                          stage: CGSize) -> CustomScreenPlacement? {
@@ -515,14 +516,16 @@ final class ControllerSkins {
         let metrics = GameViewDeviceMetrics.current()
         for orientation in ControlLayoutOrientation.allCases {
             let name = orientation.rawValue
+            // A skin fills the whole window (0.6.3), so its screen rectangles are
+            // normalised to the window stage, not the stock safe-area content box.
+            let stage = metrics.stagePointSize(for: orientation)
             guard let identifier = settings.storedSkinIdentifier(for: orientation),
                   let placement = screenPlacement(identifier: identifier,
                                                   orientation: orientation,
-                                                  stage: metrics.screenPointSize(for: orientation)) else {
+                                                  stage: stage) else {
                 lines.append("controller_skin_screens_" + name + "=none")
                 continue
             }
-            let stage = metrics.screenPointSize(for: orientation)
             let text = String(
                 format: "stage %.0fx%.0f top %.3f,%.3f %.3fx%.3f bottom %.3f,%.3f %.3fx%.3f",
                 Double(stage.width), Double(stage.height),

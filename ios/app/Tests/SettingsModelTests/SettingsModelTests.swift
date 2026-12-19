@@ -39,6 +39,7 @@ func runSettingsModelTests() {
     runTexturePackStatusTests()
     runVirtualControlTouchMathTests()
     runGameViewContentStageTests()
+    runBuiltInPreviewGeometryTests()
 }
 
 // MARK: - Region
@@ -551,6 +552,55 @@ func runControlsAutoHidePolicyTests() {
         // Reconcile is idempotent on the restored state.
         let restored = ControlsAutoHideState(autoHidden: false, showControls: true)
         tests.expectEqual(ControlsAutoHidePolicy.reconcileAtLaunch(restored, skinArtworkActive: false), restored)
+    }
+
+    tests.test("direction change: portrait Built-in -> landscape skin auto-hides and remembers; leaving restores") {
+        // Only a landscape skin is selected; portrait is Built-in.
+        let shown = ControlsAutoHideState(autoHidden: false, showControls: true)
+        let inLandscape = ControlsAutoHidePolicy.afterDirectionChange(shown, skinArtworkActive: true)
+        tests.expectEqual(inLandscape, ControlsAutoHideState(autoHidden: true, showControls: false),
+                          "entering the skin direction hides the app controls and sets the flag")
+        let backToPortrait = ControlsAutoHidePolicy.afterDirectionChange(inLandscape, skinArtworkActive: false)
+        tests.expectEqual(backToPortrait, ControlsAutoHideState(autoHidden: false, showControls: true),
+                          "leaving the skin direction restores auto-hidden controls")
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(backToPortrait, skinArtworkActive: true),
+                          inLandscape, "rotating back into the skin hides them again")
+    }
+
+    tests.test("direction change: manual off stays off; manual on over a skin re-hides on the next skin entry") {
+        let manualOff = ControlsAutoHideState(autoHidden: false, showControls: false)
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(manualOff, skinArtworkActive: true), manualOff)
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(manualOff, skinArtworkActive: false), manualOff)
+        // Auto-hidden, then the user turns the controls on over the skin.
+        let autoHidden = ControlsAutoHideState(autoHidden: true, showControls: false)
+        let manualOn = ControlsAutoHidePolicy.afterManualShowToggle(autoHidden, showControls: true)
+        tests.expectEqual(manualOn, ControlsAutoHideState(autoHidden: false, showControls: true))
+        // Leaving the skin direction keeps the manually shown controls (flag cleared).
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(manualOn, skinArtworkActive: false), manualOn)
+        // Entering a skin direction again auto-hides them again (existing skin rule).
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(manualOn, skinArtworkActive: true),
+                          ControlsAutoHideState(autoHidden: true, showControls: false))
+    }
+
+    tests.test("direction change: both directions skinned keeps auto-hidden state; manual toggle still wins") {
+        let hidden = ControlsAutoHideState(autoHidden: true, showControls: false)
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(hidden, skinArtworkActive: true), hidden)
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(hidden, skinArtworkActive: true), hidden)
+        let manualOn = ControlsAutoHideState(autoHidden: false, showControls: true)
+        tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(manualOn, skinArtworkActive: true),
+                          ControlsAutoHideState(autoHidden: true, showControls: false))
+    }
+
+    tests.test("direction change is the same transition as a skin artwork change for every state") {
+        for autoHidden in [false, true] {
+            for show in [false, true] {
+                for active in [false, true] {
+                    let state = ControlsAutoHideState(autoHidden: autoHidden, showControls: show)
+                    tests.expectEqual(ControlsAutoHidePolicy.afterDirectionChange(state, skinArtworkActive: active),
+                                      ControlsAutoHidePolicy.afterSkinArtworkChange(state, skinArtworkActive: active))
+                }
+            }
+        }
     }
 }
 
@@ -1351,7 +1401,7 @@ func runGameViewContentStageTests() {
         tests.expect(tiny.rect.width >= 1 && tiny.rect.height >= 1, "never a zero/negative box")
     }
 
-    tests.test("content stage: skin background holes and points offset into full-window coordinates") {
+    tests.test("content stage: rectInFull/pointInFull remain unit-tested mapping helpers") {
         let stage = GameViewContentStage(fullSize: CGSize(width: 393, height: 852),
                                          top: 59, leading: 0, bottom: 34, trailing: 0)
         let hole = CGRect(x: 10, y: 20, width: 100, height: 60)
@@ -1360,5 +1410,258 @@ func runGameViewContentStageTests() {
         let landscape = GameViewContentStage(fullSize: CGSize(width: 852, height: 393),
                                              top: 0, leading: 59, bottom: 21, trailing: 59)
         tests.expectEqual(landscape.rectInFull(hole), CGRect(x: 69, y: 20, width: 100, height: 60))
+    }
+
+    tests.test("content stage: whole-skin stage is the full window; stock keeps the safe-area content box") {
+        let cases: [(name: String, full: CGSize, insets: (CGFloat, CGFloat, CGFloat, CGFloat))] = [
+            ("A portrait", CGSize(width: 375, height: 812), (44, 0, 34, 0)),
+            ("B portrait", CGSize(width: 430, height: 932), (59, 0, 34, 0)),
+            ("A landscape", CGSize(width: 812, height: 375), (0, 44, 21, 44)),
+            ("B landscape", CGSize(width: 932, height: 430), (0, 59, 21, 59)),
+            ("no-notch portrait", CGSize(width: 375, height: 667), (0, 0, 0, 0)),
+            ("iPad split landscape", CGSize(width: 700, height: 600), (0, 0, 20, 0))
+        ]
+        for item in cases {
+            let content = GameViewContentStage(fullSize: item.full,
+                                               top: item.insets.0, leading: item.insets.1,
+                                               bottom: item.insets.2, trailing: item.insets.3)
+            tests.expectEqual(content.stageRect(skinArtworkActive: true),
+                              CGRect(origin: .zero, size: item.full), "\(item.name) skin stage")
+            tests.expectEqual(content.stageSize(skinArtworkActive: true), item.full, "\(item.name) skin size")
+            tests.expectEqual(content.stageRect(skinArtworkActive: false), content.rect,
+                              "\(item.name) stock stage keeps the content box")
+        }
+        // The B landscape skin stage is the whole 932x430 window, not the 814x409 content box.
+        let bLandscape = GameViewContentStage(fullSize: CGSize(width: 932, height: 430),
+                                              top: 0, leading: 59, bottom: 21, trailing: 59)
+        tests.expectEqual(bLandscape.stageRect(skinArtworkActive: true),
+                          CGRect(x: 0, y: 0, width: 932, height: 430))
+        tests.expectEqual(bLandscape.stageRect(skinArtworkActive: false),
+                          CGRect(x: 59, y: 0, width: 814, height: 409))
+        // A collapsed/transient inset does not shrink the whole-skin stage.
+        let collapsed = GameViewContentStage(fullSize: CGSize(width: 932, height: 430),
+                                             top: 500, leading: 500, bottom: 500, trailing: 500)
+        tests.expectEqual(collapsed.stageRect(skinArtworkActive: true),
+                          CGRect(x: 0, y: 0, width: 932, height: 430))
+    }
+}
+
+// MARK: - Built-in gallery preview geometry (0.6.3)
+
+private func builtInPreview(_ stage: CGSize,
+                            orientation: ControlLayoutOrientation,
+                            landscape: LandscapeScreenLayout = .large,
+                            portrait: PortraitScreenLayout = .topFullWidth,
+                            custom: CustomScreenLayout = .standard(),
+                            smallScreen: SmallScreenPosition = .topRight,
+                            rotation: ScreenRotation = .upright,
+                            aspect: ScreenAspect = .fit,
+                            integerScale: Bool = false,
+                            displayScale: CGFloat = 3,
+                            hybridSidebarSwap: Bool = false) -> BuiltInScreenPreviewGeometry.Viewports {
+    BuiltInScreenPreviewGeometry.viewports(
+        stage: stage,
+        orientation: orientation,
+        landscapeLayout: landscape,
+        portraitLayout: portrait,
+        customLayout: custom,
+        smallScreen: smallScreen,
+        rotation: rotation,
+        aspect: aspect,
+        integerScale: integerScale,
+        displayScale: displayScale,
+        hybridSidebarSwap: hybridSidebarSwap
+    )
+}
+
+private func rectsOf(_ viewports: BuiltInScreenPreviewGeometry.Viewports) -> [CGRect] {
+    [viewports.top, viewports.bottom, viewports.topSmall].compactMap { $0 }
+}
+
+func runBuiltInPreviewGeometryTests() {
+    tests.test("built-in preview: portrait Default is the real 400x240 + 400x300 top-aligned stack") {
+        // A portrait card is ~193x330; the shared stage inside the 10 pt inset is
+        // 173x310. The old hard-coded 74% width was 207.6 pt and overflowed the card.
+        let stage = CGSize(width: 173, height: 310)
+        let viewports = builtInPreview(stage, orientation: .portrait)
+        guard let top = viewports.top, let bottom = viewports.bottom else {
+            tests.fail("portrait Default must draw both screens"); return
+        }
+        tests.expectNil(viewports.topSmall, "portrait Default has no sidebar slot")
+        let scale = min(stage.width / 400, stage.height / 540)
+        tests.expectClose(Double(top.minX), 0, 0.01, "top minX")
+        tests.expectClose(Double(top.minY), 0, 0.01, "top is top-aligned")
+        tests.expectClose(Double(top.width), 400 * Double(scale), 0.02, "top width")
+        tests.expectClose(Double(top.height), 240 * Double(scale), 0.02, "top height (5:3)")
+        tests.expectClose(Double(top.width / top.height), 5.0 / 3.0, 0.001, "top aspect")
+        tests.expectClose(Double(bottom.minX), 0, 0.01, "bottom minX")
+        tests.expectClose(Double(bottom.minY), Double(top.maxY), 0.02, "bottom starts right under the top screen")
+        tests.expectClose(Double(bottom.width), 400 * Double(scale), 0.02, "bottom width")
+        tests.expectClose(Double(bottom.height), 300 * Double(scale), 0.02, "bottom height (4:3)")
+        tests.expectClose(Double(bottom.width / bottom.height), 4.0 / 3.0, 0.001, "bottom aspect")
+        tests.expect(bottom.maxY < stage.height - 10,
+                     "the arrangement stays top-aligned with black below (like the runtime)")
+        tests.expect(top.width <= stage.width + 0.01 && bottom.width <= stage.width + 0.01,
+                     "the portrait stack never overflows the card")
+        for rect in [top, bottom] {
+            tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
+                         && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
+                         "rect \(rect) fits the card stage")
+        }
+    }
+
+    tests.test("built-in preview: landscape Default is the real Large layout (small lower screen upper right)") {
+        // A landscape card is ~398x200; the shared stage inside the 10 pt inset is
+        // 378x180. Large = 400x240 upper screen left + 320/1.8 = 177.78 wide
+        // sidebar, small lower screen (4:3) at the upper right.
+        let stage = CGSize(width: 378, height: 180)
+        let viewports = builtInPreview(stage, orientation: .landscape)
+        guard let top = viewports.top, let bottom = viewports.bottom else {
+            tests.fail("landscape Large must draw both screens"); return
+        }
+        tests.expectNil(viewports.topSmall, "Large has no hybrid sidebar slot")
+        let union = CGSize(width: 400 + 320 / 2.25, height: 240)
+        let scale = min(stage.width / union.width, stage.height / union.height)
+        tests.expectClose(Double(top.minX), 0, 0.02, "large screen at the left")
+        tests.expectClose(Double(top.minY), 0, 0.02, "large screen top-aligned")
+        tests.expectClose(Double(top.width), 400 * Double(scale), 0.03, "large screen width")
+        tests.expectClose(Double(top.height), 240 * Double(scale), 0.03, "large screen height")
+        tests.expectClose(Double(top.width / top.height), 5.0 / 3.0, 0.001, "large top aspect")
+        tests.expectClose(Double(bottom.minX), Double(top.maxX), 0.03, "small lower screen right of the large screen")
+        tests.expectClose(Double(bottom.minY), 0, 0.02, "small lower screen upper right")
+        tests.expectClose(Double(bottom.width), (320 / 2.25) * Double(scale), 0.03, "small lower screen width")
+        tests.expectClose(Double(bottom.height), (240 / 2.25) * Double(scale), 0.03, "small lower screen height (4:3)")
+        tests.expectClose(Double(bottom.width / bottom.height), 4.0 / 3.0, 0.001, "small lower screen aspect")
+        tests.expect(bottom.maxX <= stage.width + 0.01, "Large fits the card width")
+        tests.expect(bottom.maxY < stage.height - 2, "Large is top-aligned with black below")
+        // Not the old side-by-side drawing (which would make both screens equally
+        // tall and the lower one right of a 5:3 top screen).
+        tests.expect(bottom.height < top.height * 0.6, "the lower screen is the small Large-screen inset")
+        for rect in [top, bottom] {
+            tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
+                         && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
+                         "rect \(rect) fits the card stage")
+        }
+        // At the real B landscape content-box stage (814x409) the shared geometry
+        // reproduces the screenshot-03 runtime Large screens (top 600.4x360.2 at
+        // the content-box origin, small lower screen 213.6x160.1 at the upper
+        // right); preview and runtime therefore agree.
+        let runtime = builtInPreview(CGSize(width: 814, height: 409), orientation: .landscape)
+        guard let rt = runtime.top, let rb = runtime.bottom else { tests.fail("runtime Large"); return }
+        tests.expectClose(Double(rt.width), 814 / (400 + 320 / 2.25) * 400, 0.1, "runtime Large top width")
+        tests.expectClose(Double(rt.height), Double(rt.width) * 240 / 400, 0.1, "runtime Large top height")
+        tests.expectClose(Double(rb.width), Double(rt.width) * (320 / 2.25) / 400, 0.1, "runtime Large small width")
+        tests.expectClose(Double(rb.height), 160.1, 0.2, "runtime Large small height")
+        tests.expectClose(Double(rb.minX), Double(rt.maxX), 0.1, "runtime Large small screen adjoins the big one")
+        tests.expectClose(Double(rb.minY), 0, 0.01, "runtime Large small screen top-right")
+    }
+
+    tests.test("built-in preview: every built-in choice fits the portrait/landscape card stages without overflow") {
+        let portraits = [("portrait card", CGSize(width: 173, height: 310)),
+                         ("tall portrait card", CGSize(width: 230, height: 420))]
+        for (name, stage) in portraits {
+            for layout in PortraitScreenLayout.allCases {
+                let viewports = builtInPreview(stage, orientation: .portrait, portrait: layout)
+                for rect in rectsOf(viewports) {
+                    tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
+                                 && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
+                                 "\(name) \(layout.rawValue) overflow: \(rect)")
+                }
+                tests.expect(viewports.top != nil, "\(name) \(layout.rawValue) draws the top screen")
+            }
+        }
+        let landscapes = [("landscape card", CGSize(width: 378, height: 180)),
+                          ("wide landscape card", CGSize(width: 620, height: 240))]
+        for (name, stage) in landscapes {
+            for layout in LandscapeScreenLayout.allCases {
+                let viewports = builtInPreview(stage, orientation: .landscape, landscape: layout)
+                for rect in rectsOf(viewports) {
+                    tests.expect(rect.minX >= -0.01 && rect.minY >= -0.01
+                                 && rect.maxX <= stage.width + 0.01 && rect.maxY <= stage.height + 0.01,
+                                 "\(name) \(layout.rawValue) overflow: \(rect)")
+                }
+                tests.expect(viewports.top != nil, "\(name) \(layout.rawValue) draws the top screen")
+                if layout == .single {
+                    tests.expectNil(viewports.bottom, "\(name) single draws only the upper screen")
+                } else if layout == .hybrid {
+                    tests.expect(viewports.topSmall != nil, "\(name) hybrid draws the upper sidebar slot")
+                    tests.expect(viewports.bottom != nil, "\(name) hybrid draws the lower sidebar slot")
+                } else {
+                    tests.expectNil(viewports.topSmall, "\(name) \(layout.rawValue) has no sidebar slot")
+                }
+            }
+        }
+    }
+
+    tests.test("built-in preview: Original/Single/hybrid/custom share the runtime fit and top-align rules") {
+        // Portrait Original: 400x480 stack fitted by width; the lower 320x240
+        // screen is centred horizontally in the 400-wide stack, top-aligned.
+        let portrait = builtInPreview(CGSize(width: 173, height: 310), orientation: .portrait,
+                                      portrait: .original)
+        guard let pTop = portrait.top, let pBottom = portrait.bottom else { tests.fail("portrait original"); return }
+        let pScale = min(173.0 / 400.0, 310.0 / 480.0)
+        tests.expectClose(Double(pTop.width), 400 * pScale, 0.02, "original top width")
+        tests.expectClose(Double(pTop.height), 240 * pScale, 0.02, "original top height")
+        tests.expectClose(Double(pTop.minY), 0, 0.01, "original top-aligned")
+        tests.expectClose(Double(pBottom.width), 320 * pScale, 0.02, "original bottom width")
+        tests.expectClose(Double(pBottom.height), 240 * pScale, 0.02, "original bottom height")
+        tests.expectClose(Double(pBottom.minX), (400 - 320) / 2 * pScale, 0.02, "original bottom centred under top")
+        tests.expectClose(Double(pBottom.minY), Double(pTop.maxY), 0.02, "original bottom under top")
+
+        // Landscape Single: upper screen only, fitted by height and centred
+        // horizontally (the runtime top-aligns the fitted box and centres it).
+        let single = builtInPreview(CGSize(width: 378, height: 180), orientation: .landscape,
+                                    landscape: .single)
+        guard let sTop = single.top else { tests.fail("single top"); return }
+        tests.expectNil(single.bottom, "single has no lower screen")
+        tests.expectClose(Double(sTop.height), 180, 0.02, "single fills the stage height")
+        tests.expectClose(Double(sTop.width), 300, 0.05, "single keeps 5:3")
+        tests.expectClose(Double(sTop.minX), 39, 0.05, "single is horizontally centred")
+        tests.expectClose(Double(sTop.minY), 0, 0.01, "single is top-aligned")
+
+        // Landscape Hybrid: large upper screen left + upper/lower sidebar slots;
+        // the sidebar swap exchanges the slot heights (normal upper 5:3, lower 4:3).
+        let hybridStage = CGSize(width: 378, height: 180)
+        let normal = builtInPreview(hybridStage, orientation: .landscape, landscape: .hybrid)
+        guard let nTop = normal.top, let nUpper = normal.topSmall, let nLower = normal.bottom else {
+            tests.fail("hybrid normal viewports"); return
+        }
+        tests.expectClose(Double(nUpper.minX), Double(nTop.maxX), 0.02, "sidebar starts at the large screen edge")
+        tests.expectClose(Double(nUpper.minY), 0, 0.02, "upper slot top-aligned")
+        tests.expectClose(Double(nLower.minY), Double(nUpper.maxY), 0.02, "lower slot under upper")
+        tests.expect(nUpper.height < nLower.height, "normal upper slot is the shorter 5:3 slot")
+        let swapped = builtInPreview(hybridStage, orientation: .landscape, landscape: .hybrid,
+                                     hybridSidebarSwap: true)
+        guard let wUpper = swapped.topSmall, let wLower = swapped.bottom else { tests.fail("hybrid swapped"); return }
+        tests.expect(wUpper.height > wLower.height, "swapped upper slot is the taller 4:3 slot")
+        tests.expectClose(Double(wUpper.height + wLower.height), Double(nUpper.height + nLower.height), 0.05,
+                          "sidebar total height is unchanged by the swap")
+        tests.expectClose(Double(wUpper.minX), Double(nUpper.minX), 0.02)
+
+        // Custom layout: the stored rectangles are used verbatim (normalised).
+        var custom = CustomScreenLayout.standard()
+        let placement = CustomScreenPlacement(top: ScreenRect(x: 0.05, y: 0.10, width: 0.5, height: 0.4),
+                                              bottom: ScreenRect(x: 0.60, y: 0.20, width: 0.3, height: 0.5),
+                                              showsTop: true, showsBottom: true)
+        custom = CustomScreenLayout(version: CustomScreenLayout.currentVersion,
+                                    portrait: CustomScreenLayout.defaultPlacement(for: .portrait),
+                                    landscape: placement)
+        let customStage = CGSize(width: 400, height: 200)
+        let customViewports = builtInPreview(customStage, orientation: .landscape,
+                                             landscape: .custom, custom: custom)
+        guard let cTop = customViewports.top, let cBottom = customViewports.bottom else {
+            tests.fail("custom viewports"); return
+        }
+        tests.expectClose(Double(cTop.minX), 20, 0.02, "custom top x")
+        tests.expectClose(Double(cTop.minY), 20, 0.02, "custom top y")
+        tests.expectClose(Double(cTop.width), 200, 0.02, "custom top width")
+        tests.expectClose(Double(cBottom.minX), 240, 0.02, "custom bottom x")
+        tests.expectClose(Double(cBottom.height), 100, 0.02, "custom bottom height")
+
+        // Invalid stages never produce rects.
+        let empty = builtInPreview(.zero, orientation: .landscape)
+        tests.expectNil(empty.top, "zero stage") ; tests.expectNil(empty.bottom, "zero stage")
+        let negative = builtInPreview(CGSize(width: -10, height: 20), orientation: .portrait)
+        tests.expectNil(negative.top, "negative stage") ; tests.expectNil(negative.bottom, "negative stage")
     }
 }

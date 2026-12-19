@@ -444,4 +444,310 @@ func runControlLayoutTests() {
             }
         }
     }
+    runControlEditGeometryTests()
+}
+
+// MARK: - Edit layout geometry (0.6.3)
+
+private func editGeometry(full: CGSize,
+                          top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat,
+                          skin: Bool) -> ControlEditGeometry {
+    let content = GameViewContentStage(fullSize: full, top: top, leading: leading,
+                                       bottom: bottom, trailing: trailing)
+    return ControlEditGeometry.make(content: content, skinArtworkActive: skin)
+}
+
+private func editTarget(_ point: CGPoint,
+                        profile: ControlLayoutProfile,
+                        geometry: ControlEditGeometry) -> ControlEditDragTarget? {
+    geometry.hitTest(point, profile: profile, isVisible: { _ in true }, sizeScale: 1)
+}
+
+func runControlEditGeometryTests() {
+    let bLandscape = (full: CGSize(width: 932, height: 430), top: 0.0, leading: 59.0, bottom: 21.0, trailing: 59.0)
+
+    tests.test("edit geometry: stock canvas is the content box; whole-skin canvas is the full window") {
+        let stock = editGeometry(full: bLandscape.full, top: bLandscape.top, leading: bLandscape.leading,
+                                 bottom: bLandscape.bottom, trailing: bLandscape.trailing, skin: false)
+        let skin = editGeometry(full: bLandscape.full, top: bLandscape.top, leading: bLandscape.leading,
+                                bottom: bLandscape.bottom, trailing: bLandscape.trailing, skin: true)
+        tests.expectEqual(stock.container, CGRect(x: 59, y: 0, width: 814, height: 409))
+        tests.expectEqual(skin.container, CGRect(origin: .zero, size: bLandscape.full))
+        let profile = ControlLayoutProfile.standard(for: .landscape)
+        let stockA = stock.itemFrame(for: .buttonA, profile: profile, sizeScale: 1)
+        let skinA = skin.itemFrame(for: .buttonA, profile: profile, sizeScale: 1)
+        // Runtime container = content box for stock; full window for a skin.
+        tests.expectClose(Double(stockA.frame.center.x), 59 + 0.9554 * 814, 0.05, "stock A x")
+        tests.expectClose(Double(stockA.frame.center.y), 0.675 * 409, 0.05, "stock A y")
+        tests.expectClose(Double(skinA.frame.center.x), 0.9554 * 932, 0.05, "skin A x")
+        tests.expectClose(Double(skinA.frame.center.y), 0.675 * 430, 0.05, "skin A y")
+        // The old editor drew stock controls at full-window normalized positions;
+        // that is > 10 pt away from where the runtime overlay really draws them.
+        tests.expect(abs(stockA.frame.center.x - 0.9554 * 932) > 10,
+                     "stock A is not at the full-window-normalised position")
+        let runtimeA = stock.runtimeCenter(for: profile.placement(for: .buttonA))
+        tests.expectClose(Double(runtimeA.x), Double(stockA.frame.center.x), 0.001, "runtime A x == editor A x")
+        tests.expectClose(Double(runtimeA.y), Double(stockA.frame.center.y), 0.001, "runtime A y == editor A y")
+        // Anchored Quick stays at the safe-area anchor in both modes.
+        let stockQuick = stock.itemFrame(for: .quickLoad, profile: profile, sizeScale: 1)
+        let skinQuick = skin.itemFrame(for: .quickLoad, profile: profile, sizeScale: 1)
+        tests.expect(stockQuick.isAnchored && skinQuick.isAnchored, "Quick stays margin-anchored")
+        let diameter = max(ControlLayoutMetrics.sizeReferenceShortSide(for: stock.content.size)
+                           * CGFloat(profile.placement(for: .quickLoad).size),
+                           ControlElement.minimumDiameter)
+        let anchor = ControlMarginLayout.frame(for: .leadingUpper, diameter: diameter, content: stock.content)
+        tests.expect(anchor.isInMargin, "landscape Quick sits in the leading strip")
+        tests.expectClose(Double(stockQuick.frame.center.x), Double(anchor.center.x), 0.001, "stock quick x")
+        tests.expectClose(Double(stockQuick.frame.center.y), Double(anchor.center.y), 0.001, "stock quick y")
+        tests.expectClose(Double(skinQuick.frame.center.x), Double(anchor.center.x), 0.001, "skin quick x")
+        tests.expectClose(Double(skinQuick.frame.center.y), Double(anchor.center.y), 0.001, "skin quick y")
+        tests.expect(stockQuick.frame.bounds.maxX <= stock.content.rect.minX + 0.01,
+                     "stock Quick is in the safe-area leading strip")
+        tests.expect(skinQuick.frame.bounds.maxX <= skin.content.rect.minX + 0.01,
+                     "skin Quick stays in the safe-area leading strip")
+    }
+
+    tests.test("edit drag round-trip: anchored Quick preview == saved placement == runtime position") {
+        let geo = editGeometry(full: bLandscape.full, top: bLandscape.top, leading: bLandscape.leading,
+                               bottom: bLandscape.bottom, trailing: bLandscape.trailing, skin: false)
+        let profile = ControlLayoutProfile.standard(for: .landscape)
+        let quickFrame = geo.itemFrame(for: .quickLoad, profile: profile, sizeScale: 1)
+        let target = editTarget(quickFrame.frame.center, profile: profile, geometry: geo)
+        guard case .control(let element, let base, _, let anchored)? = target else {
+            tests.fail("hit test missed the Quick anchor"); return
+        }
+        tests.expectEqual(element, .quickLoad)
+        tests.expect(anchored, "Quick is anchored before the drag")
+        tests.expectClose(Double(base.x), Double(quickFrame.frame.center.x), 0.001, "Quick base == runtime anchor")
+        tests.expectClose(Double(base.x), 29.5, 0.05, "Quick anchor x (leading strip centre)")
+        tests.expectClose(Double(base.y), 68.8, 0.05, "Quick anchor y (16% of the window height)")
+        // Drag into the picture: the anchor detaches and the preview is inside
+        // the content box the runtime uses for non-anchored controls.
+        let preview = geo.previewCenter(for: target!, delta: CGSize(width: 300, height: 120))
+        tests.expect(geo.container.insetBy(dx: -0.01, dy: -0.01).contains(preview),
+                     "preview clamped inside the runtime container")
+        let moved = profile.moving(.quickLoad, toNormalized: geo.normalizedPoint(forFullWindowCenter: preview))
+        let movedPlacement = moved.placement(for: .quickLoad)
+        tests.expectNil(movedPlacement.marginAnchor, "dragging a Quick clears its margin anchor")
+        tests.expectEqual(moved.placement(for: .quickSave).marginAnchor,
+                          profile.placement(for: .quickSave).marginAnchor,
+                          "the untouched Quick keeps its anchor")
+        let runtime = geo.runtimeCenter(for: movedPlacement)
+        tests.expectClose(Double(runtime.x), Double(preview.x), 0.05, "runtime x == preview x")
+        tests.expectClose(Double(runtime.y), Double(preview.y), 0.05, "runtime y == preview y")
+        let reopened = geo.itemFrame(for: .quickLoad, profile: moved, sizeScale: 1)
+        tests.expect(!reopened.isAnchored, "re-entering edit shows the detached Quick")
+        tests.expectClose(Double(reopened.frame.center.x), Double(preview.x), 0.05, "reopened x == preview x")
+        tests.expectClose(Double(reopened.frame.center.y), Double(preview.y), 0.05, "reopened y == preview y")
+        // A tiny drag from the margin clamps to the content-box edge, and that
+        // clamped point is what is saved and drawn after Done.
+        let small = geo.previewCenter(for: target!, delta: CGSize(width: 10, height: 0))
+        let diameter = quickFrame.frame.diameter
+        tests.expectClose(Double(small.x), 59 + Double(diameter) / 2, 0.1,
+                          "tiny drag from the margin clamps to the content edge")
+        let smallMoved = profile.moving(.quickLoad,
+                                        toNormalized: geo.normalizedPoint(forFullWindowCenter: small))
+        let smallRuntime = geo.runtimeCenter(for: smallMoved.placement(for: .quickLoad))
+        tests.expectClose(Double(smallRuntime.x), Double(small.x), 0.05, "clamped drop round-trips x")
+        tests.expectClose(Double(smallRuntime.y), Double(small.y), 0.05, "clamped drop round-trips y")
+    }
+
+    tests.test("edit drag round-trip: anchored Quick in a whole-skin full-window canvas and in portrait") {
+        let cases: [(name: String, full: CGSize, insets: (CGFloat, CGFloat, CGFloat, CGFloat), skin: Bool, orientation: ControlLayoutOrientation, anchor: CGPoint, delta: CGSize)] = [
+            // Skin landscape: editor container is the whole 932x430 window, but the
+            // Quick anchor is still the safe-area leading strip (29.5, 68.8).
+            ("B landscape skin", CGSize(width: 932, height: 430), (0, 59, 21, 59), true, .landscape,
+             CGPoint(x: 29.5, y: 68.8), CGSize(width: 300, height: 120)),
+            // Portrait notch: anchor in the top band at 16% width; drag into the
+            // content box and save container-relative coordinates.
+            ("B portrait stock", CGSize(width: 430, height: 932), (59, 0, 34, 0), false, .portrait,
+             CGPoint(x: 68.8, y: 29.5), CGSize(width: 120, height: 200))
+        ]
+        for item in cases {
+            let geo = editGeometry(full: item.full, top: item.insets.0, leading: item.insets.1,
+                                   bottom: item.insets.2, trailing: item.insets.3, skin: item.skin)
+            let profile = ControlLayoutProfile.standard(for: item.orientation)
+            let target = editTarget(item.anchor, profile: profile, geometry: geo)
+            guard case .control(let element, let base, _, let anchored)? = target else {
+                tests.fail("\(item.name): hit test missed the anchored Quick"); continue
+            }
+            tests.expectEqual(element, .quickLoad)
+            tests.expect(anchored, "\(item.name): Quick starts anchored")
+            tests.expectClose(Double(base.x), Double(item.anchor.x), 0.05, "\(item.name): anchor x")
+            tests.expectClose(Double(base.y), Double(item.anchor.y), 0.05, "\(item.name): anchor y")
+            tests.expect(base.x < geo.content.rect.minX || base.y < geo.content.rect.minY,
+                         "\(item.name): anchor sits in the safe-area margin outside the content box")
+            let preview = geo.previewCenter(for: target!, delta: item.delta)
+            tests.expect(geo.container.insetBy(dx: -0.01, dy: -0.01).contains(preview),
+                         "\(item.name): preview clamped inside the runtime container")
+            let moved = profile.moving(.quickLoad,
+                                       toNormalized: geo.normalizedPoint(forFullWindowCenter: preview))
+            let placement = moved.placement(for: .quickLoad)
+            tests.expectNil(placement.marginAnchor, "\(item.name): drag clears the anchor")
+            let runtime = geo.runtimeCenter(for: placement)
+            tests.expectClose(Double(runtime.x), Double(preview.x), 0.05, "\(item.name): runtime x == preview x")
+            tests.expectClose(Double(runtime.y), Double(preview.y), 0.05, "\(item.name): runtime y == preview y")
+            let reopened = geo.itemFrame(for: .quickLoad, profile: moved, sizeScale: 1)
+            tests.expect(!reopened.isAnchored, "\(item.name): reopened Quick is not anchored")
+            tests.expectClose(Double(reopened.frame.center.x), Double(preview.x), 0.05, "\(item.name): reopened x")
+            tests.expectClose(Double(reopened.frame.center.y), Double(preview.y), 0.05, "\(item.name): reopened y")
+            // The other Quick button keeps its anchor and stays at the runtime anchor.
+            let other = geo.itemFrame(for: .quickSave, profile: moved, sizeScale: 1)
+            tests.expect(other.isAnchored, "\(item.name): untouched Quick stays anchored")
+            let otherRuntime = ControlMarginLayout.frame(
+                for: profile.placement(for: .quickSave).marginAnchor!,
+                diameter: other.frame.diameter,
+                content: geo.content
+            )
+            tests.expectClose(Double(other.frame.center.x), Double(otherRuntime.center.x), 0.001,
+                              "\(item.name): untouched Quick x at runtime anchor")
+            tests.expectClose(Double(other.frame.center.y), Double(otherRuntime.center.y), 0.001,
+                              "\(item.name): untouched Quick y at runtime anchor")
+        }
+    }
+
+    tests.test("edit drag round-trip: normal control preview == Done == re-entry for stock/skin, portrait/landscape, notch/no-notch") {
+        let cases: [(name: String, full: CGSize, insets: (CGFloat, CGFloat, CGFloat, CGFloat), skin: Bool, orientation: ControlLayoutOrientation)] = [
+            ("A portrait stock", CGSize(width: 375, height: 812), (44, 0, 34, 0), false, .portrait),
+            ("B portrait stock", CGSize(width: 430, height: 932), (59, 0, 34, 0), false, .portrait),
+            ("A landscape stock", CGSize(width: 812, height: 375), (0, 44, 21, 44), false, .landscape),
+            ("B landscape stock", CGSize(width: 932, height: 430), (0, 59, 21, 59), false, .landscape),
+            ("no-notch portrait stock", CGSize(width: 375, height: 667), (0, 0, 0, 0), false, .portrait),
+            ("B portrait skin", CGSize(width: 430, height: 932), (59, 0, 34, 0), true, .portrait),
+            ("B landscape skin", CGSize(width: 932, height: 430), (0, 59, 21, 59), true, .landscape),
+            ("iPad landscape skin", CGSize(width: 1024, height: 768), (0, 0, 20, 0), true, .landscape)
+        ]
+        for item in cases {
+            let geo = editGeometry(full: item.full, top: item.insets.0, leading: item.insets.1,
+                                   bottom: item.insets.2, trailing: item.insets.3, skin: item.skin)
+            let profile = ControlLayoutProfile.standard(for: item.orientation)
+            let baseItem = geo.itemFrame(for: .buttonA, profile: profile, sizeScale: 1)
+            let target = editTarget(baseItem.frame.center, profile: profile, geometry: geo)
+            guard case .control(let hitElement, _, _, let anchored)? = target else {
+                tests.fail("\(item.name): hit test missed A"); continue
+            }
+            tests.expectEqual(hitElement, .buttonA)
+            tests.expect(!anchored)
+            let preview = geo.previewCenter(for: target!, delta: CGSize(width: -120, height: -80))
+            tests.expect(geo.container.insetBy(dx: -0.01, dy: -0.01).contains(preview),
+                         "\(item.name): preview clamped inside the runtime container")
+            let moved = profile.moving(.buttonA,
+                                       toNormalized: geo.normalizedPoint(forFullWindowCenter: preview))
+            let placement = moved.placement(for: .buttonA)
+            let runtime = geo.runtimeCenter(for: placement)
+            tests.expectClose(Double(runtime.x), Double(preview.x), 0.05, "\(item.name): runtime x == preview x")
+            tests.expectClose(Double(runtime.y), Double(preview.y), 0.05, "\(item.name): runtime y == preview y")
+            let reopened = geo.itemFrame(for: .buttonA, profile: moved, sizeScale: 1)
+            tests.expectClose(Double(reopened.frame.center.x), Double(preview.x), 0.05, "\(item.name): reopened x")
+            tests.expectClose(Double(reopened.frame.center.y), Double(preview.y), 0.05, "\(item.name): reopened y")
+            // The runtime overlay formula (container origin + normalized * size)
+            // gives exactly the same point after Done.
+            let overlayX = geo.container.minX + placement.x * geo.container.width
+            let overlayY = geo.container.minY + placement.y * geo.container.height
+            tests.expectClose(Double(overlayX), Double(preview.x), 0.05, "\(item.name): overlay x")
+            tests.expectClose(Double(overlayY), Double(preview.y), 0.05, "\(item.name): overlay y")
+            // Untouched Quick anchors stay anchored and unchanged.
+            let untouchedQuick = moved.itemFrame(for: .quickSave, profile: profile, sizeScale: 1)
+            tests.expect(untouchedQuick.isAnchored, "\(item.name): untouched Quick keeps its anchor")
+            tests.expectEqual(moved.placement(for: .quickSave).marginAnchor,
+                              profile.placement(for: .quickSave).marginAnchor)
+        }
+    }
+
+    tests.test("edit drag round-trip: D-pad cross moves as one group; preview == saved == re-entry") {
+        let cases: [(name: String, full: CGSize, insets: (CGFloat, CGFloat, CGFloat, CGFloat), skin: Bool, orientation: ControlLayoutOrientation)] = [
+            ("A portrait stock", CGSize(width: 375, height: 812), (44, 0, 34, 0), false, .portrait),
+            ("B landscape stock", CGSize(width: 932, height: 430), (0, 59, 21, 59), false, .landscape),
+            ("B landscape skin", CGSize(width: 932, height: 430), (0, 59, 21, 59), true, .landscape)
+        ]
+        for item in cases {
+            let geo = editGeometry(full: item.full, top: item.insets.0, leading: item.insets.1,
+                                   bottom: item.insets.2, trailing: item.insets.3, skin: item.skin)
+            let profile = ControlLayoutProfile.standard(for: item.orientation)
+            let group = geo.dpadFrame(profile: profile, sizeScale: 1)
+            let target = editTarget(group.center, profile: profile, geometry: geo)
+            guard case .dpad(let base, let span)? = target else {
+                tests.fail("\(item.name): hit test missed the D-pad"); continue
+            }
+            tests.expectClose(Double(base.x), Double(group.center.x), 0.001, "\(item.name): dpad base x")
+            tests.expectClose(Double(base.y), Double(group.center.y), 0.001, "\(item.name): dpad base y")
+            tests.expectClose(Double(span), Double(group.span), 0.001, "\(item.name): dpad span")
+            let preview = geo.previewCenter(for: target!, delta: CGSize(width: 60, height: -40))
+            tests.expect(geo.container.insetBy(dx: -0.01, dy: -0.01).contains(preview),
+                         "\(item.name): dpad preview inside container")
+            let moved = profile.moving(.dpadUp,
+                                       toNormalized: geo.normalizedPoint(forFullWindowCenter: preview))
+            let reopened = geo.dpadFrame(profile: moved, sizeScale: 1)
+            tests.expectClose(Double(reopened.center.x), Double(preview.x), 0.05, "\(item.name): dpad x")
+            tests.expectClose(Double(reopened.center.y), Double(preview.y), 0.05, "\(item.name): dpad y")
+            let dx = moved.dpadGroupCenterNormalized.x - profile.dpadGroupCenterNormalized.x
+            let dy = moved.dpadGroupCenterNormalized.y - profile.dpadGroupCenterNormalized.y
+            for element in ControlLayoutProfile.dpadDirections {
+                let before = profile.placement(for: element)
+                let after = moved.placement(for: element)
+                tests.expectClose(after.x - before.x, Double(dx), 0.0001, "\(item.name) \(element.rawValue) dx")
+                tests.expectClose(after.y - before.y, Double(dy), 0.0001, "\(item.name) \(element.rawValue) dy")
+            }
+            // A drag far past the edge clamps inside the container and still round-trips.
+            let clamped = geo.previewCenter(for: target!, delta: CGSize(width: 5000, height: 5000))
+            tests.expect(geo.container.insetBy(dx: -0.01, dy: -0.01).contains(clamped),
+                         "\(item.name): far D-pad drag is clamped")
+            let clampedMoved = profile.moving(.dpadUp,
+                                              toNormalized: geo.normalizedPoint(forFullWindowCenter: clamped))
+            let clampedFrame = geo.dpadFrame(profile: clampedMoved, sizeScale: 1)
+            tests.expectClose(Double(clampedFrame.center.x), Double(clamped.x), 0.05, "\(item.name): clamped dpad x")
+            tests.expectClose(Double(clampedFrame.center.y), Double(clamped.y), 0.05, "\(item.name): clamped dpad y")
+        }
+    }
+
+    tests.test("edit done: untouched Quick anchors survive; only a dragged Quick loses its anchor") {
+        let geometry = editGeometry(full: CGSize(width: 430, height: 932), top: 59, leading: 0,
+                                    bottom: 34, trailing: 0, skin: false)
+        let profile = ControlLayoutProfile.standard(for: .portrait)
+        let movedA = profile.moving(.buttonA, toNormalized: CGPoint(x: 0.5, y: 0.5))
+        tests.expectEqual(movedA.placement(for: .quickSave).marginAnchor, .some(.topTrailing))
+        tests.expectEqual(movedA.placement(for: .quickLoad).marginAnchor, .some(.topLeading))
+        let movedQuick = profile.moving(.quickSave, toNormalized: CGPoint(x: 0.5, y: 0.5))
+        tests.expectNil(movedQuick.placement(for: .quickSave).marginAnchor)
+        tests.expectEqual(movedQuick.placement(for: .quickLoad).marginAnchor, .some(.topLeading))
+        let anchor = geometry.itemFrame(for: .quickLoad, profile: movedQuick, sizeScale: 1)
+        tests.expect(anchor.isAnchored, "the untouched Quick still resolves to its margin anchor")
+        let diameter = max(ControlLayoutMetrics.sizeReferenceShortSide(for: geometry.content.size)
+                           * CGFloat(movedQuick.placement(for: .quickLoad).size),
+                           ControlElement.minimumDiameter)
+        let resolved = ControlMarginLayout.frame(for: .topLeading, diameter: diameter,
+                                                 content: geometry.content)
+        tests.expectClose(Double(anchor.frame.center.x), Double(resolved.center.x), 0.001)
+        tests.expectClose(Double(anchor.frame.center.y), Double(resolved.center.y), 0.001)
+    }
+
+    tests.test("edit geometry: margin-anchored Quick uses no-notch/iPad fallback positions in both modes") {
+        let cases: [(name: String, full: CGSize, insets: (CGFloat, CGFloat, CGFloat, CGFloat), orientation: ControlLayoutOrientation)] = [
+            ("no-notch portrait", CGSize(width: 375, height: 667), (0, 0, 0, 0), .portrait),
+            ("iPad landscape", CGSize(width: 1024, height: 768), (0, 0, 20, 0), .landscape)
+        ]
+        for item in cases {
+            let stock = editGeometry(full: item.full, top: item.insets.0, leading: item.insets.1,
+                                     bottom: item.insets.2, trailing: item.insets.3, skin: false)
+            let skin = editGeometry(full: item.full, top: item.insets.0, leading: item.insets.1,
+                                    bottom: item.insets.2, trailing: item.insets.3, skin: true)
+            let profile = ControlLayoutProfile.standard(for: item.orientation)
+            let anchor = profile.placement(for: .quickSave).marginAnchor!
+            let diameter = max(ControlLayoutMetrics.sizeReferenceShortSide(for: stock.content.size)
+                               * CGFloat(profile.placement(for: .quickSave).size),
+                               ControlElement.minimumDiameter)
+            let resolved = ControlMarginLayout.frame(for: anchor, diameter: diameter, content: stock.content)
+            tests.expect(!resolved.isInMargin, "\(item.name): Quick falls back inside content")
+            for (mode, geo) in [("stock", stock), ("skin", skin)] {
+                let frame = geo.itemFrame(for: .quickSave, profile: profile, sizeScale: 1)
+                tests.expect(frame.isAnchored, "\(item.name) \(mode): anchor kept")
+                tests.expectClose(Double(frame.frame.center.x), Double(resolved.center.x), 0.001,
+                                  "\(item.name) \(mode): fallback Quick x")
+                tests.expectClose(Double(frame.frame.center.y), Double(resolved.center.y), 0.001,
+                                  "\(item.name) \(mode): fallback Quick y")
+                tests.expect(geo.container.insetBy(dx: -0.01, dy: -0.01).contains(frame.frame.center),
+                             "\(item.name) \(mode): fallback anchor inside the runtime container")
+            }
+        }
+    }
 }

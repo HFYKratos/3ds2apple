@@ -458,4 +458,89 @@ func runControllerSkinArtworkTests() {
         let misalignedX = normalizedX * measured.width
         tests.expectClose(Double(misalignedX - alignedX), 35.64, tolerance: 0.02)
     }
+
+
+    // MARK: Whole-skin full-window (0.6.3)
+
+    tests.test("whole-skin full-window: one full-window layout aligns background holes, screens and hit frames") {
+        // B landscape window (932x430) with Dynamic Island side insets. Since 0.6.3
+        // a whole skin uses the full window stage, not the stock 814x409 content box.
+        let full = CGSize(width: 932, height: 430)
+        let content = GameViewContentStage(fullSize: full, top: 0, leading: 59,
+                                           bottom: 21, trailing: 59)
+        let stage = content.stageRect(skinArtworkActive: true)
+        tests.expectEqual(stage, CGRect(origin: .zero, size: full))
+        tests.expectEqual(content.stageRect(skinArtworkActive: false), content.rect)
+        tests.expect(content.rect != stage, "the whole-skin stage is larger than the stock content box")
+
+        // A landscape skin authored at the full-window mappingSize, screens near
+        // the top; the layout is built against the whole window.
+        let mapping = SkinSize(width: 932, height: 430)
+        let screens = [
+            Fixtures.screen(x: 60, y: 20, width: 560, height: 336),
+            Fixtures.screen(x: 660, y: 20, width: 240, height: 180)
+        ]
+        let landscape = Fixtures.orientation(
+            mappingSize: mapping,
+            items: [Fixtures.buttonItem(x: 780, y: 260, width: 90, height: 90,
+                                        input: "a", asset: "a.png")],
+            screens: screens
+        )
+        let info = Fixtures.info(portrait: nil, landscape: landscape)
+        guard let selection = Fixtures.selection(for: info),
+              let layout = SkinGeometry.layout(info: info, selection: selection,
+                                               orientation: .landscape, container: stage.size) else {
+            tests.fail("full-window skin layout failed"); return
+        }
+        // Background art, item art, hit frames and screens all share one container.
+        tests.expectEqual(layout.frame.containerSize, full)
+        tests.expectEqual(layout.frame.mappingSize, mapping.cgSize)
+        tests.expectClose(Double(layout.frame.scale), 1.0, 0.02,
+                          "mappingSize matches the window: ~1:1 full-screen skin")
+
+        // Background holes == outputFrame rects == picture viewports in full-window coords.
+        let holes = SkinBackgroundComposition.holes(for: layout)
+        guard let presentation = SkinScreenPresentation(layout: layout) else {
+            tests.fail("no screen presentation"); return
+        }
+        let pictures = presentation.pictureRects(in: full)
+        tests.expectEqual(holes.count, 2)
+        tests.expectEqual(holes, pictures)
+        guard let layoutScreens = layout.screens else { tests.fail("no layout screens"); return }
+        let expectedTop = layoutScreens.normalizedTop.cgRect(in: full)
+        let expectedBottom = layoutScreens.normalizedBottom.cgRect(in: full)
+        tests.expectClose(Double(holes[0].minX), Double(expectedTop.minX), 0.001)
+        tests.expectClose(Double(holes[0].minY), Double(expectedTop.minY), 0.001)
+        tests.expectClose(Double(holes[0].width), Double(expectedTop.width), 0.001)
+        tests.expectClose(Double(holes[1].minX), Double(expectedBottom.minX), 0.001)
+        tests.expectClose(Double(holes[1].minY), Double(expectedBottom.minY), 0.001)
+        tests.expectClose(Double(holes[1].width), Double(expectedBottom.width), 0.001)
+        tests.expectClose(Double(holes[0].minX), 60, 0.05, "top outputFrame x at full-window scale")
+        tests.expectClose(Double(holes[0].minY), 20, 0.05, "top outputFrame y at full-window scale")
+        // The stock content-box origin (59, 0) must not be added a second time
+        // (that double offset was the task-99 landscape ghosting/drift bug).
+        tests.expect(holes[0].minX < content.rect.minX,
+                     "the hole is not shifted by the content-box inset")
+        tests.expect(holes[1].maxX <= full.width + 0.01, "the hole stays in the full window")
+
+        // Item art and hit frames are in the same full-window coordinates.
+        guard let item = layout.items.first else { tests.fail("no item"); return }
+        tests.expectClose(Double(item.frame.midX), 825, 0.1, "item art centre x full-window")
+        tests.expectClose(Double(item.frame.midY), 305, 0.1, "item art centre y full-window")
+        tests.expect(full.contains(item.hitFrame), "hit frame inside the full window: \(item.hitFrame)")
+
+        // A layout built at the old content-box stage would be fitted and offset
+        // differently; its holes shifted into window coordinates do not match the
+        // full-window holes (no content-box ghosting).
+        guard let contentLayout = SkinGeometry.layout(info: info, selection: selection,
+                                                      orientation: .landscape,
+                                                      container: content.rect.size),
+              let contentPresentation = SkinScreenPresentation(layout: contentLayout) else {
+            tests.fail("content-box layout failed"); return
+        }
+        let contentHolesInWindow = contentPresentation.pictureRects(in: content.rect.size)
+            .map { $0.offsetBy(dx: content.rect.minX, dy: content.rect.minY) }
+        tests.expect(contentHolesInWindow != holes,
+                     "the old content-box offset would not equal the full-window holes")
+    }
 }

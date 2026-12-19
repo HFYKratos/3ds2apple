@@ -17,14 +17,16 @@ OUT="${TMPDIR:-/tmp}/3ds2apple-control-layout-tests"
 mkdir -p "$OUT"
 
 echo "compiling ControlLayout tests"
-echo "  sources: ControlLayout.swift, AzaharControlDefaults.swift, ControlLayoutSupport.swift, ControlMarginLayout.swift, GameViewContentStage.swift + L10nStub"
+echo "  sources: ControlLayout.swift, AzaharControlDefaults.swift, ControlLayoutSupport.swift, GameViewGeometry.swift, ControlMarginLayout.swift, ControlEditGeometry.swift, GameViewContentStage.swift + L10nStub"
 echo "  tests:   $DIR"
 
 swiftc -swift-version 5 -Onone -g -o "$OUT/control-layout-tests" \
     "$SOURCES/ControlLayout.swift" \
     "$SOURCES/AzaharControlDefaults.swift" \
     "$SOURCES/ControlLayoutSupport.swift" \
+    "$SOURCES/GameViewGeometry.swift" \
     "$SOURCES/ControlMarginLayout.swift" \
+    "$SOURCES/ControlEditGeometry.swift" \
     "$SOURCES/GameViewContentStage.swift" \
     "$STUB" \
     "$DIR"/*.swift

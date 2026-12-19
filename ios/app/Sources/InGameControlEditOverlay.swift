@@ -7,15 +7,24 @@
 //  GPL-3.0-or-later; see NOTICE and THIRD_PARTY_LICENSES.md). No Azahar PNG/XML
 //  assets are copied.
 //
-//  In-game control editing (rounds 4–0.1.6-beta2). The menu closes, the runtime
-//  stays paused and the controls are edited over the frozen picture.
+//  In-game control editing. The menu closes, the runtime stays paused and the
+//  controls are edited over the frozen picture.
 //
-//  0.1.6-beta2: ONE stationary DragGesture on the full-screen canvas, never on a
-//  moving control. On start it hit-tests the control (or the single D-pad cross)
-//  under the finger, captures its base centre, then renders a local preview from
-//  (base + location - start); the profile is committed once in onEnded. This
-//  removes the moving-view / moving-coordinate feedback loop that made the
-//  edited item jitter between its start and target positions.
+//  The editor canvas is the whole game window, so a safe-area margin-anchored
+//  Quick button can be drawn and dragged where it really sits. Each control is
+//  drawn and hit-tested at its real runtime position: ControlEditGeometry maps
+//  the runtime control container (the safe-area content box for stock, the whole
+//  window while a skin owns the look) and the safe-area Quick anchors into this
+//  full-window canvas. Drag preview == committed placement == the position after
+//  re-entering the game.
+//
+//  ONE stationary DragGesture on the full-window canvas, never on a moving
+//  control. On start it hit-tests the control (or the single D-pad cross) under
+//  the finger, captures its base centre, then renders a local preview from
+//  (base + location - start) clamped to the runtime container; the profile is
+//  committed once in onEnded. This removes the moving-view / moving-coordinate
+//  feedback loop that made the edited item jitter between its start and target
+//  positions.
 //
 
 import SwiftUI
@@ -23,45 +32,41 @@ import UIKit
 
 struct InGameControlEditOverlay: View {
     let profile: ControlLayoutProfile
+    /// Runtime container + safe-area anchors for this direction.
+    let geometry: ControlEditGeometry
     let isVisible: (ControlElement) -> Bool
     let sizeScale: (ControlElement) -> Double
     let opacityScale: Double
     let haptics: Bool
-    /// Committed once per drag; the point is normalised to the container.
+    /// Committed once per drag; the point is normalised to the runtime container.
     var onMove: (ControlElement, CGPoint) -> Void
     var onDone: () -> Void
-    /// 0.6.2-beta3 build 2 (task-113): Reset asks for confirmation then restores
-    /// the shipped virtual controls (positions/hidden/sizes/Quick anchors) and
-    /// leaves edit mode; GameView performs the reset and resumes.
     var onReset: () -> Void = {}
-
-    private enum DragTarget {
-        case control(ControlElement, base: CGPoint, frame: ControlFrame)
-        case dpad(base: CGPoint, span: CGFloat)
-    }
 
     @State private var previewCenters: [ControlElement: CGPoint] = [:]
     @State private var dpadPreviewCenter: CGPoint?
-    @State private var target: DragTarget?
+    @State private var target: ControlEditDragTarget?
     @State private var dragStart: CGPoint?
     @State private var didMove = false
     @State private var isResetConfirmationPresented = false
 
+    private let dragThreshold: CGFloat = 3
+
     var body: some View {
-        GeometryReader { geometry in
-            let container = geometry.size
+        GeometryReader { proxy in
+            let canvas = CGSize(width: max(proxy.size.width, 1),
+                                height: max(proxy.size.height, 1))
             ZStack {
                 // The stationary canvas gesture: every touch that is not on the
                 // Done pill starts here.
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(canvasGesture(container: container))
-                controlsLayer(container: container)
+                    .gesture(canvasGesture())
+                controlsLayer
                 doneOverlay
             }
-            .frame(width: container.width, height: container.height)
+            .frame(width: canvas.width, height: canvas.height)
         }
-        .ignoresSafeArea()
         .accessibilityIdentifier("control-edit-overlay")
         .alert(L10n.tr("Reset virtual controls?"), isPresented: $isResetConfirmationPresented) {
             Button(L10n.tr("Reset"), role: .destructive) {
@@ -73,47 +78,42 @@ struct InGameControlEditOverlay: View {
         }
     }
 
-    private func canvasGesture(container: CGSize) -> some Gesture {
+    private func canvasGesture() -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if target == nil {
                     dragStart = value.startLocation
-                    target = hitTest(value.startLocation, container: container)
+                    target = geometry.hitTest(value.startLocation,
+                                              profile: profile,
+                                              isVisible: isVisible,
+                                              sizeScale: sizeScale(.dpadUp))
                     didMove = false
                     if target != nil, haptics {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
                 }
                 guard let target, let start = dragStart else { return }
-                let dx = value.location.x - start.x
-                let dy = value.location.y - start.y
-                if abs(dx) + abs(dy) > 3 { didMove = true }
+                let delta = CGSize(width: value.location.x - start.x,
+                                   height: value.location.y - start.y)
+                if abs(delta.width) + abs(delta.height) > dragThreshold { didMove = true }
                 switch target {
-                case .control(let element, let base, let frame):
-                    let proposed = CGPoint(x: base.x + dx, y: base.y + dy)
-                    previewCenters[element] = frame.clampedCenter(proposed, in: container)
-                case .dpad(let base, let span):
-                    let half = span / 2
-                    let proposed = CGPoint(x: base.x + dx, y: base.y + dy)
-                    dpadPreviewCenter = CGPoint(
-                        x: min(max(proposed.x, half), max(container.width - half, half)),
-                        y: min(max(proposed.y, half), max(container.height - half, half))
-                    )
+                case .control(let element, _, _, _):
+                    previewCenters[element] = geometry.previewCenter(for: target, delta: delta)
+                case .dpad:
+                    dpadPreviewCenter = geometry.previewCenter(for: target, delta: delta)
                 }
             }
             .onEnded { _ in
                 guard let target else { return }
                 if didMove {
                     switch target {
-                    case .control(let element, _, _):
+                    case .control(let element, _, _, _):
                         if let center = previewCenters[element] {
-                            onMove(element, CGPoint(x: center.x / max(container.width, 1),
-                                                   y: center.y / max(container.height, 1)))
+                            onMove(element, geometry.normalizedPoint(forFullWindowCenter: center))
                         }
-                    case .dpad(_, _):
+                    case .dpad:
                         if let center = dpadPreviewCenter {
-                            onMove(.dpadUp, CGPoint(x: center.x / max(container.width, 1),
-                                                    y: center.y / max(container.height, 1)))
+                            onMove(.dpadUp, geometry.normalizedPoint(forFullWindowCenter: center))
                         }
                     }
                 }
@@ -125,45 +125,26 @@ struct InGameControlEditOverlay: View {
             }
     }
 
-    private func hitTest(_ point: CGPoint, container: CGSize) -> DragTarget? {
-        if profile.isDpadVisible(isVisible) {
-            let group = profile.dpadGroup(in: container, sizeScale: sizeScale(.dpadUp))
-            if group.bounds.contains(point) {
-                return .dpad(base: group.center, span: group.span)
-            }
-        }
-        for element in ControlElement.allCases.reversed()
-            where !element.isDpadDirection && isVisible(element) {
-            let placement = profile.placement(for: element)
-            let frame = element.frame(for: placement,
-                                      in: container,
-                                      sizeScale: sizeScale(element))
-            if frame.bounds.contains(point) {
-                return .control(element, base: frame.center, frame: frame)
-            }
-        }
-        return nil
-    }
-
     @ViewBuilder
-    private func controlsLayer(container: CGSize) -> some View {
+    private var controlsLayer: some View {
         ZStack {
             ForEach(ControlElement.allCases) { element in
                 if !element.isDpadDirection && isVisible(element) {
                     let placement = profile.placement(for: element)
-                    let frame = element.frame(for: placement,
-                                              in: container,
-                                              sizeScale: sizeScale(element))
+                    let item = geometry.itemFrame(for: element,
+                                                  profile: profile,
+                                                  sizeScale: sizeScale(element))
                     let opacity = min(max(placement.opacity * opacityScale, 0.30), 1.0)
-                    let displayCenter = previewCenters[element] ?? frame.center
+                    let displayCenter = previewCenters[element] ?? item.frame.center
                     EditableControlBox(element: element,
-                                       frame: frame,
+                                       frame: item.frame,
                                        displayCenter: displayCenter,
                                        opacity: opacity)
                 }
             }
             if profile.isDpadVisible(isVisible) {
-                let group = profile.dpadGroup(in: container, sizeScale: sizeScale(.dpadUp))
+                let group = geometry.dpadFrame(profile: profile,
+                                               sizeScale: sizeScale(.dpadUp))
                 let opacity = min(max(group.opacity * opacityScale, 0.30), 1.0)
                 EditableDpadCrossBox(center: dpadPreviewCenter ?? group.center,
                                      diameter: group.diameter,
@@ -213,7 +194,8 @@ struct InGameControlEditOverlay: View {
     }
 }
 
-/// A control drawn in edit mode (no gesture of its own).
+/// A control drawn in edit mode (no gesture of its own). The frame is already in
+/// the editor's full-window coordinates; `displayCenter` follows the drag preview.
 private struct EditableControlBox: View {
     let element: ControlElement
     let frame: ControlFrame
@@ -221,10 +203,6 @@ private struct EditableControlBox: View {
     let opacity: Double
 
     var body: some View {
-        // 0.6.2-beta3: edit outlines use the same Azahar shapes as the runtime
-        // (circles for face/Start/Select/Settings/Swap, 49%-high pills for
-        // L/R/ZL/ZR, rounded chips for app-only Quick/FF); the hit frame stays
-        // the whole square slot.
         let shape = OverlayButtonShape(style: AzaharControlMetrics.style(forRawValue: element.rawValue))
         return ZStack {
             shape
@@ -254,7 +232,8 @@ private struct EditableControlBox: View {
     }
 }
 
-/// The single D-pad cross in edit mode (no gesture of its own).
+/// The single D-pad cross in edit mode (no gesture of its own). `center` is in
+/// full-window coordinates.
 private struct EditableDpadCrossBox: View {
     let center: CGPoint
     let diameter: CGFloat

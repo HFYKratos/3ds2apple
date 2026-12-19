@@ -6,7 +6,10 @@
 //  live in UIKit-bound app files (not compiled by this pure test runner). Keep in
 //  sync with the real definitions:
 //    - ZKButton: ios/ZakuroBridge.h ZK_BUTTON_* bits (mirrored in InputState.swift)
-//    - ControlElement.minimumDiameter: GameViewGeometry.swift (18 pt)
+//  ControlElement.minimumDiameter, the D-pad group helpers and ControlFrame live
+//  in GameViewGeometry.swift, which is Foundation/CoreGraphics only apart from
+//  two `#if canImport(UIKit)` live-window accessors and is compiled by this runner
+//  (0.6.3), so no duplicate mirrors are needed here.
 //
 
 import Foundation
@@ -27,14 +30,4 @@ enum ZKButton {
     static let y = UInt32(1 << 11)
     static let zl = UInt32(1 << 14)
     static let zr = UInt32(1 << 15)
-}
-
-extension ControlElement {
-    /// Mirrors GameViewGeometry.swift; the pure runner does not compile UIKit files.
-    static let minimumDiameter: CGFloat = 18
-}
-
-extension ControlLayoutProfile {
-    /// Mirrors GameViewGeometry.swift; the pure runner does not compile UIKit files.
-    static let dpadDirections: [ControlElement] = [.dpadUp, .dpadDown, .dpadLeft, .dpadRight]
 }

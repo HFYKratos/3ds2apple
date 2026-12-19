@@ -5,23 +5,32 @@
 //  The one place that describes the box model of the running game screen, shared
 //  by GameView and by the two layout editors.
 //
-//  0.6.2-beta1 safe-area layout: the running picture, the on-screen controls,
-//  the whole skin (background art, item art, screen holes and hit frames) and the
+//  Stock (no skin): the running picture, the app's on-screen controls and the
 //  touchscreen mapping use the safe-area content box in both orientations; only
-//  the black window background stays edge-to-edge. The editors mirror that box
-//  model, so a layout that looks right in the editor is where the runtime draws it.
+//  the black window background stays edge-to-edge. Since 0.6.3 a whole skin fills
+//  the entire window instead: its background art, item art, screen holes, hit
+//  frames, outputFrames, screens, touch mapping, app controls, Settings gear and
+//  edit canvas all share the full-window stage (`GameViewContentStage.stageRect`).
+//  The layout editors mirror the stock content-box model (the screen-layout
+//  editor is disabled while a skin owns the screens; the in-game control editor
+//  has its own ControlEditGeometry).
 //
 //  This file derives the real geometry from the live window scene with the same
 //  rules GameView uses (screen size, safe area, paddings, spacing, pad height),
 //  so the editors can draw and manipulate the exact boxes the runtime will use.
-//  It also holds the control frame maths (one control's centre/size in container
-//  points) and the snapping helpers both editors share.
+//  This file is Foundation/CoreGraphics only apart from the two live-window
+//  accessors (`current()` / `currentLayoutOrientation`), which are guarded with
+//  `#if canImport(UIKit)`, so the host-pure test runners compile the exact same
+//  control frame/D-pad/snapping maths the runtime and the editor use. The
+//  Built-in/preview screen viewports live in BuiltInScreenPreviewGeometry.swift;
+//  the AppSettings wrapper in PreviewScreenViewports.swift.
 //
 
 import CoreGraphics
 import Foundation
-import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // MARK: - Game view layout constants
 
@@ -90,6 +99,7 @@ struct GameViewDeviceMetrics: Equatable {
     /// insets are the same values moved to the edges iOS moves them to
     /// (notch -> side in landscape, home indicator 34 pt -> 21 pt).
     static func current() -> GameViewDeviceMetrics {
+        #if canImport(UIKit)
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first else {
@@ -130,6 +140,9 @@ struct GameViewDeviceMetrics: Equatable {
             portraitInsets: portrait,
             landscapeInsets: landscapeInsets(fromPortrait: portrait, isPad: isPad)
         )
+        #else
+        return .fallback
+        #endif
     }
 
     /// The full window size in points for an orientation (the physical screen on
@@ -232,6 +245,7 @@ extension GameViewDeviceMetrics {
     /// this direction and edit only its layout, because portrait and landscape
     /// keep separate rectangles/profiles.
     static var currentLayoutOrientation: ControlLayoutOrientation {
+        #if canImport(UIKit)
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first else {
@@ -243,6 +257,9 @@ extension GameViewDeviceMetrics {
         default:
             return .portrait
         }
+        #else
+        return .portrait
+        #endif
     }
 }
 
@@ -252,11 +269,11 @@ extension GameViewDeviceMetrics {
 /// points: the physical screen, its safe-area content box, the 3DS picture
 /// stage and the box the on-screen controls are drawn in.
 ///
-/// 0.6.2-beta1 safe-area layout: the picture stage, the whole skin (background
-/// art, screen holes, item art and hit frames) and the control/touch box are all
-/// the safe-area content rect inside the window; only the black background stays
-/// full-screen. The editors draw that same content rect, so previews match the
-/// runtime again.
+/// This is the stock (no skin) box model: the picture stage, screen holes and
+/// control/touch box are the safe-area content rect inside the window; only the
+/// black background stays full-screen. (While a skin owns the look the runtime
+/// stage is the whole window; the screen-layout editor is disabled then.) The
+/// editors draw that same content rect, so previews match the stock runtime.
 struct GameViewPreviewGeometry: Equatable {
     var orientation: ControlLayoutOrientation
     /// Full physical screen rectangle in points, origin (0, 0).
@@ -321,62 +338,6 @@ struct GameViewPreviewScaler {
     }
 }
 
-// MARK: - Screen contents of the preview
-
-extension GameViewPreviewGeometry {
-    /// Where the two 3DS screens go inside the picture stage, mirroring what
-    /// GameView draws (readback geometry; the Metal presenter lays the same
-    /// arrangement out in its drawable). Used by the editors to draw the screens
-    /// behind the controls / around the custom screen layout.
-    static func screenViewports(in stage: CGSize,
-                                settings: AppSettings,
-                                orientation: ControlLayoutOrientation,
-                                displayScale: CGFloat) -> (top: CGRect?, bottom: CGRect?) {
-        guard stage.width >= 1, stage.height >= 1 else { return (nil, nil) }
-        if let viewports = PresetScreenGeometry.readbackViewports(
-            settings: settings,
-            orientation: orientation,
-            stage: stage,
-            rotation: settings.screenRotation,
-            displayScale: displayScale,
-            integerScale: settings.integerScale
-        ) {
-            // The editors only draw the two main pictures; the hybrid extra
-            // upper-screen picture is a runtime/preview detail.
-            return (top: viewports.top, bottom: viewports.bottom)
-        }
-        let layout = settings.effectiveScreenLayout(isLandscape: orientation == .landscape)
-        let stretch = settings.screenAspect == .stretch
-        let arrangementAspect = ScreenGeometry.contentAspect(layout: layout,
-                                                             rotation: settings.screenRotation)
-        let box: CGSize
-        if stretch {
-            box = ScreenGeometry.fittedSize(aspect: arrangementAspect, in: stage)
-        } else {
-            box = ScreenGeometry.contentSize(available: stage,
-                                             layout: layout,
-                                             rotation: settings.screenRotation,
-                                             aspect: settings.screenAspect,
-                                             integerScale: settings.integerScale,
-                                             displayScale: displayScale)
-        }
-        let viewports = ScreenGeometry.layoutViewports(available: box,
-                                                       layout: layout,
-                                                       rotation: settings.screenRotation)
-        guard stretch, box.width >= 1, box.height >= 1 else {
-            return (top: viewports.top, bottom: viewports.bottom)
-        }
-        let scaleX = stage.width / box.width
-        let scaleY = stage.height / box.height
-        func stretched(_ rect: CGRect?) -> CGRect? {
-            guard let rect else { return nil }
-            return CGRect(x: rect.minX * scaleX, y: rect.minY * scaleY,
-                          width: rect.width * scaleX, height: rect.height * scaleY)
-        }
-        return (top: stretched(viewports.top), bottom: stretched(viewports.bottom))
-    }
-}
-
 // MARK: - Control frames
 
 /// One control's point geometry inside the runtime overlay container.
@@ -393,11 +354,19 @@ struct ControlFrame: Equatable {
 
     /// Keeps the whole control inside the container.
     func clampedCenter(_ proposed: CGPoint, in container: CGSize) -> CGPoint {
+        clampedCenter(proposed, in: CGRect(origin: .zero, size: container))
+    }
+
+    /// Keeps the whole control inside a container rectangle expressed in a
+    /// shared coordinate space (the full-window editor canvas).
+    func clampedCenter(_ proposed: CGPoint, in container: CGRect) -> CGPoint {
         let halfWidth = width / 2
         let halfHeight = height / 2
         return CGPoint(
-            x: min(max(proposed.x, halfWidth), max(container.width - halfWidth, halfWidth)),
-            y: min(max(proposed.y, halfHeight), max(container.height - halfHeight, halfHeight))
+            x: min(max(proposed.x, container.minX + halfWidth),
+                   max(container.maxX - halfWidth, container.minX + halfWidth)),
+            y: min(max(proposed.y, container.minY + halfHeight),
+                   max(container.maxY - halfHeight, container.minY + halfHeight))
         )
     }
 }
@@ -424,7 +393,7 @@ extension ControlElement {
         let shortSide = ControlLayoutMetrics.sizeReferenceShortSide(for: container)
         let scale = max(CGFloat(sizeScale), 0.1)
         let diameter = max(shortSide * CGFloat(placement.size) * scale,
-                          ControlElement.minimumDiameter)
+                           ControlElement.minimumDiameter)
         let center = CGPoint(x: container.width * CGFloat(placement.x),
                              y: container.height * CGFloat(placement.y))
         return ControlFrame(center: center, diameter: diameter, width: diameter * widthRatio)
@@ -460,10 +429,18 @@ struct DpadGroupFrame: Equatable {
 
     /// Keeps the whole cross inside the container.
     func clampedCenter(_ proposed: CGPoint, in container: CGSize) -> CGPoint {
+        clampedCenter(proposed, in: CGRect(origin: .zero, size: container))
+    }
+
+    /// Keeps the whole cross inside a container rectangle expressed in a shared
+    /// coordinate space (the full-window editor canvas).
+    func clampedCenter(_ proposed: CGPoint, in container: CGRect) -> CGPoint {
         let half = span / 2
         return CGPoint(
-            x: min(max(proposed.x, half), max(container.width - half, half)),
-            y: min(max(proposed.y, half), max(container.height - half, half))
+            x: min(max(proposed.x, container.minX + half),
+                   max(container.maxX - half, container.minX + half)),
+            y: min(max(proposed.y, container.minY + half),
+                   max(container.maxY - half, container.minY + half))
         )
     }
 }

@@ -39,6 +39,20 @@ enum ControlsAutoHidePolicy {
         return state
     }
 
+    /// The device rotated (or the interface direction changed): the direction
+    /// that is now on screen either has a skin (0.6.3) or uses the app's own
+    /// controls. Entering a skin direction follows the same rule as a skin
+    /// starting to own the look: shown controls auto-hide and the automatic flag
+    /// is set, so rotating back to a Built-in direction restores them. Leaving a
+    /// skin direction restores auto-hidden controls; a manual off state and a
+    /// manually cleared flag keep their meaning exactly like `afterSkinArtworkChange`.
+    /// This is what stops a portrait Built-in -> landscape skin rotation from
+    /// leaving the app's vector controls on top of the skin's own artwork.
+    static func afterDirectionChange(_ state: ControlsAutoHideState,
+                                     skinArtworkActive: Bool) -> ControlsAutoHideState {
+        afterSkinArtworkChange(state, skinArtworkActive: skinArtworkActive)
+    }
+
     /// The user toggled Show virtual controls. Turning it on clears the
     /// automatic flag (the next skin deselection must not touch it); turning it
     /// off leaves the flag as-is (an auto-hidden state stays restorable).

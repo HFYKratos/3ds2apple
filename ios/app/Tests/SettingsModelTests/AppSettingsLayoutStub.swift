@@ -5,7 +5,10 @@
 //  Pure-Swift mirror of the display-layout enums in ios/app/Sources/AppSettings.swift
 //  (that file pulls in the UIKit/SwiftUI app shell and is not compiled by this
 //  pure runner). Keep in sync with AppSettings.swift: ScreenLayout cases,
-//  LandscapeScreenLayout cases/presenterLayout/title/defaultLayout.
+//  LandscapeScreenLayout / PortraitScreenLayout cases/presenterLayout/title/
+//  defaultLayout, ScreenRotation cases and ScreenAspect cases (the pure
+//  ScreenGeometry / CustomScreenLayout / BuiltInScreenPreviewGeometry sources
+//  compiled by this runner use only those cases).
 //
 
 import Foundation
@@ -52,4 +55,41 @@ enum LandscapeScreenLayout: String, CaseIterable, Identifiable {
         case .custom: return "Custom layout"
         }
     }
+}
+
+enum PortraitScreenLayout: String, CaseIterable, Identifiable {
+    case topFullWidth
+    case original
+    case custom
+    static let defaultLayout: PortraitScreenLayout = .topFullWidth
+    var id: String { rawValue }
+    var presenterLayout: ScreenLayout? {
+        switch self {
+        case .topFullWidth: return .topFullWidth
+        case .original: return .stacked
+        case .custom: return .custom
+        }
+    }
+    var title: String {
+        switch self {
+        case .topFullWidth: return "Default"
+        case .original: return "Original"
+        case .custom: return "Custom layout"
+        }
+    }
+}
+
+enum ScreenRotation: String, CaseIterable, Identifiable {
+    case upright
+    case clockwise
+    case upsideDown
+    case counterClockwise
+    var id: String { rawValue }
+}
+
+enum ScreenAspect: String, CaseIterable, Identifiable {
+    case fit
+    case fourThree
+    case stretch
+    var id: String { rawValue }
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # run.sh — compile and run the SettingsModel unit tests with swiftc.
 #
-# Pure Swift (Foundation only), no UIKit, no simulator, no app target: it
-# compiles SystemSettingsModel.swift, the app's Localization.swift (for the L10n
-# lookups) plus this test folder and runs the executable. Intended for the macOS
-# build VM.
+# Pure Swift (Foundation/CoreGraphics only), no UIKit, no simulator, no app
+# target: it compiles SystemSettingsModel.swift, the app's Localization.swift
+# (for the L10n lookups), the pure screen/preview/control geometry sources plus
+# this test folder and runs the executable. Intended for the macOS build VM.
 #
 #   bash ios/app/Tests/SettingsModelTests/run.sh
 #
@@ -36,6 +36,12 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/ControlLayout.swift" \
     "$SOURCES/AzaharControlDefaults.swift" \
     "$SOURCES/ControlLayoutSupport.swift" \
+    "$SOURCES/GameViewGeometry.swift" \
+    "$SOURCES/ControlMarginLayout.swift" \
+    "$SOURCES/ControlEditGeometry.swift" \
+    "$SOURCES/CustomScreenLayout.swift" \
+    "$SOURCES/ScreenGeometry.swift" \
+    "$SOURCES/BuiltInScreenPreviewGeometry.swift" \
     "$DIR"/*.swift
 echo "running"
 "$OUT/settings-model-tests"
