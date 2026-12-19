@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0013-063b1",
   "mode": "mhxx",
-  "base_commit": "46c0c0ba7b536f3265c9b7166cd2799f6ee00dc4",
+  "base_commit": "e863beaec70033def817dddca9ff5556668d26f6",
   "date_utc": "2026-12-19",
   "patch": {
     "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
@@ -163,6 +163,7 @@
     }
   },
   "qa_focus": [
+    "Build 2 (base e863bea, task-21): Azahar global-Swap custom viewports use the shown screen native aspect (integer snap); readback/preview/skin branches pass swapped; Edit overlay exposes controls to a11y (.contain/.ignore + labels; hit-test unchanged); new Settings tests +2 -> Settings 114, 5-suite 282 + ControllerSkin 102. QA A4 swapped re-test with new diag (build2); A5 regression.",
     "FINAL (main 46c0c0b = 358c585 binary + task-20 test-only fix): Swift wiring present (filter FFI calls + zk_present_layout_size_swaps drawable resize + 3-slot readback/preview mirror + Hybrid touch flags; new SkinScreenFilterEncoding.swift); filters and Hybrid+global Swap are live in beta1.",
     "Filters (task-15): GPU presenter applies 8 supported Core Image colour filters in linear sRGB working space, encodes to sRGB UNORM; top/bottom JSON chains independent, follow screen identity (Shown), never layout slot; NULL/empty clears; empty chain uses original unfiltered pipeline bit-for-bit; unsupported/bad/cap entries skipped and reported (return 1 + zk_last_error + log); malformed JSON/UTF-8 returns -2 and keeps old chains; readback CoreImage chain unchanged; GL presenter logs explicit warning (not product path). Supported-name query: zk_presenter_filter_supported(name) 1/0 for validation; task-16 should warn only unsupported names; supported filters not reported ignored. Fixtures: /mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/fixtures/ (ModernFS-filter-basic.deltaskin, ModernFS-filter-unsupported.deltaskin, make-filter-skin.py; reference filter_reference.py); QA plan: /mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/qa-filter-skin-plan.md",
     "Hybrid + global Swap (task-17): Hybrid + screen_swap: Azahar 497.78x240 (drawable 498x240; portrait 240x498), centred; left large 320x240 = bottom screen; right column 177.78: top screen 106.667 slot + repeated bottom 133.333 slot; sidebar swap trades right slots (upper bottom 133.333 / lower top 106.667), left large stays bottom; global off preserves 0.6.2 normal/sidebar 578x240; non-Hybrid layouts unchanged; custom unchanged. Touch: Hybrid: normal -> lower sidebar slot; sidebar only -> upper sidebar slot; global on (with/without sidebar) -> left large 320x240 only, repeated right slot display-only; other layouts follow global swap on lower-screen primary place; rotation undoes as before.; QA plan: /mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/qa-hybrid-test-plan.md; matrix: /mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/geometry-matrix.json",
@@ -281,6 +282,7 @@
     "markers unchanged vs C1: new 32 / retained 16 / gone 73 / literals 1 (task-15/17 added no [uds-trace] literals; UDS/frd/uds_azahar sources untouched); retained exact [uds-trace] pull reply bind=4; new static non-1: UnscrambleLocalFriendCode=2, ReportUnimplementedFunction=2, [uds-trace] eject spectators network_msg= 3. Launcher must run verify-uds on built IPA/lib: expect 32 new / 16 retained / 73 gone / 1 literal; no new round-specific trace.",
     "UDS blob after C1 (unchanged by task-15/17): 83d20567d60e79d442599c8a2427dd90d49103e7 (sha256 5fdcdbd1...); after_prefix for 0013 = none; lib sha will change with new 0013 (measure at build; reserve expected-value check until build)."
   ],
-  "comment": "0.6.3-beta1 (internal beta; no tag/Release/Pages): base main 46c0c0b (task-16 Swift wiring + task-19 swiftc fix + task-20 ControllerSkinTests test-only fix; 0.6.3 version; binary same as 358c585); task-15/17 final: 0013 3d24e4c6.../2664 lines/138,196 B (filters + Hybrid/global swap; T1_13 1b8c8718...), 0012 20f8a3f2.../7627 (T1_12 2d659b8c...); 13 patches; rollback C1-only 0013 6393364e.../T1_13 2d0de70c... or round 0013-062b3.",
-  "version": "0.6.3"
+  "comment": "0.6.3-beta1 (internal beta; no tag/Release/Pages): build 2: base main e863bea (task-21 Azahar swapped custom viewports native fit + Edit a11y; includes task-16/19/20; 0.6.3 version; 0013/T1_13/T1_12/refs unchanged); task-15/17 final: 0013 3d24e4c6.../2664 lines/138,196 B (filters + Hybrid/global swap; T1_13 1b8c8718...), 0012 20f8a3f2.../7627 (T1_12 2d659b8c...); 13 patches; rollback C1-only 0013 6393364e.../T1_13 2d0de70c... or round 0013-062b3.",
+  "version": "0.6.3",
+  "build": 2
 }
