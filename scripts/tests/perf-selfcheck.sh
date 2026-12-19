@@ -504,8 +504,8 @@ check "0.6.2-beta1 Delta defaults stay recognised for the one-time Azahar migrat
   bash -c 'grep -Fq -- "deltaSkinShippedDefault" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ModernFS" ios/app/Sources/ControlLayout.swift && grep -Fq -- "ModernHybrid" ios/app/Sources/ControlLayout.swift && grep -Fq -- "betaOneShippedPlacements" ios/app/Sources/ControlLayout.swift && grep -Fq -- "betaTwoShippedPlacements" ios/app/Sources/ControlLayout.swift'
 check "runtime overlay wires the Settings button to the in-game menu" \
   bash -c 'grep -Fq -- "onSettings: () -> Void" ios/app/Sources/VirtualControlsView.swift && ! grep -Fq -- "onMenu: () -> Void" ios/app/Sources/VirtualControlsView.swift && grep -Fq -- "onSettings: { openInGameMenu() }" ios/app/Sources/GameView.swift'
-check "game view hides the status bar and top-aligns the landscape picture" \
-  bash -c 'grep -Fq -- ".statusBarHidden(true)" ios/app/Sources/GameView.swift && grep -Fq -- "alignment: .top)" ios/app/Sources/GameView.swift'
+check "game view hides the status bar, centres landscape arrangements and top-aligns portrait" \
+  bash -c 'grep -Fq -- ".statusBarHidden(true)" ios/app/Sources/GameView.swift && grep -Fq -- "alignment: .center)" ios/app/Sources/GameView.swift && grep -Fq -- "alignment: .top)" ios/app/Sources/GameView.swift'
 check "D-pad renders as one cross control with direction hit testing" \
   bash -c 'grep -q "struct DpadCrossShape" ios/app/Sources/VirtualControlsView.swift && grep -q "dpad-cross" ios/app/Sources/VirtualControlsView.swift && grep -q "func dpadGroup" ios/app/Sources/GameViewGeometry.swift && grep -q "control-edit-dpad" ios/app/Sources/InGameControlEditOverlay.swift'
 check "in-game menu uses the iOS grouped style and tap-outside resume" \
