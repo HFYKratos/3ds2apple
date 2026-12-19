@@ -1,7 +1,7 @@
 # iOS app
 
 > **Status:** internal development documentation for the `main` branch — **0.6.3-beta1 development** (internal beta; not tagged, released or published). The latest public release is **0.6.2** (2026-12-19). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy.
-> This revision documents the current app behaviour on `main`, including the 0.6.3-beta1 changes already merged: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, and the local-wireless guest local writeback (C1) that replaces the host early-sync frame. Real-device verification for the beta1 build is tracked separately.
+> This revision documents the current app behaviour on `main`, including the 0.6.3-beta1 changes already merged: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback (C1) that replaces the host early-sync frame, and the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order). Two 0.6.3 items are still in progress and are not shipped behaviour yet: **GPU skin filters** (GPU presenter/FFI + Swift wiring) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid; current builds keep the 578×240 geometry with swapped images). Real-device verification for the beta1 build is tracked separately.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -65,9 +65,16 @@ behind it.
   landscape choice (Large screen / Single screen / Side by side / Hybrid /
   Original / Custom layout) and a separate portrait choice (Default / Original /
   Custom layout), optionally turned a quarter turn; the lower screen acts as the
-  3DS touchscreen. Large screen places the lower screen at 1/2.25 scale at one of
-  eight small-screen positions (default upper right); Hybrid has a sidebar swap;
-  all presets, including Large/Custom and skin placements, are drawn by the GPU
+  3DS touchscreen. Layouts follow Azahar's Android defaults: Large has a **Large
+  Screen Proportion** (1–5, default 2.25, step 0.05), eight small-screen positions
+  (default top right) and a corresponding geometry when **Swap screens** is on;
+  Single/Side/Original/Portrait Default/Original also adopt Azahar's swapped-screen
+  arrangements; landscape arrangements are centred in the stage and portrait ones
+  top-aligned; **Cycle Layout** follows Large → Single → Side by side → Hybrid →
+  Original → Custom in landscape and Default → Original → Custom in portrait. Hybrid normal is
+  578×240 centred with its sidebar swap; **Hybrid + global Swap** is pending the
+  presenter/ABI + Swift wiring (current builds keep 578×240 with swapped images).
+  All presets, including Large/Custom and skin placements, are drawn by the GPU
   presenter's viewport layout (readback only when no presenter can be made).
 - On-screen controls: the full New 3DS set (D-pad, A/B/X/Y, L/R, ZL/ZR,
   Start/Select, Circle Pad, C-stick) plus app-only **Settings**, Fast-forward,
@@ -452,10 +459,13 @@ The eleven categories are General / System / Camera / Gamepad / Local Play (Expe
   when another layout is selected), **Rotate screen clockwise** (the same switch as
   the in-game menu), **Portrait screen layout** (three presets), **Small screen
   position** (eight places; default **Top right**; only the Large screen layout
-  uses it, with a hint when another layout is selected), **Landscape custom
-  layout** and **Portrait custom layout**. **Performance monitoring** —
-  **Performance overlay** and **System Metal HUD** (with the exact reason hint when
-  the HUD cannot appear).
+  uses it, with a hint when another layout is selected), **Large screen proportion**
+  (slider 1–5, step 0.05, default 2.25, shown as `2.25×`; only the Large screen
+  layout uses it, with a hint otherwise; persisted as `UI.largeScreenProportion`,
+  clamped on read and persist, and returned to 2.25 by Reset All Settings),
+  **Landscape custom layout** and **Portrait custom layout**. **Performance
+  monitoring** — **Performance overlay** and **System Metal HUD** (with the exact
+  reason hint when the HUD cannot appear).
 - **Sound**: volume, mute, and the audio buffer size (low latency 5 ms / balanced
   10 ms / stable 20 ms).
 - **Debug**: **AOT verification** (localized AOT status, AOT coverage and interpreted
@@ -546,48 +556,154 @@ checks in the beta1 build.
 
 ## Display settings and screen layouts
 
+The layout presets follow **Azahar's Android defaults** (Azahar master
+`9103e90217ea1ca7252dd03e2cc73d366fe0c91f`, 2026-12-17; GPL-3.0-or-later
+attribution, modification record and corresponding source in `NOTICE` /
+`THIRD_PARTY_LICENSES.md`). "Stage" is the box the game view lays out in: the
+safe-area content box in stock mode, the whole window while a skin owns the look.
+Azahar uses the full window as its window; the relative geometry is the same, so
+stock layouts stay clear of the notch / Dynamic Island / home indicator.
+**Landscape arrangements are centred both ways; portrait arrangements are centred
+horizontally and top-aligned.** Every preset is drawn by the GPU presenter; Large,
+the swapped Side/Original/Portrait forms, Custom and skin placements use the
+presenter's **custom viewport layout (ABI 8)**, and the readback fallback mirrors
+the same geometry. The old readback-only descriptions of Custom/large presets are
+obsolete (some unreferenced legacy `Localizable.strings` entries still carry that
+wording; the current UI does not show them).
+
 | Setting | Values | Behaviour |
 |---|---|---|
 | Screen direction | Auto / Portrait / Landscape | Immediately: the app restricts the supported orientations and asks the window scene to rotate. The game view reflows for portrait/landscape; iOS still decides in some situations (for example during a phone call). |
-| Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The landscape choice; the in-game **Landscape screen layout** page shows the same six choices. Every choice is drawn by the presenter's viewport layout: the fixed arrangements use the ABI layout ids, while Large screen, Custom and skin placements use the custom viewport layout (two normalised screen rectangles; rotation-aware). See below. |
-| Portrait screen layout | Default (default) / Original / Custom layout | The separate portrait choice. **Default** is the top-full-width arrangement (400×240 above 400×300, top-aligned); **Original** is the native stack; both use presenter arrangements. **Custom** uses the stored rectangles. |
-| Small screen position | Top right (default) / Middle right / Bottom right / Top left / Middle left / Bottom left / Top / Bottom | Only the landscape **Large screen** layout uses it (the row shows a hint otherwise). It moves the 1/2.25-scaled lower screen around the 400×240 upper screen. The old lower-right shipped default migrates to top right once; an explicit lower-right choice after the migration is kept. |
-| Rotate screen clockwise | off / on | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. Touch is mapped back into the screen's own pixels. The same stored switch appears in the in-game menu. |
+| Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The landscape choice; the in-game **Landscape screen layout** page shows the same six choices. Large, the swapped Side/Original/Portrait forms and Custom use the custom viewport layout (id 8); Single uses `upperOnly`/`lowerOnly`; unswapped Side/Original/Portrait and normal Hybrid use fixed presenter arrangements. Every choice has a GPU presenter arrangement; readback is only the fallback. See below. |
+| Portrait screen layout | Default (default) / Original / Custom layout | The separate portrait choice. **Default** is Azahar's portrait top-full-width layout: unswapped 400×240 above 400×300 (400×540); swapped (lower screen on top) 320×240 above 320×192 (320×432), scale 1.25. **Original** is the native 400×480 stack; swapped, the 320×240 lower screen is the top row and the 400×240 upper screen the bottom row. **Custom** uses the stored rectangles. All portrait arrangements are top-aligned and horizontally centred. |
+| Small screen position | Top right (default) / Middle right / Bottom right / Top left / Middle left / Bottom left / Top (Azahar Above) / Bottom (Azahar Below) | Only the landscape **Large screen** layout uses it (the row shows a hint otherwise). The small screen sits right/left of the large screen aligned to its top/middle/bottom, or above/below it centred horizontally; the whole box is centred in the stage. The old lower-right shipped default migrates to top right once; an explicit lower-right choice after the migration is kept. |
+| Large screen proportion | 1.0–5.0, step 0.05, default **2.25** (`2.25×`) | Settings → Layout → **Large screen proportion** slider (only the Large screen layout uses it; a hint says so for the other layouts). It is persisted as `UI.largeScreenProportion`, clamped to 1…5 on read and persist (a missing, non-finite or out-of-range stored value resolves to 2.25), and Reset All Settings returns it to 2.25. It scales the large/small ratio for both the unswapped and swapped Large geometries (see below). |
+| Rotate screen clockwise | off / on | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. Touch is mapped back into the screen's own pixels. The same stored switch appears in the in-game menu. Custom rotations (including Large and swapped presets) are rendered by the GPU presenter (`zk_presenter_set_custom_rotation`); readback fallback mirrors them. |
 | Internal resolution | Auto (screen size) / Native (400×240) / 2× … 8× | Graphics → Display. The maximum is 8× (stored 9×/10× values migrate to 8×). The runtime's internal 3D scale is read when a system loads; the drawable/presenter resize and a paused-game `zk_apply_render_scale` are applied at the pause boundary, so the row says **Applies while paused**: while the in-game menu is open a change applies at that pause, while running it waits for the next pause, and a load reads it. Auto fits the largest whole 400×240 multiple that fits the current direction's screen, up to 8×. |
-| Integer scaling | off / on | Graphics → Display. Whole-pixel magnification for the picture (off by default; the row describes it as presets-only). |
-| Custom layouts | Landscape custom layout / Portrait custom layout | Numeric page per direction: Upper screen / Lower screen, each with X, Y, Width and Height as integer percentages of the game view (0–100). The page edits the `CustomScreenLayout` archive (archive version 3; older archives migrate on read) and states that percentages apply from the next game load. A live preview canvas (blue TOP / purple BOTTOM) updates as values change; **Edit by dragging** opens the full-screen drag editor for that direction. Opening/editing selects that direction's Custom layout. |
-| Screen aspect (legacy) | Fit / 4:3 / Stretch (stored) | No longer exposed as a Settings row. Stored values remain readable and are used by the editable/fallback geometry and per-app overrides; normal presentation uses the fit layouts described here. |
+| Integer scaling | off / on | Graphics → Display. Whole-pixel magnification for the picture (off by default; the row describes it as presets-only). The Azahar alignment does not change this switch or add a second one. |
+| Custom layouts | Landscape custom layout / Portrait custom layout | Numeric page per direction: Upper screen / Lower screen, each with X, Y, Width and Height as integer percentages of the game view (0–100). The page edits the `CustomScreenLayout` archive (archive version 3; older archives migrate on read) and states that percentages apply from the next game load. A live preview canvas (blue TOP / purple BOTTOM) updates as values change and follows **Swap screens** (the upper/lower placeholders swap); **Edit by dragging** opens the full-screen drag editor for that direction. Opening/editing selects that direction's Custom layout — except while a skin pins the layout; presets that internally use the custom placement path (Large, swapped Side/Original/Portrait) also switch to Custom so the page never edits rectangles the game is not showing. |
+| Screen aspect (legacy) | Fit / 4:3 / Stretch (stored) | No longer exposed as a Settings row, and the Azahar alignment does not add an Aspect Ratio row: the app's layouts stay aspect-fit (Azahar's default). Stored values remain readable and are used only by the fallback/per-app override paths. |
 
-### Landscape layouts
+### Azahar-aligned landscape layouts
 
-- **Large screen** (default): upper screen 400×240 at the left and the lower
-  screen scaled by 1/2.25 (142.22×106.67) at the chosen **Small screen position**
-  (default top right). The combined 542.22×240 arrangement is fitted into the stage,
-  top-aligned and horizontally centred. It uses the custom GPU viewport layout so
-  the small screen can sit at all eight positions.
-- **Single screen**: the upper screen only, maximised and centred.
-- **Side by side**: upper screen left and lower screen right at their native sizes
-  (400×240 + 320×240 = 720×240).
-- **Hybrid**: the upper screen 400×240 at the left and a 177.78-wide right column
-  with the small upper screen (177.78×106.67) above the small lower screen
-  (177.78×133.33), 577.78×240 total. With **Swap top/bottom screens in Hybrid** on,
-  the sidebar shows the lower screen (4:3) above the upper screen (5:3), while the
-  left large screen stays the upper screen; the column stays 240 high. The swap is
-  orthogonal to **Swap screens**, applies only to the landscape Hybrid preset while
-  no skin owns the placement, and is followed by both the presenter and the
-  readback/preview geometry. Touch and screen filters follow the screen identity, so
-  the lower screen remains the touch surface wherever it is shown.
-- **Original**: both screens at their native size, stacked as on the console.
-- **Custom layout**: the stored per-direction rectangles; the app aspect-fits each
-  screen inside its rectangle (except a skin's own outputFrame, which stretches the
-  picture; see Skins).
+- **Large screen** (default): the large screen is the upper screen 400×240 and
+  the small screen is the lower screen scaled to `320/p × 240/p` (at p=2.25:
+  142.22×106.67), placed at the chosen **Small screen position**. For right/left
+  places the box is `(large_w + small_w) × max(large_h, small_h)`; for Top/Bottom
+  (Azahar Above/Below) it is `max(large_w, small_w) × (large_h + small_h)` with the
+  small screen horizontally centred on the large one. At p=2.25 with the default
+  Top right place the box is 542.22×240 (Azahar's integer `u32` geometry is
+  542×240). The box is aspect-fitted into the stage and **centred both ways**. It
+  runs through the custom GPU viewport layout so proportion, all eight positions
+  and the swapped form share one placement with the readback/touch/preview code.
+  With **Swap screens** on, the large screen is the lower 320×240 screen and the
+  small screen is the upper `400/p × 240/p` (at p=2.25: 177.78×106.67), the box is
+  `(320 + 400/p) × 240` = 497.78×240 (Azahar 497×240), the same eight places are
+  relative to that large screen and the box is centred both ways. The swapped form
+  is also a custom viewport layout; no presenter change is needed.
+- **Single screen**: without Swap, the upper screen 400×240 only, maximised and
+  centred (`upperOnly`). With **Swap screens**, the lower screen 320×240 (4:3)
+  only, centred (`lowerOnly`) — it is no longer forced into the 5:3 upper slot, and
+  the slots are not double-swapped. Touch mapping, readback and preview use the
+  same single-screen layout.
+- **Side by side**: unswapped, upper 400×240 on the left and lower 320×240 on the
+  right (720×240), centred (`sideBySide`). Swapped, lower 320×240 on the left and
+  upper 400×240 on the right (still 720×240), centred; the swapped arrangement is
+  a custom viewport layout. Touch and preview follow the per-screen rectangles.
+- **Hybrid**: normal (no global Swap) is **578×240, centred**: left large upper
+  screen 400×240 and a 177.78-wide right column with the upper screen
+  (177.78×106.67) in the upper slot and the lower screen (177.78×133.33) in the
+  lower slot (box 577.78×240 fractional; presenter layout size 578×240). **Swap top/bottom
+  screens in Hybrid** exchanges the right-column slots (heights and screen
+  identities: upper screen 5:3 in the lower slot, lower screen 4:3 in the upper
+  slot), leaving the left large screen as the upper screen and the column 240 high.
+  It is orthogonal to the global **Swap screens** setting, applies only to the
+  landscape Hybrid preset while no skin owns the placement, and is followed by the
+  presenter and the readback/preview geometry. Touch follows the presenter's
+  Hybrid contract: normal → the lower-screen sidebar slot; **Swap top/bottom
+  screens in Hybrid** on with global Swap off → the upper-screen sidebar slot;
+  with global Swap on → the left large screen (the sidebar copy is not tappable).
+  **Hybrid + global Swap (pending 0.6.3 work):** current builds keep the
+  578×240 geometry with the swapped screen assignment (left large 400×240 shows
+  the lower screen; the sidebar shows the lower screen above the upper screen;
+  touch stays on the left large screen). Azahar's swapped Hybrid is **497.78×240**:
+  left large lower 320×240, right upper 177.78×106.67 upper screen, right lower
+  177.78×133.33 lower screen repeated, centred, with touch only on the left large
+  320×240; the sidebar swap then exchanges the right-column slots orthogonally.
+  That geometry needs a new presenter/ABI layout and Swift wiring (in progress; not
+  merged), so it is not yet the shipped runtime behaviour.
+- **Original** (landscape): unswapped, 400×480 centred — upper screen 400×240 on
+  top and lower screen 320×240 centred below. Swapped, 400×480 centred — lower
+  screen 320×240 on the top row (centred) and upper screen 400×240 on the bottom
+  row; the swapped form is a custom viewport layout.
+- **Custom layout**: the stored per-direction rectangles; each screen is
+  aspect-fitted inside its rectangle (except a skin's own outputFrame, which
+  stretches the picture; see Skins). With Swap screens on, the two custom
+  rectangles swap screen identities (upper screen drawn in the lower rectangle and
+  vice versa), matching Azahar's `CustomFrameLayout` swapped semantics.
 
 ### Portrait layouts
 
-- **Default**: top-full-width — upper screen 400×240 above the lower screen scaled
-  to 400×300 (400×540), top-aligned.
-- **Original**: the native stack, top-aligned.
-- **Custom layout**: the portrait stored rectangles.
+- **Default** (Azahar PortraitTopFullFrameLayout): unswapped 400×540 — upper
+  screen 400×240 full width above lower screen 400×300 full width; swapped 320×432
+  — lower screen 320×240 on top above upper screen 320×192 (scale 1.25). Both are
+  top-aligned, horizontally centred. The swapped form uses a custom viewport
+  layout.
+- **Original** (Azahar PortraitOriginalFrameLayout): unswapped 400×480 — upper
+  screen 400×240 on top and lower screen 320×240 centred below; swapped 400×480 —
+  lower screen 320×240 on the top row (centred) and upper screen 400×240 on the
+  bottom row. Both are top-aligned, horizontally centred; the swapped form uses a
+  custom viewport layout.
+- **Custom layout**: the stored portrait rectangles, top-aligned and horizontally
+  centred; Swap screens swaps the two rectangles' screen identities (equivalent to
+  Azahar's swapped Custom canvas).
+
+### Alignment, cycle and deliberate differences
+
+- **Alignment:** every landscape arrangement is centred both ways (Large, Single,
+  Side by side, normal Hybrid, Original, swapped forms); every portrait arrangement
+  is centred horizontally and top-aligned (Default, Original, swapped forms,
+  Custom). This matches Azahar's `MaxRectangle` + `TranslateX/TranslateY` for
+  landscape and the `shiftY` top alignment of the portrait layouts. The stage is
+  the safe-area content box in stock mode and the whole window while a skin owns
+  the look; the same geometry is used by the presenter, readback fallback, touch
+  map, Built-in gallery card and the editors' screen reference.
+- **Cycle Layout hotkey:** landscape cycles **Large → Single → Side by side → Hybrid → Original → Custom**; portrait cycles **Default → Original → Custom**.
+  These are explicit orders (`AzaharScreenLayoutGeometry.landscapeCycleOrder` /
+  `portraitCycleOrder`), matching Azahar's landscape cycle values and the portrait
+  picker. Azahar's `portraitValues` cycle array lists only Default and Custom
+  (skipping Original); that reads as an upstream oversight, so the iOS portrait
+  cycle keeps all three choices. The cycle is a no-op while a skin pins the
+  placement.
+- **No Screen Gap setting:** all formulas use `gap = 0`, equivalent to Azahar's
+  default (no gap between the large and small screens). Adding a 0–480 gap slider
+  would also require changes to the fixed presenter arrangements; it is not part
+  of this revision.
+- **Floating point vs integer:** iOS keeps fractional proportions/boxes where
+  Azahar's C++ `u32` geometry rounds to whole pixels — e.g. Large p=2.25 is
+  542.22×240 here vs 542×240 there; swapped Large 497.78×240 vs 497×240; Hybrid
+  577.78/497.78 vs 577/497; small screen 142.22×106.67 vs 142×106. The difference
+  is at most about 1 px; the iOS presenter/readback do not truncate the geometry.
+- **Aspect Ratio:** Azahar's per-layout Aspect Ratio option (16:9 / 4:3 / 21:9 /
+  16:10 / Stretch) is not added; iOS stays at Azahar's default fit, and the legacy
+  stored screen-aspect values are not exposed as a row. The existing **Integer
+  scaling** switch under Graphics → Display is unchanged by the alignment work.
+- **Custom editor:** the Azahar alignment does not redesign the numeric/drag
+  custom editor; iOS keeps its normalised-fraction custom layout (see below). The
+  runtime semantics (Swap screens swaps the two custom rectangles) are equivalent
+  to Azahar's Custom layout.
+- **Previews and editors:** the Built-in gallery card and the layout editors'
+  screen reference use the same Azahar geometry (`BuiltInScreenPreviewGeometry` →
+  `AzaharScreenLayoutGeometry`), including Large proportion/position/Swap, the
+  swapped forms and landscape centring / portrait top alignment; they clip to the
+  card. Hybrid in the preview keeps the 578×240 geometry until the swapped Hybrid
+  presenter lands.
+- **Old readback wording:** previous releases described Custom and the large
+  presets as running on the software readback path; that is no longer true — they
+  use app-provided GPU viewports (readback is only the fallback). Some unreferenced
+  legacy `Localizable.strings` entries still contain the old wording; the current
+  UI uses the updated strings and those entries can be removed in a later L10n
+  cleanup.
 
 ### Custom layout pages and drag editor
 
@@ -598,6 +714,13 @@ checks in the beta1 build.
   `{0, 0, 74, 21}`, lower `{7, 22, 59, 21}` (percent of the game view). Because the
   rectangles are normalised to the stage and screens keep their own aspect inside
   them, a different screen shape can show letterboxing inside a custom rectangle.
+  The runtime Swap swaps the two rectangles' screen identities; the numeric
+  preview follows that swap.
+- Opening or editing this page selects that direction's **Custom** layout, even
+  when a skin is not active and the previous choice was Large or a swapped
+  Side/Original/Portrait preset (those presets use the custom placement path
+  internally, so leaving the picker on them would edit rectangles the game is not
+  showing). Only a skin pins the placement and keeps the page from switching.
 - The **drag editor** (`ScreenLayoutEditorView`) is a full-screen canvas for one
   direction, opened from **Edit by dragging**. It uses the stage as its canvas
   (stock content box; the app's black background stays edge-to-edge), overlays the
@@ -605,9 +728,13 @@ checks in the beta1 build.
   ≥44 pt corner handle or pinch, snaps to edges and commits on release (local
   preview while dragging, no per-frame profile writes), and has one centred **Done**
   pill (hint above it, no bottom toolbar). It forces the direction being edited.
-- Custom screen rotation is rendered by the GPU presenter as well; a device where
-  no presenter can be made falls back to the readback placement, which mirrors all
-  arrangements through `PresetScreenGeometry`/`ScreenGeometry`.
+- The numeric page states that custom percentages apply from the next game load.
+  The game view also re-syncs presentation when the proportion, position, Swap or
+  Hybrid-swap settings change; Large/Hybrid/Custom are app-provided GPU viewports.
+  A device where no presenter can be made falls back to the readback placement,
+  which mirrors every arrangement through `PresetScreenGeometry` /
+  `AzaharScreenLayoutGeometry` / `ScreenGeometry`.
+
 
 ## Controls, skins and editable layouts
 
@@ -747,15 +874,17 @@ installed skins**). A direction opens a visual gallery of large preview cards �
 **Built-in** plus every installed package that supports the direction — with no
 visible names, identifiers or description text (the name is exposed to VoiceOver);
 the selected card has an accent border + checkmark, an unsupported package is dimmed
-and not selectable. The **Built-in** card is drawn from the same screen geometry as
-the running game (`BuiltInScreenPreviewGeometry` → `ScreenGeometry`/
-`CustomScreenGeometry`), for the current built-in layout settings: portrait Default
-is the real 400×240 + 400×300 top-aligned stack; landscape Default is the real Large
-arrangement (upper screen left, small lower screen at its selected position); all
-built-in presets, Custom, rotation, aspect/stretch and integer scaling are honoured,
-with the arrangement padded and top-aligned inside the card and clipped so it never
-overflows. No names, identifiers or badges are drawn on the cards (the name is
-exposed only to VoiceOver).
+and not selectable. The **Built-in** card is drawn from the same Azahar-aligned
+geometry as the running game (`BuiltInScreenPreviewGeometry` →
+`AzaharScreenLayoutGeometry`), for the current built-in layout settings: portrait
+Default is the real 400×240 + 400×300 top-aligned stack (or the swapped
+320×240 + 320×192 stack); landscape Default is the real Large arrangement with the
+selected proportion, small-screen position and Swap. All presets, Custom, landscape
+centring / portrait top alignment, rotation, aspect/stretch and integer scaling are
+honoured, with the arrangement padded and clipped so it never overflows (landscape
+centred, portrait top-aligned). Hybrid in the preview keeps the 578×240 geometry
+until the swapped Hybrid presenter lands. No names, identifiers or badges are drawn
+on the cards (the name is exposed only to VoiceOver).
 
 `Documents/Skin Imports/` is the launcher's skin inbox: packages dropped there are
 auto-imported on launch and whenever the page appears, and a successfully imported
@@ -783,9 +912,12 @@ where a skin owns the look:
   follows the latched state and a package-root `sound.caf` plays on button presses;
   `info.json` `debug=true` outlines hit frames. A skin item declared without artwork
   draws nothing (the background owns the look) and its hit area still works.
-- `screens[].filters` are decoded and applied on the **readback fallback path only**;
-  the GPU presenter cannot post-process frames and reports `ignoredFilters`. No
-  shipped skin uses filters.
+- `screens[].filters`: on the readback fallback path the decoded CoreImage filters
+  still apply. **0.6.3 in progress:** GPU-side skin filters (the eight colour CI
+  filters, with an explicit warning for unsupported filters) are being implemented
+  in the GPU presenter/FFI and the Swift wiring; that work is not merged yet, so
+  current builds still report `ignoredFilters` on the GPU presenter. Readback keeps
+  the CoreImage path. No shipped skin uses filters.
 - iPad Split View / Slide Over / Stage Manager prefer the skin's `splitView`
   representation.
 - While a skin pins the screen placement, the in-game menu's screen-layout and
@@ -997,21 +1129,30 @@ The app has one presentation path and one fallback:
   `largeTop`, `upperOnly`, `lowerOnly`, `largeTopRight` 5, `hybrid` 6,
   `topFullWidth` 7); the **custom viewport layout** (id 8) takes two normalised
   screen rectangles plus the custom rotation and is used by the **Custom** layouts,
-  the **Large screen** layout (so its small screen can sit at all eight positions),
-  and **skin** placements. `zk_presenter_set_screen_swap` applies Swap screens to
-  any layout; `zk_presenter_set_hybrid_swap` applies the Hybrid sidebar swap (the
-  layout id and 578×240 arrangement size are unchanged).
+  the **Large screen** layout (proportion, eight positions and its swapped form),
+  the **swapped Side/Original/Portrait Default/Portrait Original** arrangements,
+  and **skin** placements. **Single** uses `upperOnly` (or `lowerOnly` when Swap
+  screens is on, so the layout itself encodes the swap and the slots are not double-
+  swapped); unswapped Side/Original/Portrait use their fixed layouts; **Hybrid**
+  normal uses `hybrid` (6) with the optional sidebar swap. `zk_presenter_set_screen_swap`
+  applies Swap screens to layouts that swap screen identities in their slots;
+  `zk_presenter_set_hybrid_swap` applies the Hybrid sidebar swap (the layout id and
+  578×240 arrangement size are unchanged). Hybrid + global Swap needs a new
+  presenter/ABI layout (in progress) and is not wired yet. Landscape arrangements
+  are centred and portrait ones top-aligned in the game view (`alignment: .center`
+  vs `.top`); the same placement drives readback and preview.
 - The stage the presenters and readback use is the same live stage as the game
   view: the safe-area content box for stock layouts, and the whole window while a
   skin owns the look (see Controls and skins). The Metal view's drawable is that
   stage: fixed layouts use the arrangement's own pixels times the render scale; the
   custom layout fills the stage at native device pixels (`setCustomFill`).
-- The readback fallback mirrors every arrangement (including Large, Hybrid with
-  its sidebar swap, Custom and skin placements) through `PresetScreenGeometry`,
-  `ScreenGeometry` and `CustomScreenGeometry`; touch mapping follows the same
-  rectangles and screen identity. A custom layout's rotation is supported by the
-  presenter (`zk_presenter_set_custom_rotation`); only a device with no presenter
-  uses the readback path.
+- The readback fallback mirrors every arrangement (including Large with its
+  proportion/position/swap, swapped Side/Original/Portrait, normal Hybrid with its
+  sidebar swap, Custom and skin placements) through `PresetScreenGeometry`,
+  `AzaharScreenLayoutGeometry`, `ScreenGeometry` and `CustomScreenGeometry`; touch
+  mapping follows the same rectangles and screen identity. A custom layout's
+  rotation is supported by the presenter (`zk_presenter_set_custom_rotation`); only
+  a device with no presenter uses the readback path.
 - The fallback triggers automatically when `zk_presenter_create` returns `NULL`
   (for example no MoltenVK in the app, or a device that cannot make a Vulkan
   device), when `zk_create_presented` fails (the load is retried once with
@@ -1051,10 +1192,13 @@ The app has one presentation path and one fallback:
   custom-screen normalised fractions stay valid; they resolve against the runtime
   container (stock content box / skin whole window) and margin Quick anchors against
   the safe-area content box.
-- Touchscreen: dragging on the lower screen sends touchscreen coordinates in
-  lower-screen pixels; on the presented layer the runtime finds the lower screen
-  from the current layout/custom viewports and rotation, so only that part of the
-  layer is a touch surface. A touch on the upper screen is ignored.
+- Touchscreen: dragging on the active touchscreen sends touchscreen coordinates in
+  that screen's pixels. On the presented layer the runtime maps touches through the
+  current layout/custom viewports and rotation to the touch rectangle(s): for the
+  normal presets that is the lower-screen rectangle; swapped presets follow the
+  lower/upper screen's new rectangle; Hybrid uses the presenter's Hybrid touch
+  contract described above. Touches outside the mapped touch rectangle(s) are
+  ignored.
 - On-screen controls and a connected hardware controller are merged by
   `InputState`; the session reads one snapshot on the runtime queue immediately
   before `zk_run_frame` and calls `zk_set_cstick` then `zk_set_input` there.
@@ -1253,16 +1397,19 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 99**,
+Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 110**,
 **ControlLayoutTests 20**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
-**ControllerSkinArtworkTests 27** (266 checks). The runners compile the pure
-source files listed in each `run.sh`; when a source file is added or a symbol moves
-between pure/UIKit files, update the relevant runner list (and any stubs) so the
-host suites stay buildable. Further pure suites live under `ios/app/Tests`:
-`ControllerSkinTests`, `DLCTests`, `FreeRunPacerTests` and `BundledGameDataTests`
-(each with its own `run.sh`). `SettingsModelTests` covers the screen/preview/control
-geometry (`GameViewGeometry`, `GameViewContentStage`, `BuiltInScreenPreviewGeometry`,
-`ControlEditGeometry`, `ControlMarginLayout`, `ScreenGeometry`, `HybridSidebarSwap`,
+**ControllerSkinArtworkTests 27** (277 checks; SettingsModelTests gained 11 Azahar
+alignment tests). The runners compile the pure source files listed in each
+`run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
+update the relevant runner list (and any stubs) so the host suites stay buildable.
+Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
+`FreeRunPacerTests` and `BundledGameDataTests` (each with its own `run.sh`).
+`SettingsModelTests` covers the screen/preview/control geometry
+(`AzaharScreenLayoutGeometry` — Large proportion/clamp, eight positions, swapped
+forms, cycle order and preview alignment — plus `GameViewGeometry`,
+`GameViewContentStage`, `BuiltInScreenPreviewGeometry`, `ControlEditGeometry`,
+`ControlMarginLayout`, `ScreenGeometry`, `HybridSidebarSwap`,
 `AzaharControlDefaults`/`AzaharControlVisuals`, `ControlsAutoHidePolicy`,
 `VirtualControlTouchMath`) and must stay in sync with those sources.
 
@@ -1278,9 +1425,10 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1358 keys with matching format specifiers
-(no new keys are needed for the current skin/preview/edit changes). `perf-selfcheck`
-and `library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
+sources: `en` and `zh-Hans` both carry 1361 keys with matching format specifiers
+(the Azahar alignment adds three Large-screen-proportion keys and replaces two
+obsolete Large/readback descriptions; the skin/preview/edit changes needed no new
+keys). `perf-selfcheck` and `library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
 and shut down Simulators when done.
@@ -1340,9 +1488,9 @@ the UI text around them is localized.
 - Stage: stock mode lays the picture, controls, HUD and screen layouts out in the
   safe-area content box with the black background edge-to-edge; a skin's whole
   window stage (background, items, holes, screens, controls, gear, HUD, editor)
-  fills the display. The picture box is top-aligned in both directions (portrait
-  console stack from the top; landscape has no black band above Large / Side by
-  side / Hybrid), remains horizontally centred and keeps the arrangement's aspect.
+  fills the display. Landscape arrangements are centred both ways; portrait
+  arrangements are centred horizontally and top-aligned (the portrait console stack
+  starts at the top). The picture keeps the arrangement's aspect.
 - The system status bar (clock, battery, signal) is hidden while a game is
   displayed.
 - Paused wall time is excluded from frame statistics: the in-game menu, save-state
@@ -1571,17 +1719,36 @@ launcher deliberately gives them the same namespace.
   and size/opacity are editable, but an on-screen button's 3DS identity is fixed.
   Save states are not interchangeable between games or runtime versions, and only
   battery saves are exported and imported; instant states stay in the app container.
-- **Screen layouts.** Large screen uses the fixed 1/2.25 lower-screen scale; a
-  proportion slider is not implemented. Small screen position applies only to Large
-  screen; Hybrid sidebar swap applies only to landscape Hybrid without a skin. The
-  Azahar-derived table can overlap the Hybrid/Large sidebar area (see Default control
-  layout), can make Start/Select/Settings touch on old 16:9 content boxes, and can
-  graze the D-pad; Edit layout can move them. Custom layout percentages are
-  documented as applying from the next game load; the custom defaults were measured
-  on a 20:9 reference screen, so other shapes can show letterboxing inside a custom
-  rectangle. A device with no presenter falls back to readback. Screen-preset
-  proportions/positions beyond the geometry described here are not changed in this
-  revision (Azahar preset alignment is tracked separately).
+- **Screen layouts (Azahar alignment).** Current presets follow Azahar's Android
+  defaults with these deliberate differences/limits: no **Screen Gap** setting (all
+  formulas use gap 0, the Azahar default; a 0–480 slider would also need presenter
+  changes); **floating-point** proportions vs Azahar's integer `u32` geometry (≤1 px:
+  Large p=2.25 542.22×240 vs 542×240; swapped Large 497.78×240 vs 497×240; Hybrid
+  577.78×240 vs 577×240; small screen 142.22×106.67 vs 142×106); **portrait Cycle**
+  keeps all three choices Default → Original → Custom (Azahar's portrait cycle array
+  lists only Default and Custom, which reads as an upstream oversight); the
+  **custom numeric/drag editor** is unchanged (iOS normalised fractions, not
+  Azahar's pixel/% editor) and its percentages are documented as applying from the
+  next game load — opening the numeric page switches to Custom for Large and
+  swapped presets too, except while a skin pins the layout; **Aspect Ratio** options
+  from Azahar are not added (fixed fit; the separate Graphics → Display Integer
+  scaling switch is unchanged). **Hybrid + global Swap is pending** the new
+  presenter/ABI + Swift wiring (not merged): current builds keep the 578×240 Hybrid
+  geometry with swapped screen identities, while Azahar's 497.78×240 three-slot
+  form and its touch rule (only the left large 320×240 tappable; sidebar swap
+  orthogonal to the right column) are not live yet. The new swapped geometry for
+  Large/Side/Original/Portrait changes how global Swap behaves compared with
+  pre-0.6.3 (it now changes the arrangement, not only the pictures in fixed slots);
+  per-game Swap overrides follow the same Azahar geometry. Small screen position and
+  Large screen proportion apply only to Large; sidebar swap only to landscape
+  Hybrid without a skin; a skin pins the preset/proportion/swap. Extreme Above/Below
+  combinations (for example p < 1.25 with Swap) are covered by geometry tests and
+  remain for device visual checks. The Azahar-derived control table can overlap the
+  Hybrid/Large sidebar area (see Default control layout), can make
+  Start/Select/Settings touch on old 16:9 content boxes and can graze the D-pad;
+  Edit layout can move them. Custom defaults were measured on a 20:9 reference
+  screen, so other shapes can show letterboxing inside a custom rectangle. A device
+  with no presenter falls back to readback.
 - **Skins.** (1) Whole-window skin vs stock content box: a custom control profile
   edited in one mode is reinterpreted in the other mode's runtime container
   (≈ notch inset/scale difference); within one mode preview == Done == re-entry.
@@ -1589,11 +1756,15 @@ launcher deliberately gives them the same namespace.
   rule then lets the skin's own SAVE/LOAD chips reappear (an undragged Quick keeps
   its anchor and suppresses them). (3) With the full-window skin, the physical
   sensor area is not tappable; only the skin's declared hit frames/touch viewport are
-  interactive. (4) Skin screen filters are applied on the readback fallback only; the
-  GPU presenter draws screens unfiltered and shipped skins carry no filters. (5) The
-  Built-in preview reflects the current built-in layout settings; it is not a live
-  game frame. (6) `clearingMarginAnchors()` is retained for legacy profiles; the old
-  unlinked `ControlLayoutEditorView` still previews in the content box. (7) If a skin
+  interactive. (4) On the readback fallback the decoded CoreImage skin filters still
+  apply. GPU skin filters (the eight colour CI filters, plus explicit warnings for
+  unsupported filters) are in progress for 0.6.3 in the GPU presenter/FFI and Swift
+  wiring; that work is not merged yet, so current builds still report
+  `ignoredFilters` on the GPU presenter, and no shipped skin uses filters. (5) The
+  Built-in preview reflects the current Azahar-aligned built-in layout settings
+  (Large proportion/position/Swap, alignment, etc.); it is not a live game frame.
+  (6) `clearingMarginAnchors()` is retained for legacy profiles; the old unlinked
+  `ControlLayoutEditorView` still previews in the content box. (7) If a skin
   declares its own Home item, the app Settings gear sits at the same HOME slot on
   top of it; visual dedupe is future work. (8) Old installs already auto-hidden
   before the persisted flag existed need one manual enable. (9) ManicEMU free scaling
@@ -1853,7 +2024,7 @@ up new files). Key groups:
 | Settings UI | `SettingsView.swift` (main page, 11 category rows, Reset All Settings, persisted bindings), `SettingsPages.swift` (General, Graphics, Layout, Sound, Debug, Other pages and shared rows), `SystemSettingsPages.swift` (System, Camera, Country picker), `SkinSettingsView.swift` (skin management/gallery/Built-in preview/delete), `ControllerGamepadSettingsPage.swift`, `VirtualControlsOptionsPage.swift`, `CustomTexturesPage.swift`, `CustomScreenLayoutValuesView.swift`, `ScreenLayoutEditorView.swift`, `LayoutPresetPickerView.swift`, `PerformanceOverlaySettingsView` (in `SettingsPages.swift`). |
 | Game data / catalog | `GameInfo.swift` (`GameInfo.json` schema 1), `InstalledGame.swift` (scan/validate pushed game data, cover, background SHA-256), `GameCatalog.swift` (`GameCatalog.json` v2/v1, `romFile`, `autoLaunch`), `GameLibrary.swift` (catalog + Documents join, states, play history, removed games, delete), `AOTPackageLoader.swift` (bundle dylib resolve/validate/load, C ABI), `LegacyGameData.swift` (old cartridge/play-time/save-folder migration), `BundledGameData.swift` (single-game bundle data). |
 | Runtime / session | `ROMSession.swift` (runtime handle, AOT launch gate, frame loop, presenter lifecycle, input/audio, keyboard polling/answer, pause/resume/reset, settings that change runtime behaviour), `MetalScreenView.swift` (`CAMetalLayer`, drawable size, custom fill, render scale/integer scaling), `AudioOutput.swift`, `FreeRunPacer.swift`, `FrameTiming.swift`, `ScreenImage.swift`, `InputState.swift`, `SaveStateSupport.swift`, `SaveDataStore.swift`, `ZipArchive.swift`, `SaveArchivePicker.swift`, `StorageInspector.swift`, `DebugLaunch.swift`, `UpdateChecker.swift`, `AppLog.swift`, `DiagnosticsReport.swift`. |
-| Geometry / layout | `GameViewGeometry.swift` (device/safe-area metrics, control frames, snapping, `dpadGroup`, UIKit-guarded live accessors so it compiles in pure tests), `GameViewContentStage.swift` (content box; `stageRect(skinArtworkActive:)`), `ScreenGeometry.swift` (drawable sizes, content boxes, `layoutViewports`, fixed arrangements), `PresetScreenGeometry.swift` (app-settings-aware preset/readback wrapper), `BuiltInScreenPreviewGeometry.swift` (shared built-in gallery/editor preview viewports), `PreviewScreenViewports.swift` (`GameViewPreviewGeometry` wrapper), `CustomScreenLayout.swift` (archive v3, `CustomScreenGeometry`, Large-screen placement, custom presenter viewports), `HybridSidebarSwap.swift`, `GameViewPreview.swift`, `SettingsScreenMetrics.swift`. |
+| Geometry / layout | `GameViewGeometry.swift` (device/safe-area metrics, control frames, snapping, `dpadGroup`, UIKit-guarded live accessors so it compiles in pure tests), `GameViewContentStage.swift` (content box; `stageRect(skinArtworkActive:)`), `AzaharScreenLayoutGeometry.swift` (Azahar-aligned Large proportion/eight positions/swapped arrangements, Side/Original/Portrait geometries, cycle orders, custom placements; GPL-3.0-or-later attribution), `ScreenGeometry.swift` (drawable sizes, content boxes, `layoutViewports`, fixed arrangements), `PresetScreenGeometry.swift` (Azahar-aware preset/readback wrapper), `BuiltInScreenPreviewGeometry.swift` (shared Azahar-aligned built-in gallery/editor preview viewports incl. proportion/swap/centring), `PreviewScreenViewports.swift` (`GameViewPreviewGeometry` wrapper), `CustomScreenLayout.swift` (archive v3, `CustomScreenGeometry`, custom presenter viewports), `HybridSidebarSwap.swift`, `GameViewPreview.swift`, `SettingsScreenMetrics.swift`. |
 | Controls / edit | `ControlLayout.swift` (profiles, placements, margins, `dpadGroup`, migration), `AzaharControlDefaults.swift` (Azahar table), `AzaharControlVisuals.swift` (vector metrics/styles), `ControlLayoutSupport.swift`, `ControlMarginLayout.swift` (safe-area Quick anchors), `MarginQuickControlsView.swift` (full-window anchored Quick layer), `VirtualControlsView.swift` (runtime overlay, `showsOnlySettings`), `VirtualControlTouchMath.swift` (D-pad/analog math), `TouchCaptureView.swift` (UIKit touch capture), `ControlsAutoHidePolicy.swift` (auto-hide transitions incl. rotation), `ControlOptionsViews.swift` (visibility/size/opacity sheets), `InGameControlEditOverlay.swift` (full-window editor), `ControlEditGeometry.swift` (runtime-container/Quick-anchor/edit geometry), legacy `ControlLayoutEditorView.swift` / `ControlLayoutSettingsView.swift` (unlinked; old screenshot hooks). |
 | Controller input | `GameControllerInput.swift` (GameController bridge, layout detection, mapping, deadzone, hotkeys, Combo/HOME, lifecycle release), `ControllerFaceLayout.swift` (Auto/Nintendo/Xbox), `ControllerMappingStore.swift` (persisted mapping/hotkeys/face layout), `ControllerGamepadSettingsPage.swift`. |
 | Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift`, `SkinManagementRouter.swift`. |
