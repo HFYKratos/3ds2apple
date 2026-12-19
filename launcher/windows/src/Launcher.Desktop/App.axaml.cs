@@ -70,13 +70,31 @@ public partial class App : Application
                 DispatcherTimer.RunOnce(
                     async () =>
                     {
-                        try
+                        // Dev-only: bound the startup probe in smoke runs so a slow/offline
+                        // device or update probe can never keep the screenshot from being
+                        // rendered. Default behaviour (no env) waits as before.
+                        if (int.TryParse(Environment.GetEnvironmentVariable("THREEDS2APPLE_UI_SMOKE_INIT_TIMEOUT_MS"), out var initTimeoutMs)
+                            && initTimeoutMs >= 100)
                         {
-                            await initialize;
+                            try
+                            {
+                                await Task.WhenAny(initialize, Task.Delay(initTimeoutMs));
+                            }
+                            catch (Exception)
+                            {
+                                // a failed probe must not block the smoke render
+                            }
                         }
-                        catch (Exception)
+                        else
                         {
-                            // a failed probe must not block the smoke render
+                            try
+                            {
+                                await initialize;
+                            }
+                            catch (Exception)
+                            {
+                                // a failed probe must not block the smoke render
+                            }
                         }
                         // Dev-only: switch the language through the same view-model setter a
                         // ComboBox pick uses AFTER the window is live, then render: the
@@ -162,7 +180,7 @@ public partial class App : Application
                                 Console.Out.WriteLine("ui-smoke: screenshot failed: " + exception.Message);
                             }
                         }
-                        Console.Out.WriteLine("ui-smoke: window created, XAML loaded and bindings evaluated");
+                        Console.Out.WriteLine("ui-smoke: window created, XAML loaded and bindings evaluated (bounds=" + (desktop.MainWindow?.Bounds.Width ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture) + "x" + (desktop.MainWindow?.Bounds.Height ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
                         Console.Out.Flush();
                         desktop.Shutdown(0);
                     },

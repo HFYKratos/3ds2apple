@@ -40,12 +40,33 @@ internal static class Program
             // Surface Avalonia binding/theme warnings on the console during the smoke run.
             System.Diagnostics.Trace.Listeners.Add(new System.Diagnostics.ConsoleTraceListener());
         }
+        if (Array.Exists(args, a => a == "--ui-smoke"))
+        {
+            Console.Out.WriteLine("ui-smoke: starting Avalonia (software=" + (Environment.GetEnvironmentVariable("THREEDS2APPLE_WIN32_SOFTWARE") ?? "0") + ", args=" + string.Join(" ", args) + ")");
+            Console.Out.Flush();
+        }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return 0;
     }
 
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var builder = AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .LogToTrace();
+        // Dev/VM screenshot escape hatch: force Avalonia's software renderer with the
+        // redirection-surface composition. Some GPU-less Windows VMs hang while creating
+        // ANGLE/D3D11/WinUIComposition resources before a window appears; the default
+        // shipping behaviour is unchanged unless this env var is explicitly set.
+        if (Environment.GetEnvironmentVariable("THREEDS2APPLE_WIN32_SOFTWARE") == "1")
+        {
+            builder = builder.With(new Win32PlatformOptions
+            {
+                RenderingMode = new[] { Win32RenderingMode.Software },
+                CompositionMode = new[] { Win32CompositionMode.RedirectionSurface },
+                ShouldRenderOnUIThread = true,
+            });
+        }
+        return builder;
+    }
 }
