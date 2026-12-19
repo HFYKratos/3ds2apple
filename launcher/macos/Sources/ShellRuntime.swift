@@ -49,13 +49,13 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.2-beta3 build 4 ROM-free shell IPA (product build from main
-    /// ebcb5d0: task-117 Settings gear reachable under skin auto-hide,
-    /// task-115 ModernFS Quick anchor merge, task-113 Reset + skin auto-hide,
-    /// task-109 small-screen/Hybrid/Azahar controls/Quick, task-99 skin content
-    /// box, touch/safe-area, 13-patch T1_13 3249d99b; 0.6.2 version, GPLv3
-    /// texts; unsigned ROM-free template, empty catalog, MoltenVK embedded;
-    /// built 2026-12-19).
+    /// Final 0.6.2 ROM-free shell IPA (release build; product tree 892ef30,
+    /// main 06704ef: task-117 Settings gear under skin auto-hide, task-115
+    /// ModernFS Quick anchor merge, task-113 Reset + skin auto-hide, task-109
+    /// small-screen/Hybrid/Azahar controls/Quick, task-99 skin content box,
+    /// touch/safe-area, 13-patch T1_13 3249d99b (0013 Hybrid swap), 0012/T1_12
+    /// unchanged; 0.6.2 version build 1, GPLv3 texts; unsigned ROM-free
+    /// template, empty catalog, MoltenVK embedded; built 2026-12-19).
     /// (CFBundleShortVersionString 0.6.2, CFBundleVersion 1, package label
     /// 0.6.2; includes the Zakuro runtime + Local Play product integration and
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the runtime's
