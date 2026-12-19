@@ -48,7 +48,7 @@
 //! presenter call like the others: it has to run on the serial queue too, so it
 //! cannot land in the middle of a present.
 
-use std::ffi::c_void;
+use std::ffi::{c_void, CStr};
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
 
@@ -61,8 +61,8 @@ use zakuro_core::System;
 use zakuro_gpu::backend::vulkan::VulkanPresenter;
 use zakuro_gpu::backend::TOP_WIDTH;
 use zakuro_gpu::{
-    layout, layout_with_hybrid_swap, CustomViewports, Overlay, PresentError, Presenter, ScreenImage, ScreenLayout,
-    ScreenOrientation,
+    is_supported_skin_filter, layout_size_with_swaps, layout_with_swaps, parse_skin_filters, CustomViewports,
+    Overlay, PresentError, Presenter, ScreenImage, ScreenLayout, ScreenOrientation,
 };
 
 use crate::{perf, set_last_error};
@@ -179,13 +179,8 @@ fn screen_orientation(value: u32) -> Option<ScreenOrientation> {
 /// 240x720 turned. This is the drawable size that shows the arrangement without
 /// letterboxing; the presenter scales the screens to whatever drawable it is
 /// actually given.
-fn layout_pixel_size(arrangement: ScreenLayout, orientation: ScreenOrientation) -> (u32, u32) {
-    let (width, height) = arrangement.size(TOP_WIDTH);
-    if orientation.is_portrait() {
-        (height, width)
-    } else {
-        (width, height)
-    }
+fn layout_pixel_size(arrangement: ScreenLayout, orientation: ScreenOrientation, screen_swap: bool, hybrid_swap: bool) -> (u32, u32) {
+    layout_size_with_swaps(arrangement, orientation, TOP_WIDTH, screen_swap, hybrid_swap)
 }
 
 /// The opaque handle Swift holds: one Vulkan presenter and the layer size its
@@ -530,14 +525,16 @@ pub extern "C" fn zk_presenter_set_custom_rotation(presenter: *mut c_void, rotat
 }
 
 /// Swaps which screen's picture the presenter draws in each place, from the next
-/// [`zk_present`] on, for every layout ([`ZK_LAYOUT_*`], custom included): the
-/// upper screen's picture goes where the lower screen's is drawn and the other
-/// way round. The places themselves don't move, so a preset looks exactly as
-/// before while `swap` is 0 (the default). The app keeps its `UI.swapScreens`
-/// setting and calls this on load and when the Swap screens button toggles.
-/// [`zk_present_touch_map`] and [`zk_present_custom_touch_map`] take the same
-/// flag: while swapped they map into the upper place, where the lower screen's
-/// picture is drawn. Returns 0, or -1 for a `NULL` presenter.
+/// zk_present on, for every layout (presets and custom included). With swap 0 all
+/// layouts keep the old places. For ZK_LAYOUT_HYBRID with swap nonzero the
+/// presenter uses Azahar's swapped Hybrid geometry: 497.78x240 (498x240 drawable),
+/// left large 320x240 drawing the lower screen, right column 177.78 wide with the
+/// top screen (106.667 high) and a repeated lower screen (133.333 high), centred.
+/// The hybrid sidebar-swap flag stays orthogonal (it trades the right-column slots
+/// while the left large place stays the lower screen). Use
+/// zk_present_layout_size_swaps for the drawable size; touch follows the
+/// lower-screen picture and, for swapped Hybrid, only the left large 320x240 place
+/// is touchable (the repeated slot is display-only). Returns 0, or -1 for NULL.
 #[no_mangle]
 pub extern "C" fn zk_presenter_set_screen_swap(presenter: *mut c_void, swap: u32) -> i32 {
     let Some(presenter) = (unsafe { (presenter as *mut PresenterHandle).as_mut() }) else {
@@ -549,16 +546,16 @@ pub extern "C" fn zk_presenter_set_screen_swap(presenter: *mut c_void, swap: u32
 }
 
 /// Swaps the hybrid layout's sidebar slots (and their natural heights), from the
-/// next [`zk_present`] on, independently of [`zk_presenter_set_screen_swap`]:
-/// normally the small top screen (5:3) sits above the small bottom screen (4:3)
-/// in the right column; while `swap` is nonzero the bottom screen takes the
-/// upper slot (with its 4:3 natural height, 133.333 of the 240 column) and the
-/// small top screen the lower slot (5:3, 106.667). The big top screen on the
-/// left does not move, so this is not the same as `zk_presenter_set_screen_swap`
-/// (which trades the pictures in every place). Other layouts ignore the flag.
-/// The app keeps its hybrid-sidebar setting and calls this on load and when the
-/// setting or layout changes; [`zk_present_touch_map_hybrid`] takes the same
-/// flag. Returns 0, or -1 for a `NULL` presenter.
+/// next zk_present on, independently of zk_presenter_set_screen_swap. Normally the
+/// small top screen (5:3) sits above the small bottom screen (4:3) in the right
+/// column; while swap is nonzero the bottom screen takes the upper slot (4:3,
+/// 133.333 of the 240 column) and the small top screen the lower slot (5:3,
+/// 106.667). Global swap off: the large left place keeps the top screen (400x240 in
+/// the 578x240 box) and only the right column trades. Global swap on (Azahar
+/// swapped Hybrid, 497.78x240): the large left place keeps the lower screen
+/// (320x240), the right column trades its slots too, and the repeated lower screen
+/// stays display-only for touch. Other layouts ignore the flag. Returns 0, or -1
+/// for a NULL presenter.
 #[no_mangle]
 pub extern "C" fn zk_presenter_set_hybrid_swap(presenter: *mut c_void, swap: u32) -> i32 {
     let Some(presenter) = (unsafe { (presenter as *mut PresenterHandle).as_mut() }) else {
@@ -567,6 +564,127 @@ pub extern "C" fn zk_presenter_set_hybrid_swap(presenter: *mut c_void, swap: u32
     eprintln!("zk_presenter_set_hybrid_swap: hybrid sidebar swapped {}", swap != 0);
     presenter.presenter.set_hybrid_swap(swap != 0);
     0
+}
+
+/// Copies a nullable C string argument as UTF-8; an invalid byte sequence is an
+/// error instead of a lossy conversion so a bad caller cannot silently change a
+/// filter name or parameter.
+fn optional_c_text<'a>(value: *const std::ffi::c_char, what: &str) -> Result<Option<&'a str>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: the caller guarantees a NUL-terminated string for the duration of
+    // this call (the C ABI contract, like the other string arguments).
+    let bytes = unsafe { CStr::from_ptr(value) }.to_bytes();
+    std::str::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| format!("{what} is not valid UTF-8"))
+}
+
+/// Sets the per-screen skin color filters, from the next zk_present on. The two
+/// arguments are JSON arrays of filter objects:
+///
+///   [{"name":"CIColorControls","parameters":{"inputBrightness":-0.15}}, ...]
+///
+/// top_json drives the upper screen (including the right eye and the mixed 3D
+/// picture), bottom_json the lower screen. NULL, "" or JSON null clears that
+/// screen's chain; both empty clears all filters and returns the presenter to
+/// the unfiltered pipelines (bit-for-bit the old output). Supported names (see
+/// ios/ZakuroBridge.h): CIColorControls, CIExposureAdjust, CIGammaAdjust,
+/// CIHueAdjust, CIColorMatrix, CIColorInvert, CIColorClamp, CIColorPolynomial.
+/// Chains cap at 12 filters per screen; unsupported names, bad parameter types,
+/// malformed entries and extra filters are skipped and listed in
+/// zk_last_error() and the log, while the supported subset is still applied.
+///
+/// Filters follow screen identity (never a layout slot): Hybrid global swap,
+/// the repeated lower screen and the sidebar swap all use the chain of the
+/// screen drawn, and the readback path (Core Image) is unchanged.
+///
+/// Call it like the other presenter setters: on the runtime serial queue while
+/// a system is presenting (the next frame uses it), or on the main queue before
+/// a load starts. The presenter is not thread-safe; never call it concurrently
+/// with zk_present.
+///
+/// Returns:
+///   0  every filter in both arrays is supported and active (or both cleared);
+///   1  the supported subset is active; some filters were skipped (details in
+///      zk_last_error() and the log);
+///  -1  presenter is NULL;
+///  -2  one argument is not valid UTF-8, or the JSON is not an array of filter
+///      objects: the presenter keeps its previous filters unchanged.
+#[no_mangle]
+pub extern "C" fn zk_presenter_set_screen_filters(
+    presenter: *mut c_void,
+    top_json: *const std::ffi::c_char,
+    bottom_json: *const std::ffi::c_char,
+) -> i32 {
+    if presenter.is_null() {
+        set_last_error("zk_presenter_set_screen_filters: presenter is NULL");
+        return -1;
+    }
+    let top = match optional_c_text(top_json, "top_json") {
+        Ok(value) => value,
+        Err(error) => {
+            let message = format!("zk_presenter_set_screen_filters: {error}");
+            eprintln!("{message}");
+            set_last_error(message);
+            return -2;
+        }
+    };
+    let bottom = match optional_c_text(bottom_json, "bottom_json") {
+        Ok(value) => value,
+        Err(error) => {
+            let message = format!("zk_presenter_set_screen_filters: {error}");
+            eprintln!("{message}");
+            set_last_error(message);
+            return -2;
+        }
+    };
+    let parsed = match parse_skin_filters(top, bottom) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            let message = format!("zk_presenter_set_screen_filters: {error}");
+            eprintln!("{message}");
+            set_last_error(message);
+            return -2;
+        }
+    };
+    let applied = parsed.filters.top.len() + parsed.filters.bottom.len();
+    let warnings = parsed.warnings.clone();
+    // SAFETY: presenter was checked non-NULL and, like every presenter call, is
+    // a live handle on the calling queue; parse errors returned before touching it.
+    let presenter = unsafe { &mut *(presenter as *mut PresenterHandle) };
+    presenter.presenter.set_skin_filters(parsed.filters);
+    if warnings.is_empty() {
+        crate::clear_last_error();
+        eprintln!("zk_presenter_set_screen_filters: {applied} supported screen filter(s) active");
+        0
+    } else {
+        let message = format!(
+            "zk_presenter_set_screen_filters: {applied} supported screen filter(s) active; skipped: {}",
+            warnings.join("; ")
+        );
+        eprintln!("{message}");
+        set_last_error(message);
+        1
+    }
+}
+
+/// 1 when the GPU presenter applies the named Core Image filter (one of the
+/// eight names listed at zk_presenter_set_screen_filters), 0 for everything
+/// else (unsupported filter, NULL or invalid UTF-8). The app's skin validation
+/// uses this to report only the filters the GPU path cannot apply; the readback
+/// fallback still runs the full Core Image chain. Does not need a presenter.
+#[no_mangle]
+pub extern "C" fn zk_presenter_filter_supported(name: *const std::ffi::c_char) -> i32 {
+    let Ok(Some(name)) = optional_c_text(name, "name") else {
+        return 0;
+    };
+    if is_supported_skin_filter(name) {
+        1
+    } else {
+        0
+    }
 }
 
 /// Reports the drawable size, in pixels, that shows a layout without
@@ -603,7 +721,51 @@ pub extern "C" fn zk_present_layout_size(
     if arrangement == ScreenLayout::Custom {
         return 0;
     }
-    let (width, height) = layout_pixel_size(arrangement, turned);
+    let (width, height) = layout_pixel_size(arrangement, turned, false, false);
+    // SAFETY: both pointers were checked non-NULL and the caller guarantees they
+    // are writable.
+    unsafe {
+        *out_width = width;
+        *out_height = height;
+    }
+    1
+}
+
+/// Reports the drawable size for a layout with the global Swap screens flag and
+/// the Hybrid sidebar-swap flag, like zk_present_layout_size (which is the same
+/// call with both flags 0). The Hybrid sidebar swap never changes the size; the
+/// global Swap flag changes Hybrid from 578x240 to Azahar's swapped geometry
+/// 498x240 (497.78 before rounding), or 240x498 turned. Every other layout keeps
+/// its old size. Pass the same layout, orientation, screen-swap and hybrid-swap
+/// flags as the presenter and the touch-map calls. Returns 1 and writes both
+/// outputs, or 0 for an unknown layout/orientation, the custom layout, or a NULL
+/// output.
+///
+/// # Safety
+///
+/// out_width and out_height must be NULL or point to writable uint32_t values;
+/// they are only written when the function returns 1.
+#[no_mangle]
+pub extern "C" fn zk_present_layout_size_swaps(
+    layout: u32,
+    orientation: u32,
+    screen_swap: u32,
+    hybrid_swap: u32,
+    out_width: *mut u32,
+    out_height: *mut u32,
+) -> i32 {
+    if out_width.is_null() || out_height.is_null() {
+        return 0;
+    }
+    let (Some(arrangement), Some(turned)) =
+        (screen_layout(layout), screen_orientation(orientation))
+    else {
+        return 0;
+    };
+    if arrangement == ScreenLayout::Custom {
+        return 0;
+    }
+    let (width, height) = layout_pixel_size(arrangement, turned, screen_swap != 0, hybrid_swap != 0);
     // SAFETY: both pointers were checked non-NULL and the caller guarantees they
     // are writable.
     unsafe {
@@ -785,28 +947,20 @@ pub extern "C" fn zk_present_mode(system: *mut c_void, presenter: *mut c_void) -
 
 /// Maps a touch in the presented Metal view to lower-screen pixels.
 ///
-/// `width` and `height` are the drawable size in pixels that the presenter was
-/// created/last resized for; `layout` and `orientation` take the same numbers as
-/// [`zk_presenter_set_layout`] and [`zk_presenter_set_orientation`] — pass what
-/// the presenter is configured with. `x` and `y` are the touch position
-/// normalised to `0.0 ... 1.0` from the view's top-left, so the caller does not
-/// have to care about points versus pixels. `swap` is
-/// [`zk_presenter_set_screen_swap`]'s flag: 0 for normal, nonzero while the
-/// presenter draws the lower screen's picture in the upper place.
+/// width and height are the drawable size in pixels the presenter was created or
+/// last resized for; layout and orientation are the presenter's. x and y are the
+/// touch position normalised to 0...1 from the view's top left. swap is
+/// zk_presenter_set_screen_swap's flag (the Hybrid sidebar swap is treated as 0 by
+/// this legacy entry point).
 ///
-/// The same layout the presenter uses decides where the point lands: the lower
-/// screen's place normally, and the upper place while `swap` is nonzero (the
-/// lower screen's picture is drawn there then). Points that are not on that
-/// place are rejected, and a point on a turned layout is mapped back into the
-/// lower screen's own upright pixels. Returns 1 and writes the lower-screen pixel
-/// coordinates (`0...320`, `0...240`) to `out_x`/`out_y` when the point is on the
-/// lower screen, 0 when it is not (the touch releases) or an argument is
-/// missing/unknown.
-///
-/// # Safety
-///
-/// `out_x` and `out_y` must be `NULL` or point to writable `uint16_t`s; they
-/// are only written when the function returns 1.
+/// The layout and swap flags decide where the lower screen's picture is: its
+/// primary place normally, the place it moved to with the global Swap flag, and
+/// nowhere for a layout that does not draw the lower screen. For ZK_LAYOUT_HYBRID
+/// with swap, Azahar's swapped geometry applies and only the left large 320x240
+/// place is touchable (the repeated right-column lower screen is display-only). A
+/// point on a turned layout maps back into the screen's own upright pixels.
+/// Returns 1 and writes the lower-screen pixel coordinates (0...320, 0...240), 0
+/// when the point is not on the touch surface or an argument is missing/unknown.
 #[no_mangle]
 pub extern "C" fn zk_present_touch_map(
     width: u32,
@@ -822,19 +976,20 @@ pub extern "C" fn zk_present_touch_map(
     touch_map_impl(width, height, layout_id, orientation_id, swap, 0, x, y, out_x, out_y)
 }
 
-/// Maps a touch to lower-screen pixels like [`zk_present_touch_map`], with the
-/// hybrid layout's sidebar-swap flag ([`zk_presenter_set_hybrid_swap`]) as well:
-/// when `hybrid_swap` is nonzero and the layout is [`ZK_LAYOUT_HYBRID`], the
-/// lower screen's picture is in the upper sidebar slot (the 4:3 place) instead
-/// of the lower one. `swap` keeps its meaning: while it is nonzero the lower
-/// screen's picture is in the upper place (the big left screen for hybrid), as
-/// before. Other layouts ignore `hybrid_swap`. Same return values and output
-/// pixels as [`zk_present_touch_map`].
-///
-/// # Safety
-///
-/// `out_x` and `out_y` must be `NULL` or point to writable `uint16_t`s; they
-/// are only written when the function returns 1.
+/// Like zk_present_touch_map, with the hybrid layout's sidebar-swap flag as well.
+/// Pass the same swap and hybrid_swap flags as the presenter. For ZK_LAYOUT_HYBRID:
+/// - swap=0, hybrid_swap=0 (normal 578x240): the lower sidebar slot (4:3) is the
+///   touch surface;
+/// - swap=0, hybrid_swap!=0 (sidebar swap only): the lower screen is in the upper
+///   sidebar slot (4:3) and that is the touch surface;
+/// - swap!=0, hybrid_swap=0 (Azahar swapped Hybrid 497.78x240): only the left large
+///   320x240 place is touchable; the repeated lower screen in the right column is
+///   display-only, like Azahar's IsWithinTouchscreen;
+/// - swap!=0, hybrid_swap!=0: the left large place stays the lower screen and the
+///   touch surface; the repeated lower screen in the 4:3 upper-right slot is
+///   display-only.
+/// Other layouts ignore hybrid_swap and follow zk_present_touch_map's swap rule.
+/// Same return values and output pixels.
 #[no_mangle]
 pub extern "C" fn zk_present_touch_map_hybrid(
     width: u32,
@@ -871,11 +1026,13 @@ fn touch_map_impl(
     else {
         return 0;
     };
-    let (top, bottom) = layout_with_hybrid_swap(width, height, arrangement, turned, TOP_WIDTH, false, hybrid_swap != 0);
-    // the lower screen's picture is drawn in its own place normally and in the
-    // upper place while the app has swapped the screens
-    let viewport = if swap != 0 { top } else { bottom };
-    let Some(viewport) = viewport else {
+    // by screen identity: the lower screen's primary place normally (its sidebar slot for
+    // Hybrid, upper or lower depending on the sidebar swap) and, with the global swap, the
+    // place its picture moved to. For Hybrid + global swap (Azahar) that is the left large
+    // 320x240 place; the repeated lower-screen slot in the right column is display-only and
+    // not a touch surface, matching Azahar's IsWithinTouchscreen.
+    let (_, bottom) = layout_with_swaps(width, height, arrangement, turned, TOP_WIDTH, false, swap != 0, hybrid_swap != 0);
+    let Some(viewport) = bottom else {
         return 0;
     };
     if viewport.width <= 0.0 || viewport.height <= 0.0 {
@@ -1009,14 +1166,15 @@ mod tests {
 
     use super::{
         zk_create_presented, zk_present, zk_present_custom_touch_map as raw_custom_touch_map,
-        zk_present_layout_size, zk_present_mode, zk_present_touch_map as raw_touch_map,
-        zk_presenter_create, zk_presenter_destroy, zk_presenter_resize,
-        zk_presenter_set_custom_rotation, zk_presenter_set_custom_viewports,
-        zk_presenter_set_layout, zk_presenter_set_orientation, zk_presenter_set_screen_swap,
-        zk_presenter_shared_device, ZK_LAYOUT_BOTTOM_ONLY, ZK_LAYOUT_CUSTOM, ZK_LAYOUT_HYBRID,
-        ZK_LAYOUT_LARGE_TOP_RIGHT, ZK_LAYOUT_SIDE_BY_SIDE, ZK_LAYOUT_STACKED,
-        ZK_LAYOUT_TOP_FULL_WIDTH, ZK_LAYOUT_TOP_ONLY, ZK_ORIENTATION_EAST, ZK_ORIENTATION_NORTH,
-        ZK_ORIENTATION_SOUTH, ZK_ORIENTATION_WEST,
+        zk_present_layout_size, zk_present_layout_size_swaps, zk_present_mode,
+        zk_present_touch_map as raw_touch_map, zk_present_touch_map_hybrid,
+        zk_presenter_create, zk_presenter_destroy, zk_presenter_filter_supported,
+        zk_presenter_resize, zk_presenter_set_custom_rotation, zk_presenter_set_custom_viewports,
+        zk_presenter_set_layout, zk_presenter_set_orientation, zk_presenter_set_screen_filters,
+        zk_presenter_set_screen_swap, zk_presenter_shared_device, ZK_LAYOUT_BOTTOM_ONLY,
+        ZK_LAYOUT_CUSTOM, ZK_LAYOUT_HYBRID, ZK_LAYOUT_LARGE_TOP_RIGHT, ZK_LAYOUT_SIDE_BY_SIDE,
+        ZK_LAYOUT_STACKED, ZK_LAYOUT_TOP_FULL_WIDTH, ZK_LAYOUT_TOP_ONLY, ZK_ORIENTATION_EAST,
+        ZK_ORIENTATION_NORTH, ZK_ORIENTATION_SOUTH, ZK_ORIENTATION_WEST,
     };
 
     /// Copies the calling thread's last error, if any.
@@ -1208,6 +1366,11 @@ mod tests {
         );
         assert_eq!(zk_presenter_set_screen_swap(ptr::null_mut(), 1), -1);
         assert_eq!(
+            zk_presenter_set_screen_filters(ptr::null_mut(), ptr::null(), ptr::null()),
+            -1
+        );
+        assert_eq!(zk_presenter_filter_supported(ptr::null()), 0);
+        assert_eq!(
             zk_presenter_set_layout(ptr::null_mut(), ZK_LAYOUT_STACKED),
             -1
         );
@@ -1244,6 +1407,17 @@ mod tests {
             zk_present_layout_size(
                 ZK_LAYOUT_STACKED,
                 ZK_ORIENTATION_NORTH,
+                ptr::null_mut(),
+                &mut height
+            ),
+            0
+        );
+        assert_eq!(
+            zk_present_layout_size_swaps(
+                ZK_LAYOUT_HYBRID,
+                ZK_ORIENTATION_NORTH,
+                1,
+                0,
                 ptr::null_mut(),
                 &mut height
             ),
@@ -2015,5 +2189,189 @@ mod tests {
             zk_present_touch_map(400, 480, ZK_LAYOUT_STACKED, 99, 0.5, 0.75, &mut x, &mut y),
             0
         );
+    }
+
+    #[test]
+    fn layout_size_swaps_reports_the_azahar_hybrid_geometry() {
+        fn size(layout: u32, orientation: u32, swap: u32, hybrid_swap: u32) -> (i32, u32, u32) {
+            let (mut width, mut height) = (77u32, 88u32);
+            let result = zk_present_layout_size_swaps(
+                layout,
+                orientation,
+                swap,
+                hybrid_swap,
+                &mut width,
+                &mut height,
+            );
+            (result, width, height)
+        }
+        // Azahar's swapped Hybrid is 497.78x240, rounded up to 498x240 (turned 240x498).
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_NORTH, 1, 0), (1, 498, 240));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_SOUTH, 1, 0), (1, 498, 240));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_EAST, 1, 0), (1, 240, 498));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_WEST, 1, 0), (1, 240, 498));
+        // Sidebar swap never changes the box, and unswapped Hybrid is unchanged.
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_NORTH, 1, 1), (1, 498, 240));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_NORTH, 0, 1), (1, 578, 240));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_NORTH, 0, 0), (1, 578, 240));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_EAST, 0, 1), (1, 240, 578));
+        // The old entry point stays the flags-0 call.
+        let (mut width, mut height) = (0u32, 0u32);
+        assert_eq!(
+            zk_present_layout_size(ZK_LAYOUT_HYBRID, ZK_ORIENTATION_NORTH, &mut width, &mut height),
+            1
+        );
+        assert_eq!((width, height), (578, 240));
+        // Every other layout keeps its old size with any swap flags.
+        for (layout, north, turned) in [
+            (ZK_LAYOUT_STACKED, (400, 480), (480, 400)),
+            (ZK_LAYOUT_SIDE_BY_SIDE, (720, 240), (240, 720)),
+            (ZK_LAYOUT_TOP_ONLY, (400, 240), (240, 400)),
+            (ZK_LAYOUT_BOTTOM_ONLY, (320, 240), (240, 320)),
+            (ZK_LAYOUT_LARGE_TOP_RIGHT, (543, 240), (240, 543)),
+            (ZK_LAYOUT_TOP_FULL_WIDTH, (400, 540), (540, 400)),
+        ] {
+            for (orientation, expected) in [
+                (ZK_ORIENTATION_NORTH, north),
+                (ZK_ORIENTATION_SOUTH, north),
+                (ZK_ORIENTATION_EAST, turned),
+                (ZK_ORIENTATION_WEST, turned),
+            ] {
+                assert_eq!(
+                    size(layout, orientation, 1, 1),
+                    (1, expected.0, expected.1),
+                    "layout {layout} orientation {orientation}"
+                );
+            }
+        }
+        // Custom has no fixed size, unknown ids are rejected and outputs stay untouched.
+        assert_eq!(size(ZK_LAYOUT_CUSTOM, ZK_ORIENTATION_NORTH, 1, 1), (0, 77, 88));
+        assert_eq!(size(99, ZK_ORIENTATION_NORTH, 1, 1), (0, 77, 88));
+        assert_eq!(size(ZK_LAYOUT_HYBRID, 99, 1, 1), (0, 77, 88));
+    }
+
+    #[test]
+    fn hybrid_touch_map_follows_the_azahar_global_and_sidebar_swap_rules() {
+        let map = |width: u32, height: u32, orientation: u32, swap: u32, hybrid_swap: u32, x: f32, y: f32| {
+            let (mut out_x, mut out_y) = (0u16, 0u16);
+            let result = zk_present_touch_map_hybrid(
+                width,
+                height,
+                ZK_LAYOUT_HYBRID,
+                orientation,
+                swap,
+                hybrid_swap,
+                x,
+                y,
+                &mut out_x,
+                &mut out_y,
+            );
+            (result, out_x, out_y)
+        };
+        // 498x240 swapped Hybrid: 497.78-wide box centred at x 0.111; left large 320x240 at
+        // x 0.111..320.111; right column 177.778 wide at x 320.111..497.889; top slot upper
+        // 106.667 high, repeated lower screen lower 133.333 high.
+        let left_mid = ((0.111111 + 160.0) / 498.0, 0.5);
+        let right_mid = ((320.11111 + 177.77778 / 2.0) / 498.0, 0.5);
+        let lower_mid_y = (106.66667 + 133.33333 / 2.0) / 240.0;
+        let upper_mid_y = (106.66667 / 2.0) / 240.0;
+        // global swap (swap=1): the left large 320x240 lower screen is the touch surface.
+        assert_eq!(map(498, 240, ZK_ORIENTATION_NORTH, 1, 0, left_mid.0, left_mid.1), (1, 160, 120));
+        // the right column top slot and the repeated lower-screen slot are display-only.
+        assert_eq!(map(498, 240, ZK_ORIENTATION_NORTH, 1, 0, right_mid.0, upper_mid_y), (0, 0, 0));
+        assert_eq!(map(498, 240, ZK_ORIENTATION_NORTH, 1, 0, right_mid.0, lower_mid_y), (0, 0, 0));
+        // global + sidebar swap: the left large stays the lower screen and touch surface; the
+        // repeated lower screen is now the upper-right 4:3 slot and the top screen the lower slot.
+        assert_eq!(map(498, 240, ZK_ORIENTATION_NORTH, 1, 1, left_mid.0, left_mid.1), (1, 160, 120));
+        assert_eq!(map(498, 240, ZK_ORIENTATION_NORTH, 1, 1, right_mid.0, upper_mid_y), (0, 0, 0));
+        assert_eq!(map(498, 240, ZK_ORIENTATION_NORTH, 1, 1, right_mid.0, lower_mid_y), (0, 0, 0));
+        // a turned swapped Hybrid (240x498): left large is x 0..240, y 0.111..320.111.
+        let left_mid_turned = (0.5, (0.111111 + 160.0) / 498.0);
+        let right_mid_turned = (133.33333 / 2.0 / 240.0, (320.11111 + 177.77778 / 2.0) / 498.0);
+        assert_eq!(map(240, 498, ZK_ORIENTATION_EAST, 1, 0, left_mid_turned.0, left_mid_turned.1), (1, 160, 120));
+        assert_eq!(map(240, 498, ZK_ORIENTATION_EAST, 1, 0, right_mid_turned.0, right_mid_turned.1), (0, 0, 0));
+
+        // Unswapped Hybrid (578x240): the lower screen is the lower sidebar slot.
+        let normal_right = ((400.11111 + 177.77778 / 2.0) / 578.0, (106.66667 + 133.33333 / 2.0) / 240.0);
+        let normal_upper = ((400.11111 + 177.77778 / 2.0) / 578.0, (106.66667 / 2.0) / 240.0);
+        assert_eq!(map(578, 240, ZK_ORIENTATION_NORTH, 0, 0, normal_right.0, normal_right.1), (1, 160, 120));
+        assert_eq!(map(578, 240, ZK_ORIENTATION_NORTH, 0, 0, normal_upper.0, normal_upper.1), (0, 0, 0));
+        // Sidebar swap only (swap=0, hybrid_swap=1): the lower screen is in the upper slot,
+        // which now has the lower screen's 4:3 natural height (133.333 of the 240 column).
+        let sidebar_upper_mid_y = (133.33333 / 2.0) / 240.0;
+        assert_eq!(map(578, 240, ZK_ORIENTATION_NORTH, 0, 1, normal_right.0, sidebar_upper_mid_y), (1, 160, 120));
+        assert_eq!(map(578, 240, ZK_ORIENTATION_NORTH, 0, 1, normal_right.0, normal_right.1), (0, 0, 0));
+        // Other layouts ignore hybrid_swap and follow the plain swap rule.
+        let (mut out_x, mut out_y) = (0u16, 0u16);
+        assert_eq!(
+            zk_present_touch_map_hybrid(
+                400,
+                480,
+                ZK_LAYOUT_STACKED,
+                ZK_ORIENTATION_NORTH,
+                1,
+                1,
+                0.5,
+                0.25,
+                &mut out_x,
+                &mut out_y,
+            ),
+            1
+        );
+        assert_eq!((out_x, out_y), (160, 120));
+    }
+
+    #[test]
+    fn filter_helpers_report_the_supported_set_and_reject_bad_json() {
+        use std::ffi::CString;
+        for name in [
+            "CIColorControls",
+            "CIExposureAdjust",
+            "CIGammaAdjust",
+            "CIHueAdjust",
+            "CIColorMatrix",
+            "CIColorInvert",
+            "CIColorClamp",
+            "CIColorPolynomial",
+        ] {
+            let name = CString::new(name).unwrap();
+            assert_eq!(zk_presenter_filter_supported(name.as_ptr()), 1, "{name:?}");
+        }
+        for name in [
+            "CIGaussianBlur",
+            "CICrop",
+            "CIColorMonochrome",
+            "CISepiaTone",
+            "CIColorPosterize",
+            "CIColorCube",
+            "CustomKernel",
+        ] {
+            let name = CString::new(name).unwrap();
+            assert_eq!(zk_presenter_filter_supported(name.as_ptr()), 0, "{name:?}");
+        }
+        let invalid = [0xffu8, 0];
+        assert_eq!(zk_presenter_filter_supported(invalid.as_ptr() as *const std::ffi::c_char), 0);
+
+        // Malformed arguments are rejected before the presenter is touched, so a
+        // dangling non-NULL handle is safe here and the old chains stay active.
+        crate::clear_last_error();
+        let broken = CString::new("{").unwrap();
+        assert_eq!(zk_presenter_set_screen_filters(dangling_view(), broken.as_ptr(), ptr::null()), -2);
+        assert!(last_error_text().unwrap().contains("invalid JSON"));
+        let not_array = CString::new("{}").unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_presenter_set_screen_filters(dangling_view(), not_array.as_ptr(), ptr::null()), -2);
+        assert!(last_error_text().unwrap().contains("expected a JSON array"));
+        let valid = CString::new("[{\"name\":\"CIColorInvert\"}]").unwrap();
+        let bad_bottom = CString::new("not json").unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_presenter_set_screen_filters(dangling_view(), valid.as_ptr(), bad_bottom.as_ptr()), -2);
+        assert!(last_error_text().unwrap().contains("bottom filters"));
+        crate::clear_last_error();
+        assert_eq!(
+            zk_presenter_set_screen_filters(dangling_view(), invalid.as_ptr() as *const std::ffi::c_char, ptr::null()),
+            -2
+        );
+        assert!(last_error_text().unwrap().contains("not valid UTF-8"));
     }
 }

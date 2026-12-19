@@ -1,8 +1,687 @@
+diff --git a/crates/zakuro-gpu/shaders/build.sh b/crates/zakuro-gpu/shaders/build.sh
+index 7a81a96..e996f18 100644
+--- a/crates/zakuro-gpu/shaders/build.sh
++++ b/crates/zakuro-gpu/shaders/build.sh
+@@ -35,3 +35,7 @@ build raster_spec.frag.spv -DZAKURO_FRAG_SPECIALIZE
+ build raster_depth_spec.frag.spv -DZAKURO_FRAG_SPECIALIZE -DWRITES_DEPTH
+ build raster_spec_fast.frag.spv -DZAKURO_FRAG_SPECIALIZE -DZAKURO_FAST_MATH
+ build raster_depth_spec_fast.frag.spv -DZAKURO_FRAG_SPECIALIZE -DZAKURO_FAST_MATH -DWRITES_DEPTH
++
++# the filtered presenter variants of present.frag / present_stereo.frag
++"$GLSLANG" -V --target-env vulkan1.3 -S frag present_filter.frag -o present_filter.frag.spv
++"$GLSLANG" -V --target-env vulkan1.3 -S frag present_stereo_filter.frag -o present_stereo_filter.frag.spv
+diff --git a/crates/zakuro-gpu/shaders/present_filter.frag b/crates/zakuro-gpu/shaders/present_filter.frag
+new file mode 100644
+index 0000000..67a65bd
+--- /dev/null
++++ b/crates/zakuro-gpu/shaders/present_filter.frag
+@@ -0,0 +1,140 @@
++#version 450
++// filtered 2D present: present.frag + skin screen filters
++//   glslc present_filter.frag -o present_filter.frag.spv
++layout(location = 0) in vec2 uv;
++layout(location = 0) out vec4 colour;
++layout(set = 0, binding = 0) uniform sampler2D screen;
++
++// same crop constants as present.frag, plus which screen's filter chain to run
++layout(push_constant) uniform Crop {
++    layout(offset = 16) vec4 area;
++    vec4 bounds;
++    int mode;
++    int filter_side;
++} crop;
++
++// Skin screen filters (see crates/zakuro-gpu/src/backend/skin_filter.rs).
++//
++// The supported filters are point operations on the sampled screen. Like Core
++// Image's default working space they run in linear sRGB and are encoded back to
++// sRGB for the UNORM layer. Stages come from the SkinFilters uniform block:
++// p0..p4 are the stage parameters, meta[i].x the opcode (0 = empty) and counts
++// = (top_count, bottom_count, 0, 0). The push constant filter_side picks which
++// half of the block to run: 0 top, 1 bottom.
++layout(set = 1, binding = 0, std140) uniform SkinFilters {
++    vec4 p0[24];
++    vec4 p1[24];
++    vec4 p2[24];
++    vec4 p3[24];
++    vec4 p4[24];
++    ivec4 meta[24];
++    ivec4 counts;
++};
++
++vec3 skin_srgb_to_linear(vec3 c) {
++    c = clamp(c, 0.0, 1.0);
++    vec3 lo = c / 12.92;
++    vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
++    return mix(lo, hi, step(vec3(0.04045), c));
++}
++
++vec3 skin_linear_to_srgb(vec3 c) {
++    c = max(c, 0.0);
++    vec3 lo = c * 12.92;
++    vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
++    return mix(lo, hi, step(vec3(0.0031308), c));
++}
++
++// Returns the filtered colour in linear working space.
++vec4 skin_apply_filters(vec3 srgb, int side) {
++    vec4 color = vec4(skin_srgb_to_linear(srgb), 1.0);
++    int base = side * 12;
++    int count = side == 0 ? counts.x : counts.y;
++    for (int i = 0; i < count; i++) {
++        int index = base + i;
++        int op = meta[index].x;
++        if (op == 1) {
++            // CIColorControls: saturation, contrast, brightness (linear working space).
++            vec3 c = color.rgb;
++            float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
++            c = mix(vec3(luma), c, p0[index].x);
++            c = (c - 0.5) * p0[index].z + 0.5;
++            c += p0[index].y;
++            color.rgb = c;
++        } else if (op == 2) {
++            // CIExposureAdjust: rgb * 2^ev (precomputed multiplier in p0.x).
++            color.rgb *= p0[index].x;
++        } else if (op == 3) {
++            // CIGammaAdjust: pow(rgb, power).
++            color.rgb = pow(max(color.rgb, vec3(0.0)), vec3(p0[index].x));
++        } else if (op == 4) {
++            // CIHueAdjust: rows of the YIQ hue rotation matrix in p0/p1/p2.
++            color.rgb = vec3(
++                dot(p0[index].xyz, color.rgb),
++                dot(p1[index].xyz, color.rgb),
++                dot(p2[index].xyz, color.rgb)
++            );
++        } else if (op == 5) {
++            // CIColorMatrix: rows dot rgba + bias.
++            vec4 c = color;
++            color = vec4(
++                dot(c, p0[index]),
++                dot(c, p1[index]),
++                dot(c, p2[index]),
++                dot(c, p3[index])
++            ) + p4[index];
++        } else if (op == 6) {
++            // CIColorInvert: rgb = 1 - rgb.
++            color.rgb = 1.0 - color.rgb;
++        } else if (op == 7) {
++            // CIColorClamp: min in p0, max in p1.
++            color = clamp(color, p0[index], p1[index]);
++        } else if (op == 8) {
++            // CIColorPolynomial: ascending coefficients c0 + c1*x + c2*x^2 + c3*x^3.
++            vec4 x = color;
++            color.r = p0[index].x + x.r * (p0[index].y + x.r * (p0[index].z + x.r * p0[index].w));
++            color.g = p1[index].x + x.g * (p1[index].y + x.g * (p1[index].z + x.g * p1[index].w));
++            color.b = p2[index].x + x.b * (p2[index].y + x.b * (p2[index].z + x.b * p2[index].w));
++            color.a = p3[index].x + x.a * (p3[index].y + x.a * (p3[index].z + x.a * p3[index].w));
++        }
++    }
++    return color;
++}
++
++vec3 skin_filter_srgb(vec3 srgb, int side) {
++    return clamp(skin_linear_to_srgb(skin_apply_filters(srgb, side).rgb), 0.0, 1.0);
++}
++
++// a screen drawn bigger than the window shows it gets averaged over every texel a window pixel covers,
++// smoothing its edges like drawing at a higher res should (same as present.frag)
++vec3 shown(sampler2D image, vec4 area, vec4 bounds) {
++    vec2 at = area.xy + uv * area.zw;
++    vec2 size = vec2(textureSize(image, 0));
++    vec2 covered = fwidth(at) * size;
++    if (max(covered.x, covered.y) <= 1.001) {
++        vec2 texel = at * size;
++        if (crop.mode == 1) {
++            at = (floor(texel) + 0.5) / size;
++        } else if (crop.mode == 2) {
++            vec2 scale = 1.0 / max(covered, vec2(1e-6));
++            vec2 centred = texel - 0.5;
++            vec2 blend = clamp((fract(centred) - 0.5) * scale + 0.5, 0.0, 1.0);
++            at = (floor(centred) + 0.5 + blend) / size;
++        }
++        return texture(image, clamp(at, bounds.xy, bounds.zw)).rgb;
++    }
++    ivec2 taps = ivec2(clamp(ceil(covered), 1.0, 4.0));
++    vec3 sum = vec3(0.0);
++    for (int y = 0; y < taps.y; y++) {
++        for (int x = 0; x < taps.x; x++) {
++            vec2 offset = ((vec2(x, y) + 0.5) / vec2(taps) - 0.5) * covered / size;
++            sum += texture(image, clamp(at + offset, bounds.xy, bounds.zw)).rgb;
++        }
++    }
++    return sum / float(taps.x * taps.y);
++}
++
++void main() {
++    vec3 rgb = shown(screen, crop.area, crop.bounds);
++    colour = vec4(skin_filter_srgb(rgb, crop.filter_side), 1.0);
++}
+diff --git a/crates/zakuro-gpu/shaders/present_filter.frag.spv b/crates/zakuro-gpu/shaders/present_filter.frag.spv
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa35576989e3442f5c81d5074aa9f442a75ba436
+GIT binary patch
+literal 15120
+zcmZQ(Qf6mhV`SiF;9!`{!~h0@3``7+3=9k)+K7RHft!I1%y;(*_R%XYNzpSgH2^8(
+zV_*hRU^#vUE(R6`1~AS|%*+Ex)G#nGTw`Ql_{PY<P{+i;(80vOAi%&3R>RJ~z`)GF
+z%mA|T5F-NvD+3Ey9Hy6*fs=uofq|hoJ2Nl7xF|g-z9c_BCo?ZKu}GsV&Da`bJ}Uz=
+z0~Z4WLox$MKPLkpOg%&$NC!wKih5oo^<psfi3J5YmGNnrIVGt@#bD)`hSnf6Sr|k>
+zYKqd6Aoj5^h=TZ;DX9=XCxbMI4{{?!H`u8N6Ch?tg47_HAqC>Y&0uFx1@SZT%kwmf
+zjSQ{J(oDb@qF0H5fgv+DF&$(fD2$XD7#I?ZQWGKevoNSIFfb(Lm*%AugVZxK=rS-c
+z<m5xxpt#G(gs?r4#C;eT7$D*-46&f_$j`|y0*4_BLmUGGLqTFuVlI>qvNtKQ7({{N
+zC=;x{G_M3K&&p86z`zikotftb2|NZi1{Saw$bAI{3~)XuJrx)t_@H<%FhcM_DXG91
+z!3U+K0uvA)Vh1Y&14C|V3E1Ck3=lCkm|LKJ2c<WVy`Xf_4hlE08(A18fY^B{sTE*8
+zGs6@H28R3sNVv=cnE@7OVORtTqtaZk9UwC#8DVLQnIW8!fdQhQh2bzGY8V|w<DWp`
+zGc#ObWMD`vf!GJi52a-wHVeZYMh1rB%qn=;J_6a7UzS>wngR~%4~z^9C8-suIZ*d~
+zVPs%%E&{n65-uP<$iJ}k016k77$~e^X#yq&3h&%}NV;WXU}FHO1BE#(*@BWID1CwQ
+zYBJOg5TBEYfuT4#F$d&G5MO|afgw3HuLR~s5hezPq@2{e6sQ}GnHU&K5(|n!?gE9O
+zHAsJHE(3^d!^FT)30B9<;Kqaq&j2O{hWxa&;#6oD)iN<KfU*n7K2W()oLrQeng<E9
+zdM4DcZ${&T%9!N*ocz)vi26=6`EDe>I|B;?$f2NgB*4JH0OEtvH8Q`H0TkAtatk6~
+zhQ=>P<AeN%(9aCc3!t#~fTmecxPbC7h=z%Q;tM3!z{tP=69ef1iGhk(m>4L&Kw=Fn
+z2z8)*0up0jLx_R$3P`Mh9U%sC6G)7K6XFk0UQq-&0_txNA5_+W+yV**P&$=^%QJ)1
+z3&>3%w}8?PND5>gDBNITAiW?l1qO({Aax);ATdyd0aFL_hY8efP#hz>1;hur1!M=v
+zEuc7sxkZ?P30!9=f@=>3Fk6g)8RUHikiFszEDWH!1>|3lJqipg3>*v$U@?%mA_EI3
+z2*7-hxF`b)1IP~`y&(64)C)q@gTz7R2|?o+6xNCitPH{o3=AMKkbaO_keCEi4@^vw
+zfs;WNst;r?$S*Jq<4ZFzGl2XBQU|hE9;yH&2I7O<1adRTE=2}522dD*_#ky4IS|%n
+zU;+DG1F9Fs*97w$>|uO;1_p+p9e$25J}B(hxhLAf_~r}@47ObDaP?LU3=FeoN;>E;
+zuz|x0RN;ceU>K&)o`Hek**aBQm^udr1_qEA48zp<F)%QMhF-OUsq<%GU;v51Fic$-
+z0|SGMp071bT{r^+14s;pLFz#9lFq=uz{9}60OMza{mZ~0!ob7;Dlb9tTFAfvP7@$0
+zkU9__RL_CpN(P$uL17CL1Mxw5ADIuz`^bDy-bdzx@;;0YN++QD0pvDNIsusnDhohj
+zAoJxIIKgEBsJsE$12P+A9>@%sI#8TfGeFWbs9v>ZU||69L3tCDk3fC^nO_S{S0Fyf
+zPjw&<g8j<EP!H7)QU{Z7W?%rf(Lj8V_*8Hij0n3~P<fF33!&*4lz%|#LG%&^28Iip
+zBkf@Pr3?%Vk>cj?w6ctWfnmno$?!C=oPmJ>qz9x9BnL8gE!15g^I+y|hPWGS4#*$d
+zp=v<#Aa|ZY<KF|f85tO0Y2yh40|O}C!!S(WXJ|VVWbY5C8K8KA$-6Q_$^#fbn2`Zo
+zMu7MrcVsex+NKN)pg6t22r2(T;SVzJB2+I(9K^rM2nkyd9~568KB(*j<#CYy`;3sf
+z1Ee2hKFI%X7#SFjDm2*3LF-|V+dvrPXAlON`<0OaTuy<?P>{JGKB#WygvRrCs60qL
+z%v^3J28O-nZKgU5tPCLc@GvnjfW$x;WTp`l#NQw{!StAc9LCV#0I~yAu7Jv3P_%&5
+zH!wlm0CF3M-_8UH7Z4w$9>fQg&7gADjDZzg7K740NIyvI2LlrWs4fDj1(l1SdL2}L
+zf%u@Z3sjdQ^Fehvj1N)|s=Hx)P&o^#yFq+M237`;+Zvf5eG5?Dw`E`fm&r{`3=AM~
+zI|gP3koh1!OnnPfJt)1y)VDG*Fo48C>OuB{_?8Up;4-g`i2>X;2Zag9ERZ}%9mpRb
+zIglA3_jEBaFo48Bav(Q@_#it$anu8~6O?vA>Ot|<%f!F{5(lXV`3c0ggqE{?Obp;Y
+z1;`wbTp$B0xP0$tVqgHtfx;FhHUTOIN^3B&iBK_6v<5J+gTrJJ69WTCKS(`D9#l7g
+z>;}ahNbWBKBZCD4BLgT7LH+^tyFm7U(waE~GdOR6`dOg(1eLj<_yffcsILK1595RS
+z8z4T&pCDSDfdSk<3xN7f3oXCG#I+e17(i}<VIBq!aQN#$%O#LJ$Sjb45F6xnkb6M#
+zFuU~7>;knnKy@ArcQCMm%`{|SU;wEF$%D)R`2i#bGshUs98(4c22foI!;MgL%orFL
+zKx#qqFn?GuFff4XQ5c5VY01FA08$T<=Yggz8>rtveL;{ssD1^x2NZ@NIhcEF85qEQ
+zIvC%Mfq?;}2F7=Ux))}y6VzOg|3GyyNFElR&QLj!|3T)0%mS(Z$H2q@l0!}dpuRME
+z8UXd3L1}=Wfq?-Q=b(NiD6V0AP~Q^7hq=#<fq?;}4;Du5XlVfEZV#y2KxH{d4@ey-
+zJV1Iuaxn9}pyu^K<H4JOfdM22if52|kb6L4F!jDr^)Pz^p!R^m9V7>8hrrAVWME(b
+z$%En#=H4K*_-}^V8_dAK08$T<2iXhqH%JU-ZwLbe1IR5fekcP214s>wAA#nsNT|C&
+z@dj%1faGEE76p|9#T&?6kXa!0pm+nx!Qu^6E`!E2K=B4@qr&noXbc0y29=?p@e5EK
+zibLZNR1Sm206=jDi$l;D0E`dP1M2%B^Fd<($b8UX4>BLr_eSP}`rpWWQ2!go2bCkB
+zJ~)gIYJY(G;V?ePeV~3gG9T0z2k~KH8P5P}_c1Vl;sNA#5Z@9SPYK}hD+chm2CR$(
+zb?`yrpm2hTfd+U$V#sAFXj};-hFq3{`ne$eAoU=5P?-g?7ZipdIgpz`WqcX~19+^c
+zg@F~^zsO)<U;v4M+N~h<pfClA!PI9#)vsb;1-D;8<1ZjFP~G;OftjHI<X8p<hF=UU
+z3?R9D1_p*E1_lODT!Pq+3~b=GUjqXJ1E{?SY9oT$g)s9Q85kHqav-}w@de`lWMBfD
+z3o-*_7R-zmBr`y5N0=F{3=9k)IhYwBKC&4gH^S7mF)%QI>;b6-r56w%#0I4eke@*M
+zI-u?c(cc(Y7`hl37`mbU1j+Y6<v}#e++GF-29OyrejjLThk=1%BQ)Il85kHqYCz(k
+zumbTr85qE3gZv3%!}LyMU|;~n1B^cjYIXxO&L%T3Fo4v6#6fNcrDKp7O#L(l2JqOD
+zBLh1)?59J+4b;8{$svdT3<d@UkUYp7Q2Gb)Vdl(aU;vLv!Qy^40|Ns{4Af2m#r<4p
+zn1K8PlAFW8z;Fs0HXt_098lh$&%gj4&+~`Yp9>fm7(ikm3^D?gwn1qb<OWcl1IdH*
+zg7VU01_lO@*c51cV+8{P14s<imItW^<w=kjNIj?xyOMzcJYEJXCs#2rFo48h7^Dtl
+z?rNyHAU-HxtU(GhP@iBOG|WJ00wf0uGmstY85kHq@-RC#FfcHH#9$a!K5j%RA3^Q_
+z*$Gk$ayQ6NAbF7eAopy7x(8<F76t|eP(K8QVdeW)1_lO@T97<QFUalN(A>TQ$?YIH
+zQ2zy_7UcGw3=9k)d05@Di-CawWF|-)X7_G1yJ2mMJq!#CAoU=5m>)o5AhSX4*o)?l
+zeMs&A$-(k0$Q}C`7#KkEAiW^}A3*c}K?Vi}kQx|<x#1840|Q7cNFL?}kQmII!%%ZT
+z?OafqeFU2JK=B7FQ;#w*Fo4v7(jLeRkQ$H}OwTc>9*}!sdX7W&fYK^R4@eD245sG<
+zR1YYuVR}wN^}y0LNDW8~REB`^4k+J)@(alApzu45mfy}YFff3`K>bZnemf6xFtn@%
+z$(>_hV7LR#Zy+|zoC|32a1kjUKysk40I3DV!zBg=29P|656Y{Tq5gp7)hi4P3?MNO
+z23ZgCKgd6@^mCPgfdQljWDYDWu0hQJ*#irU>kJGGAhjSfK;Z{c0}_MjxdGLK9OgHn
+zdO&u9^nlcW#9(@ELG>Vq`E95kkQ+gIKx#l@pfCr8A1KU0VFvOqD9rDoh53C31_qEA
+zs9yvM^M@b@L&F>-_ke+c;UhH6L2QsYpm2Kxbqg%q9y2g7fW$x;WCX|$AUDC<drzTd
+z1E^gIQVSY00GS1H(=)XAdyW);AURODg4BZI?*#(`14tg0cV99vFo48h7-ruqsC}UJ
+zCCF}&I#@WqhPoYOE-b#@FfcHH^nlzB3P+F{kQhwQTc{r7_<9G`1M(|K4@eD245sHj
+zR1b1|eSqo#g$+m#NDW8~6knjQ2gMgCyg~j2h0Q0l`1-=YzyJ~hjje#<>l?_y(D(w$
+zeFe3_7$NNu5F2LBcX$}HF@VNmej<f2NDib96tBM+7#Kiuuz39qHXGF5fmj6cE6D9I
+z^?#s#gsK0_z`y_!17VO3n0i=!_K$&q0c0jf9moujAOEAd4KzpwYCD1IU633|9ms8r
+zAj23L7+`iWfyR8G7}+kEdS*t{dYA<?o&?3n>S1nUWn^FgnF&${G6Uo`Hbz+60upZQ
+zjF5I6sEh*1fz*NA#sM0SLUJ1?Xe<kgk?n%1=R$KEHzNZBNDPFL)x+Gz0~%*yWMBZP
+zgQb05Mg|5@c!Jywl82=`KB(Eq>6@RCfdQl*WHu<>fz*J+V0r|gdXUq%AXE=1*g<+g
+zYCvKzJwi}D$mv@cst1%tKzcxGKw_Zu4N9w^^ew{3zyJydQ22^6qPDrj7#SEqVxYDg
+zD1A$SEC;7S76y=<I3ojt2{e6!*dTL2;V%Vs3&>7TKLx~x$w@OZFo48Be2|?oXmKhF
+zjZ;wD2P6kl2QpKRk%0ju2a5xFMg|6uSs-zk8U-}7717LAf|?CV%OE+JK4nG*29O-g
+zY!yZZ29Q}GahMuaG_%#v%vOh*4N8k3IhZ~TMg|6u9L#J@Mg|6uSs-zk8Z9)lwb9Jh
+zftn4f7eI0_eY%Vc3?Mm}*?No&3?Q>W;;?ZpeMSZbP*{Qd1hN~X2BaSp_6BJ77((p<
+zm1iJ1kUCJ<8!<94faE~!AQ0b}k%0kZE=U{{$Dn>5NDP#&KxqV&u0ZJmq#tCDDO$QR
+zV`N|eiGliKpmb${l&(N>=Ab!UXu1NiLFRz$wS=ZCSeawR$iM&+17T2J0vQ8J>##g&
+z&4@aN25ZOKFfuTJ<Usmi`NtM&HgZ0-V`N|esRfx0@+U|QNDQXO9;yd9pE^MGfZPJo
+z15yJLgXwXE>Osz@PEb7{w}bS6)PTf5;Ry;GP<T2c<x>~5@N{EjU;v4M#_&Pm=>f7F
+znomJ;?u-l!fza>-v0>rq33UsI4~i!*wDjN&O%I^F2$BP-1I2?6BLf3S4#WrP^F`C=
+z2h|74XCOI{I*>kpMg|6u9H@^1;s=203-Eju0|Uq{Aag-#Kw$t%Qy_Uz7=Zi(3ImWI
+zKxTpL3_=To5Jm<DkQiv*0u%;eNMQhy3uR<r0EvOj0kJ{mfZPxP4Fiy!pfMB>A0!8|
+zBNFZ}b_P(tEDGu`P<VjkKxqY}7StAsW@KOh$;09~hLHihJ_1=yEF%L0NF1aGWPTi)
+z`SD2RgXBQz3ZxcfegY!{14tfbej*n0lR#@KkkUyqn)xY6=7Z!wX%J?9DkB2}NFHW>
+z8W!`@85tNr;vhXB_h+D)pM_*TNDee-1X2rfe>Nin14zCV+Lz8@WMBZ92NDOBD<Czw
+zj0_AQcYx$z>hc&F7(o64$-&g+GcquM!UH4+Q&#|rM@9w)kQ_{1AtM6=C|*EvFn<++
+z)G;tHfZ_!d=O8{v9mt&^KNX|-sRZgLP+A7bf%JjYg4|mQT8qNSzyLG53>s$0@m9{r
+zzyJ~l=>eHvfo6UslKCJxWW8043=AN7nEBOM%&%c&U;v53%&$c=zYfWKkQ{QH*Mrue
+zA-Ny4)&i6VkloP8$iM&+hne4mW_~l0`5-yuIB#KOU;xR(;;5C8fdOP5NE{YNZHx>I
+zAa{V|VCvdIW->A`faGB6Iv5!kK;Z$BgQ@FeWMBY=FGvoiu8Wa@0TeGFIas)LL*pFe
+zFHoF=_#kyKKlPybsTX8F0|Nu7E(ggW$9W$k0|Q7NW_CX`PLRWO0wV(hNE~MVL^Sg!
+zA(;=71Gx*N7L=wYGcquM<YDGd!D9YYP}zr+&!?f8KOM<@kQ}nxW-u}^faGE3&%|Q>
+zEJg+fkT}Rqpfo!h&HOn?=7Z#r<9se70|Q7N7Dw|K85lt3fy7~PG@p@y0pt#l98BE;
+zMg|6uzd&*@bqg687(n3xl7p#R1ab=_0|Q77rfxAK0|O{tKyomDErG^4$nT&y2k}Ab
+zV18N(GKT?_cOhl_GN_+GZ7h%+a-1(`WMBZv!^~a*4KrkauViFk0ExrQUxjA=Y9#YP
+za>#MMhLM2*Bo8xxEf(|FF)}cK#9`*IM>Br|lKCJxkiS7{L1}6uBLf3S9%lX~Eaq=!
+zWMBY^gY<ynd<&ZSTanBM$szlF8zTb)NFEkP+Zh=cK<0tOVR5vBk%0l^4v-v7-A+aZ
+z29Uo%axitf7#SEq;Q^9^soTxSzyJzgkQ_|i9!3TRP`rTTVE)<*jdPIOKyeP@gVcfA
+z5U{!*M1%OSHU)?V@nP*O5DntP+OZ%S#E12lKs1OC8y^7CAU<q-2SkJTurW3e4dR2w
+z@Ih@45Dg3CeT<NCd)V0eentickQk`00l6PErVkPW=?BdRfb@gr13>ygZI=U3|AOYc
+zKy28Y7idfqv<4T{ZUwFD0nKxP=9EBdZb59&{1s>{24tQLbj}MT4_d<s(hHjN0;vJ5
+z;e_!)@}M=GAU?=`5PbyHZ()GUF@f}g_#in@`Z>nPzyPuX<PVTJAU<e5ALQ=ij0_B7
+zpz%r2nh&IY`bkCx29O*GgWL{k!ok|aAiF{GusN(#j11tl%^-1Dd;c^e>e?5W_!+c*
+z0I2;5a{pPR_9w_ZkbaO_P<Vpmki!$S9vS2&(0Vga7=qS?fY#%I*r541(0V=?8?^oy
+z6t-&6um!D;0j+lh*$E0;5FfP86`B7CG-iRM9<<ICSst|J6qyfNbBfFdtvQA9L2Fu!
+zq3c>e_JQIKwB{5h4~kpRx>IC6XzeMC4{{%9{V9kKice6SU1nrp0Qu3MfgQY#<_aSN
+z14s;nLE!?5E09{y8k_5kkTvcgK1lBkG`%+&85lrfAPkCM(7G5<UI*#D#mK+_(hpJt
+z%IhGp+l&khAp1aap!5U^OOP1Ie9*eUyP*C%0|P?}0}FV4;XOtM29Q`f11ke)UC#qX
+z1_qEAsNJ5=zyfyvLq-M$kT}RZP+WlcAoD=>J!WJ8uTQ=RRr`dIfdM22lYh#{0A8mI
+zbMrGs1_qECkT}RZP+Wq<VCB+tMg|6u7;>HRf{}p%Bo0&a5~>EdUU<dGzyJ~ljiZ9f
+z@z>Dw3L3Ws=?BU0fzI*0Wn^Fg$%EEWf%-r1K@kG&1A^q<F)}cK#6am1#D@9hBh;@j
+z{wFlQeP(1}0I30qgZu_cmmo2ayFqJten9s!fZ9qRGeCL&C#bK<$iM)byZgn+zyJ~h
+zm1`ik{XudYNbWai9FPezP6}d!%mKy2Uq%K7kbOK1Y~VQi2lYQFJ%i)|pliDRgX$aT
+zyb&zTfEHeX)Pv+;<}ors;tjM01!O)GDDg2dFo48CegmZ|kQk`E1-TIvR?JMGHUcXH
+z$geEWbxX*8Wo2Su0Exr=%ErXN01^YK0r`~!WCt`JKyvI%3=AMKkl7$M%xzpukTe2{
+zYmnP`LGFUC3jxW2)~&((%g2Nm*MRwjpNWA1Bo5LC@(ZZE0ExlO7i5BjCCm&VCd3>c
+zXj}wjr!W%(14tc64rB(Xi~)(k%n$|bRbc|HF@?m37}SlRbw?mMnAzf3%$8tcU;wEH
+z$-&H%1g)iGVqk#fBPk{Z29P?CILs_*B(q>~E5pRV08$H*gQ=5cLX`b5F*&4g0+sn7
+zKgvVh3|cb<G6$p&qz>d?P#Fr6hq+Gy&A*CJy`c05l7rc!gvE`@ObiSl^&mNzc`8f{
+z3?MsT{!nFNU;wEDiNn;Wp`}rE(0V&21_qEg$c>;h3K9dQQCK<x(I7r7&4Or<d7!dU
+zgNcCwR8N8UApdJJLCQ7|A5=DLF)@Jm%fQNYZ6*c=kQfLfm+K(4I%sNjnHU&AVjv7k
+z=Ad#M7S4LmumXiM$WD;CAobx4tl;%``k?q?VqgHNgN^4IFflNI#6cKlH^^L2eGHNV
+z<rz>J268*dFDCFj14)mjP&+|u^gwd3_%TOH2QV=UCI$x3I!_RWx!Dq`ALM3`Ss;BN
+zb$JXd;CjT0iGcy61{4pV`W3_nu|ah!Xbug;2Gy&edIl69w$L&SM1$6H*fTLOIDk9^
+zp4VYwaD>W(Xpo;kWv3Gp0|UqmQ27d~r=6J?7(jNx>IIM*7bXS<kT`68hbt2U14ti8
+z9JC$+#J6K&U;x<%3NsKJ<Tg+p4|AJ4)NT+Ba+@a;1A`Zm+q|LjAR6X2A0`Iy9u=6|
+ze4%cG)oUQP`7tptfW%>L^JijU0O<pXgWLw<doVFDfb0Xg4aA0-9|$!cR7ZpAyC5b8
+z29Ov`J{TG{F!>NB1_qEAEKWn27#Ki$K;kg5Ff4g9oQZ(}q!uIxG8@!Jh=BS9WHu;m
+zMKUokfW%<sYZMa$14ti89A<VjlG(5_G=_<R0i+fr2QnLERxC7~!pgZgCI$wOI*>R_
+zO*~q@PhetT0I36sgW?X<9s`Mi)PwSMB3iyqLdw@5JCm6h7(jYpWlaibPZDUK5))*;
+z2b7;v(eiT|69WTC41{6%4`d%mZ91CT3?>E!kQfMqk_~d+&qT^cAbUaPg4DzEeijo0
+z1IYa#b+Ejj&BVX}5(i<J-5_&8_Ji7?IZO-;pnL}M4~U=3#J~U&1L*^W4@eFq2FiD!
+zbPP&cAR43}lrHn2X$#iZ%4cF=0EvOxBq05uya5se=?CQrkbY1a1@S?77Q_e9F!Kta
+zX%S{#A!rX369WUxJWw76iGlQk@;^vFC_jSqgWO*P^$#pB6+_b>a$YI{?GuBxKR{(c
+zDO3$|Sy0BrzyK15t*I*q?KNX!U;v4O(lRI?RWLCyfW%?_p-Rv`Gb9X3;~+Oxf%cez
+R_M<U@<}#TWKzvXi2ms`c-k$&f
+
+literal 0
+HcmV?d00001
+
+diff --git a/crates/zakuro-gpu/shaders/present_stereo_filter.frag b/crates/zakuro-gpu/shaders/present_stereo_filter.frag
+new file mode 100644
+index 0000000..ca0a8f5
+--- /dev/null
++++ b/crates/zakuro-gpu/shaders/present_stereo_filter.frag
+@@ -0,0 +1,158 @@
++#version 450
++// filtered stereo present: present_stereo.frag + skin screen filters (top chain applies to both eyes)
++//   glslc present_stereo_filter.frag -o present_stereo_filter.frag.spv
++layout(location = 0) in vec2 uv;
++layout(location = 0) out vec4 colour;
++layout(set = 0, binding = 0) uniform sampler2D screen;
++layout(set = 0, binding = 1) uniform sampler2D right_eye;
++
++// same crop constants as present_stereo.frag, then the filter side (always 0: top) last to keep std430 alignment tight
++layout(push_constant) uniform Crop {
++    layout(offset = 16) vec4 area;
++    vec4 bounds;
++    int mode;
++    int stereo;
++    int swap;
++    int unused;
++    vec4 right_area;
++    vec4 right_bounds;
++    int filter_side;
++} crop;
++
++// Skin screen filters (see crates/zakuro-gpu/src/backend/skin_filter.rs).
++//
++// The supported filters are point operations on the sampled screen. Like Core
++// Image's default working space they run in linear sRGB and are encoded back to
++// sRGB for the UNORM layer. Stages come from the SkinFilters uniform block:
++// p0..p4 are the stage parameters, meta[i].x the opcode (0 = empty) and counts
++// = (top_count, bottom_count, 0, 0). The push constant filter_side picks which
++// half of the block to run: 0 top, 1 bottom.
++layout(set = 1, binding = 0, std140) uniform SkinFilters {
++    vec4 p0[24];
++    vec4 p1[24];
++    vec4 p2[24];
++    vec4 p3[24];
++    vec4 p4[24];
++    ivec4 meta[24];
++    ivec4 counts;
++};
++
++vec3 skin_srgb_to_linear(vec3 c) {
++    c = clamp(c, 0.0, 1.0);
++    vec3 lo = c / 12.92;
++    vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
++    return mix(lo, hi, step(vec3(0.04045), c));
++}
++
++vec3 skin_linear_to_srgb(vec3 c) {
++    c = max(c, 0.0);
++    vec3 lo = c * 12.92;
++    vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
++    return mix(lo, hi, step(vec3(0.0031308), c));
++}
++
++// Returns the filtered colour in linear working space.
++vec4 skin_apply_filters(vec3 srgb, int side) {
++    vec4 color = vec4(skin_srgb_to_linear(srgb), 1.0);
++    int base = side * 12;
++    int count = side == 0 ? counts.x : counts.y;
++    for (int i = 0; i < count; i++) {
++        int index = base + i;
++        int op = meta[index].x;
++        if (op == 1) {
++            // CIColorControls: saturation, contrast, brightness (linear working space).
++            vec3 c = color.rgb;
++            float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
++            c = mix(vec3(luma), c, p0[index].x);
++            c = (c - 0.5) * p0[index].z + 0.5;
++            c += p0[index].y;
++            color.rgb = c;
++        } else if (op == 2) {
++            // CIExposureAdjust: rgb * 2^ev (precomputed multiplier in p0.x).
++            color.rgb *= p0[index].x;
++        } else if (op == 3) {
++            // CIGammaAdjust: pow(rgb, power).
++            color.rgb = pow(max(color.rgb, vec3(0.0)), vec3(p0[index].x));
++        } else if (op == 4) {
++            // CIHueAdjust: rows of the YIQ hue rotation matrix in p0/p1/p2.
++            color.rgb = vec3(
++                dot(p0[index].xyz, color.rgb),
++                dot(p1[index].xyz, color.rgb),
++                dot(p2[index].xyz, color.rgb)
++            );
++        } else if (op == 5) {
++            // CIColorMatrix: rows dot rgba + bias.
++            vec4 c = color;
++            color = vec4(
++                dot(c, p0[index]),
++                dot(c, p1[index]),
++                dot(c, p2[index]),
++                dot(c, p3[index])
++            ) + p4[index];
++        } else if (op == 6) {
++            // CIColorInvert: rgb = 1 - rgb.
++            color.rgb = 1.0 - color.rgb;
++        } else if (op == 7) {
++            // CIColorClamp: min in p0, max in p1.
++            color = clamp(color, p0[index], p1[index]);
++        } else if (op == 8) {
++            // CIColorPolynomial: ascending coefficients c0 + c1*x + c2*x^2 + c3*x^3.
++            vec4 x = color;
++            color.r = p0[index].x + x.r * (p0[index].y + x.r * (p0[index].z + x.r * p0[index].w));
++            color.g = p1[index].x + x.g * (p1[index].y + x.g * (p1[index].z + x.g * p1[index].w));
++            color.b = p2[index].x + x.b * (p2[index].y + x.b * (p2[index].z + x.b * p2[index].w));
++            color.a = p3[index].x + x.a * (p3[index].y + x.a * (p3[index].z + x.a * p3[index].w));
++        }
++    }
++    return color;
++}
++
++vec3 skin_filter_srgb(vec3 srgb, int side) {
++    return clamp(skin_linear_to_srgb(skin_apply_filters(srgb, side).rgb), 0.0, 1.0);
++}
++
++vec3 shown(sampler2D image, vec4 area, vec4 bounds) {
++    vec2 at = area.xy + uv * area.zw;
++    vec2 size = vec2(textureSize(image, 0));
++    vec2 covered = fwidth(at) * size;
++    if (max(covered.x, covered.y) <= 1.001) {
++        vec2 texel = at * size;
++        if (crop.mode == 1) {
++            at = (floor(texel) + 0.5) / size;
++        } else if (crop.mode == 2) {
++            vec2 scale = 1.0 / max(covered, vec2(1e-6));
++            vec2 centred = texel - 0.5;
++            vec2 blend = clamp((fract(centred) - 0.5) * scale + 0.5, 0.0, 1.0);
++            at = (floor(centred) + 0.5 + blend) / size;
++        }
++        return texture(image, clamp(at, bounds.xy, bounds.zw)).rgb;
++    }
++    ivec2 taps = ivec2(clamp(ceil(covered), 1.0, 4.0));
++    vec3 sum = vec3(0.0);
++    for (int y = 0; y < taps.y; y++) {
++        for (int x = 0; x < taps.x; x++) {
++            vec2 offset = ((vec2(x, y) + 0.5) / vec2(taps) - 0.5) * covered / size;
++            sum += texture(image, clamp(at + offset, bounds.xy, bounds.zw)).rgb;
++        }
++    }
++    return sum / float(taps.x * taps.y);
++}
++
++void main() {
++    vec3 left = skin_filter_srgb(shown(screen, crop.area, crop.bounds), crop.filter_side);
++    vec3 right = skin_filter_srgb(shown(right_eye, crop.right_area, crop.right_bounds), crop.filter_side);
++    if (crop.swap != 0) {
++        vec3 other = left;
++        left = right;
++        right = other;
++    }
++    if (crop.stereo == 1) {
++        // Dubois' red and cyan projection, least squares over what the glasses let thru, less ghosting than the plain split
++        vec3 red = vec3(dot(left, vec3(0.437, 0.449, 0.164)), dot(left, vec3(-0.062, -0.062, -0.024)), dot(left, vec3(-0.048, -0.050, -0.017)));
++        vec3 cyan = vec3(dot(right, vec3(-0.011, -0.032, -0.007)), dot(right, vec3(0.377, 0.761, 0.009)), dot(right, vec3(-0.026, -0.093, 1.234)));
++        colour = vec4(clamp(red + cyan, 0.0, 1.0), 1.0);
++    } else {
++        // window rows from the top, even ones the left eye's
++        colour = vec4((int(gl_FragCoord.y) & 1) == 0 ? left : right, 1.0);
++    }
++}
+diff --git a/crates/zakuro-gpu/shaders/present_stereo_filter.frag.spv b/crates/zakuro-gpu/shaders/present_stereo_filter.frag.spv
+new file mode 100644
+index 0000000000000000000000000000000000000000..580ea662d74fb83d7f3e35b4763acb29a598ca6c
+GIT binary patch
+literal 17376
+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
+VK>NHw``np8bD2yGAU>!M1OT9|7Rmqs
+
+literal 0
+HcmV?d00001
+
 diff --git a/crates/zakuro-gpu/src/backend/mod.rs b/crates/zakuro-gpu/src/backend/mod.rs
-index ecc5b20..cd1750d 100644
+index ecc5b20..6128db3 100644
 --- a/crates/zakuro-gpu/src/backend/mod.rs
 +++ b/crates/zakuro-gpu/src/backend/mod.rs
-@@ -197,12 +197,20 @@ const HYBRID_COLUMN_SCALE: f32 = 1.8;
+@@ -6,6 +6,7 @@ pub mod gl;
+ pub mod vulkan;
+ #[cfg(feature = "vulkan")]
+ mod vulkan_overlay;
++pub mod skin_filter;
+ 
+ /// one screen's pixels, already converted to straight RGBA8, or where they are on the GPU, for a presenter sharing the renderer's device
+ pub struct ScreenImage<'a> {
+@@ -160,7 +161,18 @@ impl ScreenFilter {
+ impl ScreenLayout {
+     /// the size the screens take up together at the console's res, w/ the top screen top_width wide
+     pub fn size(self, top_width: f32) -> (u32, u32) {
+-        let (width, height) = self.size_f(top_width);
++        self.size_with_swaps(top_width, false)
++    }
++
++    /// the size the arrangement takes with the app's screen swap setting. Azahar's swapped Hybrid
++    /// layout is 497.78x240 (left large lower screen 320x240, right column 177.78x240), so the pixel
++    /// size is 498x240 before the orientation turn; every other arrangement and unswapped Hybrid
++    /// keeps its existing size. hybrid_swap only trades sidebar slots and never changes the size.
++    pub fn size_with_swaps(self, top_width: f32, screen_swap: bool) -> (u32, u32) {
++        let (width, height) = match self {
++            ScreenLayout::Hybrid if screen_swap => (320.0 + 320.0 / HYBRID_COLUMN_SCALE, 240.0),
++            _ => self.size_f(top_width),
++        };
+         (width.ceil() as u32, height as u32)
+     }
+ 
+@@ -193,16 +205,139 @@ const LARGE_TOP_RIGHT_BOTTOM_SCALE: f32 = 2.25;
+ /// the hybrid layout's right column, the console's bottom 1/1.8 wide: the two small screens then stack to the big top one's height
+ const HYBRID_COLUMN_SCALE: f32 = 1.8;
+ 
++/// Azahar's swapped Hybrid layout scales the upper (top) screen in the right column by 2.25:
++/// 240 / 2.25 = 106.667 high, while the repeated lower screen fills the rest (133.333).
++const HYBRID_SWAPPED_SCALE: f32 = 2.25;
++
+ /// figures out where the screens go in a window, keeping the 3DS's aspect ratio (or the top screen top_w wide),
  /// rotating and centering them, scaled by a whole number when integer asks and the window has room
  /// a screen that doesn't show has no place
  pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool) -> (Option<Viewport>, Option<Viewport>) {
@@ -19,13 +698,124 @@ index ecc5b20..cd1750d 100644
      (top, bottom)
  }
  
++/// layout with both of the app's screen settings: the global screen swap and the hybrid sidebar
++/// swap (see layout_with_hybrid_swap).
++///
++/// The returned pair is the upper screen's place and the lower screen's primary place, by screen
++/// identity after the global swap:
++/// - unswapped layouts: the upper/lower places as before (the hybrid sidebar swap only trades the
++///   right-column slots);
++/// - global swap on other layouts: the places trade (the lower screen's picture goes where the upper
++///   screen's place was, and vice versa; a single-screen layout keeps the one place it draws);
++/// - Hybrid + global swap (Azahar): the left large place (320x240) draws the lower screen, the right
++///   column (177.78 wide) has the upper screen in its 106.667-high slot and a repeated lower screen in
++///   the other (133.333-high) slot, and the whole box is 497.78x240, centred. The returned lower place
++///   is the left large 320x240 (the touch surface); use place_with_swaps to draw the repeated slot.
++///   The sidebar swap still works orthogonally: on, the right column puts the lower screen in its upper
++///   (4:3) slot and the upper screen in its lower (5:3) slot; the left large place stays the lower screen.
++pub fn layout_with_swaps(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool, screen_swap: bool, hybrid_swap: bool) -> (Option<Viewport>, Option<Viewport>) {
++    if arrangement == ScreenLayout::Hybrid && screen_swap {
++        let (large, top_slot, _) = layout_hybrid_swapped(window_width, window_height, orientation, top_w, integer, hybrid_swap);
++        return (Some(top_slot), Some(large));
++    }
++    let (top, bottom) = layout_with_hybrid_swap(window_width, window_height, arrangement, orientation, top_w, integer, hybrid_swap);
++    if screen_swap {
++        (bottom, top)
++    } else {
++        (top, bottom)
++    }
++}
++
++/// The size, in pixels, a layout takes with the global screen swap: the orientation turn is
++/// included, exactly like zk_present_layout_size in ios/ZakuroBridge.h. The Hybrid sidebar swap
++/// never changes the size. See ScreenLayout::size_with_swaps.
++pub fn layout_size_with_swaps(arrangement: ScreenLayout, orientation: ScreenOrientation, top_width: f32, screen_swap: bool, _hybrid_swap: bool) -> (u32, u32) {
++    let (width, height) = arrangement.size_with_swaps(top_width, screen_swap);
++    if orientation.is_portrait() {
++        (height, width)
++    } else {
++        (width, height)
++    }
++}
++
++/// Azahar's swapped Hybrid places: (left large lower screen 320x240, right column upper slot, right
++/// column lower slot), rotated with the canvas and centred in the window like layout_screens.
++/// The right column is 177.78 wide: normally the upper slot is the upper screen (5:3, 106.667 high)
++/// and the lower slot repeats the lower screen (4:3, 133.333 high); while hybrid_swap is true the
++/// lower screen takes the 4:3 upper slot and the upper screen the 5:3 lower slot. The left large
++/// place is always the lower screen.
++fn layout_hybrid_swapped(window_width: u32, window_height: u32, orientation: ScreenOrientation, top_w: f32, integer: bool, hybrid_swap: bool) -> (Viewport, Viewport, Viewport) {
++    let _ = top_w;
++    let column_width = 320.0 / HYBRID_COLUMN_SCALE;
++    let layout_width = 320.0 + column_width;
++    let layout_height = 240.0;
++    let (total_width, total_height) = if orientation.is_portrait() {
++        (layout_height, layout_width)
++    } else {
++        (layout_width, layout_height)
++    };
++    let mut scale = (window_width as f32 / total_width).min(window_height as f32 / total_height);
++    if integer && scale >= 1.0 {
++        scale = scale.floor();
++    }
++    let small = {
++        let scale = scale / HYBRID_COLUMN_SCALE;
++        if integer && scale >= 1.0 {
++            scale.floor()
++        } else {
++            scale
++        }
++    };
++    let large = Viewport { x: 0.0, y: 0.0, width: 320.0 * scale, height: 240.0 * scale };
++    let column_x = 320.0 * scale;
++    let column_w = 320.0 * small;
++    let lower_slot_height = 240.0 * small;
++    let upper_slot_height = 240.0 * scale - lower_slot_height;
++    // Azahar scales the swapped upper (top) screen by 2.25: 240/2.25 = 106.667 of the 240 column.
++    debug_assert!(
++        integer || (upper_slot_height - 240.0 * scale / HYBRID_SWAPPED_SCALE).abs() < 1e-3,
++        "swapped Hybrid upper slot {upper_slot_height} should be 240*scale/2.25"
++    );
++    let (top_slot, bottom_slot) = if hybrid_swap {
++        (
++            Viewport { x: column_x, y: lower_slot_height, width: column_w, height: upper_slot_height },
++            Viewport { x: column_x, y: 0.0, width: column_w, height: lower_slot_height },
++        )
++    } else {
++        (
++            Viewport { x: column_x, y: 0.0, width: column_w, height: upper_slot_height },
++            Viewport { x: column_x, y: upper_slot_height, width: column_w, height: lower_slot_height },
++        )
++    };
++    let canvas_width = layout_width * scale;
++    let canvas_height = layout_height * scale;
++    let rotate = |viewport: Viewport| {
++        let Viewport { x, y, width, height } = viewport;
++        let (x, y, width, height) = match orientation {
++            ScreenOrientation::North => (x, y, width, height),
++            ScreenOrientation::East => (canvas_height - y - height, x, height, width),
++            ScreenOrientation::South => (canvas_width - x - width, canvas_height - y - height, width, height),
++            ScreenOrientation::West => (y, canvas_width - x - width, height, width),
++        };
++        Viewport { x, y, width, height }
++    };
++    let mut offset_x = (window_width as f32 - total_width * scale) / 2.0;
++    let mut offset_y = (window_height as f32 - total_height * scale) / 2.0;
++    if integer {
++        offset_x = offset_x.floor();
++        offset_y = offset_y.floor();
++    }
++    let offset = |viewport: Viewport| Viewport { x: offset_x + viewport.x, y: offset_y + viewport.y, ..viewport };
++    (offset(rotate(large)), offset(rotate(top_slot)), offset(rotate(bottom_slot)))
++}
++
  /// [`layout`], and the hybrid layout's small top screen beside the big one as a third place
 -fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool) -> (Option<Viewport>, Option<Viewport>, Option<Viewport>) {
 +fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool, hybrid_swap: bool) -> (Option<Viewport>, Option<Viewport>, Option<Viewport>) {
      // the custom layout's places come from the app, not from the arrangement
      if arrangement == ScreenLayout::Custom {
          return (None, None, None);
-@@ -271,12 +279,13 @@ fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayo
+@@ -271,12 +406,13 @@ fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayo
                  height: 240.0 * small,
              })
          }
@@ -41,7 +831,7 @@ index ecc5b20..cd1750d 100644
                  width: 320.0 * small,
                  height: 240.0 * small,
              })
-@@ -297,12 +306,13 @@ fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayo
+@@ -297,12 +433,13 @@ fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayo
          }),
          ScreenLayout::Custom => None,
      };
@@ -57,7 +847,7 @@ index ecc5b20..cd1750d 100644
              width: 320.0 * small,
              height: 240.0 * scale - 240.0 * small,
          }
-@@ -391,6 +401,13 @@ impl Shown {
+@@ -391,6 +528,13 @@ impl Shown {
  /// side by side shows the left one's twice otherwise so a 3D TV keeps its halves
  /// the hybrid layout's small top screen is a third place, drawn w/ the top screen's picture
  pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_width: f32, integer: bool, stereo: Stereo, right: bool) -> Vec<(Viewport, Shown)> {
@@ -71,7 +861,7 @@ index ecc5b20..cd1750d 100644
      let screens = |(top, bottom): (Option<Viewport>, Option<Viewport>), eye: Shown| {
          top.map(|viewport| (viewport, eye)).into_iter().chain(bottom.map(|viewport| (viewport, Shown::Bottom)))
      };
-@@ -401,23 +418,23 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
+@@ -401,23 +545,23 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
      };
      match stereo.mode {
          StereoMode::Off => {
@@ -99,7 +889,95 @@ index ecc5b20..cd1750d 100644
              let half = window_width as f32 / 2.0;
              let squeezed = |by: f32| move |(viewport, shown): (Viewport, Shown)| {
                  (Viewport { x: viewport.x / 2.0 + by, width: viewport.width / 2.0, ..viewport }, shown)
-@@ -489,6 +506,10 @@ pub trait Presenter {
+@@ -427,6 +571,87 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
+     }
+ }
+ 
++/// place with both of the app's screen settings: the global screen swap and the hybrid sidebar
++/// swap (see place_with_hybrid_swap). Unlike place_with_hybrid_swap, the returned Shown values are
++/// already the screen identities after the global swap, and the Hybrid + global swap Azahar
++/// geometry draws the repeated lower screen in the right column's lower slot:
++/// - left large 320x240: Shown::Bottom (always the lower screen);
++/// - right column upper slot: Shown::Top normally (5:3) or Shown::Bottom when hybrid_swap is on (4:3);
++/// - right column lower slot: Shown::Bottom normally (4:3, repeated) or Shown::Top when hybrid_swap is on (5:3).
++/// Every other layout ends up with exactly the places place_with_hybrid_swap and the old post-swap
++/// produced, so existing output is unchanged.
++pub fn place_with_swaps(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_width: f32, integer: bool, stereo: Stereo, right: bool, screen_swap: bool, hybrid_swap: bool) -> Vec<(Viewport, Shown)> {
++    if arrangement == ScreenLayout::Hybrid && screen_swap {
++        return place_hybrid_swapped(window_width, window_height, orientation, top_width, integer, stereo, right, hybrid_swap);
++    }
++    let places = place_with_hybrid_swap(window_width, window_height, arrangement, orientation, top_width, integer, stereo, right, hybrid_swap);
++    if screen_swap {
++        places.into_iter().map(|(viewport, shown)| (viewport, shown.swapped())).collect()
++    } else {
++        places
++    }
++}
++
++fn place_hybrid_swapped(window_width: u32, window_height: u32, orientation: ScreenOrientation, top_width: f32, integer: bool, stereo: Stereo, right: bool, hybrid_swap: bool) -> Vec<(Viewport, Shown)> {
++    let (large, top_slot, bottom_slot) = layout_hybrid_swapped(window_width, window_height, orientation, top_width, integer, hybrid_swap);
++    // spatial order: left large, then the right column's upper slot, then its lower slot
++    let (upper, lower, upper_eye, lower_eye) = if hybrid_swap {
++        (bottom_slot, top_slot, Shown::Bottom, Shown::Top)
++    } else {
++        (top_slot, bottom_slot, Shown::Top, Shown::Bottom)
++    };
++    match stereo.mode {
++        StereoMode::Off => vec![(large, Shown::Bottom), (upper, upper_eye), (lower, lower_eye)],
++        StereoMode::Anaglyph | StereoMode::Interlaced => {
++            let top_eye = if right { Shown::Both } else { Shown::Top };
++            let upper_eye = if upper_eye == Shown::Top { top_eye } else { upper_eye };
++            let lower_eye = if lower_eye == Shown::Top { top_eye } else { lower_eye };
++            vec![(large, Shown::Bottom), (upper, upper_eye), (lower, lower_eye)]
++        }
++        StereoMode::SideBySide => {
++            // each half a window of its own; the repeated bottom slots stay Bottom in both eyes
++            let half = window_width / 2;
++            let (left_large, left_top, left_bottom) = layout_hybrid_swapped(half, window_height, orientation, top_width, integer, hybrid_swap);
++            let (left_upper, left_lower) = if hybrid_swap { (left_bottom, left_top) } else { (left_top, left_bottom) };
++            let moved = |viewport: Viewport| Viewport { x: viewport.x + half as f32, ..viewport };
++            let (first, second) = match (right, stereo.swap) {
++                (false, _) => (Shown::Top, Shown::Top),
++                (true, false) => (Shown::Top, Shown::Right),
++                (true, true) => (Shown::Right, Shown::Top),
++            };
++            let upper_eye = |top_eye: Shown| if hybrid_swap { Shown::Bottom } else { top_eye };
++            let lower_eye = |top_eye: Shown| if hybrid_swap { top_eye } else { Shown::Bottom };
++            vec![
++                (left_large, Shown::Bottom),
++                (left_upper, upper_eye(first)),
++                (left_lower, lower_eye(first)),
++                (moved(left_large), Shown::Bottom),
++                (moved(left_upper), upper_eye(second)),
++                (moved(left_lower), lower_eye(second)),
++            ]
++        }
++        StereoMode::HalfSideBySide => {
++            let half = window_width as f32 / 2.0;
++            let squeeze = |by: f32, viewport: Viewport| Viewport { x: viewport.x / 2.0 + by, width: viewport.width / 2.0, ..viewport };
++            let (first, second) = match (right, stereo.swap) {
++                (false, _) => (Shown::Top, Shown::Top),
++                (true, false) => (Shown::Top, Shown::Right),
++                (true, true) => (Shown::Right, Shown::Top),
++            };
++            let upper_eye = |top_eye: Shown| if hybrid_swap { Shown::Bottom } else { top_eye };
++            let lower_eye = |top_eye: Shown| if hybrid_swap { top_eye } else { Shown::Bottom };
++            vec![
++                (squeeze(0.0, large), Shown::Bottom),
++                (squeeze(0.0, upper), upper_eye(first)),
++                (squeeze(0.0, lower), lower_eye(first)),
++                (squeeze(half, large), Shown::Bottom),
++                (squeeze(half, upper), upper_eye(second)),
++                (squeeze(half, lower), lower_eye(second)),
++            ]
++        }
++    }
++}
++
+ /// where the custom layout puts the two screens: rectangles in normalised
+ /// drawable pixels, `[left, top, width, height]` from the top left corner
+ #[derive(Debug, Clone, Copy, PartialEq, Default)]
+@@ -489,6 +714,10 @@ pub trait Presenter {
      /// the places stay put, so presets look exactly as before while this is off
      fn set_screen_swap(&mut self, _swap: bool) {}
  
@@ -110,7 +988,23 @@ index ecc5b20..cd1750d 100644
      /// sets the orientation of both screens
      fn set_orientation(&mut self, orientation: ScreenOrientation);
  
-@@ -845,4 +866,36 @@ mod tests {
+@@ -500,6 +729,15 @@ pub trait Presenter {
+ 
+     /// how the 3D shows from the next frame on
+     fn set_stereo(&mut self, stereo: Stereo);
++
++    /// per-screen skin color filters, from the next frame on; an empty set keeps the unfiltered path.
++    /// Backends without filter support (currently only the legacy OpenGL presenter, not the iOS path)
++    /// keep the unfiltered output and say so in the log instead of silently dropping the chain.
++    fn set_skin_filters(&mut self, filters: skin_filter::SkinFilterSet) {
++        if !filters.is_empty() {
++            log::warn!("{}: skin screen filters are not supported by this presenter; screens stay unfiltered", self.name());
++        }
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -845,4 +1083,141 @@ mod tests {
              assert_eq!(rotation.clockwise_angle(), degrees, "{rotation:?}");
          }
      }
@@ -146,21 +1040,1271 @@ index ecc5b20..cd1750d 100644
 +        assert!(places.iter().any(|(v, s)| (v.x - 0.0).abs() < 0.01 && (v.y - 400.111).abs() < 0.01 && *s == Shown::Top), "extra top in the lower slot");
 +        assert!(places.iter().any(|(v, s)| (v.x - 106.667).abs() < 0.01 && (v.y - 400.111).abs() < 0.01 && *s == Shown::Bottom));
 +    }
++
++    /// Azahar's swapped Hybrid layout: 497.78x240, left large lower screen 320x240, right column
++    /// 177.78 with the upper screen 106.667 high above the repeated lower screen 133.333 high,
++    /// centred; sidebar swap trades the right-column slots; touch uses the left large place only.
++    #[test]
++    fn hybrid_global_swap_uses_the_azahar_geometry() {
++        let off = |places: &[(Viewport, Shown)]| places.iter().map(|(_, shown)| *shown).collect::<Vec<_>>();
++        let (top, bottom) = layout_with_swaps(498, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, true, false);
++        // Only the left large 320x240 is the lower screen's touch place.
++        assert!(close_layout((top.map(bounds), bottom.map(bounds)), (Some((320.111, 0.0, 177.778, 106.667)), Some((0.111, 0.0, 320.0, 240.0)))), "got {top:?} {bottom:?}");
++
++        let places = place_with_swaps(498, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, true, false);
++        assert_eq!(places.len(), 3, "left large + upper slot + lower repeated slot");
++        assert_eq!(off(&places), [Shown::Bottom, Shown::Top, Shown::Bottom]);
++        assert!(close_layout((Some(bounds(places[0].0)), Some(bounds(places[1].0))), (Some((0.111, 0.0, 320.0, 240.0)), Some((320.111, 0.0, 177.778, 106.667)))), "got {:?}", places);
++        assert!(close_layout((Some(bounds(places[2].0)), None), (Some((320.111, 106.667, 177.778, 133.333)), None)), "got {:?}", places);
++
++        // Sidebar swap is orthogonal: the right column trades the slots (4:3 upper, 5:3 lower),
++        // the left large stays the lower screen.
++        let (top, bottom) = layout_with_swaps(498, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, true, true);
++        assert!(close_layout((top.map(bounds), bottom.map(bounds)), (Some((320.111, 133.333, 177.778, 106.667)), Some((0.111, 0.0, 320.0, 240.0)))), "got {top:?} {bottom:?}");
++        let places = place_with_swaps(498, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, true, true);
++        assert_eq!(places.len(), 3);
++        assert_eq!(off(&places), [Shown::Bottom, Shown::Bottom, Shown::Top], "left large bottom + upper slot bottom + lower slot top");
++        assert!(close_layout((Some(bounds(places[0].0)), Some(bounds(places[1].0))), (Some((0.111, 0.0, 320.0, 240.0)), Some((320.111, 0.0, 177.778, 133.333)))), "got {:?}", places);
++        assert!(close_layout((Some(bounds(places[2].0)), None), (Some((320.111, 133.333, 177.778, 106.667)), None)), "got {:?}", places);
++
++        // Swapped Hybrid turned a quarter turn: 240x498, rotated around the same 497.78x240 canvas.
++        let places = place_with_swaps(240, 498, ScreenLayout::Hybrid, ScreenOrientation::East, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, true, false);
++        assert_eq!(off(&places), [Shown::Bottom, Shown::Top, Shown::Bottom]);
++        assert!(close_layout((Some(bounds(places[0].0)), Some(bounds(places[1].0))), (Some((0.0, 0.111, 240.0, 320.0)), Some((133.333, 320.111, 106.667, 177.778)))), "got {:?}", places);
++        assert!(close_layout((Some(bounds(places[2].0)), None), (Some((0.0, 320.111, 133.333, 177.778)), None)), "got {:?}", places);
++        let (top, bottom) = layout_with_swaps(240, 498, ScreenLayout::Hybrid, ScreenOrientation::East, TOP_WIDTH, false, true, false);
++        assert!(close_layout((top.map(bounds), bottom.map(bounds)), (Some((133.333, 320.111, 106.667, 177.778)), Some((0.0, 0.111, 240.0, 320.0)))), "got {top:?} {bottom:?}");
++    }
++
++    #[test]
++    fn hybrid_global_swap_size_and_other_layouts() {
++        assert_eq!(layout_size_with_swaps(ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, true, false), (498, 240));
++        assert_eq!(layout_size_with_swaps(ScreenLayout::Hybrid, ScreenOrientation::East, TOP_WIDTH, true, false), (240, 498));
++        assert_eq!(layout_size_with_swaps(ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, true, true), (498, 240), "sidebar swap does not change the box");
++        assert_eq!(layout_size_with_swaps(ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, false), (578, 240));
++        assert_eq!(layout_size_with_swaps(ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, true), (578, 240));
++        // Every other layout ignores the swap flags for its size.
++        for (layout, north, turned) in [
++            (ScreenLayout::Stacked, (400, 480), (480, 400)),
++            (ScreenLayout::SideBySide, (720, 240), (240, 720)),
++            (ScreenLayout::LargeTopRight, (543, 240), (240, 543)),
++            (ScreenLayout::TopFullWidth, (400, 540), (540, 400)),
++        ] {
++            for swap in [false, true] {
++                assert_eq!(layout_size_with_swaps(layout, ScreenOrientation::North, TOP_WIDTH, swap, true), north, "{layout:?} swap={swap}");
++                assert_eq!(layout_size_with_swaps(layout, ScreenOrientation::East, TOP_WIDTH, swap, true), turned, "{layout:?} swap={swap}");
++            }
++        }
++
++        // Non-Hybrid global swap keeps the old places and only trades the pictures.
++        let old = place_with_hybrid_swap(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, false);
++        let new = place_with_swaps(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, true, false);
++        let old_swapped: Vec<_> = old.iter().map(|(viewport, shown)| (*viewport, shown.swapped())).collect();
++        assert_eq!(new, old_swapped);
++        let (top, bottom) = layout_with_swaps(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, true, false);
++        assert!(close_layout((top.map(bounds), bottom.map(bounds)), (Some((40.0, 240.0, 320.0, 240.0)), Some((0.0, 0.0, 400.0, 240.0)))), "got {top:?} {bottom:?}");
++        // Top-only swapped draws the lower screen in its one place; bottom-only swapped draws the
++        // upper screen there, so the lower screen has no place and no touch surface.
++        let (top, bottom) = layout_with_swaps(400, 240, ScreenLayout::TopOnly, ScreenOrientation::North, TOP_WIDTH, false, true, false);
++        assert!(top.is_none() && bottom.is_some(), "the lower screen is drawn in the top-only place");
++        let (top, bottom) = layout_with_swaps(320, 240, ScreenLayout::BottomOnly, ScreenOrientation::North, TOP_WIDTH, false, true, false);
++        assert!(top.is_some() && bottom.is_none(), "the lower screen is not shown in bottom-only + swap");
++        // Custom has no preset places.
++        assert_eq!(layout_with_swaps(800, 480, ScreenLayout::Custom, ScreenOrientation::North, TOP_WIDTH, false, true, true), (None, None));
++        assert!(place_with_swaps(800, 480, ScreenLayout::Custom, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false, true, true).is_empty());
++    }
++
++    /// Filters follow the screen identity of a place, never the layout slot: the repeated lower
++    /// screen in swapped Hybrid and the lower-screen places after a global swap all use the bottom
++    /// chain; the upper screen (including the 3D Both picture) uses the top chain.
++    #[test]
++    fn screen_filters_follow_screen_identity_across_swaps() {
++        let parsed = skin_filter::parse_skin_filters(
++            Some(r#"[{"name":"CIColorInvert"}]"#),
++            Some(r#"[{"name":"CIExposureAdjust","parameters":{"inputEV":1}}]"#),
++        )
++        .unwrap();
++        let filters = &parsed.filters;
++        let check = |places: &[(Viewport, Shown)], expected: &[Shown], label: &str| {
++            let shown: Vec<_> = places.iter().map(|(_, shown)| *shown).collect();
++            assert_eq!(shown, expected, "{label}");
++            for (_, shown) in places {
++                let chain = filters.chain_for(*shown);
++                match shown {
++                    Shown::Bottom => assert_eq!(chain.apply_srgb8([128, 128, 128]), [176, 176, 176], "{label}: bottom screen chain"),
++                    Shown::Top | Shown::Right | Shown::Both => assert_eq!(chain.apply_srgb8([255, 0, 0]), [0, 255, 255], "{label}: top screen chain"),
++                }
++            }
++        };
++        let stereo = Stereo { mode: StereoMode::Off, swap: false };
++        check(&place_with_swaps(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, stereo, false, false, false), &[Shown::Top, Shown::Bottom, Shown::Top], "hybrid normal");
++        check(&place_with_swaps(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, stereo, false, false, true), &[Shown::Top, Shown::Bottom, Shown::Top], "hybrid sidebar swap");
++        check(&place_with_swaps(498, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, stereo, false, true, false), &[Shown::Bottom, Shown::Top, Shown::Bottom], "hybrid global swap");
++        check(&place_with_swaps(498, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, stereo, false, true, true), &[Shown::Bottom, Shown::Bottom, Shown::Top], "hybrid global + sidebar swap");
++        check(&place_with_swaps(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, stereo, false, true, false), &[Shown::Bottom, Shown::Top], "stacked global swap");
++        // Shown::Both (stereo top) uses the top chain; the mixed picture still gets the top filter.
++        assert_eq!(filters.chain_for(Shown::Both).apply_srgb8([255, 0, 0]), [0, 255, 255]);
++    }
  }
+diff --git a/crates/zakuro-gpu/src/backend/skin_filter.rs b/crates/zakuro-gpu/src/backend/skin_filter.rs
+new file mode 100644
+index 0000000..c06d98f
+--- /dev/null
++++ b/crates/zakuro-gpu/src/backend/skin_filter.rs
+@@ -0,0 +1,1101 @@
++//! Skin screen filters for the GPU presenter path.
++//!
++//! DeltaSkin screens[].filters carries a chain of Core Image filters for each
++//! screen (up to 12 entries). The readback fallback applies the whole chain
++//! through Core Image; this module compiles the supported color filters into a
++//! fixed GPU program so the Vulkan presenter filters live frames without a
++//! readback. Anything outside the supported set is reported, never ignored.
++//!
++//! Supported filters (point operations, evaluated in Core Image's default
++//! linear-sRGB working space and encoded back to sRGB for the UNORM layer):
++//!
++//! | filter | parameters (defaults) | formula in linear working space |
++//! |---|---|---|
++//! | CIColorControls | inputSaturation (1), inputBrightness (0), inputContrast (1) | sat: mix(luma, rgb, sat); contrast: (rgb-0.5)*c+0.5; brightness: +b; luma = Rec.709 |
++//! | CIExposureAdjust | inputEV (0.5) | rgb * 2^ev |
++//! | CIGammaAdjust | inputPower (0.75) | pow(rgb, power) |
++//! | CIHueAdjust | inputAngle (0 rad) | rotate the color cube around the neutral axis (YIQ I/Q rotation) |
++//! | CIColorMatrix | inputR/G/B/A/BiasVector (identity/zero) | rows dot rgba + bias |
++//! | CIColorInvert | none | rgb = 1 - rgb |
++//! | CIColorClamp | inputMin/MaxComponents (0/1) | clamp(rgba, min, max) |
++//! | CIColorPolynomial | inputRed/Green/Blue/AlphaCoefficients ([0,1,0,0]) | c0 + c1*x + c2*x^2 + c3*x^3 |
++//!
++//! Parameter names may be written with or without the Core Image input prefix.
++//! Vectors are JSON arrays or objects with x/y/z/w (also r/g/b/a); shorter
++//! vectors are zero-padded. Numeric parameters are clamped to the documented
++//! ranges (generous versions of the Core Image slider/range values) so an
++//! untrusted skin cannot produce NaNs or runaway values. Functions with missing
++//! parameters use the Core Image defaults (note CIGammaAdjust defaults to 0.75
++//! and CIExposureAdjust to 0.5).
++//!
++//! Unsupported names (blur, geometry/crop, multi-image compositing, 3D LUTs,
++//! CIColor/other color filters and every unknown or non-CI name), malformed
++//! entries and bad parameter types are skipped and reported in
++//! ParsedSkinFilters::warnings. Unknown parameter keys are ignored. The
++//! supported filters keep their relative order.
++//!
++//! The formulas above (and the tests in this module) are the contract. Core
++//! Image's internals are not public; the readback path keeps using Core Image
++//! itself and the GPU path aims at the documented formulas in the same linear
++//! working space, so small rounding/implementation differences between the two
++//! paths are possible.
++
++use std::fmt;
++
++use serde_json::{Map, Value};
++
++use super::Shown;
++
++/// Maximum filters per screen, matching the Swift importer (SkinScreenFilters.maximumFilterCount).
++pub const MAX_FILTERS_PER_SCREEN: usize = 12;
++/// Both screens share one uniform block: 12 stages for the top screen and 12 for the bottom.
++pub const MAX_GPU_FILTER_STAGES: usize = MAX_FILTERS_PER_SCREEN * 2;
++
++/// Core Image filter names the GPU presenter applies. Everything else is
++/// reported as unsupported (the readback fallback still runs the full chain).
++pub const SUPPORTED_FILTERS: [&str; 8] = [
++    "CIColorControls",
++    "CIExposureAdjust",
++    "CIGammaAdjust",
++    "CIHueAdjust",
++    "CIColorMatrix",
++    "CIColorInvert",
++    "CIColorClamp",
++    "CIColorPolynomial",
++];
++
++const OP_COLOR_CONTROLS: u32 = 1;
++const OP_EXPOSURE: u32 = 2;
++const OP_GAMMA: u32 = 3;
++const OP_HUE: u32 = 4;
++const OP_COLOR_MATRIX: u32 = 5;
++const OP_COLOR_INVERT: u32 = 6;
++const OP_COLOR_CLAMP: u32 = 7;
++const OP_COLOR_POLYNOMIAL: u32 = 8;
++
++// Parameter bounds. Generous versions of Core Image's documented defaults and
++// slider ranges; values are finite (JSON cannot carry NaN/Infinity) and clamped
++// here so the shader never computes NaNs or runs away from an untrusted skin.
++const SATURATION_RANGE: (f32, f32) = (0.0, 8.0);
++const BRIGHTNESS_RANGE: (f32, f32) = (-2.0, 2.0);
++const CONTRAST_RANGE: (f32, f32) = (0.0, 8.0);
++const EXPOSURE_RANGE: (f32, f32) = (-10.0, 10.0);
++const GAMMA_RANGE: (f32, f32) = (0.05, 10.0);
++const HUE_ANGLE_RANGE: (f32, f32) = (-100.0, 100.0);
++const VECTOR_RANGE: (f32, f32) = (-16.0, 16.0);
++const CLAMP_RANGE: (f32, f32) = (-8.0, 8.0);
++const POLYNOMIAL_RANGE: (f32, f32) = (-16.0, 16.0);
++
++/// One compiled filter stage as the shader sees it.
++///
++/// The parameters are packed by opcode; see compile_filter and the matching
++/// present_filter.frag / present_stereo_filter.frag shaders.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) struct FilterStage {
++    op: u32,
++    p0: [f32; 4],
++    p1: [f32; 4],
++    p2: [f32; 4],
++    p3: [f32; 4],
++    p4: [f32; 4],
++}
++
++impl FilterStage {
++    fn plain(op: u32, p0: [f32; 4]) -> Self {
++        Self { op, p0, p1: [0.0; 4], p2: [0.0; 4], p3: [0.0; 4], p4: [0.0; 4] }
++    }
++
++    /// Evaluates this stage in linear working space, mirroring the shader.
++    fn apply_linear(&self, color: [f32; 4]) -> [f32; 4] {
++        match self.op {
++            OP_COLOR_CONTROLS => {
++                let (saturation, brightness, contrast) = (self.p0[0], self.p0[1], self.p0[2]);
++                let luma = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
++                let mut out = color;
++                for channel in 0..3 {
++                    let saturated = luma + (color[channel] - luma) * saturation;
++                    out[channel] = (saturated - 0.5) * contrast + 0.5 + brightness;
++                }
++                out
++            }
++            OP_EXPOSURE => {
++                let multiplier = self.p0[0];
++                [color[0] * multiplier, color[1] * multiplier, color[2] * multiplier, color[3]]
++            }
++            OP_GAMMA => {
++                let power = self.p0[0];
++                [
++                    color[0].max(0.0).powf(power),
++                    color[1].max(0.0).powf(power),
++                    color[2].max(0.0).powf(power),
++                    color[3],
++                ]
++            }
++            OP_HUE => {
++                // Every row is a 3x3 matrix; the shader does the same multiply.
++                let mut out = color;
++                for channel in 0..3 {
++                    let row = match channel {
++                        0 => self.p0,
++                        1 => self.p1,
++                        _ => self.p2,
++                    };
++                    out[channel] = row[0] * color[0] + row[1] * color[1] + row[2] * color[2];
++                }
++                out
++            }
++            OP_COLOR_MATRIX => {
++                let rows = [self.p0, self.p1, self.p2, self.p3];
++                let mut out = [0.0f32; 4];
++                for channel in 0..4 {
++                    let row = rows[channel];
++                    out[channel] = row[0] * color[0]
++                        + row[1] * color[1]
++                        + row[2] * color[2]
++                        + row[3] * color[3]
++                        + self.p4[channel];
++                }
++                out
++            }
++            OP_COLOR_INVERT => [1.0 - color[0], 1.0 - color[1], 1.0 - color[2], color[3]],
++            OP_COLOR_CLAMP => [
++                color[0].clamp(self.p0[0], self.p1[0]),
++                color[1].clamp(self.p0[1], self.p1[1]),
++                color[2].clamp(self.p0[2], self.p1[2]),
++                color[3].clamp(self.p0[3], self.p1[3]),
++            ],
++            OP_COLOR_POLYNOMIAL => {
++                let coefficients = [self.p0, self.p1, self.p2, self.p3];
++                let mut out = [0.0f32; 4];
++                for channel in 0..4 {
++                    let c = coefficients[channel];
++                    let x = color[channel];
++                    // Ascending order (Core Image): c0 + c1*x + c2*x^2 + c3*x^3.
++                    out[channel] = c[0] + x * (c[1] + x * (c[2] + x * c[3]));
++                }
++                out
++            }
++            _ => color,
++        }
++    }
++}
++
++/// The compiled chain for one screen.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct SkinFilterChain {
++    stages: Vec<FilterStage>,
++}
++
++impl SkinFilterChain {
++    /// True when the screen has no supported filter to apply (the presenter
++    /// then keeps its unfiltered pipeline, so an empty chain is a no-op).
++    pub fn is_empty(&self) -> bool {
++        self.stages.is_empty()
++    }
++
++    /// Number of compiled stages (supported filters kept, in input order).
++    pub fn len(&self) -> usize {
++        self.stages.len()
++    }
++
++    /// Applies the chain to one linear working-space RGBA value, mirroring the
++    /// fragment shader. Used by the unit/golden tests and as the documented
++    /// CPU reference for the supported formulas.
++    pub fn apply_linear(&self, mut color: [f32; 4]) -> [f32; 4] {
++        for stage in &self.stages {
++            color = stage.apply_linear(color);
++        }
++        color
++    }
++
++    /// Applies the chain to an 8-bit sRGB pixel: decodes sRGB to linear working
++    /// space, runs the stages, encodes back to sRGB and clamps to 8 bits. An
++    /// empty chain returns the input unchanged (the presenter skips the
++    /// conversion entirely in that case).
++    pub fn apply_srgb8(&self, rgb: [u8; 3]) -> [u8; 3] {
++        if self.stages.is_empty() {
++            return rgb;
++        }
++        let linear = [
++            srgb8_to_linear(rgb[0]),
++            srgb8_to_linear(rgb[1]),
++            srgb8_to_linear(rgb[2]),
++            1.0,
++        ];
++        let out = self.apply_linear(linear);
++        [linear_to_srgb8(out[0]), linear_to_srgb8(out[1]), linear_to_srgb8(out[2])]
++    }
++}
++
++/// The two screens' filter chains. Filters follow screen identity, never a
++/// layout slot: the presenter picks SkinFilterSet::chain_for from the Shown
++/// value of each place after screen swap and hybrid/sidebar swap.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct SkinFilterSet {
++    pub top: SkinFilterChain,
++    pub bottom: SkinFilterChain,
++}
++
++impl SkinFilterSet {
++    /// True when neither screen has a filter (the presenter keeps the original
++    /// unfiltered path, bit-for-bit).
++    pub fn is_empty(&self) -> bool {
++        self.top.is_empty() && self.bottom.is_empty()
++    }
++
++    /// The chain for the screen a place draws: the lower screen uses the bottom
++    /// chain; the upper screen (also the right eye and the mixed 3D Both
++    /// picture) uses the top chain.
++    pub fn chain_for(&self, shown: Shown) -> &SkinFilterChain {
++        match shown {
++            Shown::Bottom => &self.bottom,
++            _ => &self.top,
++        }
++    }
++
++    /// The side push constant the filtered shaders use: 0 for the top chain,
++    /// 1 for the bottom chain.
++    pub fn side_for(shown: Shown) -> i32 {
++        match shown {
++            Shown::Bottom => 1,
++            _ => 0,
++        }
++    }
++
++    /// The uniform block contents for the presenter (24 stages: 12 top + 12 bottom).
++    pub(crate) fn uniforms(&self) -> GpuFilterUniforms {
++        let mut uniforms = GpuFilterUniforms::default();
++        for (index, stage) in self.top.stages.iter().take(MAX_FILTERS_PER_SCREEN).enumerate() {
++            uniforms.write(index, stage);
++        }
++        for (index, stage) in self.bottom.stages.iter().take(MAX_FILTERS_PER_SCREEN).enumerate() {
++            uniforms.write(MAX_FILTERS_PER_SCREEN + index, stage);
++        }
++        uniforms.counts = [
++            self.top.stages.len().min(MAX_FILTERS_PER_SCREEN) as i32,
++            self.bottom.stages.len().min(MAX_FILTERS_PER_SCREEN) as i32,
++            0,
++            0,
++        ];
++        uniforms
++    }
++}
++
++/// The std140 uniform block the filtered present shaders read.
++///
++/// Layout matches present_filter.frag / present_stereo_filter.frag: five arrays
++/// of 24 vec4 parameter slots (p0..p4), 24 ivec4 opcode slots, then counts =
++/// (top_count, bottom_count, 0, 0). The top screen occupies stages 0..11 and
++/// the bottom screen 12..23.
++#[repr(C)]
++#[derive(Clone, Copy)]
++pub(crate) struct GpuFilterUniforms {
++    pub(crate) p0: [[f32; 4]; MAX_GPU_FILTER_STAGES],
++    pub(crate) p1: [[f32; 4]; MAX_GPU_FILTER_STAGES],
++    pub(crate) p2: [[f32; 4]; MAX_GPU_FILTER_STAGES],
++    pub(crate) p3: [[f32; 4]; MAX_GPU_FILTER_STAGES],
++    pub(crate) p4: [[f32; 4]; MAX_GPU_FILTER_STAGES],
++    pub(crate) meta: [[i32; 4]; MAX_GPU_FILTER_STAGES],
++    pub(crate) counts: [i32; 4],
++}
++
++impl Default for GpuFilterUniforms {
++    fn default() -> Self {
++        Self {
++            p0: [[0.0; 4]; MAX_GPU_FILTER_STAGES],
++            p1: [[0.0; 4]; MAX_GPU_FILTER_STAGES],
++            p2: [[0.0; 4]; MAX_GPU_FILTER_STAGES],
++            p3: [[0.0; 4]; MAX_GPU_FILTER_STAGES],
++            p4: [[0.0; 4]; MAX_GPU_FILTER_STAGES],
++            meta: [[0; 4]; MAX_GPU_FILTER_STAGES],
++            counts: [0; 4],
++        }
++    }
++}
++
++impl GpuFilterUniforms {
++    fn write(&mut self, index: usize, stage: &FilterStage) {
++        self.p0[index] = stage.p0;
++        self.p1[index] = stage.p1;
++        self.p2[index] = stage.p2;
++        self.p3[index] = stage.p3;
++        self.p4[index] = stage.p4;
++        self.meta[index] = [stage.op as i32, 0, 0, 0];
++    }
++
++    /// The uniform block as bytes for the mapped GPU buffer.
++    pub(crate) fn as_bytes(&self) -> &[u8] {
++        // SAFETY: every field is plain floats/ints, the struct is repr(C) and
++        // has no padding holes (every array element is a multiple of 16 bytes).
++        unsafe {
++            std::slice::from_raw_parts(
++                self as *const Self as *const u8,
++                std::mem::size_of::<Self>(),
++            )
++        }
++    }
++}
++
++/// The parse result for both screens plus warnings for unsupported or invalid
++/// filters that were skipped.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct ParsedSkinFilters {
++    pub filters: SkinFilterSet,
++    pub warnings: Vec<String>,
++}
++
++impl fmt::Display for ParsedSkinFilters {
++    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(formatter, "{}", self.warnings.join("; "))
++    }
++}
++
++/// Compiles the two JSON filter chains (top_json, bottom_json) into the
++/// supported GPU set.
++///
++/// Each input is NULL/empty/null or a JSON array of {"name": "CIFilterName",
++/// "parameters": {...}} objects. Invalid JSON, a non-array top level, or an
++/// unsupported top-level shape is an error and leaves the caller's existing
++/// filter chains untouched. Entry-level problems (unknown/uncompilable filter
++/// names, bad parameter types, more than 12 entries) are collected in
++/// ParsedSkinFilters::warnings and the rest of the chain still compiles.
++pub fn parse_skin_filters(
++    top_json: Option<&str>,
++    bottom_json: Option<&str>,
++) -> Result<ParsedSkinFilters, String> {
++    let mut warnings = Vec::new();
++    let top = parse_screen_json(top_json, "top", &mut warnings)?;
++    let bottom = parse_screen_json(bottom_json, "bottom", &mut warnings)?;
++    Ok(ParsedSkinFilters { filters: SkinFilterSet { top, bottom }, warnings })
++}
++
++/// True for the Core Image names the GPU presenter implements (the exact
++/// names, case-sensitive). The app calls the C ABI helper built on this to
++/// report only the filters the GPU path cannot apply.
++pub fn is_supported_skin_filter(name: &str) -> bool {
++    SUPPORTED_FILTERS.contains(&name)
++}
++
++/// The supported filter names, in documentation order.
++pub fn supported_skin_filters() -> &'static [&'static str] {
++    &SUPPORTED_FILTERS
++}
++
++fn parse_screen_json(
++    json: Option<&str>,
++    label: &str,
++    warnings: &mut Vec<String>,
++) -> Result<SkinFilterChain, String> {
++    let Some(text) = json else {
++        return Ok(SkinFilterChain::default());
++    };
++    let text = text.trim();
++    if text.is_empty() || text == "null" {
++        return Ok(SkinFilterChain::default());
++    }
++    let value: Value = serde_json::from_str(text)
++        .map_err(|error| format!("{label} filters: invalid JSON: {error}"))?;
++    let Some(items) = value.as_array() else {
++        return Err(format!(
++            "{label} filters: expected a JSON array of {{\"name\", \"parameters\"}} objects"
++        ));
++    };
++    let mut chain = SkinFilterChain::default();
++    for (index, item) in items.iter().enumerate() {
++        if index >= MAX_FILTERS_PER_SCREEN {
++            warnings.push(format!(
++                "{label}[{index}]: more than {MAX_FILTERS_PER_SCREEN} screen filters; this and later filters are ignored"
++            ));
++            break;
++        }
++        let Some(object) = item.as_object() else {
++            warnings.push(format!(
++                "{label}[{index}]: filter entry must be an object with a name"
++            ));
++            continue;
++        };
++        let Some(name) = object.get("name").and_then(Value::as_str) else {
++            warnings.push(format!("{label}[{index}]: filter entry has no string name"));
++            continue;
++        };
++        if !is_supported_skin_filter(name) {
++            warnings.push(format!("{label}[{index}]: unsupported screen filter {name}"));
++            continue;
++        }
++        let params: Map<String, Value> = match object.get("parameters") {
++            None | Some(Value::Null) => Map::new(),
++            Some(Value::Object(map)) => map.clone(),
++            Some(_) => {
++                warnings.push(format!(
++                    "{label}[{index}]: {name}: parameters must be a JSON object"
++                ));
++                continue;
++            }
++        };
++        match compile_filter(name, &params) {
++            Ok(stage) => chain.stages.push(stage),
++            Err(message) => warnings.push(format!("{label}[{index}]: {name}: {message}")),
++        }
++    }
++    Ok(chain)
++}
++
++fn find_param<'a>(
++    params: &'a Map<String, Value>,
++    names: &[&'a str],
++) -> Option<(&'a str, &'a Value)> {
++    names
++        .iter()
++        .find_map(|name| params.get(*name).map(|value| (*name, value)))
++}
++
++fn param_number(
++    params: &Map<String, Value>,
++    names: &[&str],
++    default: f32,
++    range: (f32, f32),
++    what: &str,
++) -> Result<f32, String> {
++    let Some((key, value)) = find_param(params, names) else {
++        return Ok(default.clamp(range.0, range.1));
++    };
++    let Some(number) = value.as_f64() else {
++        return Err(format!("{what} ({key}) must be a number"));
++    };
++    if !number.is_finite() {
++        return Err(format!("{what} ({key}) must be finite"));
++    }
++    Ok((number as f32).clamp(range.0, range.1))
++}
++
++fn param_vector(
++    params: &Map<String, Value>,
++    names: &[&str],
++    default: [f32; 4],
++    range: (f32, f32),
++    what: &str,
++) -> Result<[f32; 4], String> {
++    let Some((key, value)) = find_param(params, names) else {
++        return Ok(default);
++    };
++    let numbers: Vec<f64> = match value {
++        Value::Array(items) => {
++            if items.is_empty() {
++                return Err(format!("{what} ({key}) must not be an empty vector"));
++            }
++            let mut out = Vec::with_capacity(items.len());
++            for item in items {
++                let Some(number) = item.as_f64() else {
++                    return Err(format!("{what} ({key}) must contain numbers only"));
++                };
++                if !number.is_finite() {
++                    return Err(format!("{what} ({key}) must be finite"));
++                }
++                out.push(number);
++            }
++            out
++        }
++        Value::Object(map) => {
++            if map.contains_key("width") || map.contains_key("height") {
++                return Err(format!(
++                    "{what} ({key}) is a rectangle; a vector is required"
++                ));
++            }
++            let mut out = Vec::new();
++            for axis in ["x", "y", "z", "w"] {
++                if let Some(item) = map.get(axis) {
++                    let Some(number) = item.as_f64() else {
++                        return Err(format!("{what} ({key}).{axis} must be a number"));
++                    };
++                    if !number.is_finite() {
++                        return Err(format!("{what} ({key}).{axis} must be finite"));
++                    }
++                    out.push(number);
++                }
++            }
++            if out.is_empty() {
++                for axis in ["r", "g", "b", "a"] {
++                    if let Some(item) = map.get(axis) {
++                        let Some(number) = item.as_f64() else {
++                            return Err(format!("{what} ({key}).{axis} must be a number"));
++                        };
++                        if !number.is_finite() {
++                            return Err(format!("{what} ({key}).{axis} must be finite"));
++                        }
++                        out.push(number);
++                    }
++                }
++            }
++            if out.is_empty() {
++                return Err(format!(
++                    "{what} ({key}) must be an array or an {{x,y,z,w}}/{{r,g,b,a}} object"
++                ));
++            }
++            out
++        }
++        _ => {
++            return Err(format!(
++                "{what} ({key}) must be an array or an {{x,y,z,w}}/{{r,g,b,a}} object"
++            ))
++        }
++    };
++    let mut out = [0.0f32; 4];
++    for (index, number) in numbers.iter().take(4).enumerate() {
++        out[index] = (*number as f32).clamp(range.0, range.1);
++    }
++    Ok(out)
++}
++
++/// The 3x3 matrix that rotates a linear RGB color around the neutral axis by
++/// angle radians: RGB -> YIQ, rotate I/Q, YIQ -> RGB. Zero is exactly identity.
++fn hue_matrix(angle: f32) -> [[f32; 3]; 3] {
++    if angle == 0.0 {
++        return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
++    }
++    let (sin, cos) = angle.sin_cos();
++    const RGB_TO_YIQ: [[f32; 3]; 3] = [
++        [0.299, 0.587, 0.114],
++        [0.596, -0.274, -0.322],
++        [0.211, -0.523, 0.312],
++    ];
++    const YIQ_TO_RGB: [[f32; 3]; 3] = [
++        [1.0, 0.956, 0.621],
++        [1.0, -0.272, -0.647],
++        [1.0, -1.106, 1.703],
++    ];
++    let rotate = [[1.0, 0.0, 0.0], [0.0, cos, -sin], [0.0, sin, cos]];
++    mul3(YIQ_TO_RGB, mul3(rotate, RGB_TO_YIQ))
++}
++
++fn mul3(a: [[f32; 3]; 3], b: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
++    let mut out = [[0.0f32; 3]; 3];
++    for row in 0..3 {
++        for column in 0..3 {
++            out[row][column] = a[row][0] * b[0][column]
++                + a[row][1] * b[1][column]
++                + a[row][2] * b[2][column];
++        }
++    }
++    out
++}
++
++fn compile_filter(name: &str, params: &Map<String, Value>) -> Result<FilterStage, String> {
++    let zero = [0.0f32; 4];
++    match name {
++        "CIColorControls" => {
++            let saturation = param_number(
++                params,
++                &["inputSaturation", "saturation"],
++                1.0,
++                SATURATION_RANGE,
++                "inputSaturation",
++            )?;
++            let brightness = param_number(
++                params,
++                &["inputBrightness", "brightness"],
++                0.0,
++                BRIGHTNESS_RANGE,
++                "inputBrightness",
++            )?;
++            let contrast = param_number(
++                params,
++                &["inputContrast", "contrast"],
++                1.0,
++                CONTRAST_RANGE,
++                "inputContrast",
++            )?;
++            Ok(FilterStage::plain(
++                OP_COLOR_CONTROLS,
++                [saturation, brightness, contrast, 0.0],
++            ))
++        }
++        "CIExposureAdjust" => {
++            let ev = param_number(params, &["inputEV", "ev"], 0.5, EXPOSURE_RANGE, "inputEV")?;
++            Ok(FilterStage::plain(OP_EXPOSURE, [2.0f32.powf(ev), 0.0, 0.0, 0.0]))
++        }
++        "CIGammaAdjust" => {
++            let power = param_number(
++                params,
++                &["inputPower", "power"],
++                0.75,
++                GAMMA_RANGE,
++                "inputPower",
++            )?;
++            Ok(FilterStage::plain(OP_GAMMA, [power, 0.0, 0.0, 0.0]))
++        }
++        "CIHueAdjust" => {
++            let angle = param_number(
++                params,
++                &["inputAngle", "angle"],
++                0.0,
++                HUE_ANGLE_RANGE,
++                "inputAngle",
++            )?;
++            let matrix = hue_matrix(angle);
++            Ok(FilterStage {
++                op: OP_HUE,
++                p0: [matrix[0][0], matrix[0][1], matrix[0][2], 0.0],
++                p1: [matrix[1][0], matrix[1][1], matrix[1][2], 0.0],
++                p2: [matrix[2][0], matrix[2][1], matrix[2][2], 0.0],
++                p3: zero,
++                p4: zero,
++            })
++        }
++        "CIColorMatrix" => {
++            let red = param_vector(
++                params,
++                &["inputRVector", "rVector"],
++                [1.0, 0.0, 0.0, 0.0],
++                VECTOR_RANGE,
++                "inputRVector",
++            )?;
++            let green = param_vector(
++                params,
++                &["inputGVector", "gVector"],
++                [0.0, 1.0, 0.0, 0.0],
++                VECTOR_RANGE,
++                "inputGVector",
++            )?;
++            let blue = param_vector(
++                params,
++                &["inputBVector", "bVector"],
++                [0.0, 0.0, 1.0, 0.0],
++                VECTOR_RANGE,
++                "inputBVector",
++            )?;
++            let alpha = param_vector(
++                params,
++                &["inputAVector", "aVector"],
++                [0.0, 0.0, 0.0, 1.0],
++                VECTOR_RANGE,
++                "inputAVector",
++            )?;
++            let bias = param_vector(
++                params,
++                &["inputBiasVector", "biasVector"],
++                [0.0, 0.0, 0.0, 0.0],
++                VECTOR_RANGE,
++                "inputBiasVector",
++            )?;
++            Ok(FilterStage { op: OP_COLOR_MATRIX, p0: red, p1: green, p2: blue, p3: alpha, p4: bias })
++        }
++        "CIColorInvert" => Ok(FilterStage::plain(OP_COLOR_INVERT, zero)),
++        "CIColorClamp" => {
++            let min = param_vector(
++                params,
++                &["inputMinComponents", "minComponents"],
++                [0.0, 0.0, 0.0, 0.0],
++                CLAMP_RANGE,
++                "inputMinComponents",
++            )?;
++            let max = param_vector(
++                params,
++                &["inputMaxComponents", "maxComponents"],
++                [1.0, 1.0, 1.0, 1.0],
++                CLAMP_RANGE,
++                "inputMaxComponents",
++            )?;
++            let mut low = [0.0f32; 4];
++            let mut high = [0.0f32; 4];
++            for channel in 0..4 {
++                low[channel] = min[channel].min(max[channel]);
++                high[channel] = min[channel].max(max[channel]);
++            }
++            Ok(FilterStage { op: OP_COLOR_CLAMP, p0: low, p1: high, p2: zero, p3: zero, p4: zero })
++        }
++        "CIColorPolynomial" => {
++            let red = param_vector(
++                params,
++                &["inputRedCoefficients", "redCoefficients"],
++                [0.0, 1.0, 0.0, 0.0],
++                POLYNOMIAL_RANGE,
++                "inputRedCoefficients",
++            )?;
++            let green = param_vector(
++                params,
++                &["inputGreenCoefficients", "greenCoefficients"],
++                [0.0, 1.0, 0.0, 0.0],
++                POLYNOMIAL_RANGE,
++                "inputGreenCoefficients",
++            )?;
++            let blue = param_vector(
++                params,
++                &["inputBlueCoefficients", "blueCoefficients"],
++                [0.0, 1.0, 0.0, 0.0],
++                POLYNOMIAL_RANGE,
++                "inputBlueCoefficients",
++            )?;
++            let alpha = param_vector(
++                params,
++                &["inputAlphaCoefficients", "alphaCoefficients"],
++                [0.0, 1.0, 0.0, 0.0],
++                POLYNOMIAL_RANGE,
++                "inputAlphaCoefficients",
++            )?;
++            Ok(FilterStage { op: OP_COLOR_POLYNOMIAL, p0: red, p1: green, p2: blue, p3: alpha, p4: zero })
++        }
++        other => Err(format!("unsupported screen filter {other}")),
++    }
++}
++
++/// Decodes one 8-bit sRGB channel to linear light (IEC 61966-2-1), matching the
++/// shader's srgb_to_linear.
++fn srgb8_to_linear(value: u8) -> f32 {
++    let c = value as f32 / 255.0;
++    if c <= 0.04045 {
++        c / 12.92
++    } else {
++        ((c + 0.055) / 1.055).powf(2.4)
++    }
++}
++
++/// Encodes one linear-light channel to 8-bit sRGB, matching the shader's
++/// linear_to_srgb and the GPU's UNORM write (clamped, rounded).
++fn linear_to_srgb8(value: f32) -> u8 {
++    let c = value.max(0.0);
++    let encoded = if c <= 0.0031308 {
++        12.92 * c
++    } else {
++        1.055 * c.powf(1.0 / 2.4) - 0.055
++    };
++    (encoded.clamp(0.0, 1.0) * 255.0).round() as u8
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn chain(filters: &str) -> SkinFilterChain {
++        let parsed = parse_skin_filters(Some(filters), None).expect("valid filters");
++        assert!(parsed.warnings.is_empty(), "unexpected warnings: {:?}", parsed.warnings);
++        parsed.filters.top
++    }
++
++    fn parse_with_warnings(filters: &str) -> ParsedSkinFilters {
++        parse_skin_filters(Some(filters), None).expect("valid JSON")
++    }
++
++    #[test]
++    fn supported_names_are_the_documented_eight() {
++        assert_eq!(
++            SUPPORTED_FILTERS,
++            [
++                "CIColorControls",
++                "CIExposureAdjust",
++                "CIGammaAdjust",
++                "CIHueAdjust",
++                "CIColorMatrix",
++                "CIColorInvert",
++                "CIColorClamp",
++                "CIColorPolynomial"
++            ]
++        );
++        for name in SUPPORTED_FILTERS {
++            assert!(is_supported_skin_filter(name));
++        }
++        assert!(!is_supported_skin_filter("CIGaussianBlur"));
++        assert!(!is_supported_skin_filter("CICrop"));
++        assert!(!is_supported_skin_filter("cicocolorcontrols"));
++        assert_eq!(supported_skin_filters().len(), 8);
++    }
++
++    #[test]
++    fn empty_filters_are_a_noop() {
++        let parsed = parse_skin_filters(None, Some("")).unwrap();
++        assert!(parsed.filters.is_empty());
++        assert!(parsed.warnings.is_empty());
++        assert!(parsed.filters.top.is_empty());
++        assert_eq!(parsed.filters.top.apply_srgb8([12, 34, 56]), [12, 34, 56]);
++        let parsed = parse_skin_filters(Some("null"), Some(" [] ")).unwrap();
++        assert!(parsed.filters.is_empty());
++    }
++
++    #[test]
++    fn color_controls_math_and_defaults() {
++        // Defaults are the identity.
++        let identity = chain(r#"[{"name":"CIColorControls"}]"#);
++        assert_eq!(identity.apply_srgb8([10, 128, 250]), [10, 128, 250]);
++
++        // Brightness adds in linear light: sRGB 128 -> linear 0.21586 - 0.15 -> sRGB 73.
++        let dark = chain(r#"[{"name":"CIColorControls","parameters":{"inputBrightness":-0.15}}]"#);
++        assert_eq!(dark.apply_srgb8([128, 128, 128]), [73, 73, 73]);
++
++        // Contrast pivots on 0.5 in linear light: (0.21586-0.5)*0.5+0.5 -> sRGB 161.
++        let soft = chain(r#"[{"name":"CIColorControls","parameters":{"inputContrast":0.5}}]"#);
++        assert_eq!(soft.apply_srgb8([128, 128, 128]), [161, 161, 161]);
++        let harsh = chain(r#"[{"name":"CIColorControls","parameters":{"inputContrast":2.0}}]"#);
++        assert_eq!(harsh.apply_srgb8([128, 128, 128]), [0, 0, 0]);
++
++        // Saturation 0 maps red to its Rec.709 luma in linear light: sRGB 127 grey.
++        let grey = chain(r#"[{"name":"CIColorControls","parameters":{"inputSaturation":0.0}}]"#);
++        assert_eq!(grey.apply_srgb8([255, 0, 0]), [127, 127, 127]);
++
++        // Bare parameter names are accepted too.
++        let bare = chain(r#"[{"name":"CIColorControls","parameters":{"brightness":-0.15}}]"#);
++        assert_eq!(bare.apply_srgb8([128, 128, 128]), [73, 73, 73]);
++    }
++
++    #[test]
++    fn exposure_and_gamma_match_the_filter_reference() {
++        // CIExposureAdjust: rgb * 2^ev. +1 EV on sRGB 128 -> sRGB 176.
++        let exposure = chain(r#"[{"name":"CIExposureAdjust","parameters":{"inputEV":1.0}}]"#);
++        assert_eq!(exposure.apply_srgb8([128, 128, 128]), [176, 176, 176]);
++        // Default EV is Core Image's 0.5.
++        let default_ev = chain(r#"[{"name":"CIExposureAdjust"}]"#);
++        assert_eq!(default_ev.stages[0].p0[0], 2.0f32.powf(0.5));
++
++        // CIGammaAdjust: pow(rgb, power). power 2 on sRGB 128 -> sRGB 61.
++        let gamma = chain(r#"[{"name":"CIGammaAdjust","parameters":{"inputPower":2.0}}]"#);
++        assert_eq!(gamma.apply_srgb8([128, 128, 128]), [61, 61, 61]);
++        // Power 1 is the identity.
++        let identity = chain(r#"[{"name":"CIGammaAdjust","parameters":{"inputPower":1.0}}]"#);
++        for value in [0u8, 1, 10, 64, 128, 200, 254, 255] {
++            assert_eq!(identity.apply_srgb8([value, value, value]), [value, value, value]);
++        }
++        // Core Image's default power is 0.75.
++        let default_power = chain(r#"[{"name":"CIGammaAdjust"}]"#);
++        assert_eq!(default_power.stages[0].p0[0], 0.75);
++    }
++
++    #[test]
++    fn color_invert_and_matrix() {
++        let invert = chain(r#"[{"name":"CIColorInvert"}]"#);
++        assert_eq!(invert.apply_srgb8([255, 0, 0]), [0, 255, 255]);
++        assert_eq!(invert.apply_srgb8([0, 0, 0]), [255, 255, 255]);
++        assert_eq!(invert.apply_srgb8([255, 255, 255]), [0, 0, 0]);
++        let twice = chain(r#"[{"name":"CIColorInvert"},{"name":"CIColorInvert"}]"#);
++        assert_eq!(twice.apply_srgb8([12, 134, 245]), [12, 134, 245]);
++
++        // Swap red and green channels with a matrix.
++        let swap = chain(
++            r#"[{"name":"CIColorMatrix","parameters":{"inputRVector":{"x":0,"y":1,"z":0,"w":0},"inputGVector":[1,0,0,0],"inputBVector":[0,0,1,0]}}]"#,
++        );
++        assert_eq!(swap.apply_srgb8([255, 0, 0]), [0, 255, 0]);
++        assert_eq!(swap.apply_srgb8([0, 255, 0]), [255, 0, 0]);
++
++        // A bias of 0.5 in linear light turns black into sRGB 188.
++        let bias = chain(
++            r#"[{"name":"CIColorMatrix","parameters":{"inputBiasVector":{"r":0.5,"g":0.5,"b":0.5,"a":0}}}]"#,
++        );
++        assert_eq!(bias.apply_srgb8([0, 0, 0]), [188, 188, 188]);
++
++        // Default matrix is the identity.
++        let identity = chain(r#"[{"name":"CIColorMatrix"}]"#);
++        assert_eq!(identity.apply_srgb8([40, 80, 120]), [40, 80, 120]);
++    }
++
++    #[test]
++    fn color_clamp_and_polynomial() {
++        let clamp = chain(
++            r#"[{"name":"CIColorClamp","parameters":{"inputMaxComponents":[0.5,0.5,0.5,1]}}]"#,
++        );
++        assert_eq!(clamp.apply_srgb8([255, 255, 255]), [188, 188, 188]);
++        assert_eq!(clamp.apply_srgb8([128, 128, 128]), [128, 128, 128]);
++        let low = chain(
++            r#"[{"name":"CIColorClamp","parameters":{"inputMinComponents":[0.5,0.5,0.5,0],"inputMaxComponents":[0.5,0.5,0.5,1]}}]"#,
++        );
++        assert_eq!(low.apply_srgb8([0, 0, 0]), [188, 188, 188]);
++        // A reversed min/max pair is normalised instead of producing an empty range.
++        let reversed = chain(
++            r#"[{"name":"CIColorClamp","parameters":{"inputMinComponents":[1,1,1,1],"inputMaxComponents":[0,0,0,0]}}]"#,
++        );
++        assert_eq!(reversed.apply_srgb8([0, 0, 0]), [0, 0, 0]);
++        assert_eq!(reversed.apply_srgb8([255, 255, 255]), [255, 255, 255]);
++
++        // Default coefficients are the identity polynomial [0, 1, 0, 0].
++        let identity = chain(r#"[{"name":"CIColorPolynomial"}]"#);
++        assert_eq!(identity.apply_srgb8([20, 130, 240]), [20, 130, 240]);
++
++        // Red = x^2 in linear light: sRGB 128 -> linear 0.21586^2 -> sRGB 61.
++        let square = chain(
++            r#"[{"name":"CIColorPolynomial","parameters":{"inputRedCoefficients":[0,0,1,0]}}]"#,
++        );
++        assert_eq!(square.apply_srgb8([128, 128, 128]), [61, 128, 128]);
++
++        // Red = constant 0.5 (c0 = 0.5): black -> sRGB 188.
++        let constant = chain(
++            r#"[{"name":"CIColorPolynomial","parameters":{"inputRedCoefficients":[0.5,0,0,0]}}]"#,
++        );
++        assert_eq!(constant.apply_srgb8([0, 0, 0]), [188, 0, 0]);
++    }
++
++    #[test]
++    fn hue_adjust_rotates_around_the_neutral_axis() {
++        // Zero angle is exactly the identity matrix.
++        let identity = chain(r#"[{"name":"CIHueAdjust","parameters":{"inputAngle":0}}]"#);
++        assert_eq!(identity.stages[0].p0, [1.0, 0.0, 0.0, 0.0]);
++        assert_eq!(identity.apply_srgb8([12, 34, 56]), [12, 34, 56]);
++
++        // A half turn swaps red and cyan-ish in linear YIQ space.
++        let half = chain(
++            r#"[{"name":"CIHueAdjust","parameters":{"inputAngle":3.141592653589793}}]"#,
++        );
++        assert_eq!(half.apply_srgb8([255, 0, 0]), [0, 203, 203]);
++        assert_eq!(half.apply_srgb8([0, 255, 0]), [255, 116, 255]);
++        // Neutral grey is unchanged by any hue rotation.
++        assert_eq!(half.apply_srgb8([128, 128, 128]), [128, 128, 128]);
++
++        // A quarter turn: red -> [182, 0, 255].
++        let quarter = chain(
++            r#"[{"name":"CIHueAdjust","parameters":{"inputAngle":1.5707963267948966}}]"#,
++        );
++        assert_eq!(quarter.apply_srgb8([255, 0, 0]), [182, 0, 255]);
++    }
++
++    #[test]
++    fn chains_apply_in_order() {
++        let exposure_then_invert = chain(
++            r#"[{"name":"CIExposureAdjust","parameters":{"inputEV":1}} , {"name":"CIColorInvert"}]"#,
++        );
++        let invert_then_exposure = chain(
++            r#"[{"name":"CIColorInvert"}, {"name":"CIExposureAdjust","parameters":{"inputEV":1}}]"#,
++        );
++        assert_eq!(exposure_then_invert.apply_srgb8([128, 128, 128]), [199, 199, 199]);
++        assert_eq!(invert_then_exposure.apply_srgb8([128, 128, 128]), [255, 255, 255]);
++        assert_ne!(
++            exposure_then_invert.apply_srgb8([128, 128, 128]),
++            invert_then_exposure.apply_srgb8([128, 128, 128])
++        );
++    }
++
++    #[test]
++    fn unsupported_and_bad_entries_are_reported_not_silently_ignored() {
++        let parsed = parse_with_warnings(
++            r#"[
++                {"name":"CIGaussianBlur","parameters":{"inputRadius":12}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":-0.15}},
++                {"name":"CICrop","parameters":{"inputRectangle":{"x":0,"y":0,"width":10,"height":10}}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":"oops"}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":0.1}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":-0.15}},
++                "not an object",
++                {"name":"CIColorControls","parameters":[1,2,3]},
++                {"name":"CIColorCube","parameters":{}},
++                {"name":"CustomKernel","parameters":{}},
++                {"name":"CAColorMatrix","parameters":{}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":0.1}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":0.1}},
++                {"name":"CIColorControls","parameters":{"inputBrightness":0.1}}
++            ]"#,
++        );
++        // Four supported filters survive inside the 12-entry cap: brightness -0.15,
++        // the two 0.1 entries and the last 0.1 entry at index 11; entries past 12 are ignored.
++        assert_eq!(parsed.filters.top.len(), 4);
++        assert_eq!(parsed.filters.top.stages[0].p0[1], -0.15);
++        assert_eq!(parsed.filters.top.stages[1].p0[1], 0.1);
++        assert_eq!(parsed.filters.top.stages[2].p0[1], -0.15);
++        assert_eq!(parsed.filters.top.stages[3].p0[1], 0.1);
++        assert!(parsed.warnings.iter().any(|w| w.contains("unsupported screen filter CIGaussianBlur")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("unsupported screen filter CICrop")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("unsupported screen filter CIColorCube")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("unsupported screen filter CustomKernel")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("unsupported screen filter CAColorMatrix")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("inputBrightness (inputBrightness) must be a number")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("parameters must be a JSON object")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("filter entry must be an object")));
++        assert!(parsed.warnings.iter().any(|w| w.contains("more than 12 screen filters")));
++        assert!(parsed.warnings.len() >= 7, "warnings were {:?}", parsed.warnings);
++    }
++
++    #[test]
++    fn malformed_top_level_json_is_an_error() {
++        assert!(parse_skin_filters(Some("{"), None).is_err());
++        assert!(parse_skin_filters(Some("{}"), None).is_err());
++        assert!(parse_skin_filters(Some("42"), None).is_err());
++        assert!(parse_skin_filters(Some("\"x\""), None).is_err());
++        // A bad bottom screen is an error too, so neither chain changes.
++        assert!(parse_skin_filters(Some("[]"), Some("not json")).is_err());
++        let error = parse_skin_filters(Some("{}"), None).unwrap_err();
++        assert!(error.contains("expected a JSON array"), "unexpected: {error}");
++    }
++
++    #[test]
++    fn parameters_are_clamped_to_documented_bounds() {
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIColorControls","parameters":{"inputSaturation":99,"inputBrightness":-99,"inputContrast":0}}]"#,
++        );
++        assert!(parsed.warnings.is_empty());
++        assert_eq!(parsed.filters.top.stages[0].p0, [8.0, -2.0, 0.0, 0.0]);
++
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIExposureAdjust","parameters":{"inputEV":99}}]"#,
++        );
++        assert_eq!(parsed.filters.top.stages[0].p0[0], 2.0f32.powf(10.0));
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIGammaAdjust","parameters":{"inputPower":0}}]"#,
++        );
++        assert_eq!(parsed.filters.top.stages[0].p0[0], 0.05);
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIHueAdjust","parameters":{"inputAngle":5000}}]"#,
++        );
++        assert!(parsed.filters.top.stages[0].p0[0].is_finite());
++
++        // Vector components are clamped and shorter vectors are zero-padded.
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIColorMatrix","parameters":{"inputRVector":[99,0,0,0],"inputGVector":{"x":0,"y":1}}}]"#,
++        );
++        assert_eq!(parsed.filters.top.stages[0].p0[0], 16.0);
++        assert_eq!(parsed.filters.top.stages[0].p1, [0.0, 1.0, 0.0, 0.0]);
++
++        // A rectangle object is rejected as a vector, with a warning.
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIColorMatrix","parameters":{"inputRVector":{"x":0,"y":0,"width":10,"height":10}}}]"#,
++        );
++        assert!(parsed.filters.top.is_empty());
++        assert!(parsed.warnings.iter().any(|w| w.contains("is a rectangle")));
++    }
++
++    #[test]
++    fn unknown_parameters_are_ignored() {
++        let parsed = parse_with_warnings(
++            r#"[{"name":"CIColorInvert","parameters":{"inputImage":"ignored","bogus":1}}]"#,
++        );
++        assert!(parsed.warnings.is_empty());
++        assert_eq!(parsed.filters.top.len(), 1);
++    }
++
++    #[test]
++    fn parse_accepts_two_screens_and_follows_screen_identity() {
++        let top = r#"[{"name":"CIColorInvert"}]"#;
++        let bottom = r#"[{"name":"CIColorControls","parameters":{"inputBrightness":-0.15}}]"#;
++        let parsed = parse_skin_filters(Some(top), Some(bottom)).unwrap();
++        assert_eq!(parsed.filters.top.len(), 1);
++        assert_eq!(parsed.filters.bottom.len(), 1);
++        assert_eq!(parsed.filters.chain_for(Shown::Top).len(), 1);
++        assert_eq!(parsed.filters.chain_for(Shown::Right).len(), 1);
++        assert_eq!(parsed.filters.chain_for(Shown::Both).len(), 1);
++        assert_eq!(parsed.filters.chain_for(Shown::Bottom).len(), 1);
++        assert_eq!(SkinFilterSet::side_for(Shown::Top), 0);
++        assert_eq!(SkinFilterSet::side_for(Shown::Right), 0);
++        assert_eq!(SkinFilterSet::side_for(Shown::Both), 0);
++        assert_eq!(SkinFilterSet::side_for(Shown::Bottom), 1);
++        assert_eq!(parsed.filters.chain_for(Shown::Top).apply_srgb8([255, 0, 0]), [0, 255, 255]);
++        assert_eq!(parsed.filters.chain_for(Shown::Bottom).apply_srgb8([128, 128, 128]), [73, 73, 73]);
++    }
++
++    #[test]
++    fn uniforms_place_top_and_bottom_stages_for_the_shader() {
++        let top = r#"[{"name":"CIColorInvert"},{"name":"CIExposureAdjust","parameters":{"inputEV":1}}]"#;
++        let bottom = r#"[{"name":"CIGammaAdjust","parameters":{"inputPower":2}}]"#;
++        let parsed = parse_skin_filters(Some(top), Some(bottom)).unwrap();
++        let uniforms = parsed.filters.uniforms();
++        assert_eq!(std::mem::size_of::<GpuFilterUniforms>(), 2320);
++        assert_eq!(uniforms.counts, [2, 1, 0, 0]);
++        assert_eq!(uniforms.meta[0], [OP_COLOR_INVERT as i32, 0, 0, 0]);
++        assert_eq!(uniforms.meta[1], [OP_EXPOSURE as i32, 0, 0, 0]);
++        assert_eq!(uniforms.p0[1][0], 2.0);
++        assert_eq!(uniforms.meta[12], [OP_GAMMA as i32, 0, 0, 0]);
++        assert_eq!(uniforms.p0[12][0], 2.0);
++        // Untouched slots stay zeroed so a shorter chain never reads stale stages.
++        assert_eq!(uniforms.meta[2], [0; 4]);
++        assert_eq!(uniforms.meta[13], [0; 4]);
++        assert_eq!(uniforms.as_bytes().len(), 2320);
++    }
++
++    #[test]
++    fn srgb_round_trip_is_exact_for_every_byte() {
++        for value in 0..=255u8 {
++            assert_eq!(linear_to_srgb8(srgb8_to_linear(value)), value, "value {value}");
++        }
++    }
++}
 diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/backend/vulkan.rs
-index 45f7051..b9fdd8a 100644
+index 45f7051..5e8fcce 100644
 --- a/crates/zakuro-gpu/src/backend/vulkan.rs
 +++ b/crates/zakuro-gpu/src/backend/vulkan.rs
-@@ -8,7 +8,7 @@ use ash::vk;
+@@ -8,13 +8,16 @@ use ash::vk;
  use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
  
  use super::vulkan_overlay::OverlayPainter;
 -use super::{place, place_custom, CustomViewports, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
-+use super::{place, place_custom, place_with_hybrid_swap, CustomViewports, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
++use super::skin_filter::{GpuFilterUniforms, SkinFilterSet};
++use super::{place_custom, place_with_swaps, CustomViewports, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
  use crate::raster::hardware::{can_render, render_device};
  use crate::SharedDevice;
  
-@@ -129,6 +129,8 @@ pub struct VulkanPresenter {
+ const VERTEX_SPIRV: &[u8] = include_bytes!("../../shaders/present.vert.spv");
+ const FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/present.frag.spv");
+ const STEREO_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/present_stereo.frag.spv");
++const FILTER_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/present_filter.frag.spv");
++const FILTER_STEREO_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/present_stereo_filter.frag.spv");
+ 
+ /// byte offset of the vertex shader's push constants
+ const VERT_CONSTANTS_OFFSET: u32 = 0;
+@@ -27,6 +30,9 @@ const FRAG_CONSTANTS_OFFSET: u32 = 16;
+ /// and for 3D how the eyes show plus the right eye's place in its image
+ const CONSTANTS: u32 = 36;
+ const STEREO_CONSTANTS: u32 = 80;
++// the filtered shaders append the filter side to the same fragment constants
++const FILTER_CONSTANTS: u32 = 40;
++const FILTER_STEREO_CONSTANTS: u32 = 84;
+ 
+ /// how many frames may be recorded b4 waiting on the oldest
+ const FRAMES_IN_FLIGHT: usize = 2;
+@@ -101,6 +107,18 @@ pub struct VulkanPresenter {
+     stereo_pipeline_layout: vk::PipelineLayout,
+     stereo_pipeline: vk::Pipeline,
+     stereo_sets: Vec<vk::DescriptorSet>,
++    /// the skin-filter uniform block: one set per frame in flight, set 1 of the filtered pipelines
++    filter_layout: vk::DescriptorSetLayout,
++    filter_pipeline_layout: vk::PipelineLayout,
++    filter_pipeline: vk::Pipeline,
++    filter_stereo_pipeline_layout: vk::PipelineLayout,
++    filter_stereo_pipeline: vk::Pipeline,
++    filter_sets: Vec<vk::DescriptorSet>,
++    filter_buffers: Vec<vk::Buffer>,
++    filter_memories: Vec<vk::DeviceMemory>,
++    filter_mappings: Vec<*mut u8>,
++    /// per-screen skin color filters; empty keeps the unfiltered pipelines (bit-for-bit)
++    skin_filters: SkinFilterSet,
+     sampler: vk::Sampler,
+     /// a set per frame in flight and screen, pointed at the renderer's images when screens get drawn straight from them
+     gpu_sets: Vec<[vk::DescriptorSet; 3]>,
+@@ -129,6 +147,8 @@ pub struct VulkanPresenter {
      custom_rotation: ScreenOrientation,
      /// the app asked for the two screens' pictures to trade places
      swap: bool,
@@ -169,7 +2313,145 @@ index 45f7051..b9fdd8a 100644
      orientation: ScreenOrientation,
      top_width: f32,
      filter: ScreenFilter,
-@@ -411,6 +413,7 @@ impl VulkanPresenter {
+@@ -229,10 +249,26 @@ impl VulkanPresenter {
+ 
+         let descriptor_layout = create_descriptor_layout(&device, 1)?;
+         let (pipeline_layout, pipeline) =
+-            create_pipeline(&device, render_pass, descriptor_layout, FRAGMENT_SPIRV, CONSTANTS)?;
++            create_pipeline(&device, render_pass, &[descriptor_layout], FRAGMENT_SPIRV, CONSTANTS)?;
+         let stereo_layout = create_descriptor_layout(&device, 2)?;
+         let (stereo_pipeline_layout, stereo_pipeline) =
+-            create_pipeline(&device, render_pass, stereo_layout, STEREO_FRAGMENT_SPIRV, STEREO_CONSTANTS)?;
++            create_pipeline(&device, render_pass, &[stereo_layout], STEREO_FRAGMENT_SPIRV, STEREO_CONSTANTS)?;
++        // the filtered pipelines read the screen set(s) at set 0 and the skin filters at set 1
++        let filter_layout = create_filter_layout(&device)?;
++        let (filter_pipeline_layout, filter_pipeline) = create_pipeline(
++            &device,
++            render_pass,
++            &[descriptor_layout, filter_layout],
++            FILTER_FRAGMENT_SPIRV,
++            FILTER_CONSTANTS,
++        )?;
++        let (filter_stereo_pipeline_layout, filter_stereo_pipeline) = create_pipeline(
++            &device,
++            render_pass,
++            &[stereo_layout, filter_layout],
++            FILTER_STEREO_FRAGMENT_SPIRV,
++            FILTER_STEREO_CONSTANTS,
++        )?;
+         let srgb = matches!(surface_format.format, vk::Format::B8G8R8A8_SRGB | vk::Format::R8G8B8A8_SRGB);
+         let overlay = OverlayPainter::new(&device, render_pass, FRAMES_IN_FLIGHT, srgb)?;
+ 
+@@ -254,10 +290,15 @@ impl VulkanPresenter {
+             // a screen whose size changes gets made again b4 the old one goes and gives its set back,
+             // so there's room for both, then the sets for the renderer's images and the 3D sets,
+             // which hold two pictures each
+-            let sets = 6 + 4 * FRAMES_IN_FLIGHT as u32;
+-            let sizes = [vk::DescriptorPoolSize::default()
+-                .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+-                .descriptor_count(6 + 5 * FRAMES_IN_FLIGHT as u32)];
++            let sets = 6 + 5 * FRAMES_IN_FLIGHT as u32;
++            let sizes = [
++                vk::DescriptorPoolSize::default()
++                    .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
++                    .descriptor_count(6 + 5 * FRAMES_IN_FLIGHT as u32),
++                vk::DescriptorPoolSize::default()
++                    .ty(vk::DescriptorType::UNIFORM_BUFFER)
++                    .descriptor_count(FRAMES_IN_FLIGHT as u32),
++            ];
+             device.create_descriptor_pool(
+                 &vk::DescriptorPoolCreateInfo::default()
+                     .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET)
+@@ -289,6 +330,71 @@ impl VulkanPresenter {
+             )
+         }
+         .map_err(vk_fail("allocating descriptor sets"))?;
++        let filter_sets = unsafe {
++            let layouts = [filter_layout; FRAMES_IN_FLIGHT];
++            device.allocate_descriptor_sets(
++                &vk::DescriptorSetAllocateInfo::default()
++                    .descriptor_pool(descriptor_pool)
++                    .set_layouts(&layouts),
++            )
++        }
++        .map_err(vk_fail("allocating filter descriptor sets"))?;
++        // one host-visible uniform block per frame in flight, mapped once and rewritten in present
++        let filter_size = std::mem::size_of::<GpuFilterUniforms>() as vk::DeviceSize;
++        let mut filter_buffers = Vec::with_capacity(FRAMES_IN_FLIGHT);
++        let mut filter_memories = Vec::with_capacity(FRAMES_IN_FLIGHT);
++        let mut filter_mappings = Vec::with_capacity(FRAMES_IN_FLIGHT);
++        for set in &filter_sets {
++            let buffer = unsafe {
++                device.create_buffer(
++                    &vk::BufferCreateInfo::default()
++                        .size(filter_size)
++                        .usage(vk::BufferUsageFlags::UNIFORM_BUFFER)
++                        .sharing_mode(vk::SharingMode::EXCLUSIVE),
++                    None,
++                )
++            }
++            .map_err(vk_fail("creating a filter uniform buffer"))?;
++            let requirements = unsafe { device.get_buffer_memory_requirements(buffer) };
++            let memory_type = find_memory_type(
++                &memory_properties,
++                requirements.memory_type_bits,
++                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
++            )
++            .ok_or_else(|| fail("no host-visible memory for a filter uniform buffer"))?;
++            let memory = unsafe {
++                device.allocate_memory(
++                    &vk::MemoryAllocateInfo::default()
++                        .allocation_size(requirements.size)
++                        .memory_type_index(memory_type),
++                    None,
++                )
++            }
++            .map_err(vk_fail("allocating filter uniform memory"))?;
++            unsafe { device.bind_buffer_memory(buffer, memory, 0) }
++                .map_err(vk_fail("binding filter uniform memory"))?;
++            let mapping = unsafe {
++                device.map_memory(memory, 0, requirements.size, vk::MemoryMapFlags::empty())
++            }
++            .map_err(vk_fail("mapping filter uniform memory"))? as *mut u8;
++            let info = [vk::DescriptorBufferInfo::default()
++                .buffer(buffer)
++                .offset(0)
++                .range(filter_size)];
++            unsafe {
++                device.update_descriptor_sets(
++                    &[vk::WriteDescriptorSet::default()
++                        .dst_set(*set)
++                        .dst_binding(0)
++                        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
++                        .buffer_info(&info)],
++                    &[],
++                );
++            }
++            filter_buffers.push(buffer);
++            filter_memories.push(memory);
++            filter_mappings.push(mapping);
++        }
+ 
+         let command_pool = unsafe {
+             device.create_command_pool(
+@@ -394,6 +500,16 @@ impl VulkanPresenter {
+             stereo_pipeline_layout,
+             stereo_pipeline,
+             stereo_sets,
++            filter_layout,
++            filter_pipeline_layout,
++            filter_pipeline,
++            filter_stereo_pipeline_layout,
++            filter_stereo_pipeline,
++            filter_sets,
++            filter_buffers,
++            filter_memories,
++            filter_mappings,
++            skin_filters: SkinFilterSet::default(),
+             sampler,
+             gpu_sets,
+             shared: ManuallyDrop::into_inner(shared),
+@@ -411,6 +527,7 @@ impl VulkanPresenter {
              custom: CustomViewports::default(),
              custom_rotation: ScreenOrientation::default(),
              swap: false,
@@ -177,16 +2459,107 @@ index 45f7051..b9fdd8a 100644
              orientation: ScreenOrientation::default(),
              top_width: super::TOP_WIDTH,
              filter: ScreenFilter::default(),
-@@ -777,7 +780,7 @@ impl VulkanPresenter {
+@@ -777,23 +894,35 @@ impl VulkanPresenter {
                  // the app gives the custom layout both places itself, in window pixels already
                  place_custom(self.extent.width, self.extent.height, self.custom)
              } else {
 -                place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right)
-+                place_with_hybrid_swap(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right, self.hybrid_swap)
++                // presets return screen identities after the global swap; Hybrid + global swap
++                // uses Azahar's 497.78x240 geometry with the repeated lower screen in the right column
++                place_with_swaps(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right, self.swap, self.hybrid_swap)
              };
              // the custom layout turns each picture inside the app's place; the
              // presets turn the whole arrangement, viewports included, above
-@@ -978,6 +981,10 @@ impl Presenter for VulkanPresenter {
+             let angle = if custom { self.custom_rotation } else { self.orientation };
+             for (viewport, shown) in places {
+-                // the app's Swap screens button trades the pictures, not the places
+-                let shown = if self.swap { shown.swapped() } else { shown };
++                // the custom layout's two slots still trade their pictures; presets already did it
++                let shown = if custom && self.swap { shown.swapped() } else { shown };
+                 let index = match shown {
+                     Shown::Top | Shown::Both => 0,
+                     Shown::Bottom => 1,
+                     Shown::Right => 2,
+                 };
+                 let Some((descriptor, area)) = crop(index) else { continue };
++                // skin filters follow screen identity: the top chain for the upper picture and the
++                // mixed 3D picture, the bottom chain for the lower picture (never the layout slot)
++                let filtered = !self.skin_filters.chain_for(shown).is_empty();
++                let filter_side = SkinFilterSet::side_for(shown);
+                 let mut constants: Vec<u8> = area.iter().flat_map(|c| c.to_le_bytes()).collect();
+                 constants.extend_from_slice(&self.filter.mode().to_le_bytes());
+-                let (pipeline, layout, set) = if shown == Shown::Both {
++                // the 2D filtered shader puts the filter side right after mode; the stereo one
++                // keeps the existing crop fields then puts the filter side last (std430 alignment)
++                if filtered && shown != Shown::Both {
++                    constants.extend_from_slice(&filter_side.to_le_bytes());
++                }
++                let filter_set = self.filter_sets[self.frame];
++                if shown == Shown::Both {
+                     // then how the eyes show, and the right eye's place
+                     let Some((_, right)) = crop(2) else { continue };
+                     let stereo = if self.stereo.mode == StereoMode::Anaglyph { 1i32 } else { 2 };
+@@ -801,16 +930,33 @@ impl VulkanPresenter {
+                         constants.extend_from_slice(&word.to_le_bytes());
+                     }
+                     constants.extend(right.iter().flat_map(|c| c.to_le_bytes()));
+-                    (self.stereo_pipeline, self.stereo_pipeline_layout, self.stereo_sets[self.frame])
++                    if filtered {
++                        constants.extend_from_slice(&filter_side.to_le_bytes());
++                    }
++                    let (pipeline, layout, sets) = if filtered {
++                        (self.filter_stereo_pipeline, self.filter_stereo_pipeline_layout, vec![self.stereo_sets[self.frame], filter_set])
++                    } else {
++                        (self.stereo_pipeline, self.stereo_pipeline_layout, vec![self.stereo_sets[self.frame]])
++                    };
++                    set_viewport(device, command_buffer, viewport, self.extent);
++                    device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, pipeline);
++                    device.cmd_bind_descriptor_sets(command_buffer, vk::PipelineBindPoint::GRAPHICS, layout, 0, &sets, &[]);
++                    device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &angle.clockwise_angle().to_le_bytes());
++                    device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::FRAGMENT, FRAG_CONSTANTS_OFFSET, &constants);
++                    device.cmd_draw(command_buffer, 3, 1, 0, 0);
+                 } else {
+-                    (self.pipeline, self.pipeline_layout, descriptor)
+-                };
+-                set_viewport(device, command_buffer, viewport, self.extent);
+-                device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, pipeline);
+-                device.cmd_bind_descriptor_sets(command_buffer, vk::PipelineBindPoint::GRAPHICS, layout, 0, &[set], &[]);
+-                device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &angle.clockwise_angle().to_le_bytes());
+-                device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::FRAGMENT, FRAG_CONSTANTS_OFFSET, &constants);
+-                device.cmd_draw(command_buffer, 3, 1, 0, 0);
++                    let (pipeline, layout, sets) = if filtered {
++                        (self.filter_pipeline, self.filter_pipeline_layout, vec![descriptor, filter_set])
++                    } else {
++                        (self.pipeline, self.pipeline_layout, vec![descriptor])
++                    };
++                    set_viewport(device, command_buffer, viewport, self.extent);
++                    device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, pipeline);
++                    device.cmd_bind_descriptor_sets(command_buffer, vk::PipelineBindPoint::GRAPHICS, layout, 0, &sets, &[]);
++                    device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &angle.clockwise_angle().to_le_bytes());
++                    device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::FRAGMENT, FRAG_CONSTANTS_OFFSET, &constants);
++                    device.cmd_draw(command_buffer, 3, 1, 0, 0);
++                }
+             }
+ 
+             painter.draw(device, command_buffer, self.frame, overlay, self.extent);
+@@ -859,6 +1005,16 @@ impl Presenter for VulkanPresenter {
+                 .wait_for_fences(&[fence], true, u64::MAX)
+                 .map_err(vk_fail("waiting for a fence"))?;
+         }
++        // the frame's filter uniform buffer is free now that its fence was waited on
++        let filter_uniforms = self.skin_filters.uniforms();
++        let filter_target = self.filter_mappings[frame];
++        unsafe {
++            std::ptr::copy_nonoverlapping(
++                filter_uniforms.as_bytes().as_ptr(),
++                filter_target,
++                filter_uniforms.as_bytes().len(),
++            );
++        }
+ 
+         let acquired = unsafe {
+             self.swapchain_device.acquire_next_image(
+@@ -978,6 +1134,10 @@ impl Presenter for VulkanPresenter {
          self.swap = swap;
      }
  
@@ -197,16 +2570,95 @@ index 45f7051..b9fdd8a 100644
      fn set_orientation(&mut self, orientation: ScreenOrientation) {
          self.orientation = orientation;
      }
+@@ -994,6 +1154,10 @@ impl Presenter for VulkanPresenter {
+     fn set_stereo(&mut self, stereo: Stereo) {
+         self.stereo = stereo;
+     }
++
++    fn set_skin_filters(&mut self, filters: SkinFilterSet) {
++        self.skin_filters = filters;
++    }
+ }
+ 
+ impl Drop for VulkanPresenter {
+@@ -1025,6 +1189,17 @@ impl Drop for VulkanPresenter {
+             self.device.destroy_pipeline_layout(self.pipeline_layout, None);
+             self.device.destroy_pipeline(self.stereo_pipeline, None);
+             self.device.destroy_pipeline_layout(self.stereo_pipeline_layout, None);
++            self.device.destroy_pipeline(self.filter_pipeline, None);
++            self.device.destroy_pipeline_layout(self.filter_pipeline_layout, None);
++            self.device.destroy_pipeline(self.filter_stereo_pipeline, None);
++            self.device.destroy_pipeline_layout(self.filter_stereo_pipeline_layout, None);
++            self.device.destroy_descriptor_set_layout(self.filter_layout, None);
++            for ((buffer, memory), mapping) in self.filter_buffers.drain(..).zip(self.filter_memories.drain(..)).zip(self.filter_mappings.drain(..)) {
++                self.device.unmap_memory(memory);
++                let _ = mapping;
++                self.device.destroy_buffer(buffer, None);
++                self.device.free_memory(memory, None);
++            }
+             self.device.destroy_descriptor_set_layout(self.stereo_layout, None);
+             self.device
+                 .destroy_descriptor_pool(self.descriptor_pool, None);
+@@ -1175,17 +1350,33 @@ fn create_descriptor_layout(
+     .map_err(vk_fail("creating the descriptor set layout"))
+ }
+ 
++/// the filtered present shaders read the skin filter uniform block at set 1, binding 0
++fn create_filter_layout(device: &ash::Device) -> Result<vk::DescriptorSetLayout, PresentError> {
++    let bindings = [vk::DescriptorSetLayoutBinding::default()
++        .binding(0)
++        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
++        .descriptor_count(1)
++        .stage_flags(vk::ShaderStageFlags::FRAGMENT)];
++    unsafe {
++        device.create_descriptor_set_layout(
++            &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
++            None,
++        )
++    }
++    .map_err(vk_fail("creating the filter descriptor set layout"))
++}
++
+ fn create_pipeline(
+     device: &ash::Device,
+     render_pass: vk::RenderPass,
+-    descriptor_layout: vk::DescriptorSetLayout,
++    set_layouts: &[vk::DescriptorSetLayout],
+     fragment_spirv: &[u8],
+     constants_size: u32,
+ ) -> Result<(vk::PipelineLayout, vk::Pipeline), PresentError> {
+     let vertex = create_shader_module(device, VERTEX_SPIRV)?;
+     let fragment = create_shader_module(device, fragment_spirv)?;
+ 
+-    let layouts = [descriptor_layout];
++    let layouts = set_layouts;
+     let constants = [
+         vk::PushConstantRange::default()
+         .stage_flags(vk::ShaderStageFlags::VERTEX)
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
-index 1a812eb..53ad8d6 100644
+index 1a812eb..68833e3 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
-@@ -24,7 +24,7 @@ pub mod texture;
+@@ -24,7 +24,8 @@ pub mod texture;
  use format::ColorFormat;
  pub use interpolation::Matches;
  use registers::*;
 -pub use backend::{layout, place, place_custom, CustomViewports, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
-+pub use backend::{layout, layout_with_hybrid_swap, place, place_custom, place_with_hybrid_swap, CustomViewports, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
++pub use backend::{layout, layout_size_with_swaps, layout_with_hybrid_swap, layout_with_swaps, place, place_custom, place_with_hybrid_swap, place_with_swaps, CustomViewports, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
++pub use backend::skin_filter::{is_supported_skin_filter, parse_skin_filters, supported_skin_filters, ParsedSkinFilters, SkinFilterChain, SkinFilterSet, MAX_FILTERS_PER_SCREEN};
  pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
  #[cfg(feature = "vulkan")]
  pub use device::SharedDevice;
+diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
+index 08a8ae1..36b3072 100644
+--- a/crates/zakuro-gpu/src/raster/hardware.rs
++++ b/crates/zakuro-gpu/src/raster/hardware.rs
+@@ -1849,7 +1849,7 @@ impl Replaced {
+ }
+ 
+ /// how a sampler filters and wraps, and goes between an image's sizes
+-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ struct Filtering {
+     /// bilinear instead of point sampling, magnifying and minifying
+     magnify: bool,

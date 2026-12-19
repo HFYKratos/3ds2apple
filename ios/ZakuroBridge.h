@@ -581,7 +581,7 @@ enum {
     ZK_LAYOUT_BOTTOM_ONLY = 3,  /**< Lower screen only. */
     ZK_LAYOUT_LARGE_TOP = 4,    /**< Large upper screen, lower one small at its lower right. */
     ZK_LAYOUT_LARGE_TOP_RIGHT = 5, /**< Large upper screen, lower one small at its upper right. */
-    ZK_LAYOUT_HYBRID = 6,       /**< Large upper screen left, the two small screens stacked on the right. */
+    ZK_LAYOUT_HYBRID = 6,       /**< Large screen left, the two small screens stacked on the right. Normally the large top screen (400x240, 578x240 box); with the global Swap screens flag on, Azahar's swapped Hybrid: large lower screen (320x240) left and the top screen plus a repeated lower screen in the 177.78-wide right column (497.78x240 box). */
     ZK_LAYOUT_TOP_FULL_WIDTH = 7, /**< Upper screen across the top, lower one below at the same width. */
     ZK_LAYOUT_CUSTOM = 8        /**< Two app-provided normalised rectangles; see zk_presenter_set_custom_viewports(). */
 };
@@ -647,25 +647,139 @@ int32_t zk_presenter_set_custom_rotation(zk_presenter_t presenter, uint32_t rota
 
 /**
  * Swaps which screen's picture the presenter draws in each place, from the next
- * zk_present() on, for every layout (presets and custom included). The places
- * themselves do not move; with swap 0 the output is unchanged. The app keeps
- * its UI.swapScreens setting and calls this on load and when its Swap screens
- * button toggles. Returns 0, or -1 for a NULL presenter.
+ * zk_present() on, for every layout (presets and custom included): the upper
+ * screen's picture goes where the lower screen's would be and the other way
+ * round. With swap 0 and ZK_LAYOUT_HYBRID, the six 0.6.2 layouts and the
+ * existing Hybrid sidebar swap behave exactly as before.
+ *
+ * For ZK_LAYOUT_HYBRID with swap nonzero, the presenter switches to Azahar's
+ * swapped Hybrid geometry instead of only trading the pictures in the 578x240
+ * box: 497.78x240 (498x240 drawable), the left large 320x240 place draws the
+ * lower screen, the 177.78-wide right column draws the top screen in its
+ * 106.667-high slot and repeats the lower screen in its 133.333-high slot, and
+ * the whole box is centred. The Hybrid sidebar-swap flag
+ * (zk_presenter_set_hybrid_swap) stays orthogonal: on, it puts the lower
+ * screen in the 4:3 upper slot and the top screen in the 5:3 lower slot while
+ * the left large place stays the lower screen. Use
+ * zk_present_layout_size_swaps() for the drawable size.
+ *
+ * Touch follows the lower-screen picture: for Hybrid + global swap only the
+ * left large 320x240 place is a touch surface (the repeated lower-screen slot
+ * is display-only, like Azahar's IsWithinTouchscreen); zk_present_touch_map[_hybrid]()
+ * applies the same rule.
+ *
+ * The app keeps its UI.swapScreens setting and calls this on load and when its
+ * Swap screens button toggles. Returns 0, or -1 for a NULL presenter.
  */
 int32_t zk_presenter_set_screen_swap(zk_presenter_t presenter, uint32_t swap);
 
 /**
  * Swaps the hybrid layout's sidebar slots and natural heights (ZK_LAYOUT_HYBRID),
  * from the next zk_present() on. Normally the small top screen (5:3) sits above
- * the small bottom screen (4:3) in the right column; while `swap` is nonzero the
+ * the small bottom screen (4:3) in the right column; while swap is nonzero the
  * bottom screen takes the upper slot (4:3, 133.333 of the 240 column) and the
- * small top screen the lower slot (5:3, 106.667). The big top screen on the left
- * does not move; this is independent of zk_presenter_set_screen_swap() (which
- * trades the pictures in every place). Other layouts ignore the flag. Call it
- * like zk_presenter_set_screen_swap() on load and when the setting/layout
- * changes. Returns 0, or -1 for a NULL presenter.
+ * small top screen the lower slot (5:3, 106.667). This is independent of
+ * zk_presenter_set_screen_swap() and stays orthogonal to the global swap:
+ * - global swap off: the large left place keeps the top screen (400x240 in the
+ *   578x240 box) and only the right-column slots trade;
+ * - global swap on (Azahar swapped Hybrid, 497.78x240): the large left place
+ *   keeps the lower screen (320x240) and the right column trades its slots too
+ *   (upper = lower screen 4:3, lower = top screen 5:3); the repeated lower
+ *   screen remains display-only for touch.
+ * Other layouts ignore the flag. Call it like zk_presenter_set_screen_swap() on
+ * load and when the setting/layout changes. Returns 0, or -1 for a NULL
+ * presenter.
  */
 int32_t zk_presenter_set_hybrid_swap(zk_presenter_t presenter, uint32_t swap);
+
+/**
+ * Sets the per-screen skin color filters applied by the GPU presenter, from
+ * the next zk_present() on. This implements DeltaSkin screens[].filters on the
+ * live GPU path; the readback fallback keeps applying the full chain through
+ * Core Image, unchanged.
+ *
+ * The two arguments are JSON arrays of {"name": string, "parameters": object}
+ * filter objects (parameters may be omitted or null), for example:
+ *
+ *   [{"name":"CIColorControls","parameters":{"inputBrightness":-0.15}},
+ *    {"name":"CIExposureAdjust","parameters":{"inputEV":1.0}}]
+ *
+ * top_json applies to the upper screen (also the right eye and the mixed 3D
+ * picture); bottom_json applies to the lower screen. NULL, "" or JSON null
+ * clears that screen's chain; both empty clears every filter and restores the
+ * unfiltered presenter bit-for-bit. A chain is capped at 12 filters per
+ * screen; extra entries are skipped and reported.
+ *
+ * Supported filters (all point operations, evaluated in Core Image's default
+ * linear-sRGB working space and encoded back to sRGB for the UNORM layer; the
+ * app's readback path uses Core Image itself):
+ *
+ *   CIColorControls    inputSaturation (1, 0..8), inputBrightness (0, -2..2),
+ *                      inputContrast (1, 0..8). In linear light:
+ *                      luma = dot(rgb, (0.2126, 0.7152, 0.0722));
+ *                      rgb = mix(luma, rgb, saturation) * contrast + (0.5 - 0.5*contrast) + brightness.
+ *   CIExposureAdjust   inputEV (0.5, -10..10): rgb *= 2^ev.
+ *   CIGammaAdjust      inputPower (0.75, 0.05..10): rgb = pow(max(rgb, 0), power).
+ *   CIHueAdjust        inputAngle (0 rad, -100..100): rotate around the neutral
+ *                      axis (RGB -> YIQ, rotate I/Q, YIQ -> RGB).
+ *   CIColorMatrix      inputRVector, inputGVector, inputBVector,
+ *                      inputAVector (identity rows), inputBiasVector (0):
+ *                      each output component = dot(rgba, its row) + bias.
+ *   CIColorInvert      no parameters: rgb = 1 - rgb.
+ *   CIColorClamp       inputMinComponents ([0,0,0,0]), inputMaxComponents
+ *                      ([1,1,1,1]), components in -8..8: clamp(rgba, min, max).
+ *   CIColorPolynomial  inputRed/Green/Blue/AlphaCoefficients ([0,1,0,0]):
+ *                      c0 + c1*x + c2*x^2 + c3*x^3 (ascending, as Core Image).
+ *
+ * Parameter names are accepted with or without the "input" prefix (for example
+ * inputBrightness or brightness). Vectors are JSON arrays or objects with
+ * x/y/z/w (or r/g/b/a) components; shorter vectors are zero-padded. Numeric
+ * values outside the ranges above are clamped. Missing parameters use the Core
+ * Image defaults listed above (note CIGammaAdjust defaults to 0.75 and
+ * CIExposureAdjust to 0.5). Unknown parameter keys are ignored.
+ *
+ * Unsupported filters are NOT silently ignored: blur/convolution (for example
+ * CIGaussianBlur, CIMotionBlur, CIZoomBlur), geometry/crop (CICrop,
+ * CIAffineTransform, CILanczosScaleTransform), multi-image compositing
+ * (CIBlendWithMask, CISourceOverCompositing), 3D LUTs (CIColorCube and
+ * friends), CIColor/other color filters (CIColorMonochrome, CISepiaTone,
+ * CIColorPosterize, CIToneCurve, CITemperatureAndTint, CIVibrance, CIVignette,
+ * ...), and every unknown or non-CI name are skipped and listed in
+ * zk_last_error() and the log, while the supported subset of the chain still
+ * applies. Use zk_presenter_filter_supported() in skin validation/import to
+ * warn about exactly those names.
+ *
+ * Filters follow screen identity, never a layout slot: Hybrid global swap, the
+ * repeated lower screen and the sidebar swap all select the chain of the screen
+ * drawn (Shown::Bottom -> bottom chain, Shown::Top/Right/Both -> top chain).
+ *
+ * Call it like the other presenter setters: on the runtime serial queue while
+ * a system is presenting (the next frame uses it), or on the main queue before
+ * a load starts. A presenter is not thread-safe; do not call this concurrently
+ * with zk_present() or another presenter setter.
+ *
+ * @param top_json    JSON array (or NULL/""); see above.
+ * @param bottom_json JSON array (or NULL/""); see above.
+ * @return 0  every filter in both arrays is supported and active (or cleared);
+ *         1  the supported subset is active; some filters were skipped (details
+ *            in zk_last_error() and the log);
+ *        -1  presenter is NULL;
+ *        -2  one argument is not valid UTF-8, or the JSON is not an array of
+ *            filter objects: the presenter keeps its previous filters unchanged.
+ */
+int32_t zk_presenter_set_screen_filters(zk_presenter_t presenter,
+                                        const char *top_json,
+                                        const char *bottom_json);
+
+/**
+ * Returns 1 when the GPU presenter can apply the named Core Image filter (one
+ * of the eight supported names in zk_presenter_set_screen_filters()), 0 for
+ * every other name, NULL, or invalid UTF-8. The app's skin validation uses
+ * this to report only the filters the GPU path cannot apply instead of a
+ * generic ignored-filters warning; the readback fallback still runs the full
+ * Core Image chain. Does not need a presenter and is safe on any queue.
+ */
+int32_t zk_presenter_filter_supported(const char *name);
 
 /**
  * Sets which way the screens are turned on the layer, from the next
@@ -681,8 +795,10 @@ int32_t zk_presenter_set_orientation(zk_presenter_t presenter, uint32_t orientat
  * asked. The app sets its CAMetalLayer (and the presenter, through
  * zk_presenter_create / zk_presenter_resize) to this size.
  *
- * Returns 1 and writes both outputs, or 0 for an unknown layout/orientation or a
- * NULL output. What it returns for the common combinations:
+ * This is zk_present_layout_size_swaps() with both swap flags 0 (the old
+ * behaviour). Returns 1 and writes both outputs, or 0 for an unknown
+ * layout/orientation or a NULL output. What it returns for the common
+ * combinations (north / east-west):
  *
  * | layout                         | north   | east/west |
  * |--------------------------------|---------|-----------|
@@ -690,9 +806,34 @@ int32_t zk_presenter_set_orientation(zk_presenter_t presenter, uint32_t orientat
  * | ZK_LAYOUT_SIDE_BY_SIDE         | 720x240 | 240x720   |
  * | ZK_LAYOUT_TOP_ONLY             | 400x240 | 240x400   |
  * | ZK_LAYOUT_BOTTOM_ONLY          | 320x240 | 240x320   |
+ * | ZK_LAYOUT_HYBRID (swap off)    | 578x240 | 240x578   |
+ * | ZK_LAYOUT_HYBRID (global swap) | 498x240 | 240x498   |
  */
 int32_t zk_present_layout_size(uint32_t layout, uint32_t orientation,
                                uint32_t *out_width, uint32_t *out_height);
+
+/**
+ * Like zk_present_layout_size(), with the global Swap screens flag and the
+ * Hybrid sidebar-swap flag, so the app can size the CAMetalLayer for the
+ * current settings. The Hybrid sidebar swap never changes the size. With the
+ * global Swap flag, ZK_LAYOUT_HYBRID uses Azahar's swapped geometry:
+ * 497.78 x 240 (the large lower screen 320x240 on the left, right column
+ * 177.78 wide with the top screen 177.78x106.667 above the repeated lower
+ * screen 177.78x133.333), rounded up to 498x240 (turned: 240x498). Readback and
+ * preview geometry use the exact float 497.78x240; the 0.22 px difference is
+ * the pixel round-up only. Every other layout keeps its old size regardless of
+ * the flags.
+ *
+ * Pass the same layout, orientation, screen-swap and hybrid-swap flags as the
+ * presenter (zk_presenter_set_screen_swap / zk_presenter_set_hybrid_swap). Use
+ * ZK_ORIENTATION_SOUTH for portrait, like zk_present_layout_size.
+ *
+ * Returns 1 and writes both outputs, or 0 for an unknown layout/orientation,
+ * ZK_LAYOUT_CUSTOM (the app owns the full layer size), or a NULL output.
+ */
+int32_t zk_present_layout_size_swaps(uint32_t layout, uint32_t orientation,
+                                     uint32_t screen_swap, uint32_t hybrid_swap,
+                                     uint32_t *out_width, uint32_t *out_height);
 
 /**
  * Maps a touch on the presented layer to lower-screen pixels.
@@ -702,6 +843,8 @@ int32_t zk_present_layout_size(uint32_t layout, uint32_t orientation,
  * @param height      Drawable height in pixels.
  * @param layout      ZK_LAYOUT_* the presenter is configured with.
  * @param orientation ZK_ORIENTATION_* the presenter is configured with.
+ * @param swap        zk_presenter_set_screen_swap() flag (Hybrid sidebar swap
+ *                    is treated as 0 by this legacy entry point).
  * @param x           Touch X normalised to 0.0 ... 1.0 from the view's left edge.
  * @param y           Touch Y normalised to 0.0 ... 1.0 from the view's top edge.
  * @param out_x       Receives the lower-screen X in pixels (0 ... 320).
@@ -710,9 +853,13 @@ int32_t zk_present_layout_size(uint32_t layout, uint32_t orientation,
  *                    0 when it is not (the touch releases) or an argument is
  *                    NULL/unknown.
  *
- * The layout decides where the lower screen is: nowhere for the upper-only
- * layout, and turned back into the screen's own upright pixels when the
- * orientation is not north.
+ * The layout and swap flags decide where the lower screen's picture is: its
+ * primary place normally, the place it moved to with the global Swap flag, and
+ * nowhere for a layout that does not draw the lower screen. For
+ * ZK_LAYOUT_HYBRID + swap, the Azahar geometry applies and only the left large
+ * 320x240 place is the touch surface (the repeated right-column lower screen is
+ * display-only). A point on a turned layout is mapped back into the screen's
+ * own upright pixels.
  */
 int32_t zk_present_touch_map(uint32_t width, uint32_t height,
                              uint32_t layout, uint32_t orientation, uint32_t swap,
@@ -721,11 +868,23 @@ int32_t zk_present_touch_map(uint32_t width, uint32_t height,
 
 /**
  * Like zk_present_touch_map(), with the hybrid layout's sidebar-swap flag
- * (zk_presenter_set_hybrid_swap()) as well. When `hybrid_swap` is nonzero and
- * the layout is ZK_LAYOUT_HYBRID, the lower screen's picture is in the upper
- * sidebar slot (the 4:3 place); `swap` keeps its meaning (lower picture in the
- * upper place, i.e. the big left screen for hybrid). Other layouts ignore
- * `hybrid_swap`. Same return values and 0...320 / 0...240 output pixels.
+ * (zk_presenter_set_hybrid_swap()) as well. Pass the same swap and hybrid_swap
+ * flags as the presenter. For ZK_LAYOUT_HYBRID:
+ *
+ *   swap=0, hybrid_swap=0  normal Hybrid (578x240): the lower screen's touch
+ *                          surface is the lower sidebar slot (4:3);
+ *   swap=0, hybrid_swap!=0 sidebar swap only: the lower screen is in the upper
+ *                          sidebar slot (4:3) and that is the touch surface;
+ *   swap!=0, hybrid_swap=0 Azahar swapped Hybrid (497.78x240): only the left
+ *                          large 320x240 place (lower screen) is touchable; the
+ *                          repeated lower screen in the right column is
+ *                          display-only, like Azahar's IsWithinTouchscreen;
+ *   swap!=0, hybrid_swap!=0 swapped Hybrid + sidebar swap: the left large
+ *                          place stays the lower screen and the touch surface;
+ *                          the repeated 4:3 upper-right slot is display-only.
+ *
+ * Other layouts ignore hybrid_swap and follow zk_present_touch_map()'s swap
+ * rule. Same return values and 0...320 / 0...240 output pixels.
  */
 int32_t zk_present_touch_map_hybrid(uint32_t width, uint32_t height,
                                     uint32_t layout, uint32_t orientation, uint32_t swap,
