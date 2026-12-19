@@ -629,6 +629,76 @@ Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
   image while the VM is running - the guest keeps its cached FAT view (rebuild
   the SEED instead). The fresh-install autounattend path is still untested
   (requires a reinstall).
+## GPU-less VM UI screenshots (`--ui-smoke` + software renderer)
+
+`--ui-smoke` renders the real main window to a PNG via `RenderTargetBitmap` and exits;
+it is a developer/QA path, not used by the shipped launcher. On a GPU-less QEMU
+Windows VM the default Avalonia Win32 path (`AngleEgl` + `WinUIComposition`) can hang
+**before any window is created** (the headless `--self-test` path is unaffected: 47 PASS).
+Two opt-in environment variables make the same `--ui-smoke` path usable there; **both are
+default-off and change nothing unless set**:
+
+- `THREEDS2APPLE_WIN32_SOFTWARE=1` - `Program.cs` (`BuildAvaloniaApp`) adds
+  `Win32PlatformOptions { RenderingMode = [Software], CompositionMode = [RedirectionSurface],
+  ShouldRenderOnUIThread = true }`. Needed for the WinVM screenshots; unset = the historical
+  `UsePlatformDetect()` behaviour.
+- `THREEDS2APPLE_UI_SMOKE_INIT_TIMEOUT_MS` (e.g. `8000`) - `App.axaml.cs` bounds the
+  `--ui-smoke` startup probe (`await initialize`) with `Task.WhenAny` so an offline/slow
+  device/update probe cannot block the screenshot. Only read in `--ui-smoke`; unset = the
+  historical unbounded wait.
+
+Existing `--ui-smoke` knobs still apply: `THREEDS2APPLE_UPDATE_DISABLE=1`,
+`THREEDS2APPLE_DATA_DIR`, `THREEDS2APPLE_UI_SMOKE_SHOT` (PNG path), `_VIEW`
+(`settings`, `deploy`, `deploy-running`, `deploy-cancelled`), `_LANGUAGE` (`en`, `zh-Hans`),
+`_FIXTURE` (directory for the synthetic `SeedDeveloperSmokeFixtures` Example Game rows),
+`_DELAY_MS`, `_OPEN_MENU`, `_OPEN_EXPORT`. Diagnostics printed: `ui-smoke: starting
+Avalonia (software=0|1, args=...)`, `ui-smoke: optimization labels ...`, `ui-smoke:
+screenshot <path>`, `ui-smoke: window created, XAML loaded and bindings evaluated
+(bounds=WxH)` (0.6.2 Windows shots: 1120x781).
+
+### WinVM flow (interactive tester session required)
+
+`--ui-smoke` must run in the interactive `tester` desktop; from a SYSTEM/session-0 task it
+still hangs before window creation even with the software renderer. AutoAdminLogon on the
+installed base can fail (boot stops at the lock screen) and monitor-typed passwords may be
+rejected, so the proven flow sets the autologon up from the SYSTEM ONSTART task on a
+**disposable overlay** (never the base disk) and lets Windows log in on the next boot:
+
+1. `winvm.sh build-seed --zip <windows zip>`; replace the SEED `run-selftest.cmd` with
+   `run-bootstrap.cmd` and add `run-shots-interactive.cmd` (copies in
+   `verification-0.6.2/screenshots-062/windows-062/`).
+2. Boot 1 (SYSTEM ONSTART): `net user tester <ephemeral password>`, set Winlogon
+   `AutoAdminLogon=1`, `DefaultUserName=tester`, `DefaultPassword=<same>`,
+   `DefaultDomainName=%COMPUTERNAME%`, `DisableCAD=1`, `ForceAutoLogon=1`; copy
+   `run-shots-interactive.cmd` to `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\`;
+   write a flag under `C:\shots\`; `shutdown /r`.
+3. Boot 2: ONSTART sees the flag and exits; Windows autologs in as `tester`; the Startup
+   script sets `THREEDS2APPLE_WIN32_SOFTWARE=1`, `THREEDS2APPLE_UPDATE_DISABLE=1`,
+   `THREEDS2APPLE_UI_SMOKE_INIT_TIMEOUT_MS=8000`, extracts `launcher.zip`, runs the 9
+   `--ui-smoke` cases (empty library EN/ZH, settings EN/ZH, synthetic Example Game fixture
+   EN/ZH, deploy idle/running/cancelled EN), writes PNGs to `SEED\shots-out` +
+   `SEED\shots.log`, then `SEED\shots.done`.
+4. Host: poll the SEED for `shots.done`, `mcopy` `shots-out` + logs, `quit` the VM, remove the
+   overlay and restore the normal self-test SEED (`winvm.sh build-seed --zip <release zip>`).
+   The 0.6.2 run used `run-shots-vm3.sh`; evidence, SHA256SUMS, audit notes and the exact
+   scripts are in `verification-0.6.2/screenshots-062/windows-062/`.
+
+Safety: screenshots use only the dev fixture (`Example Game` / `Second Example`, synthetic
+IDs, `Example Publisher`) or the empty library; no real ROMs, commercial names, Apple
+ID/Team ID/UDID/device names/certificate data or usernames. The VM's usbmux/tool-missing
+messages and `C:\shots` paths are expected in Settings/Deploy captures (see the audit notes
+before using them publicly).
+
+
+**Build gotcha (fresh git worktrees).** `prepare-dist-singlefile.sh` embeds
+`Bin/3dsrecomp.exe` from `launcher/windows/Bin/3dsrecomp.exe` (staged, git-ignored) or
+`third_party/3dsrecomp/target/...`. A fresh worktree does not have those untracked files;
+the build then WARNs and the packaged `--self-test` fails 2 checks (`Bin/3dsrecomp.exe`
+missing). Copy `launcher/windows/Bin/3dsrecomp.exe` from the main checkout (or build the
+pinned tool) before building the Windows zip from a worktree. Verified 2026-12-19: with
+that binary staged, the merged-branch zip (155,607,122 B) passes the WinVM native gate
+47 PASS / 0 FAIL / 0 WARN with the software-render env unset (default path).
+
 ## Build and test on Linux/WSL (what CI can do)
 
     export DOTNET_ROOT=$HOME/.dotnet10
