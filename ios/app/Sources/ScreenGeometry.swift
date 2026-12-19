@@ -8,10 +8,10 @@
 //
 //  - the drawable the presenter renders into: the chosen screen arrangement at
 //    the 3DS resolutions (400x480 for the stacked console, 720x240 side by side,
-//    a single screen, or the whole arrangement turned a quarter turn), times the
-//    render scale. This is the same number `zk_present_layout_size()` reports in
-//    ios/zakuro-ios/src/presenter.rs, so the presenter's layout fills the
-//    drawable instead of being letterboxed.
+//    a single screen, a swapped Hybrid (498x240), or the whole arrangement turned
+//    a quarter turn), times the render scale. This is the same number
+//    `zk_present_layout_size_swaps()` reports in ios/zakuro-ios/src/presenter.rs,
+//    so the presenter's layout fills the drawable instead of being letterboxed.
 //  - the box SwiftUI gives the Metal view (and the touch surface over it), which
 //    decides whether the picture is fitted (fit/4:3, with black bars), stretched
 //    to fill, or snapped to whole console pixels (integer scaling).
@@ -47,14 +47,45 @@ enum ScreenGeometry {
             : upright
     }
 
+    /// The arrangement at 3DS resolutions including the Hybrid + global Swap
+    /// geometry: Azahar's swapped Hybrid is 497.78x240 (readback/preview exact),
+    /// while normal Hybrid stays 578x240. Every other layout is unchanged.
+    static func layoutPixelSize(layout: ScreenLayout,
+                                rotation: ScreenRotation,
+                                screenSwapped: Bool,
+                                hybridSidebarSwap: Bool) -> CGSize {
+        if layout == .hybrid, screenSwapped {
+            let upright = HybridSidebarGeometry.swappedArrangementSize
+            let quarterTurn = rotation == .clockwise || rotation == .counterClockwise
+            return quarterTurn
+                ? CGSize(width: upright.height, height: upright.width)
+                : upright
+        }
+        return nativePixelSize(layout: layout, rotation: rotation)
+    }
+
     /// Drawable size in pixels for the presenter: the arrangement's own pixels
     /// times the render scale (1x through 4x).
     static func drawablePixelSize(
         layout: ScreenLayout,
         rotation: ScreenRotation,
-        renderScale: CGFloat
+        renderScale: CGFloat,
+        screenSwapped: Bool = false,
+        hybridSidebarSwap: Bool = false
     ) -> CGSize {
-        let native = nativePixelSize(layout: layout, rotation: rotation)
+        // The presenter's swapped Hybrid drawable rounds 497.78 up to 498
+        // (zk_present_layout_size_swaps); every other layout uses its fixed
+        // arrangement size.
+        let upright: CGSize
+        if layout == .hybrid, screenSwapped {
+            upright = CGSize(width: 498, height: 240)
+        } else {
+            upright = nativePixelSize(layout: layout, rotation: rotation)
+        }
+        let quarterTurn = rotation == .clockwise || rotation == .counterClockwise
+        let native = quarterTurn
+            ? CGSize(width: upright.height, height: upright.width)
+            : upright
         // The internal resolution can now be 1x...10x; the product
         // caps at 8x (10x can trip the system watchdog).
         let factor = min(max(renderScale.rounded(), 1), CGFloat(RenderResolution.maximumScale))
@@ -63,8 +94,13 @@ enum ScreenGeometry {
 
     /// Width / height of the arrangement: 400x480 stacked, 720x240 side by side,
     /// swapped by a quarter turn.
-    static func contentAspect(layout: ScreenLayout, rotation: ScreenRotation) -> CGFloat {
-        let native = nativePixelSize(layout: layout, rotation: rotation)
+    static func contentAspect(layout: ScreenLayout,
+                              rotation: ScreenRotation,
+                              screenSwapped: Bool = false,
+                              hybridSidebarSwap: Bool = false) -> CGFloat {
+        let native = layoutPixelSize(layout: layout, rotation: rotation,
+                                     screenSwapped: screenSwapped,
+                                     hybridSidebarSwap: hybridSidebarSwap)
         guard native.height > 0 else { return 4.0 / 3.0 }
         return native.width / native.height
     }
@@ -86,13 +122,17 @@ enum ScreenGeometry {
         rotation: ScreenRotation,
         aspect: ScreenAspect,
         integerScale: Bool,
-        displayScale: CGFloat
+        displayScale: CGFloat,
+        screenSwapped: Bool = false,
+        hybridSidebarSwap: Bool = false
     ) -> CGSize {
         guard available.width > 0, available.height > 0 else { return .zero }
         // A custom layout fills the whole game-view stage (the presenter draws
         // the two screens at their user rectangles inside it).
         if layout == .custom { return available }
-        let contentAspect = contentAspect(layout: layout, rotation: rotation)
+        let contentAspect = contentAspect(layout: layout, rotation: rotation,
+                                          screenSwapped: screenSwapped,
+                                          hybridSidebarSwap: hybridSidebarSwap)
         guard contentAspect > 0 else { return .zero }
 
         switch aspect {
@@ -105,7 +145,9 @@ enum ScreenGeometry {
             if integerScale {
                 content = snappedToWholePixels(
                     content,
-                    nativePixelSize: nativePixelSize(layout: layout, rotation: rotation),
+                    nativePixelSize: layoutPixelSize(layout: layout, rotation: rotation,
+                                                    screenSwapped: screenSwapped,
+                                                    hybridSidebarSwap: hybridSidebarSwap),
                     displayScale: displayScale > 0 ? displayScale : 2
                 )
             }
@@ -138,12 +180,16 @@ enum ScreenGeometry {
     /// screen (5:3) and the lower slot the small lower screen (4:3). With
     /// `hybridSidebarSwap` the slot heights and screen identities swap (see
     /// `HybridSidebarGeometry`); `bottom` is then the lower slot (5:3), not the
-    /// lower screen. Both are nil for every other arrangement.
+    /// lower screen. With `screenSwapped` and the Hybrid layout, `top` is the
+    /// 320x240 lower-screen large place, `topSmall` the upper right slot and
+    /// `bottom` the lower right slot of the 497.78x240 Azahar arrangement. Both
+    /// sidebar slots are nil for every other arrangement.
     static func layoutViewports(
         available: CGSize,
         layout: ScreenLayout,
         rotation: ScreenRotation,
-        hybridSidebarSwap: Bool = false
+        hybridSidebarSwap: Bool = false,
+        screenSwapped: Bool = false
     ) -> (top: CGRect?, bottom: CGRect?, topSmall: CGRect?) {
         guard available.width > 0, available.height > 0 else { return (nil, nil, nil) }
         let topWidth: CGFloat = 400
@@ -158,7 +204,9 @@ enum ScreenGeometry {
         case .upperOnly: arrangement = CGSize(width: topWidth, height: 240)
         case .lowerOnly: arrangement = CGSize(width: 320, height: 240)
         case .largeTopRight: arrangement = CGSize(width: 543, height: 240)
-        case .hybrid: arrangement = CGSize(width: 578, height: 240)
+        case .hybrid: arrangement = (layout == .hybrid && screenSwapped)
+            ? HybridSidebarGeometry.swappedArrangementSize
+            : CGSize(width: 578, height: 240)
         case .topFullWidth: arrangement = CGSize(width: 400, height: 540)
         case .custom: arrangement = CGSize(width: 400, height: 480)
         }
@@ -172,13 +220,21 @@ enum ScreenGeometry {
         // Hybrid right column: 320/1.8 wide; normal upper slot 240/2.25 tall
         // (5:3), lower slot 4:3 filling the rest of the 240 row. The swap
         // exchanges the slot heights/identities (HybridSidebarGeometry).
+        let hybridSwapped = layout == .hybrid && screenSwapped
         let hybridSlots: (upper: CGRect, lower: CGRect)? = layout == .hybrid
-            ? HybridSidebarGeometry.slotRects(scale: scale, sidebarSwapped: hybridSidebarSwap)
+            ? (hybridSwapped
+                ? HybridSidebarGeometry.swappedSlotRects(scale: scale,
+                                                         sidebarSwapped: hybridSidebarSwap)
+                : HybridSidebarGeometry.slotRects(scale: scale,
+                                                  sidebarSwapped: hybridSidebarSwap))
             : nil
+
+        // Swapped Hybrid's large place is the lower screen: 320x240, not 400x240.
+        let largeScreenWidth = hybridSwapped ? HybridSidebarGeometry.swappedLargeWidth : topWidth
 
         let top: CGRect? = layout == .lowerOnly
             ? nil
-            : CGRect(x: 0, y: 0, width: topWidth * scale, height: 240 * scale)
+            : CGRect(x: 0, y: 0, width: largeScreenWidth * scale, height: 240 * scale)
         let topSmall: CGRect? = hybridSlots?.upper
         let bottom: CGRect?
         switch layout {

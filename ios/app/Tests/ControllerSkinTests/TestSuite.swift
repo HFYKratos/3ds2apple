@@ -855,7 +855,7 @@ private func screenTests() {
         tests.expect(layout.warnings.contains { $0.code == .screenOverlap }, "expected screenOverlap")
     }
 
-    tests.test("screen filters are decoded and reported as ignored on the GPU path") {
+    tests.test("screen filters: only unsupported names are reported as ignored on the GPU path") {
         let filters = "[{\"name\":\"CIGaussianBlur\",\"parameters\":{\"inputRadius\":12}},{\"name\":\"CIColorControls\",\"parameters\":{\"inputBrightness\":-0.15}}]"
         let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
             portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
@@ -872,9 +872,37 @@ private func screenTests() {
         tests.expectEqual(screen.filters?.first?.parameters?["inputRadius"]?.doubleValue, 12)
         guard let report = report(json) else { return tests.fail("validation failed") }
         tests.expect(report.isUsable, "an ignored filter must not block the import")
-        tests.expect(issue(report, .ignoredFilters, severity: .warning) != nil,
-                     "expected the ignoredFilters warning")
+        guard let warning = issue(report, .ignoredFilters, severity: .warning) else {
+            return tests.fail("expected the ignoredFilters warning")
+        }
+        tests.expect(warning.detail.contains("CIGaussianBlur"),
+                     "the warning must name the unsupported filter: \(warning.detail)")
+        tests.expect(!warning.detail.contains("CIColorControls"),
+                     "supported filters must not be listed as ignored: \(warning.detail)")
         tests.expect(makeLayout(json)?.screens != nil, "the screen layout must still be usable")
+
+        // A chain of supported filters is applied by the GPU presenter and must
+        // not produce ignoredFilters.
+        let supported = "[{\"name\":\"CIColorInvert\"},{\"name\":\"CIColorControls\",\"parameters\":{\"inputBrightness\":-0.15}}]"
+        let supportedJSON = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
+                Fixtures.screen(x: 0, y: 64, width: 414, height: 248, filters: supported),
+                Fixtures.screen(x: 0, y: 312, width: 414, height: 311)
+            ]))))
+        guard let supportedReport = report(supportedJSON) else { return tests.fail("validation failed") }
+        tests.expect(issue(supportedReport, .ignoredFilters, severity: .warning) == nil,
+                     "supported filters must not be reported as ignored")
+
+        // More than 12 filters: entries past the cap are skipped with a warning.
+        let many = "[" + Array(repeating: "{\"name\":\"CIColorInvert\"}", count: 13).joined(separator: ",") + "]"
+        let manyJSON = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
+                Fixtures.screen(x: 0, y: 64, width: 414, height: 248, filters: many),
+                Fixtures.screen(x: 0, y: 312, width: 414, height: 311)
+            ]))))
+        guard let manyReport = report(manyJSON) else { return tests.fail("validation failed") }
+        tests.expect(issue(manyReport, .ignoredFilters, severity: .warning) != nil,
+                     "more than 12 filters must warn about the cap")
     }
 }
 

@@ -41,6 +41,7 @@ func runSettingsModelTests() {
     runGameViewContentStageTests()
     runBuiltInPreviewGeometryTests()
     runAzaharScreenLayoutGeometryTests()
+    runHybridGlobalSwapTests()
 }
 
 // MARK: - Region
@@ -2035,11 +2036,101 @@ func runAzaharScreenLayoutGeometryTests() {
                    CGRect(x: 320, y: 240 / 2.25, width: 400 / 2.25, height: 240 - 240 / 2.25),
                    tolerance: 0.01, "swapped hybrid lower sidebar (bottom screen again)")
         tests.expectNil(swapped.additionalUpper, "swapped hybrid has no additional top-screen slot")
-        // The runtime/preview still draws the existing 578x240 Hybrid + screen swap
-        // until the presenter can draw Azahar's 497.78x240 three-slot form.
+        // The preview (and runtime) now mirror Azahar's swapped Hybrid three-slot
+        // form: 497.78x240 fitted and centred in the 932x430 stage.
         let preview = builtInPreview(CGSize(width: 932, height: 430), orientation: .landscape,
                                      landscape: .hybrid, swapped: true)
-        tests.expectClose(Double((preview.top ?? .zero).width), 644.98, 0.5,
-                          "runtime Hybrid keeps the 578-wide geometry under global swap")
+        guard let pLarge = preview.top, let pUpper = preview.topSmall, let pLower = preview.bottom else {
+            tests.fail("swapped Hybrid preview must draw three slots"); return
+        }
+        expectRect(pLarge, CGRect(x: 20.07, y: 0, width: 573.33, height: 430.0),
+                   tolerance: 0.2, "swapped Hybrid preview large (bottom screen)")
+        expectRect(pUpper, CGRect(x: 593.41, y: 0, width: 318.52, height: 191.11),
+                   tolerance: 0.2, "swapped Hybrid preview upper slot (top screen)")
+        expectRect(pLower, CGRect(x: 593.41, y: 191.11, width: 318.52, height: 238.89),
+                   tolerance: 0.2, "swapped Hybrid preview lower slot (repeated bottom screen)")
+    }
+}
+
+func runHybridGlobalSwapTests() {
+    tests.test("Hybrid + global Swap: Azahar 497.78 geometry and 498x240 drawable, rotated and unchanged cases") {
+        let upright = ScreenGeometry.layoutPixelSize(layout: .hybrid, rotation: .upright,
+                                                     screenSwapped: true, hybridSidebarSwap: false)
+        tests.expectClose(Double(upright.width), 320 + 400 / 2.25, 0.01, "swapped Hybrid width 497.78")
+        tests.expectClose(Double(upright.height), 240, 0.01, "swapped Hybrid height")
+        let drawable = ScreenGeometry.drawablePixelSize(layout: .hybrid, rotation: .upright,
+                                                        renderScale: 1, screenSwapped: true,
+                                                        hybridSidebarSwap: false)
+        tests.expectEqual(drawable, CGSize(width: 498, height: 240))
+        let drawable2x = ScreenGeometry.drawablePixelSize(layout: .hybrid, rotation: .clockwise,
+                                                          renderScale: 2, screenSwapped: true,
+                                                          hybridSidebarSwap: false)
+        tests.expectEqual(drawable2x, CGSize(width: 480, height: 996))
+        tests.expectEqual(ScreenGeometry.drawablePixelSize(layout: .hybrid, rotation: .upright,
+                                                           renderScale: 1, screenSwapped: true,
+                                                           hybridSidebarSwap: true),
+                          CGSize(width: 498, height: 240))
+        // Global swap off (or another layout): the old sizes are unchanged.
+        tests.expectEqual(ScreenGeometry.drawablePixelSize(layout: .hybrid, rotation: .upright,
+                                                           renderScale: 1, screenSwapped: false,
+                                                           hybridSidebarSwap: true),
+                          CGSize(width: 578, height: 240))
+        tests.expectEqual(ScreenGeometry.layoutPixelSize(layout: .sideBySide, rotation: .upright,
+                                                         screenSwapped: true, hybridSidebarSwap: false),
+                          CGSize(width: 720, height: 240))
+    }
+
+    tests.test("Hybrid + global Swap: three centred slots, sidebar orthogonality and left-large-only touch") {
+        let stage = CGSize(width: 932, height: 430)
+        let viewports = ScreenGeometry.layoutViewports(available: stage, layout: .hybrid,
+                                                       rotation: .upright, hybridSidebarSwap: false,
+                                                       screenSwapped: true)
+        guard let large = viewports.top, let upper = viewports.topSmall,
+              let lower = viewports.bottom else {
+            tests.fail("swapped Hybrid needs three viewports"); return
+        }
+        expectRect(large, CGRect(x: 20.07, y: 0, width: 573.33, height: 430.0),
+                   tolerance: 0.2, "swapped Hybrid large")
+        expectRect(upper, CGRect(x: 593.41, y: 0, width: 318.52, height: 191.11),
+                   tolerance: 0.2, "swapped Hybrid upper slot")
+        expectRect(lower, CGRect(x: 593.41, y: 191.11, width: 318.52, height: 238.89),
+                   tolerance: 0.2, "swapped Hybrid lower slot")
+        tests.expectClose(Double(large.width / large.height), 4.0 / 3.0, 0.001, "large is the lower screen 4:3")
+        tests.expectClose(Double(upper.width / upper.height), 5.0 / 3.0, 0.001, "upper slot is the top screen 5:3")
+        tests.expectClose(Double(lower.width / lower.height), 4.0 / 3.0, 0.001, "lower slot repeats the lower screen 4:3")
+        let union = large.union(upper).union(lower)
+        tests.expectClose(Double(union.minX), Double(stage.width - union.width) / 2, 0.2,
+                          "swapped Hybrid is centred horizontally")
+        tests.expectClose(Double(union.minY), Double(stage.height - union.height) / 2, 0.2,
+                          "swapped Hybrid is centred vertically")
+        // Sidebar swap is orthogonal: it only exchanges the right-column slots
+        // and their natural heights; the left large place stays the lower screen.
+        let side = ScreenGeometry.layoutViewports(available: stage, layout: .hybrid,
+                                                  rotation: .upright, hybridSidebarSwap: true,
+                                                  screenSwapped: true)
+        guard let largeS = side.top, let upperS = side.topSmall, let lowerS = side.bottom else {
+            tests.fail("swapped Hybrid sidebar viewports"); return
+        }
+        expectRect(largeS, large, tolerance: 0.05, "sidebar swap keeps the large place")
+        expectRect(upperS, CGRect(x: 593.41, y: 0, width: 318.52, height: 238.89),
+                   tolerance: 0.2, "sidebar swap upper slot becomes the 4:3 lower screen")
+        expectRect(lowerS, CGRect(x: 593.41, y: 238.89, width: 318.52, height: 191.11),
+                   tolerance: 0.2, "sidebar swap lower slot becomes the 5:3 top screen")
+        // Screen identities and touch.
+        tests.expect(HybridSidebarGeometry.swappedUpperSlotIsUpper(sidebarSwapped: false))
+        tests.expect(!HybridSidebarGeometry.swappedLowerSlotIsUpper(sidebarSwapped: false))
+        tests.expect(!HybridSidebarGeometry.swappedUpperSlotIsUpper(sidebarSwapped: true))
+        tests.expect(HybridSidebarGeometry.swappedLowerSlotIsUpper(sidebarSwapped: true))
+        tests.expect(!HybridSidebarGeometry.swappedLargeIsUpper(), "large place shows the lower screen")
+        tests.expect(HybridSidebarGeometry.swappedLargeIsTouchscreen(), "only the large place is touchable")
+        tests.expect(HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: false) == false,
+                     "normal Hybrid large place is not touchable")
+        tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .lower, sidebarSwapped: false,
+                                                             globalSwapped: false))
+        tests.expect(HybridSidebarGeometry.slotIsTouchscreen(slot: .upper, sidebarSwapped: true,
+                                                             globalSwapped: false))
+        // Normal Hybrid keeps the 578-wide preview geometry.
+        let normal = builtInPreview(stage, orientation: .landscape, landscape: .hybrid, swapped: false)
+        tests.expectClose(Double((normal.top ?? .zero).width), 644.98, 0.5, "normal Hybrid stays 578 wide")
     }
 }

@@ -12,8 +12,9 @@
 //  proportion/place geometry (including its swapped form), Single shows the
 //  4:3 lower screen when Swap screens is on, and the swapped forms of Side /
 //  Original / Portrait Default / Portrait Original use the same custom-placement
-//  geometry as the runtime. Hybrid keeps the current 578x240 runtime geometry
-//  until the presenter ABI can draw Azahar's swapped 497.78x240 three-slot form.
+//  geometry as the runtime. Hybrid mirrors normal/sidebar-swap 578x240 and, with
+//  Swap screens on, Azahar's 497.78x240 three-slot form (left large lower
+//  screen, upper top-screen slot, lower repeated bottom-screen slot).
 //
 
 import CoreGraphics
@@ -92,14 +93,14 @@ enum BuiltInScreenPreviewGeometry {
                                        hybridSidebarSwap: false,
                                        centerVertically: true)
             case .hybrid:
-                // The runtime keeps the 578x240 Hybrid + sidebar-swap feature
-                // until Azahar's swapped 497.78x240 three-slot geometry has
-                // presenter support; the placeholders only need those shapes.
+                // Normal Hybrid is 578x240 (with the sidebar swap); global Swap
+                // uses Azahar's 497.78x240 three-slot form.
                 return presetViewports(stage: stage, layout: .hybrid,
                                        rotation: rotation, aspect: aspect,
                                        integerScale: integerScale,
                                        displayScale: displayScale,
                                        hybridSidebarSwap: hybridSidebarSwap,
+                                       screenSwapped: swapped,
                                        centerVertically: true)
             case .original:
                 if swapped {
@@ -197,10 +198,15 @@ enum BuiltInScreenPreviewGeometry {
                                         integerScale: Bool,
                                         displayScale: CGFloat,
                                         hybridSidebarSwap: Bool,
+                                        screenSwapped: Bool = false,
                                         centerVertically: Bool) -> Viewports {
         let stretch = aspect == .stretch
-        let arrangementAspect = ScreenGeometry.contentAspect(layout: layout,
-                                                              rotation: rotation)
+        let arrangementAspect = ScreenGeometry.contentAspect(
+            layout: layout,
+            rotation: rotation,
+            screenSwapped: screenSwapped,
+            hybridSidebarSwap: hybridSidebarSwap
+        )
         let box: CGSize
         if stretch {
             box = ScreenGeometry.fittedSize(aspect: arrangementAspect, in: stage)
@@ -210,7 +216,9 @@ enum BuiltInScreenPreviewGeometry {
                                              rotation: rotation,
                                              aspect: aspect,
                                              integerScale: integerScale,
-                                             displayScale: displayScale)
+                                             displayScale: displayScale,
+                                             screenSwapped: screenSwapped,
+                                             hybridSidebarSwap: hybridSidebarSwap)
         }
         guard box.width >= 1, box.height >= 1 else {
             return Viewports(top: nil, bottom: nil, topSmall: nil)
@@ -218,7 +226,8 @@ enum BuiltInScreenPreviewGeometry {
         let viewports = ScreenGeometry.layoutViewports(available: box,
                                                        layout: layout,
                                                        rotation: rotation,
-                                                       hybridSidebarSwap: hybridSidebarSwap)
+                                                       hybridSidebarSwap: hybridSidebarSwap,
+                                                       screenSwapped: screenSwapped)
         if stretch {
             let scaleX = stage.width / box.width
             let scaleY = stage.height / box.height

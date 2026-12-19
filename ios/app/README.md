@@ -1,7 +1,7 @@
 # iOS app
 
 > **Status:** internal development documentation for the `main` branch — **0.6.3-beta1 development** (internal beta; not tagged, released or published). The latest public release is **0.6.2** (2026-12-19). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy.
-> This revision documents the current app behaviour on `main`, including the 0.6.3-beta1 changes already merged: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback (C1) that replaces the host early-sync frame, and the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order). Two 0.6.3 items are still in progress and are not shipped behaviour yet: **GPU skin filters** (GPU presenter/FFI + Swift wiring) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid; current builds keep the 578×240 geometry with swapped images). Real-device verification for the beta1 build is tracked separately.
+> This revision documents the current app behaviour on `main`, including the 0.6.3-beta1 changes already merged: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback (C1) that replaces the host early-sync frame, the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order), **GPU skin filters** (eight colour Core Image filters on the GPU presenter, unsupported-filter warnings, full Core Image chain on readback) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid). Real-device verification for the beta1 build is tracked separately.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -72,8 +72,8 @@ behind it.
   arrangements; landscape arrangements are centred in the stage and portrait ones
   top-aligned; **Cycle Layout** follows Large → Single → Side by side → Hybrid →
   Original → Custom in landscape and Default → Original → Custom in portrait. Hybrid normal is
-  578×240 centred with its sidebar swap; **Hybrid + global Swap** is pending the
-  presenter/ABI + Swift wiring (current builds keep 578×240 with swapped images).
+  578×240 centred with its sidebar swap; **Hybrid + global Swap** uses Azahar's
+  centred 497.78×240 three-slot geometry (498×240 drawable).
   All presets, including Large/Custom and skin placements, are drawn by the GPU
   presenter's viewport layout (readback only when no presenter can be made).
 - On-screen controls: the full New 3DS set (D-pad, A/B/X/Y, L/R, ZL/ZR,
@@ -623,15 +623,13 @@ wording; the current UI does not show them).
   Hybrid contract: normal → the lower-screen sidebar slot; **Swap top/bottom
   screens in Hybrid** on with global Swap off → the upper-screen sidebar slot;
   with global Swap on → the left large screen (the sidebar copy is not tappable).
-  **Hybrid + global Swap (pending 0.6.3 work):** current builds keep the
-  578×240 geometry with the swapped screen assignment (left large 400×240 shows
-  the lower screen; the sidebar shows the lower screen above the upper screen;
-  touch stays on the left large screen). Azahar's swapped Hybrid is **497.78×240**:
-  left large lower 320×240, right upper 177.78×106.67 upper screen, right lower
-  177.78×133.33 lower screen repeated, centred, with touch only on the left large
-  320×240; the sidebar swap then exchanges the right-column slots orthogonally.
-  That geometry needs a new presenter/ABI layout and Swift wiring (in progress; not
-  merged), so it is not yet the shipped runtime behaviour.
+  **Hybrid + global Swap** uses Azahar's swapped Hybrid, **497.78×240**
+  (drawable 498×240; rotated 240×498): left large lower 320×240, right upper
+  177.78×106.67 upper screen (or the lower screen with the sidebar swap), right
+  lower 177.78×133.33 lower screen repeated (or the upper screen with the sidebar
+  swap), centred. Touch is only on the left large 320×240; the repeated
+  lower-screen slot is display-only. The sidebar swap stays orthogonal and only
+  exchanges the two right-column slots.
 - **Original** (landscape): unswapped, 400×480 centred — upper screen 400×240 on
   top and lower screen 320×240 centred below. Swapped, 400×480 centred — lower
   screen 320×240 on the top row (centred) and upper screen 400×240 on the bottom
@@ -696,8 +694,8 @@ wording; the current UI does not show them).
   screen reference use the same Azahar geometry (`BuiltInScreenPreviewGeometry` →
   `AzaharScreenLayoutGeometry`), including Large proportion/position/Swap, the
   swapped forms and landscape centring / portrait top alignment; they clip to the
-  card. Hybrid in the preview keeps the 578×240 geometry until the swapped Hybrid
-  presenter lands.
+  card. Hybrid in the preview mirrors normal 578×240 and swapped 497.78×240
+  three-slot geometry.
 - **Old readback wording:** previous releases described Custom and the large
   presets as running on the software readback path; that is no longer true — they
   use app-provided GPU viewports (readback is only the fallback). Some unreferenced
@@ -882,8 +880,8 @@ Default is the real 400×240 + 400×300 top-aligned stack (or the swapped
 selected proportion, small-screen position and Swap. All presets, Custom, landscape
 centring / portrait top alignment, rotation, aspect/stretch and integer scaling are
 honoured, with the arrangement padded and clipped so it never overflows (landscape
-centred, portrait top-aligned). Hybrid in the preview keeps the 578×240 geometry
-until the swapped Hybrid presenter lands. No names, identifiers or badges are drawn
+  centred, portrait top-aligned). Hybrid in the preview mirrors normal 578×240 and
+  swapped 497.78×240 three-slot geometry. No names, identifiers or badges are drawn
 on the cards (the name is exposed only to VoiceOver).
 
 `Documents/Skin Imports/` is the launcher's skin inbox: packages dropped there are
@@ -912,12 +910,14 @@ where a skin owns the look:
   follows the latched state and a package-root `sound.caf` plays on button presses;
   `info.json` `debug=true` outlines hit frames. A skin item declared without artwork
   draws nothing (the background owns the look) and its hit area still works.
-- `screens[].filters`: on the readback fallback path the decoded CoreImage filters
-  still apply. **0.6.3 in progress:** GPU-side skin filters (the eight colour CI
-  filters, with an explicit warning for unsupported filters) are being implemented
-  in the GPU presenter/FFI and the Swift wiring; that work is not merged yet, so
-  current builds still report `ignoredFilters` on the GPU presenter. Readback keeps
-  the CoreImage path. No shipped skin uses filters.
+- `screens[].filters`: the GPU presenter applies the eight supported colour
+  filters (`CIColorControls`, `CIExposureAdjust`, `CIGammaAdjust`, `CIHueAdjust`,
+  `CIColorMatrix`, `CIColorInvert`, `CIColorClamp`, `CIColorPolynomial`), at most
+  12 per screen, through `zk_presenter_set_screen_filters`; filters follow screen
+  identity and are not exchanged by Swap. Unsupported names (or entries past 12)
+  are reported by import/validation as `ignoredFilters` warnings and skipped by
+  the GPU path; they never block import. The readback fallback keeps the full
+  Core Image chain for every decoded filter. No shipped skin uses filters.
 - iPad Split View / Slide Over / Stage Manager prefer the skin's `splitView`
   representation.
 - While a skin pins the screen placement, the in-game menu's screen-layout and
@@ -1136,11 +1136,15 @@ The app has one presentation path and one fallback:
   swapped); unswapped Side/Original/Portrait use their fixed layouts; **Hybrid**
   normal uses `hybrid` (6) with the optional sidebar swap. `zk_presenter_set_screen_swap`
   applies Swap screens to layouts that swap screen identities in their slots;
-  `zk_presenter_set_hybrid_swap` applies the Hybrid sidebar swap (the layout id and
-  578×240 arrangement size are unchanged). Hybrid + global Swap needs a new
-  presenter/ABI layout (in progress) and is not wired yet. Landscape arrangements
-  are centred and portrait ones top-aligned in the game view (`alignment: .center`
-  vs `.top`); the same placement drives readback and preview.
+  `zk_presenter_set_hybrid_swap` applies the Hybrid sidebar swap. Hybrid + global
+  Swap keeps layout `hybrid` and the swap flags, and the drawable is recomputed with
+  `zk_present_layout_size_swaps` (498×240 landscape, 240×498 portrait; the old
+  `zk_present_layout_size` still reports 578×240). `zk_presenter_set_screen_filters`
+  applies the per-screen filter chains (NULL/NULL clears them back to the
+  unfiltered pipeline); `zk_presenter_filter_supported` drives the validation
+  warning. Landscape arrangements are centred and portrait ones top-aligned in the
+  game view (`alignment: .center` vs `.top`); the same placement drives readback
+  and preview.
 - The stage the presenters and readback use is the same live stage as the game
   view: the safe-area content box for stock layouts, and the whole window while a
   skin owns the look (see Controls and skins). The Metal view's drawable is that
@@ -1397,10 +1401,11 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 110**,
+Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 112**,
 **ControlLayoutTests 20**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
-**ControllerSkinArtworkTests 27** (277 checks; SettingsModelTests gained 11 Azahar
-alignment tests). The runners compile the pure source files listed in each
+**ControllerSkinArtworkTests 28** (280 checks; SettingsModelTests gained 11 Azahar
+alignment tests and 2 Hybrid + global Swap tests; the Skin suite gained 1 filter
+encoding test). The runners compile the pure source files listed in each
 `run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
 update the relevant runner list (and any stubs) so the host suites stay buildable.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
@@ -1732,11 +1737,10 @@ launcher deliberately gives them the same namespace.
   next game load — opening the numeric page switches to Custom for Large and
   swapped presets too, except while a skin pins the layout; **Aspect Ratio** options
   from Azahar are not added (fixed fit; the separate Graphics → Display Integer
-  scaling switch is unchanged). **Hybrid + global Swap is pending** the new
-  presenter/ABI + Swift wiring (not merged): current builds keep the 578×240 Hybrid
-  geometry with swapped screen identities, while Azahar's 497.78×240 three-slot
-  form and its touch rule (only the left large 320×240 tappable; sidebar swap
-  orthogonal to the right column) are not live yet. The new swapped geometry for
+  scaling switch is unchanged). **Hybrid + global Swap** uses Azahar's 497.78×240
+  three-slot form (left large lower 320×240, right upper/lower slots, 498×240
+  drawable), with touch only on the left large 320×240 and the sidebar swap
+  orthogonal to the right column. The new swapped geometry for
   Large/Side/Original/Portrait changes how global Swap behaves compared with
   pre-0.6.3 (it now changes the arrangement, not only the pictures in fixed slots);
   per-game Swap overrides follow the same Azahar geometry. Small screen position and
@@ -1757,10 +1761,9 @@ launcher deliberately gives them the same namespace.
   its anchor and suppresses them). (3) With the full-window skin, the physical
   sensor area is not tappable; only the skin's declared hit frames/touch viewport are
   interactive. (4) On the readback fallback the decoded CoreImage skin filters still
-  apply. GPU skin filters (the eight colour CI filters, plus explicit warnings for
-  unsupported filters) are in progress for 0.6.3 in the GPU presenter/FFI and Swift
-  wiring; that work is not merged yet, so current builds still report
-  `ignoredFilters` on the GPU presenter, and no shipped skin uses filters. (5) The
+  apply in full. The GPU presenter applies the eight supported colour filters and
+  skips unsupported names with an import warning (`ignoredFilters`); long chains
+  are capped at 12 per screen. No shipped skin uses filters. (5) The
   Built-in preview reflects the current Azahar-aligned built-in layout settings
   (Large proportion/position/Swap, alignment, etc.); it is not a live game frame.
   (6) `clearingMarginAnchors()` is retained for legacy profiles; the old unlinked
@@ -2027,7 +2030,7 @@ up new files). Key groups:
 | Geometry / layout | `GameViewGeometry.swift` (device/safe-area metrics, control frames, snapping, `dpadGroup`, UIKit-guarded live accessors so it compiles in pure tests), `GameViewContentStage.swift` (content box; `stageRect(skinArtworkActive:)`), `AzaharScreenLayoutGeometry.swift` (Azahar-aligned Large proportion/eight positions/swapped arrangements, Side/Original/Portrait geometries, cycle orders, custom placements; GPL-3.0-or-later attribution), `ScreenGeometry.swift` (drawable sizes, content boxes, `layoutViewports`, fixed arrangements), `PresetScreenGeometry.swift` (Azahar-aware preset/readback wrapper), `BuiltInScreenPreviewGeometry.swift` (shared Azahar-aligned built-in gallery/editor preview viewports incl. proportion/swap/centring), `PreviewScreenViewports.swift` (`GameViewPreviewGeometry` wrapper), `CustomScreenLayout.swift` (archive v3, `CustomScreenGeometry`, custom presenter viewports), `HybridSidebarSwap.swift`, `GameViewPreview.swift`, `SettingsScreenMetrics.swift`. |
 | Controls / edit | `ControlLayout.swift` (profiles, placements, margins, `dpadGroup`, migration), `AzaharControlDefaults.swift` (Azahar table), `AzaharControlVisuals.swift` (vector metrics/styles), `ControlLayoutSupport.swift`, `ControlMarginLayout.swift` (safe-area Quick anchors), `MarginQuickControlsView.swift` (full-window anchored Quick layer), `VirtualControlsView.swift` (runtime overlay, `showsOnlySettings`), `VirtualControlTouchMath.swift` (D-pad/analog math), `TouchCaptureView.swift` (UIKit touch capture), `ControlsAutoHidePolicy.swift` (auto-hide transitions incl. rotation), `ControlOptionsViews.swift` (visibility/size/opacity sheets), `InGameControlEditOverlay.swift` (full-window editor), `ControlEditGeometry.swift` (runtime-container/Quick-anchor/edit geometry), legacy `ControlLayoutEditorView.swift` / `ControlLayoutSettingsView.swift` (unlinked; old screenshot hooks). |
 | Controller input | `GameControllerInput.swift` (GameController bridge, layout detection, mapping, deadzone, hotkeys, Combo/HOME, lifecycle release), `ControllerFaceLayout.swift` (Auto/Nintendo/Xbox), `ControllerMappingStore.swift` (persisted mapping/hotkeys/face layout), `ControllerGamepadSettingsPage.swift`. |
-| Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift`, `SkinManagementRouter.swift`. |
+| Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters, `SkinScreenFilterEncoding.swift` for the GPU filter support list and JSON chain), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift` (readback Core Image chain), `SkinManagementRouter.swift`. |
 | System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboPageView.swift`, `CheatBridge.swift`, `CheatManager.swift`, `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
 | Local Play | `LocalPlayView.swift`, `LocalPlayModel.swift`, `LocalPlayCoordinator.swift`, `LocalPlayDiscovery.swift`, `LocalPlayElection.swift`, `LocalPlayAutoLaunch.swift`, `LocalPlayP2PAutoLaunch.swift`, `LocalPlayP2PSpike.swift`, `LocalPlayLanRoute.swift`, `LocalPlayInterface.swift`, `LocalPlayErrorMessage.swift`, `LocalPlayDiagnosticsExtras.swift`, `SystemSettingsBridge` helpers (Bonjour/TCP room + translated NWM_UDS in the Zakuro runtime). |
 | Performance / GPU | `PerformanceOverlayView.swift`, `PerformanceMetrics.swift`, `AdvancedGraphics.swift` (six switches), `MoltenVKTuning.swift` (profiles/env), `GraphicsWarmUp.swift` (pipeline-cache stats; first-load warm-up types unreachable), `MetalScreenView.swift`. |

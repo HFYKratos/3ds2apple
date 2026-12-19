@@ -182,7 +182,8 @@ public final class SkinStore {
 
     public func importSkin(from archiveURL: URL,
                            sourceFileName: String? = nil,
-                           appVersion: String = "0") throws -> SkinImportResult {
+                           appVersion: String = "0",
+                           options: SkinValidationOptions = .standard) throws -> SkinImportResult {
         try ensureDirectories()
         try cleanupStaleFolders()
 
@@ -226,7 +227,7 @@ public final class SkinStore {
             throw SkinImportError(.error(.invalidJSON, "the skin info.json could not be decoded"))
         }
 
-        let report = SkinValidator.validate(info: info, packageFiles: contents.fileNames)
+        let report = SkinValidator.validate(info: info, packageFiles: contents.fileNames, options: options)
         guard report.isUsable else {
             var issues = report.errors
             if issues.isEmpty {

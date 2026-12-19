@@ -377,8 +377,8 @@ struct ContentView: View {
         syncSessionPresentation()
         model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
             for: settings.renderResolution)))
-        model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: model.currentGame?.titleID))
-        model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: model.currentGame?.titleID))
+        model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: titleID))
+        model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: titleID))
         model.setControllerHotkeys(settings.hotkeys)
         model.setPlaybackSpeed(settings.playbackSpeed.rawValue)
         model.setSystemMetalHUD(settings.systemMetalHUD)
@@ -412,6 +412,17 @@ struct ContentView: View {
             stage: stage.size,
             swappedOverride: rawSwap
         ))
+        // Screen filters follow the active skin representation's screen
+        // identity; GameView sends the same pair while it is visible.
+        let skinLayout = skinActive
+            ? ControllerSkins.shared.artworkLayout(
+                identifier: settings.storedSkinIdentifier(for: orientation) ?? "",
+                orientation: orientation,
+                stage: stage.size
+            )
+            : nil
+        model.setScreenFilters(top: skinLayout?.screens?.topFilters,
+                               bottom: skinLayout?.screens?.bottomFilters)
         model.setScreenSwap(settings.effectiveSlotSwap(isLandscape: isLandscape,
                                                        swappedOverride: rawSwap))
         model.setHybridSidebarSwap(settings.usesHybridSidebarSwap(isLandscape: isLandscape))

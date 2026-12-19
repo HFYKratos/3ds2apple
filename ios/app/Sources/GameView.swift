@@ -995,12 +995,12 @@ struct GameView: View {
         let skinArtwork = isSkinArtworkActive(isLandscape)
         model.setCustomScreenStretch(skinArtwork)
         model.setCustomScreenPlacement(placement)
-        if skinArtwork,
-           let skinLayout = activeSkinArtworkLayout(isLandscape),
-           skinLayout.screens?.hasFilters == true,
-           model.displayPath.usesMetalLayer {
-            AppLog.log("[3ds2apple] skin screen filters: the GPU presenter draws screens unfiltered; the readback fallback would apply them")
-        }
+        // Screen filters follow the active skin representation's screen
+        // identity; the presenter applies them live and the readback path keeps
+        // the full Core Image chain. Built-in layouts clear the GPU chains.
+        let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
+        model.setScreenFilters(top: skinLayout?.screens?.topFilters,
+                               bottom: skinLayout?.screens?.bottomFilters)
         if skinArtwork {
             // Device diagnosis for the skin screen-rectangle report: the two
             // normalised rectangles the presenter and the artwork mask share,
@@ -1523,7 +1523,9 @@ struct GameView: View {
             let stretch = presentedScreenAspect(isLandscape) == .stretch
             let arrangementAspect = ScreenGeometry.contentAspect(
                 layout: layout,
-                rotation: rotation
+                rotation: rotation,
+                screenSwapped: rawSwap,
+                hybridSidebarSwap: hybridSidebarSwap
             )
             // Fit/4:3 and integer scaling: the content box from the settings,
             // which keeps the arrangement's aspect and may be snapped to whole
@@ -1536,7 +1538,8 @@ struct GameView: View {
                 available: layoutBox,
                 layout: layout,
                 rotation: rotation,
-                hybridSidebarSwap: hybridSidebarSwap
+                hybridSidebarSwap: hybridSidebarSwap,
+                screenSwapped: rawSwap
             )
             // Azahar alignment: the landscape arrangement box is centred in the
             // stage, the portrait one top-aligned; a stretched arrangement always
@@ -1547,7 +1550,8 @@ struct GameView: View {
             readbackScreens(viewports, layoutBox: layoutBox, area: area,
                             stretches: stretch, alignTop: !isLandscape, isLandscape: isLandscape,
                             hybridSidebarSwap: hybridSidebarSwap,
-                            screenSwapped: slotsSwapped)
+                            screenSwapped: slotsSwapped,
+                            hybridGlobalSwap: layout == .hybrid && rawSwap)
         }
     }
 
@@ -1558,10 +1562,12 @@ struct GameView: View {
     /// other arrangement has one upper and one lower viewport.
     ///
     /// Screen identity, touch and filters follow the **screen** (the lower
-    /// screen's content is the touchscreen), never a fixed slot: the global
-    /// `swapScreens` setting flips the identity in every slot, and the hybrid
-    /// sidebar swap only decides which screen starts in which sidebar slot
-    /// (see `HybridSidebarGeometry`).
+    /// screen's content is the touchscreen), never a fixed slot. Normal Hybrid
+    /// flips the slot identities under global `swapScreens` and lets the sidebar
+    /// swap decide which screen starts in which sidebar slot; Hybrid + global
+    /// Swap uses the three-slot Azahar layout (left large lower screen, repeated
+    /// lower screen in the right column, left large only touchable). See
+    /// `HybridSidebarGeometry`.
     /// The presenter-mirror path passes `stretches: true` only for the Stretch
     /// aspect setting (the arrangement is fitted first and then fills the area,
     /// like CoreAnimation scaling the presented layer); every other mode shows
@@ -1574,6 +1580,7 @@ struct GameView: View {
                                  isLandscape: Bool,
                                  hybridSidebarSwap: Bool = false,
                                  screenSwapped: Bool? = nil,
+                                 hybridGlobalSwap: Bool = false,
                                  topFilters: [SkinScreenFilter]? = nil,
                                  bottomFilters: [SkinScreenFilter]? = nil) -> some View {
         let stretchX = stretches && layoutBox.width > 0 ? area.width / layoutBox.width : 1
@@ -1582,17 +1589,40 @@ struct GameView: View {
             Color.clear
             let swapped = screenSwapped ?? presentedSwapScreens(isLandscape)
             let sidebarSwapped = hybridSidebarSwap && viewports.topSmall != nil
-            let largeUpper = HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: swapped)
-            let upperSlotUpper = HybridSidebarGeometry.screenIsUpper(
-                slot: .upper, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
-            let lowerSlotUpper = HybridSidebarGeometry.screenIsUpper(
-                slot: .lower, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
+            // Hybrid + global Swap uses Azahar's three-slot geometry: the left
+            // large place is the lower screen, the right column keeps the top
+            // screen slot and repeats the lower screen (only the sidebar swap
+            // exchanges the two right slots), and only the large place is
+            // touchable. Normal Hybrid keeps the old rule (global swap flips the
+            // slot identities; touch follows the lower screen's slot).
+            let largeUpper = hybridGlobalSwap
+                ? HybridSidebarGeometry.swappedLargeIsUpper()
+                : HybridSidebarGeometry.largeScreenIsUpper(globalSwapped: swapped)
+            let upperSlotUpper = hybridGlobalSwap
+                ? HybridSidebarGeometry.swappedUpperSlotIsUpper(sidebarSwapped: sidebarSwapped)
+                : HybridSidebarGeometry.screenIsUpper(
+                    slot: .upper, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
+            let lowerSlotUpper = hybridGlobalSwap
+                ? HybridSidebarGeometry.swappedLowerSlotIsUpper(sidebarSwapped: sidebarSwapped)
+                : HybridSidebarGeometry.screenIsUpper(
+                    slot: .lower, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
+            let largeTouch = hybridGlobalSwap
+                ? HybridSidebarGeometry.swappedLargeIsTouchscreen()
+                : HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: swapped)
+            let upperTouch = hybridGlobalSwap
+                ? false
+                : HybridSidebarGeometry.slotIsTouchscreen(
+                    slot: .upper, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
+            let lowerTouch = hybridGlobalSwap
+                ? false
+                : HybridSidebarGeometry.slotIsTouchscreen(
+                    slot: .lower, sidebarSwapped: sidebarSwapped, globalSwapped: swapped)
             if let top = viewports.top {
                 readbackScreen(
                     image: screenImage(isUpper: largeUpper),
                     screen: largeUpper ? topScreen : bottomScreen,
                     identifier: "top-screen",
-                    isTouchscreen: HybridSidebarGeometry.largeIsTouchscreen(globalSwapped: swapped),
+                    isTouchscreen: largeTouch,
                     isLandscape: isLandscape,
                     filters: largeUpper ? topFilters : bottomFilters
                 )
@@ -1606,8 +1636,7 @@ struct GameView: View {
                     image: screenImage(isUpper: upperSlotUpper),
                     screen: upperSlotUpper ? topScreen : bottomScreen,
                     identifier: "top-small-screen",
-                    isTouchscreen: HybridSidebarGeometry.slotIsTouchscreen(
-                        slot: .upper, sidebarSwapped: sidebarSwapped, globalSwapped: swapped),
+                    isTouchscreen: upperTouch,
                     isLandscape: isLandscape,
                     filters: upperSlotUpper ? topFilters : bottomFilters
                 )
@@ -1619,8 +1648,7 @@ struct GameView: View {
                     image: screenImage(isUpper: lowerSlotUpper),
                     screen: lowerSlotUpper ? topScreen : bottomScreen,
                     identifier: "bottom-screen",
-                    isTouchscreen: HybridSidebarGeometry.slotIsTouchscreen(
-                        slot: .lower, sidebarSwapped: sidebarSwapped, globalSwapped: swapped),
+                    isTouchscreen: lowerTouch,
                     isLandscape: isLandscape,
                     filters: lowerSlotUpper ? topFilters : bottomFilters
                 )
@@ -1711,7 +1739,9 @@ struct GameView: View {
             rotation: presentedScreenRotation(isLandscape),
             aspect: presentedScreenAspect(isLandscape),
             integerScale: presentedIntegerScale(isLandscape),
-            displayScale: displayScale
+            displayScale: displayScale,
+            screenSwapped: presentedSwapScreens(isLandscape),
+            hybridSidebarSwap: settings.usesHybridSidebarSwap(isLandscape: isLandscape)
         )
     }
 

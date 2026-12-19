@@ -20,13 +20,12 @@
 //  presenter, the readback fallback, the touch map and the Built-in preview, so
 //  one source of truth drives all four.
 //
-//  Hybrid + global Swap is tracked separately (gpu presenter/ABI +
-//  ios-ui Swift wiring): Azahar's swapped Hybrid geometry (497.78x240,
+//  Hybrid + global Swap follows Azahar's swapped Hybrid geometry (497.78x240,
 //  left large 320x240 = lower screen, upper sidebar 177.78x106.67 = upper
-//  screen, lower sidebar 177.78x133.33 = lower screen again) needs a third
-//  viewport/duplicate slot the current presenter ABI does not have. Until that
-//  lands, the runtime keeps the existing 578x240 Hybrid + sidebar-swap
-//  feature (see the comparison matrix).
+//  screen, lower sidebar 177.78x133.33 = lower screen again) with the presenter's
+//  third/duplicate slot; the readback and Built-in preview mirror it through
+//  ScreenGeometry and HybridSidebarGeometry. Normal Hybrid keeps the 578x240
+//  box and sidebar swap (see the comparison matrix).
 //
 
 import CoreGraphics
@@ -217,9 +216,9 @@ enum AzaharScreenLayoutGeometry {
         originalArrangement(swapped: swapped)
     }
 
-    /// Azahar `HybridScreenLayout` reference geometry (analysis/tests only; the
-    /// runtime keeps the current 578x240 Hybrid + sidebar-swap feature until the
-    /// presenter ABI can draw the swapped 497.78x240 three-slot form).
+    /// Azahar `HybridScreenLayout` reference geometry (analysis/tests; the
+    /// runtime, readback and preview build their viewports from ScreenGeometry /
+    /// HybridSidebarGeometry, which mirror these rectangles and slot identities).
     static func hybridArrangement(swapped: Bool) -> Arrangement {
         let column = CGFloat(bottomScreenSize.width) / CGFloat(hybridColumnScale)
         if swapped {

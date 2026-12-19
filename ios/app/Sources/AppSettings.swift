@@ -58,7 +58,7 @@ enum ScreenLayout: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The layout number the presenter and `zk_present_layout_size` take.
+    /// The layout number the presenter and `zk_present_layout_size_swaps` take.
     ///
     /// The last three ids are the additions of the presenter patch
     /// (0008): ABI 5 LargeTopRight, 6 Hybrid, 7 TopFullWidth. They are passed as
@@ -258,7 +258,7 @@ enum ScreenRotation: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The orientation number the presenter and `zk_present_layout_size` take.
+    /// The orientation number the presenter and `zk_present_layout_size_swaps` take.
     var presenterValue: UInt32 {
         switch self {
         case .upright: return UInt32(ZK_ORIENTATION_NORTH)

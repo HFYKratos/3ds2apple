@@ -546,4 +546,66 @@ func runControllerSkinArtworkTests() {
         tests.expect(contentHolesInWindow != holes,
                      "the old content-box offset would not equal the full-window holes")
     }
+
+    // MARK: Screen filters: GPU support list and JSON encoding
+
+    tests.test("screen filters: the GPU support set and JSON encoding keep the decoded structure") {
+        let supported: Set<String> = [
+            "CIColorControls", "CIExposureAdjust", "CIGammaAdjust", "CIHueAdjust",
+            "CIColorMatrix", "CIColorInvert", "CIColorClamp", "CIColorPolynomial"
+        ]
+        tests.expectEqual(SkinScreenFilterSupport.gpuSupportedNames, supported)
+        for name in supported {
+            tests.expect(SkinScreenFilterSupport.gpuSupports(name), "\(name) must be supported")
+        }
+        tests.expect(!SkinScreenFilterSupport.gpuSupports("CIGaussianBlur"))
+        tests.expect(!SkinScreenFilterSupport.gpuSupports("CICrop"))
+        tests.expect(!SkinScreenFilterSupport.gpuSupports(""))
+        tests.expectEqual(SkinScreenFilterLimit.maximumCount, 12)
+
+        let filters: [SkinScreenFilter] = [
+            SkinScreenFilter(name: "CIColorControls", parameters: [
+                "inputSaturation": .number(0),
+                "inputBrightness": .number(-0.15),
+                "inputContrast": .number(1.0)
+            ]),
+            SkinScreenFilter(name: "CIColorMatrix", parameters: [
+                "inputRVector": .array([.number(1), .number(0), .number(0), .number(0)]),
+                "inputBiasVector": .object(["x": .number(0.1), "y": .number(0.2)])
+            ]),
+            SkinScreenFilter(name: "CIColorInvert")
+        ]
+        guard let json = SkinScreenFilterEncoder.jsonString(filters),
+              let data = json.data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            tests.fail("filter JSON could not be encoded/parsed"); return
+        }
+        tests.expectEqual(array.count, 3)
+        tests.expect((array[0]["name"] as? String) == "CIColorControls")
+        let params0 = array[0]["parameters"] as? [String: Any]
+        tests.expect((params0?["inputSaturation"] as? Double) == 0)
+        tests.expect((params0?["inputBrightness"] as? Double) == -0.15)
+        let params1 = array[1]["parameters"] as? [String: Any]
+        let vector = params1?["inputRVector"] as? [Double]
+        tests.expect(vector == [1.0, 0.0, 0.0, 0.0])
+        let bias = params1?["inputBiasVector"] as? [String: Double]
+        tests.expect(bias?["x"] == 0.1)
+        tests.expect(bias?["y"] == 0.2)
+        tests.expect(array[2]["parameters"] == nil, "nil parameters are omitted")
+        tests.expect((try? JSONDecoder().decode([SkinScreenFilter].self, from: data)) == filters,
+                     "the encoded JSON must round-trip to the decoded filters")
+        tests.expectNil(SkinScreenFilterEncoder.jsonString(nil))
+        tests.expectNil(SkinScreenFilterEncoder.jsonString([]))
+        let pair = SkinScreenFilterEncoder.topBottomJSON(top: filters, bottom: [])
+        tests.expectNotNil(pair.top)
+        tests.expectNil(pair.bottom)
+        // At most 12 filters are sent per screen; validation warns about extras.
+        let thirteen = Array(repeating: SkinScreenFilter(name: "CIColorInvert"), count: 13)
+        guard let capped = SkinScreenFilterEncoder.jsonString(thirteen),
+              let cappedData = capped.data(using: .utf8),
+              let cappedArray = try? JSONSerialization.jsonObject(with: cappedData) as? [[String: Any]] else {
+            tests.fail("capped filter JSON could not be parsed"); return
+        }
+        tests.expectEqual(cappedArray.count, 12)
+    }
 }

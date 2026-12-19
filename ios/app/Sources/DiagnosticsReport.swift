@@ -157,7 +157,9 @@ enum DiagnosticsExporter {
         let size = ScreenGeometry.drawablePixelSize(
             layout: model.screenLayout,
             rotation: model.screenRotation,
-            renderScale: CGFloat(scale)
+            renderScale: CGFloat(scale),
+            screenSwapped: model.presentedScreenSwapped,
+            hybridSidebarSwap: model.presentedHybridSidebarSwap
         )
         return "\(Int(size.width))x\(Int(size.height))"
     }

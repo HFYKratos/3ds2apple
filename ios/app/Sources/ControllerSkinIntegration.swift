@@ -137,6 +137,17 @@ final class ControllerSkins {
     /// Folder under Application Support that holds the installed packages.
     static let folderName = "ControllerSkins"
 
+    /// Import/validation options with the GPU presenter's exact filter support
+    /// list (the C ABI query needs no presenter). The offline store default uses
+    /// the same eight names from SkinScreenFilterSupport for pure tests.
+    static var filterValidationOptions: SkinValidationOptions {
+        var options = SkinValidationOptions.standard
+        options.filterSupported = { name in
+            name.withCString { zk_presenter_filter_supported($0) == 1 }
+        }
+        return options
+    }
+
     let store: SkinStore
 
     private struct CachedDocument {
@@ -257,7 +268,9 @@ final class ControllerSkins {
             return nil
         }
         let packageFiles = Set(installed.manifest.files.map { $0.name })
-        let report = SkinValidator.validate(info: info, packageFiles: packageFiles)
+        let report = SkinValidator.validate(info: info,
+                                            packageFiles: packageFiles,
+                                            options: Self.filterValidationOptions)
         documents[identifier] = CachedDocument(infoSHA256: hash, info: info, report: report)
         return (installed, info, report)
     }
@@ -475,7 +488,8 @@ final class ControllerSkins {
     func importSkin(from url: URL, appVersion: String) throws -> SkinImportResult {
         let result = try store.importSkin(from: url,
                                           sourceFileName: url.lastPathComponent,
-                                          appVersion: appVersion)
+                                          appVersion: appVersion,
+                                          options: Self.filterValidationOptions)
         documents.removeValue(forKey: result.installed.identifier)
         // The renderer cache is keyed by file path and pixel size; a replaced
         // package has the same paths, so drop its decoded artwork (rare

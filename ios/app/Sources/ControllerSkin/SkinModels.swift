@@ -523,10 +523,9 @@ public struct SkinScreen: Equatable, Decodable {
     /// The source region inside the emulator's video frame. 3DS skins disagree
     /// on it, so it is decoded but never used for geometry.
     public let inputFrame: SkinRect?
-    /// DeltaSkin CoreImage filters applied to this screen. 3DS skins in the
-    /// wild do not use them; the app applies them on the readback fallback path
-    /// only (the GPU presenter does not post-process frames) and reports that in
-    /// the import report.
+    /// DeltaSkin CoreImage filters applied to this screen. The GPU presenter
+    /// applies the supported colour filters live; the readback fallback keeps
+    /// the full Core Image chain. Unsupported names are reported at import.
     public let filters: [SkinScreenFilter]?
 
     public init(outputFrame: SkinRect,

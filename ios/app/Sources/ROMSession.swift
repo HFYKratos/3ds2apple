@@ -387,10 +387,21 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private let turboUnlimitedState = LockedIntState(initialValue: 0)
     /// A1: drawable size of `metalScreenView` in pixels. Main queue only.
     private(set) var presentedDrawableSize = CGSize.zero
+    /// Screen filters from the active skin representation, for the GPU
+    /// presenter. Nil means unfiltered (built-in layout or a skin without
+    /// filters). Filters follow screen identity and are never swapped with
+    /// the pictures.
+    private var screenFilters: (top: [SkinScreenFilter]?, bottom: [SkinScreenFilter]?) = (nil, nil)
+    private var screenFilterTopJSON: String?
+    private var screenFilterBottomJSON: String?
     /// The CAMetalLayer's actual drawable size read back from the layer, for the
     /// diagnostics report. It must equal `presentedDrawableSize`; a different
     /// value means Core Animation rewrote the drawable (see MetalScreenView).
     var presentedDrawableLayerPixels: CGSize? { metalScreenView?.actualDrawableSize }
+    /// The global Swap screens setting the presenter currently receives.
+    var presentedScreenSwapped: Bool { screenSwapped }
+    /// The Hybrid sidebar swap the presenter currently receives.
+    var presentedHybridSidebarSwap: Bool { hybridSidebarSwap }
     /// How many times the layer's drawableSize had to be re-asserted after Core
     /// Animation rewrote it (diagnostics; expected 0 with the container sizing).
     var presentedDrawableSizeCorrections: Int {
@@ -1205,6 +1216,23 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         applyPresentedGeometry()
     }
 
+    /// Records the active skin representation's screen filters and sends them
+    /// to the presenter (or clears them when the built-in layout is active).
+    /// The GPU presenter applies the supported colour filters; the readback
+    /// fallback keeps the full Core Image chain. Main queue.
+    func setScreenFilters(top: [SkinScreenFilter]?, bottom: [SkinScreenFilter]?) {
+        let newTop = (top?.isEmpty ?? true) ? nil : top
+        let newBottom = (bottom?.isEmpty ?? true) ? nil : bottom
+        guard newTop != screenFilters.top || newBottom != screenFilters.bottom else { return }
+        screenFilters = (newTop, newBottom)
+        let encoded = SkinScreenFilterEncoder.topBottomJSON(top: newTop, bottom: newBottom)
+        screenFilterTopJSON = encoded.top
+        screenFilterBottomJSON = encoded.bottom
+        AppLog.log("[3ds2apple] screen filters: top %d, bottom %d",
+                   newTop?.count ?? 0, newBottom?.count ?? 0)
+        applyPresentedGeometry()
+    }
+
     /// The normalised viewports for a drawable of `size`, or nil while no custom
     /// placement has been recorded.
     private func customPresenterViewports(for size: CGSize) -> (top: CGRect, bottom: CGRect)? {
@@ -1503,6 +1531,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let height = UInt32(max(1, size.height.rounded()))
         let customViewports = layout == 8 ? customPresenterViewports(for: size) : nil
         let hybridSwap = hybridSidebarSwap
+        let swapped = screenSwapped
+        let filterTop = screenFilterTopJSON
+        let filterBottom = screenFilterBottomJSON
         runtimeQueue.async { [weak self] in
             // Only a system mid-presentation needs the live change; a load that
             // is about to start gets the layout from presenterForLoadOnMain.
@@ -1510,7 +1541,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             _ = zk_presenter_set_layout(presenter, layout)
             _ = zk_presenter_set_orientation(presenter, rotation)
             _ = zk_presenter_resize(presenter, width, height)
-            _ = zk_presenter_set_screen_swap(presenter, screenSwapped ? 1 : 0)
+            _ = zk_presenter_set_screen_swap(presenter, swapped ? 1 : 0)
             _ = zk_presenter_set_hybrid_swap(presenter, hybridSwap ? 1 : 0)
             if layout == 8 {
                 _ = zk_presenter_set_custom_rotation(presenter, rotation)
@@ -1524,6 +1555,38 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                     Float(customViewports.bottom.width), Float(customViewports.bottom.height)
                 )
             }
+            // Filters follow screen identity; the presenter picks the chain by
+            // the picture it is about to draw (Swap never exchanges the JSON).
+            Self.applyScreenFilters(presenter,
+                                    topJSON: filterTop,
+                                    bottomJSON: filterBottom)
+        }
+    }
+
+    /// Sends the two filter JSON arrays to a presenter (NULL clears a screen;
+    /// both nil restore the unfiltered pipeline). Must not run concurrently with
+    /// zk_present: callers use the runtime serial queue, or the main queue at a
+    /// load start before any frame is presented.
+    private static func applyScreenFilters(_ handle: UnsafeMutableRawPointer,
+                                           topJSON: String?,
+                                           bottomJSON: String?) {
+        let result: Int32
+        if let topJSON, let bottomJSON {
+            result = topJSON.withCString { top in
+                bottomJSON.withCString { bottom in
+                    zk_presenter_set_screen_filters(handle, top, bottom)
+                }
+            }
+        } else if let topJSON {
+            result = topJSON.withCString { zk_presenter_set_screen_filters(handle, $0, nil) }
+        } else if let bottomJSON {
+            result = bottomJSON.withCString { zk_presenter_set_screen_filters(handle, nil, $0) }
+        } else {
+            result = zk_presenter_set_screen_filters(handle, nil, nil)
+        }
+        if result != 0 {
+            AppLog.log("[3ds2apple] zk_presenter_set_screen_filters result %d: %@",
+                       result, Self.currentRuntimeError())
         }
     }
 
@@ -2242,7 +2305,26 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             return
         }
         view.setCustomFill(false)
-        let native = ScreenGeometry.nativePixelSize(layout: screenLayout, rotation: screenRotation)
+        let layout = screenLayout.presenterValue
+        let rotation = screenRotation.presenterValue
+        var expectedWidth: UInt32 = 0
+        var expectedHeight: UInt32 = 0
+        let native: CGSize
+        if zk_present_layout_size_swaps(layout, rotation,
+                                        screenSwapped ? 1 : 0,
+                                        hybridSidebarSwap ? 1 : 0,
+                                        &expectedWidth, &expectedHeight) == 1 {
+            // Hybrid + global Swap is 498x240 (497.78 rounded up by the
+            // presenter); every other arrangement keeps its fixed size.
+            native = CGSize(width: CGFloat(expectedWidth), height: CGFloat(expectedHeight))
+        } else {
+            native = ScreenGeometry.layoutPixelSize(
+                layout: screenLayout,
+                rotation: screenRotation,
+                screenSwapped: screenSwapped,
+                hybridSidebarSwap: hybridSidebarSwap
+            )
+        }
         view.setPresentedGeometry(
             nativePixelSize: native,
             renderScale: requestedRenderScale,
@@ -2264,6 +2346,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
         _ = zk_presenter_set_screen_swap(handle, screenSwapped ? 1 : 0)
         _ = zk_presenter_set_hybrid_swap(handle, hybridSidebarSwap ? 1 : 0)
+        // Filters follow screen identity; clear when the built-in layout is active.
+        Self.applyScreenFilters(handle,
+                                topJSON: screenFilterTopJSON,
+                                bottomJSON: screenFilterBottomJSON)
         if layout == 8 {
             // Custom GPU layout: the rects are normalised to the upright canvas
             // and the presenter rotates the two pictures for the screen-rotation
@@ -2279,11 +2365,17 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             return
         }
 
-        let native = ScreenGeometry.nativePixelSize(layout: screenLayout, rotation: screenRotation)
+        let native = ScreenGeometry.layoutPixelSize(layout: screenLayout,
+                                                    rotation: screenRotation,
+                                                    screenSwapped: screenSwapped,
+                                                    hybridSidebarSwap: hybridSidebarSwap)
         var expectedWidth: UInt32 = 0
         var expectedHeight: UInt32 = 0
-        guard zk_present_layout_size(layout, rotation, &expectedWidth, &expectedHeight) == 1 else {
-            AppLog.log("[3ds2apple] zk_present_layout_size rejected layout %u orientation %u",
+        guard zk_present_layout_size_swaps(layout, rotation,
+                                           screenSwapped ? 1 : 0,
+                                           hybridSidebarSwap ? 1 : 0,
+                                           &expectedWidth, &expectedHeight) == 1 else {
+            AppLog.log("[3ds2apple] zk_present_layout_size_swaps rejected layout %u orientation %u",
                   layout, rotation)
             return
         }
@@ -2374,11 +2466,11 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 onLowerScreen = 0
             }
         } else {
-            // The hybrid sidebar swap is passed as the
-            // extra `hybrid_swap` argument; other layouts ignore it. Global swap
-            // keeps its old meaning (lower picture in the upper place / large
-            // left screen for Hybrid); without global swap, hybrid_swap maps a
-            // touch on the upper sidebar slot (the 4:3 lower-screen picture).
+            // The layout, rotation, global swap and Hybrid sidebar swap go
+            // straight to the ABI: normal Hybrid touches the lower sidebar
+            // slot, sidebar-swap-only the upper slot, and Hybrid + global Swap
+            // only the left large 320x240 place (the repeated lower-screen slot
+            // is display-only). Other layouts ignore the hybrid flag.
             onLowerScreen = zk_present_touch_map_hybrid(
                 UInt32(size.width.rounded()),
                 UInt32(size.height.rounded()),

@@ -64,8 +64,9 @@ public enum SkinIssueCode: String {
     case multiInput
     case itemOverlapsScreen
     case noControls
-    /// A screen filter is present. The readback fallback applies it; the GPU
-    /// presenter draws frames as-is, so the filter is reported as ignored there.
+    /// A screen filter is not applied by the GPU presenter (unsupported name, or
+    /// past the 12-filter cap). The readback fallback still applies the full
+    /// Core Image chain, so this is a warning and never blocks import.
     case ignoredFilters
 }
 
@@ -120,6 +121,10 @@ public struct SkinValidationOptions {
     public var screenAspectTolerance: Double
     public var maximumExtendedEdge: Double
     public var allowedAssetExtensions: Set<String>
+    /// Whether the GPU presenter applies a filter name. The app passes
+    /// zk_presenter_filter_supported(); pure tests and the offline store use
+    /// the static contract set in SkinScreenFilterSupport by default.
+    public var filterSupported: (String) -> Bool
 
     public init(
         supportedGameTypeIdentifiers: Set<String> = [
@@ -131,7 +136,8 @@ public struct SkinValidationOptions {
         maximumItemsPerOrientation: Int = 96,
         screenAspectTolerance: Double = 0.03,
         maximumExtendedEdge: Double = 1024,
-        allowedAssetExtensions: Set<String> = ["pdf", "png"]
+        allowedAssetExtensions: Set<String> = ["pdf", "png"],
+        filterSupported: @escaping (String) -> Bool = { SkinScreenFilterSupport.gpuSupports($0) }
     ) {
         self.supportedGameTypeIdentifiers = supportedGameTypeIdentifiers
         self.minimumMappingSide = minimumMappingSide
@@ -140,6 +146,7 @@ public struct SkinValidationOptions {
         self.screenAspectTolerance = screenAspectTolerance
         self.maximumExtendedEdge = maximumExtendedEdge
         self.allowedAssetExtensions = allowedAssetExtensions
+        self.filterSupported = filterSupported
     }
 
     public static let standard = SkinValidationOptions()
@@ -570,11 +577,24 @@ public enum SkinValidator {
                 ))
             }
             if let filters = screen.filters, !filters.isEmpty {
-                warnings.append(.warning(
-                    .ignoredFilters,
-                    field + "[\(index)].filters",
-                    "screen filters are applied only on the readback fallback path; the GPU presenter draws the screen unfiltered"
-                ))
+                let unsupported = filters.map(\.name).filter { !options.filterSupported($0) }
+                if !unsupported.isEmpty {
+                    warnings.append(.warning(
+                        .ignoredFilters,
+                        field + "[\(index)].filters",
+                        "not applied by the GPU presenter (readback applies them): "
+                            + unsupported.joined(separator: ", ")
+                    ))
+                }
+                let extra = filters.count - SkinScreenFilterLimit.maximumCount
+                if extra > 0 {
+                    warnings.append(.warning(
+                        .ignoredFilters,
+                        field + "[\(index)].filters",
+                        "only the first \(SkinScreenFilterLimit.maximumCount) filters are used; "
+                            + "\(extra) entries are skipped"
+                    ))
+                }
             }
             let expected = index == 0 ? topScreenAspect : bottomScreenAspect
             if rect.aspect > 0, abs(rect.aspect / expected - 1) > options.screenAspectTolerance {
