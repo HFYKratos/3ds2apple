@@ -870,9 +870,9 @@ private func screenTests() {
         tests.expectEqual(screen.filters?.count, 2)
         tests.expectEqual(screen.filters?.first?.name, "CIGaussianBlur")
         tests.expectEqual(screen.filters?.first?.parameters?["inputRadius"]?.doubleValue, 12)
-        guard let report = report(json) else { return tests.fail("validation failed") }
-        tests.expect(report.isUsable, "an ignored filter must not block the import")
-        guard let warning = issue(report, .ignoredFilters, severity: .warning) else {
+        guard let ignoredReport = report(json) else { return tests.fail("validation failed") }
+        tests.expect(ignoredReport.isUsable, "an ignored filter must not block the import")
+        guard let warning = issue(ignoredReport, .ignoredFilters, severity: .warning) else {
             return tests.fail("expected the ignoredFilters warning")
         }
         tests.expect(warning.detail.contains("CIGaussianBlur"),
