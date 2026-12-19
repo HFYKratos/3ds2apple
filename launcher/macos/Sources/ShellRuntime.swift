@@ -49,19 +49,20 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.3-beta1 ROM-free shell IPA (internal beta build; product tree
-    /// 46c0c0b = 0.6.3 version + task-16 filter/Hybrid Swift wiring + task-19/20
-    /// test fixes; 13-patch T1_13 1b8c8718 (0013 2664 lines 3d24e4c6: skin
-    /// screen filters + Azahar Hybrid/global Swap; 0012/T1_12 2d659b8c
-    /// unchanged); 0.6.3 version build 1, GPLv3 texts; unsigned ROM-free
-    /// template, empty catalog, MoltenVK embedded; built 2026-12-19).
+    /// Final 0.6.3-beta1 build 2 ROM-free shell IPA (internal beta; product tree
+    /// e863bea = 0.6.3 version + task-21 Azahar swapped custom viewports native
+    /// fit + Edit a11y, including task-16/19/20; 13-patch T1_13 1b8c8718
+    /// (0013 2664 lines 3d24e4c6: skin screen filters + Azahar Hybrid/global
+    /// Swap; 0012/T1_12 2d659b8c unchanged); 0.6.3 version build 1, GPLv3
+    /// texts; unsigned ROM-free template, empty catalog, MoltenVK embedded;
+    /// built 2026-12-19).
     /// (CFBundleShortVersionString 0.6.3, CFBundleVersion 1, package label
     /// 0.6.3-beta1; includes the Zakuro runtime + Local Play product integration
     /// and the same MoltenVK 1.4.2 framework pinned above. The shell uses the
     /// runtime's built-in character set by default, and accepts a user-supplied
     /// console shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_465_241
-    static let pinnedTemplateSHA256 = "bb03655d5979a05eb6862bc2111c8ea5a470c45b5c93c4c52c623ba97278c441"
+    static let pinnedTemplateBytes: Int64 = 8_465_508
+    static let pinnedTemplateSHA256 = "04f621b3221aaf3738ad5fdda33353d611f43fb962faa0098c349e36196db158"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.6.3"
