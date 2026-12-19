@@ -370,8 +370,8 @@ final class SaveStateSupport: ObservableObject {
 
     // MARK: - Background recovery snapshot
     //
-    // 0.1.4 keeps the runtime alive when the app moves to the background, so a
-    // normal switch away and back continues the same session. iOS may still
+    // Keeps the runtime alive when the app moves to the background, so a
+    // normal switch away and back continues the same session. IOS may still
     // jettison a backgrounded process under memory pressure; this snapshot is
     // the recovery path for that case: the console is serialized into the
     // game's state folder before the process can be suspended, and the home
@@ -543,7 +543,7 @@ final class SaveStateSupport: ObservableObject {
     }
 
     /// Serializes the console and writes the state file plus its metadata.
-    /// runtime queue only.
+    /// Runtime queue only.
     private static func writeBackgroundSnapshot(
         handle: zk_system_t,
         to url: URL,
@@ -886,7 +886,7 @@ final class SaveStateSupport: ObservableObject {
         )
     }
 
-    /// Reads a slot file and hands it to the runtime. runtime queue only.
+    /// Reads a slot file and hands it to the runtime. Runtime queue only.
     private static func readAndApply(
         handle: zk_system_t,
         from url: URL,

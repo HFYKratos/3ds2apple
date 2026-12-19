@@ -2,7 +2,7 @@
 //  ControllerMappingStore.swift
 //  3ds2apple
 //
-//  0.5.0-beta1 gamepad mapping model. The Settings -> Gamepad page and the
+//  Gamepad mapping model. The Settings -> Gamepad page and the
 //  in-game virtual-control options page speak this model instead of the older
 //  per-button rows in AppSettings:
 //
@@ -269,7 +269,7 @@ enum ControllerHotkeyTarget: String, CaseIterable, Identifiable, Hashable {
     case turboToggle
     case turboHold
     case comboButton
-    /// 0.6.2-beta2 task-101 P1: cycle the current direction's screen-layout
+    /// Cycle the current direction's screen-layout
     /// preset (Azahar CYCLE_LAYOUT). Handled through onMappingHotkey.
     case cycleLayout
 
@@ -394,12 +394,12 @@ final class ControllerMappingStore: ObservableObject {
     @Published private(set) var hotkeys: [ControllerHotkeyTarget: ControllerPhysicalInput]
     /// The buttons the Combo Button injects while it is held.
     @Published private(set) var comboButtons: Set<ControllerComboButton>
-    /// 0.6.2-beta2 task-101: face-button layout for Auto-Map. `.auto` detects
+    /// Face-button layout for Auto-Map. `.auto` detects
     /// from the connected controller; manual `.nintendo`/`.xbox` overrides it.
     /// Custom bindings (Auto-Map off) keep physical labels and are unaffected.
     @Published private(set) var faceLayout: ControllerFaceLayout
     /// What Auto detected for the connected controller (`.nintendo` when none
-    /// or unknown, preserving the pre-beta2 identity Auto-Map).
+    /// or unknown, preserving the old identity Auto-Map).
     @Published private(set) var detectedFaceLayout: ControllerFaceLayout = .nintendo
 
     /// Set by GameControllerManager when the app connects the store; weak so
@@ -568,7 +568,7 @@ final class ControllerMappingStore: ObservableObject {
         }
     }
 
-    /// 0.6.2-beta2 P1: Reset to Defaults. Restores Auto-Map, automatic face
+    /// Reset to Defaults. Restores Auto-Map, automatic face
     /// layout, the standard bindings for the effective layout, and clears every
     /// hotkey and the Combo Button set.
     func resetToDefaults() {

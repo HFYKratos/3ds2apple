@@ -4,13 +4,13 @@
 //
 //  Pure position helper shared by the control layout and the skin artwork layer.
 //  Kept in its own Foundation-only file so ControlLayout can be unit tested
-//  without dragging in the ControllerSkin geometry (0.6.2-beta2).
+//  without dragging in the ControllerSkin geometry.
 //
 
 import Foundation
 
 /// Position maths for the app's default controls when a skin owns the look and
-/// the user manually turns the app's controls back on (0.5.1 beta6). The skin's
+/// the user manually turns the app's controls back on. The skin's
 /// own artwork already occupies the skin-declared control positions, so the
 /// app's defaults are shown as one cluster centred on the screen; the user can
 /// then move/resize them with the normal layout editor.

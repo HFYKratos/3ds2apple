@@ -15,7 +15,7 @@
 //     iOS refuses to dlopen unsigned code, which is exactly why the pack cannot
 //     be pushed into Documents as well.
 //
-//  2. STATIC LINK (the 0.1.x single-game IPA). The game's recompiled code is
+//  2. STATIC LINK (the single-game IPA). The game's recompiled code is
 //     linked into the main binary; zk_linked_code() is 1 and
 //     zk_linked_program_id() names the title.
 //
@@ -297,7 +297,7 @@ final class AOTPackageLoader {
     }
 
     /// The update CIA a launch hands to the runtime: the launcher-pushed
-    /// Documents/Games/<TITLEID>/update.cia first (the 0.4.1 push model), the
+    /// Documents/Games/<TITLEID>/update.cia first (the push model), the
     /// bundled update as the single-game IPA fallback. A bundled update is only
     /// used when the catalog says the AOT pack was built from it ("updateAOT"):
     /// loading an unrelated update would make the runtime's AOT check fail.

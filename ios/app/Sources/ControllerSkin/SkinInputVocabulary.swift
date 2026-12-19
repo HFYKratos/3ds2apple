@@ -31,7 +31,7 @@ public enum SkinInputVocabulary {
         "select": .buttonSelect,
         // D-pad directions: Delta skins carry them as a direction map with
         // up/down/left/right values; some ManicSkin packages spell the same
-        // names dpadUp/dpadDown/... and/or use them as plain list items.
+        // names dpadUp/dpadDown/... And/or use them as plain list items.
         "up": .dpadUp,
         "down": .dpadDown,
         "left": .dpadLeft,

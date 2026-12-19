@@ -2,12 +2,12 @@
 //  SkinArtworkView.swift
 //  3ds2apple
 //
-//  The skin artwork layers (0.5.1 beta6 renderer):
-//  1. the background layer: one PDF/PNG scaled to the skin frame. Normal skins
+//  The skin artwork layers (renderer):
+//  1. The background layer: one PDF/PNG scaled to the skin frame. Normal skins
 //     draw it BELOW the game picture; translucent overlay skins draw it ABOVE
 //     (Delta's translucent flag). It is never punched with holes: a normal skin
 //     simply puts the picture over the background.
-//  2. the item artwork layer: every item that has asset.normal/selected artwork
+//  2. The item artwork layer: every item that has asset.normal/selected artwork
 //     or a movable thumbstick knob, drawn at the item frame. Artless items draw
 //     nothing: the skin's background art owns their look (items only define the
 //     hit area).

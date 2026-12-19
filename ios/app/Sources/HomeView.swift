@@ -169,7 +169,7 @@ struct HomeView: View {
 
     /// A session the system ended while the app was in the background. The
     /// runtime writes a recovery snapshot when the app moves to the background
-    /// (0.1.4); if the process was jettisoned, this card continues that session
+    ///  if the process was jettisoned, this card continues that session
     /// instead of starting the game from the beginning.
     @ViewBuilder
     private var backgroundResume: some View {
@@ -307,7 +307,7 @@ struct HomeView: View {
         .accessibilityIdentifier("game-card")
         .contextMenu {
             // Only a game the launcher pushed DLC for grows this entry: a game
-            // without DLC keeps exactly the pre-0.4.1 menu.
+            // without DLC keeps exactly the older menu.
             if entry.hasDLC {
                 Button {
                     gameDataEntry = entry
@@ -515,7 +515,7 @@ struct HomeView: View {
             parts.append(StorageFormat.size(bytes))
         }
         // Only a game with DLC gets the extra part, so a game without DLC keeps
-        // the exact pre-0.4.1 card.
+        // the exact older card.
         if entry.hasDLC {
             parts.append(entry.dlcCount == 1
                          ? L10n.tr("1 DLC")

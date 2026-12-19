@@ -2,7 +2,7 @@
 //  LocalPlayCoordinator.swift
 //  3ds2apple
 //
-//  Process-level Local Play session (0.6.1 M1b): wraps the zk_room_* C ABI
+//  Process-level Local Play session (M1b): wraps the zk_room_* C ABI
 //  (status JSON schema 2, ios/ZakuroBridge.h, implemented in
 //  ios/zakuro-ios/src/room.rs by the M1a runtime task), polls the status every
 //  0.5 s while the page is visible, detects the local network permission with a
@@ -29,7 +29,7 @@ import Network
 /// non-blocking except the synchronous host bind (milliseconds).
 enum LocalPlayRuntime {
     /// The raw status document from the runtime, nil when there is none.
-    /// zk_room_status_json() points into a thread-local buffer that the next
+    /// Zk_room_status_json() points into a thread-local buffer that the next
     /// status call on this thread reuses, so the text is copied before any
     /// other work (Lead decision, M1a).
     static func statusJSON() -> String? {
@@ -71,7 +71,7 @@ enum LocalPlayRuntime {
         }
     }
 
-    /// Starts a candidate relay listener (task-46): no join, no UDS attach.
+    /// Starts a candidate relay listener: no join, no UDS attach.
     /// Returns the actual listening port (>0), or nil with lastError() set.
     /// The caller publishes the Bonjour candidate and later joins the elected
     /// relay (this one over loopback or a peer over the LAN).
@@ -175,7 +175,7 @@ final class LocalPlayCoordinator: ObservableObject {
     @Published private(set) var isActive = false
 
     private var pollTimer: Timer?
-    /// Task-61 W1: periodic peer-TXT refresh for the Nearby list.
+    /// Periodic peer-TXT refresh for the Nearby list.
     private var nearbyRefreshTimer: Timer?
     private var rebrowseSweepWorkItem: DispatchWorkItem?
     /// Self-advertise + self-browse probe: a listener advertises a uniquely
@@ -187,12 +187,12 @@ final class LocalPlayCoordinator: ObservableObject {
     private var hostRequest: HostRequest?
     private var joinRequest: JoinRequest?
     private var didAutoSuffixNickname = false
-    /// One automatic nickname-suffix retry per auto run (task-63 T9): both
+    /// One automatic nickname-suffix retry per auto run: both
     /// devices default to the System user name, so a guest joining a same-named
     /// host (or a losing host joining a same-named peer) would otherwise fail
     /// with refusedNickname and never retry.
     private var autoDidSuffixNickname = false
-    /// Task-64: auto-start liveness state. Peer host candidates are TCP-probed
+    /// Auto-start liveness state. Peer host candidates are TCP-probed
     /// before they may take part in the automatic election; unreachable/idle
     /// residuals are excluded and a failed join falls back to self-host/retry.
     private var autoReachability: [String: Bool] = [:]
@@ -207,7 +207,7 @@ final class LocalPlayCoordinator: ObservableObject {
     /// hosting locally).
     private var autoStartedAsHost = false
 
-    // MARK: - Automatic discovery/relay flow (task-48)
+    // MARK: - Automatic discovery/relay flow
 
     /// Where the automatic (Bonjour discovery + election) flow is. The
     /// low-level diagnostic host/join keeps using the status document directly
@@ -239,7 +239,7 @@ final class LocalPlayCoordinator: ObservableObject {
     @Published private(set) var autoMessage: String?
     @Published private(set) var needsPurposeExplanation = !UserDefaults.standard.bool(forKey: LocalPlayCoordinator.purposeKey)
     @Published private(set) var isAutoActive = false
-    /// Shown after a background return closed a previous room (task-114).
+    /// Shown after a background return closed a previous room.
     @Published private(set) var launchNotice: String?
 
     private static let purposeKey = "localPlay.discoveryPurposeAcknowledged"
@@ -258,7 +258,7 @@ final class LocalPlayCoordinator: ObservableObject {
     private var autoStartedAt: Date?
     private var lastAutoIntent: AutoIntent?
     /// True between didEnterBackground and the next foreground return, so the
-    /// old in-memory room/relay is closed instead of restored (task-114).
+    /// old in-memory room/relay is closed instead of restored.
     private var wasInBackground = false
 
     private init() {}
@@ -305,7 +305,7 @@ final class LocalPlayCoordinator: ObservableObject {
         if isAutoActive || status?.state == .hosting {
             // Keep the relay/discovery alive for a live room so the ! marker
             // and late joiners still work (auto room, or a manually opened
-            // host room that now publishes a Bonjour candidate, task-115);
+            // host room that now publishes a Bonjour candidate);
             // only the UI polling pauses.
             stopElectionPolling()
         } else {
@@ -363,7 +363,7 @@ final class LocalPlayCoordinator: ObservableObject {
 
     /// Opens a room through the low-level manual path (diagnostic tools and
     /// headless hooks; the product page uses the automatic relay flow). The
-    /// default port (9527) falls back to 19527/29527/... while the port is
+    /// default port (9527) falls back to 19527/29527/... While the port is
     /// reported busy; a custom port is tried once. Fallback details stay in the
     /// log; the product page shows no port.
     func host(roomName: String, port: UInt16, password: String, nickname: String) {
@@ -624,11 +624,11 @@ final class LocalPlayCoordinator: ObservableObject {
         pollTimer = nil
     }
 
-    // MARK: - Nearby capacity freshness (task-61 W1)
+    // MARK: - Nearby capacity freshness
 
     /// Re-resolve peer TXT records periodically while the page is visible so
     /// Nearby member count/capacity and the Full state follow a host's
-    /// in-place mem/cap updates (W1: B stayed at 1/8 while the room was 8/8).
+    /// in-place mem/cap updates (B stayed at 1/8 while the room was 8/8).
     private func startNearbyRefreshTimer() {
         stopNearbyRefreshTimer()
         let timer = Timer(timeInterval: LocalPlayNearbyRefreshPolicy.resolveInterval, repeats: true) { [weak self] _ in
@@ -652,7 +652,7 @@ final class LocalPlayCoordinator: ObservableObject {
         // Long-lived browser + TXT monitoring stay intact; a lightweight
         // re-resolve picks up mem/cap changes without restarting browsing.
         engine.refreshCandidates()
-        // task-64: keep peer liveness fresh as well (a host may start/stop).
+        // Keep peer liveness fresh as well (a host may start/stop).
         refreshAutoReachability()
     }
 
@@ -691,7 +691,7 @@ final class LocalPlayCoordinator: ObservableObject {
         return .internalError
     }
 
-    // MARK: - Local network permission (positive evidence only; task-31)
+    // MARK: - Local network permission (positive evidence only)
 
     /// How long the self-advertise + self-browse probe may take.
     private static let permissionProbeTimeout: TimeInterval = 6
@@ -699,7 +699,7 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Probes the local network permission with a self-advertise + self-browse
     /// round trip of the app's own Bonjour service type. On iOS 26 Wi-Fi the
     /// browser's first .ready can fire before the user allows local network
-    /// access (T0 evidence), so a ready browser alone NEVER means granted.
+    /// access (device evidence), so a ready browser alone NEVER means granted.
     /// Only discovering the uniquely named service this call just advertised
     /// (or a real room opening/connecting) proves access; a DNS-SD policy or
     /// no-auth failure means denied; anything else stays unknown and the page
@@ -837,7 +837,7 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Re-reads this device's LAN IPv4 addresses: only Wi-Fi/Ethernet (en*) and
     /// personal-hotspot bridge (bridge*) interfaces count. Cellular, tunnel,
     /// loopback and peer-to-peer interfaces are filtered out because a guest
-    /// cannot reach them as a room address (T0: the page showed the cellular
+    /// cannot reach them as a room address (device evidence: the page showed the cellular
     /// 10.92.5.49 next to the real Wi-Fi address).
     func refreshLocalAddresses() {
         localIPv4Addresses = Self.localIPv4Addresses()
@@ -882,7 +882,7 @@ final class LocalPlayCoordinator: ObservableObject {
         }
         return lanAddresses
     }
-    // MARK: - Automatic discovery / relay flow (task-48)
+    // MARK: - Automatic discovery / relay flow
 
     /// Whether Start Local Play is allowed right now (no manual session and no
     /// relay is already running; the UI disables the button otherwise).
@@ -905,7 +905,7 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Whether this device owns the current room: the room reports role host,
     /// or the automatic flow's elected relay target is this device (a host that
     /// won the election joins its own loopback relay and reports role guest).
-    /// Drives the Current-room Close/Leave title (task-44 UI-1 decision A).
+    /// Drives the Current-room Close/Leave title (decision A).
     var isRoomHost: Bool {
         LocalPlayRelayRole.isLocalRelay(
             roomRoleIsHost: status?.role == .host,
@@ -945,8 +945,8 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Refresh button for the Nearby rooms list.
     func reloadNearbyRooms() {
         if !needsPurposeExplanation { startDiscoveryIfPossible() }
-        // task-61: an explicit Refresh must re-resolve/re-browse, not just
-        // regroup the cached candidates (W1 stale 1/8 row).
+        // An explicit Refresh must re-resolve/re-browse, not just
+        // regroup the cached candidates (stale 1/8 row).
         discoveryEngine?.refreshCandidates(forceRebrowse: true)
         scheduleRebrowseSweep()
         refreshAutoReachability(force: true)
@@ -1095,7 +1095,7 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     /// App background: Bonjour stops and polling pauses. The in-memory room is
-    /// NOT restored on the next foreground return (task-114): the foreground
+    /// NOT restored on the next foreground return: the foreground
     /// handler closes it and shows a notice instead.
     func appDidEnterBackground() {
         AppLog.log("[3ds2apple] local play: app went to the background; stopping Bonjour")
@@ -1108,7 +1108,7 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     /// App foreground: close any previous room/relay/auto flow left in memory
-    /// (task-114: no silent restore of the old joined/connected state), then
+    /// (no silent restore of the old joined/connected state), then
     /// probe permission, restart Bonjour/discovery and polling. Runs even when
     /// the Local Play page is not visible, so opening the page later starts in
     /// an operable state with Start Local Play enabled.
@@ -1133,7 +1133,7 @@ final class LocalPlayCoordinator: ObservableObject {
         }
     }
 
-    /// Task-114: a room/relay/auto flow remembered across an app background
+    /// A room/relay/auto flow remembered across an app background
     /// must not reappear as "already in a room". Close it in the clean order
     /// (session leave -> relay stop -> discovery stop), reset all local state
     /// and leave a visible notice; Start Local Play becomes enabled again.
@@ -1211,7 +1211,7 @@ final class LocalPlayCoordinator: ObservableObject {
             autoPhase = .browsing
         }
         // A manually opened host room also publishes a Bonjour candidate so it
-        // appears in other devices' Nearby rooms (task-115).
+        // appears in other devices' Nearby rooms.
         if !isAutoActive {
             syncManualHostCandidateIfNeeded()
         }
@@ -1316,7 +1316,7 @@ final class LocalPlayCoordinator: ObservableObject {
 
     private func refreshNearbyRooms() {
         let groups = LocalPlayNearbyRooms.groups(from: discoveryEngine?.candidates ?? [])
-        // task-64: hide idle ghost rows (0/8 residual candidates); keep active
+        // Hide idle ghost rows (0/8 residual candidates); keep active
         // rooms (including full ones, which render Full + disabled Join).
         let rooms = LocalPlayAutoTargetPolicy.visibleNearbyRooms(groups,
                                                                 reachability: autoReachability)
@@ -1379,7 +1379,7 @@ final class LocalPlayCoordinator: ObservableObject {
         electionTimer = nil
     }
 
-    // MARK: - Auto-start liveness probes (task-64)
+    // MARK: - Auto-start liveness probes
 
     private func resetAutoTargetState(clearReachability: Bool = false) {
         autoExcludedTargetIDs.removeAll()
@@ -1545,7 +1545,7 @@ final class LocalPlayCoordinator: ObservableObject {
 
     private func evaluateElection() {
         guard isAutoActive, autoPhase == .electing else { return }
-        // task-64: a peer probe in flight must finish before self-electing so
+        // A peer probe in flight must finish before self-electing so
         // simultaneous double-Start converges and a stale residual cannot win.
         refreshAutoReachability()
         let pendingFingerprint = LocalPlayPasswordFingerprint.fingerprint(room: autoRoomName,
@@ -1594,7 +1594,7 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 
     private func engineCandidatesForElection() -> [LocalPlayCandidate] {
-        // task-64: own candidate (host intent) + live, reachable, non-full peer
+        // Own candidate (host intent) + live, reachable, non-full peer
         // hosts; stale/idle residual candidates never take part in the election.
         return LocalPlayAutoTargetPolicy.autoEligibleCandidates(
             own: autoCandidate(),
@@ -1650,7 +1650,7 @@ final class LocalPlayCoordinator: ObservableObject {
         engine.setPermissionGranted(permission == .granted)
         // The status poll runs every 0.5 s; only push a real candidate change so
         // the Bonjour service is not unpublished/republished on every tick
-        // (task-54 T1 churn: 94 unpublish/95 publish in a few seconds).
+        // (churn: 94 unpublish/95 publish in a few seconds).
         if engine.ownCandidate != candidate {
             engine.updateOwnCandidate(candidate)
         }
@@ -1674,7 +1674,7 @@ final class LocalPlayCoordinator: ObservableObject {
         stopElectionPolling()
         autoPhase = .joining
         autoElectionTarget = target
-        // Task-52: a host-intent device that lost the election must stop its
+        // A host-intent device that lost the election must stop its
         // own candidate relay (and stop advertising host=1) before joining the
         // peer, otherwise two host rooms can split (T5).
         if LocalPlayHostElectionPolicy.shouldDowngradeOwnRelay(targetIsSelf: target.isSelf,
@@ -1705,7 +1705,7 @@ final class LocalPlayCoordinator: ObservableObject {
 
     /// The host lost the election: stop the own candidate relay, drop the host
     /// intent and clear the published host=1 candidate before the peer join
-    /// (task-52). No room session exists yet, so no zk_room_leave is needed;
+    /// No room session exists yet, so no zk_room_leave is needed;
     /// the discovery browser stays up for the guest join. A later retry as a
     /// standby starts a host=0 relay again.
     private func downgradeOwnRelayForGuestRole() {
@@ -1754,7 +1754,7 @@ final class LocalPlayCoordinator: ObservableObject {
             autoMessage = LocalPlayDiscoveryCopy.roomLostRejoin
             AppLog.log("[3ds2apple] local play: the automatic room was lost")
         }
-        // Task-64: while joining a peer, a dead/unreachable target must not end
+        // While joining a peer, a dead/unreachable target must not end
         // as "the room was lost". Exclude it and fall back (host-intent: restart
         // own relay -> 1/8; guest: re-elect among live peers / wait + Retry).
         if isAutoActive, autoPhase == .joining,
@@ -1787,7 +1787,7 @@ final class LocalPlayCoordinator: ObservableObject {
     }
 }
 
-// MARK: - TCP reachability probe (task-64)
+// MARK: - TCP reachability probe
 
 /// Small POSIX non-blocking TCP connect probe for auto-start liveness. Runs off
 /// the main thread; a connection refused on the LAN returns immediately, a

@@ -2,7 +2,7 @@
 //  CameraCaptureService.swift
 //  3ds2apple
 //
-//  0.5.0 final: the emulated cameras can use this device's real camera. The app
+//  The emulated cameras can use this device's real camera. The app
 //  captures the camera live (AVFoundation), converts each frame to the RGBA8
 //  format the runtime takes, applies the per-slot flip and pushes it with
 //  zk_set_camera_frame while the game runs (gpu patch makes the FFI live, so no

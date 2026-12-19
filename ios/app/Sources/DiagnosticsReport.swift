@@ -10,10 +10,10 @@
 //  behaviour (frame cap, render scale, screen layout, audio), so a device run
 //  can be checked against what the UI said it would do.
 //
-//  0.3.4 M1-4 (issue #1): the header also names the hardware model identifier
+//  The header also names the hardware model identifier
 //  (e.g. iPhone10,3), the board code and the Metal GPU, so an external tester's
-//  report identifies the device generation. Since task-34 the product UI has no
-//  diagnostics export/share entry; the exporter and issueSummary remain internal
+//  report identifies the device generation. The product UI has no diagnostics
+//  export/share entry; the exporter and issueSummary remain internal
 //  for QA/support, and the exported log is stripped of a personalised device
 //  name (redactedForSharing). No Apple ID, UDID, serial number or vendor
 //  identifier is ever written.
@@ -195,7 +195,7 @@ enum DiagnosticsExporter {
         guard written > 0 else { return "empty" }
         return String(cString: buffer)
     }
-    // MARK: - Device / GPU facts for issue reports (0.3.4 M1-4)
+    // MARK: - Device / GPU facts for issue reports
 
     /// A sysctl string such as the hardware model identifier; empty when the
     /// key is unavailable.
@@ -256,7 +256,7 @@ enum DiagnosticsExporter {
         let version = info["CFBundleShortVersionString"] as? String ?? "?"
         let build = info["CFBundleVersion"] as? String ?? "?"
         // The bundle version is numeric for Apple; this key carries the package
-        // label (0.1.4-beta2, 0.1.4, ...) so an exported log identifies the exact
+        // label (e.g. a version string) so an exported log identifies the exact
         // build the tester installed.
         let packageVersion = info["ThreeDS2ApplePackageVersion"] as? String ?? "-"
         let device = UIDevice.current
@@ -271,7 +271,7 @@ enum DiagnosticsExporter {
         let cacheAtLoad = model.pipelineCacheAtLoad
         let pauses = model.framePauseStats
         let aot = model.aotDiagnostics
-        // DLC (0.4.1): the installed files, the state the app read from each
+        // DLC: the installed files, the state the app read from each
         // file, the runtime's report for the current load and any launch-path
         // warning. DLC is data-only, so nothing here is part of the AOT proof.
         let dlcFiles = model.currentGame?.dlcFiles ?? []
@@ -288,7 +288,7 @@ enum DiagnosticsExporter {
         let aotPercentText = aot.aotPercent.map { String(format: "%.2f", $0) } ?? "-"
         let interpretedPercentText = aot.interpretedPercent.map { String(format: "%.2f", $0) } ?? "-"
         let fallbacksText = aot.instructionFallbacks.map(String.init) ?? "-"
-        // Round-2 split layouts: each direction has its own choice. The old
+        // Split layouts: each direction has its own choice. The old
         // screen_layout field keeps reporting the current direction's
         // arrangement (or the readback choice) for existing readers.
         let layoutIsLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
@@ -305,7 +305,7 @@ enum DiagnosticsExporter {
         let screenLayoutText = layoutUsesReadback
             ? "readback-\(activeLayoutValue)"
             : model.screenLayout.rawValue
-        // Round-4 in-game virtual-control options (global, not per direction).
+        // In-game virtual-control options (global, not per direction).
         let hiddenForDiagnostics = layoutIsLandscape
             ? settings.hiddenControlItemsLandscape
             : settings.hiddenControlItemsPortrait
@@ -334,7 +334,7 @@ enum DiagnosticsExporter {
         let budgetUsedText = renderTotalAvg > 0
             ? String(format: "%.1f", renderTotalAvg / frameBudgetMs * 100)
             : "-"
-        // 0.2.2 experimental renderer optimisations: the switches App.init wrote
+        // Experimental renderer optimisations: the switches App.init wrote
         // into this process's environment (a Settings change applies on the
         // next launch) and whether the running path can use them at all.
         let advancedPairs = AdvancedGraphics.appliedEnvironment

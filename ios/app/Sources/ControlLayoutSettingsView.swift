@@ -2,7 +2,7 @@
 //  ControlLayoutSettingsView.swift
 //  3ds2apple
 //
-//  The control layout page under Settings -> Controls (0.1.3 simplification).
+//  The control layout page under Settings -> Controls.
 //
 //  Exactly two choices are exposed:
 //  - Default: the shipped positions of every control (nothing covers the picture
@@ -11,9 +11,9 @@
 //    editor for the direction the device is in right now - that editor is the
 //    only control-layout surface left (no orientation picker or extra modes).
 //
-//  The stored profiles are unchanged from 0.1.2 (versioned Codable data under
-//  UI.controlLayoutPortrait / ...Landscape), so a layout saved by 0.1.2 keeps
-//  working; on upgrade a 0.1.2 install is treated as Custom.
+//  The stored profiles are unchanged (versioned Codable data under
+//  UI.controlLayoutPortrait / ...Landscape), so a layout saved by older builds keeps
+//  working; on upgrade an install is treated as Custom.
 //
 
 import Foundation

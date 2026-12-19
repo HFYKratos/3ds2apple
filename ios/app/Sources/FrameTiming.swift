@@ -11,7 +11,7 @@
 //  to the main queue with the frame stats, so the UI never touches the runtime
 //  handle or the timing accumulators.
 //
-//  0.1.2 splits `run` into the software GPU's command walk (`runGPU`, the `gpu`
+//  Splits `run` into the software GPU's command walk (`runGPU`, the `gpu`
 //  column of `zk_perf`) and the emulated CPU/HLE rest (`runCPU`), records the
 //  frame-to-frame interval, and fixes the stutter attribution: a long frame no
 //  longer counts a second time as `other` on the frame after it (`other` is now
@@ -295,7 +295,7 @@ struct StutterTracker {
         }
     }
 
-    /// Marks the start of a pause. runtimeQueue only (the frame that applies it
+    /// Marks the start of a pause. RuntimeQueue only (the frame that applies it
     /// is the first one after the resume). A pause that is already open keeps
     /// its first start time, so a nested pause (menu + keyboard) stays one
     /// record. No frame is recorded while the pause is open.
@@ -325,7 +325,7 @@ struct StutterTracker {
     /// True while a recorded pause is open.
     var isPaused: Bool { pauseStartTicks != nil }
 
-    /// Records one presented frame. runtimeQueue only.
+    /// Records one presented frame. RuntimeQueue only.
     ///
     /// A hitch is detected on the measured work item and on the gap between
     /// the previous frame's end and this frame's start (a frame block the
@@ -560,7 +560,7 @@ enum FramePhase {
     case frameInterval
 }
 
-/// Timing accumulator for one phase. runtimeQueue only (no locking needed).
+/// Timing accumulator for one phase. RuntimeQueue only (no locking needed).
 struct PhaseTimingWindow {
     private var windowSamples = 0
     private var windowSumTicks: UInt64 = 0

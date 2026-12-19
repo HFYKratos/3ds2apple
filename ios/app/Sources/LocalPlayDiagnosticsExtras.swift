@@ -2,7 +2,7 @@
 //  LocalPlayDiagnosticsExtras.swift
 //  3ds2apple
 //
-//  Diagnostic-only Local Play page (0.6.1 M1b): raw status JSON schema 2, the
+//  Diagnostic-only Local Play page (M1b): raw status JSON schema 2, the
 //  100 x 1 KiB echo test, the member MAC/protocol fields and the -autoRoom*
 //  headless hooks. The product page (LocalPlayView) never contains these
 //  controls and the product shell does not compile this file.
@@ -19,7 +19,7 @@ import Combine
 import Darwin
 import SwiftUI
 
-/// The diagnostic Local Play page. Since task-34 it has no UI entry in product
+/// The diagnostic Local Play page. It has no UI entry in product
 /// or diagnostic builds: LocalPlayAutoPresenter presents it automatically only
 /// for headless -autoRoom* runs (the shared raw-TCP/P2P hooks keep their own
 /// launch arguments).
@@ -340,7 +340,7 @@ struct LocalPlayDiagnosticsPage: View {
         refresh()
     }
 
-    // MARK: - Headless auto run (diag builds, task-20 Simulator hooks)
+    // MARK: - Headless auto run (diag builds, Simulator hooks)
 
     /// Starts the -autoRoomHost / -autoRoomJoin / -autoRoomEcho run once. The
     /// result goes to Documents/LocalPlayAutoResult-<role>.json for the host
@@ -383,7 +383,7 @@ struct LocalPlayDiagnosticsPage: View {
             }
             var echoOK = false
             if roomUp && request.echoCount > 0 {
-                // T2 timing fix: the host used to send as soon as its own
+                // Timing: the host used to send as soon as its own
                 // room was up (members==1), so the guest joined after the run
                 // had finished and received nothing. Wait for the guest for a
                 // short bounded time, then fall back to sending anyway (and
@@ -392,7 +392,7 @@ struct LocalPlayDiagnosticsPage: View {
                 var waitedForGuest = false
                 var waitedSeconds: TimeInterval = 0
                 if case .host = request.role {
-                    // T2 build8: a 3 s budget expired before the guest finished
+                    // A 3 s budget once expired before the guest finished
                     // its own join/election path (membersAtSend=1), so the host
                     // echoed into an empty room. Wait for members>=2 for up to
                     // 30 s (bounded by the request timeout), polling every
@@ -482,7 +482,7 @@ struct LocalPlayDiagnosticsPage: View {
 }
 
 
-// MARK: - Raw TCP probe (diag-only; task-72)
+// MARK: - Raw TCP probe (diag-only)
 
 /// POSIX TCP server/client independent of the room/relay, so the QA matrix can
 /// distinguish "network blocks the path" from "our relay/implementation has a

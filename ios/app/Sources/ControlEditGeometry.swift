@@ -9,7 +9,7 @@
 //  Quick button can be drawn and dragged where it really sits. Everything else
 //  is laid out in the runtime control container:
 //    - stock: the live safe-area content box (what VirtualControlsView gets);
-//    - skin:  the whole game window (0.6.3 whole-skin full-screen stage).
+//    - skin: the whole game window (whole-skin full-screen stage).
 //  A control's runtime frame is therefore container.origin + normalized x/y *
 //  container.size; the editor draws the same full-window centre, so drag
 //  preview == Done == the position after re-entering the game.

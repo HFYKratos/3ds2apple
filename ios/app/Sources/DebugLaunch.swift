@@ -22,7 +22,7 @@
 //
 //    -openLayoutEditor screen|control[-landscape]
 //        Open one of the two full-screen layout editors directly, for headless
-//        screenshots. 0.1.3 editors edit the direction the device is in; the
+//        screenshots. Editors edit the direction the device is in; the
 //        `-landscape` variants force that direction for screenshots.
 //
 //    -previewGameView
@@ -133,7 +133,7 @@ enum DebugLaunch {
     /// numeric custom layout page for that direction, for headless screenshots.
     static let customLayoutPageArgument = "-openCustomLayoutPage"
     /// Launch argument: `-previewPauseMenu` opens the in-game pause menu (with
-    /// -previewGameView) for headless screenshots of the round-4 control options.
+    /// -previewGameView) for headless screenshots of the control options.
     static let previewPauseMenuArgument = "-previewPauseMenu"
     /// Launch argument: `-previewControlEdit` enters the in-game control edit
     /// mode (with -previewGameView), for headless screenshots of the Done overlay.
@@ -389,7 +389,7 @@ enum DebugLaunch {
         )
         // One run-loop hop: let the home view finish its first layout so the
         // phase change and the first frames are what the screenshot shows.
-        // start() runs the same validation/AOT gate as a card tap, so a broken
+        // Start() runs the same validation/AOT gate as a card tap, so a broken
         // fixture shows its per-game error instead of being silently ignored.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             model.start(entry)

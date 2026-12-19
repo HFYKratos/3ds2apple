@@ -9,11 +9,11 @@
 //  the app-only mappings (Settings=HOME, Quick margin anchors, FF/Swap slots) and
 //  the migration from the previous Delta-skin defaults.
 //
-//  The on-screen control layout shipped by default since 0.6.2-beta2 (task-101
-//  item 2), aligned with Azahar's Android N3DS touch overlay.
+//  The on-screen control layout shipped by default, aligned with Azahar's
+//  Android N3DS touch overlay.
 //
-//  Source: Azahar Emulator (GPL-3.0-or-later; this project is GPL-3.0-or-later
-//  from 0.6.1) `src/android/app/src/main/res/values/integers.xml` and
+//  Source: Azahar Emulator (GPL-3.0-or-later; this project is GPL-3.0-or-later)
+//  `src/android/app/src/main/res/values/integers.xml` and
 //  `InputOverlay.kt` addOverlayControls/initializeOverlay*:
 //    - default enabled: A/B/X/Y, L/R, Start/Select, D-pad, Circle Pad;
 //      default disabled: ZL/ZR, C-stick, Home, Swap, Turbo, Combo;
@@ -33,7 +33,7 @@
 //  orientations, our size matches Azahar's scale directly; the conversion
 //  keeps the Azahar centre on other aspect ratios within ~2 pt.
 //
-//  App-only mapping (Lead decision for 0.6.2-beta2): Settings is our only menu
+//  App-only mapping (Lead decision for the Azahar default): Settings is our only menu
 //  entry and maps to Azahar's HOME slot, staying visible and unhideable;
 //  Quick save/load have no Azahar equivalent, so they stay visible and are
 //  anchored in the safe-area margin (portrait notch sides / landscape side
@@ -58,7 +58,7 @@ enum AzaharControlDefaults {
     }
 
     /// Reference content boxes used for the conversion (the same boxes the
-    /// gpu task-102 normalisation table uses: 932x430 / 430x932).
+    /// gpu normalisation table uses: 932x430 / 430x932).
     static let landscapeReference = (width: 932.0, height: 430.0)
     static let portraitReference = (width: 430.0, height: 932.0)
 
@@ -112,8 +112,8 @@ enum AzaharControlDefaults {
     static let portraitDpad = Entry(x: 10, y: 730, scale: 0.22)
 
     /// App-only quick save/load have no Azahar equivalent and stay visible, but
-    /// since 0.6.2-beta2 they are anchored in the safe-area MARGIN outside the
-    /// content box (user requirement). 0.6.2-beta3 (task-109 ④): portrait sits
+    /// they are anchored in the safe-area MARGIN outside the
+    /// content box (user requirement): portrait sits
     /// in the top notch/island band at 16% / 84% of the width (inward, clear of
     /// the sensor, not the corners); landscape puts BOTH buttons in the leading
     /// side strip, upper/lower (16% / 84% of the height, above and below the

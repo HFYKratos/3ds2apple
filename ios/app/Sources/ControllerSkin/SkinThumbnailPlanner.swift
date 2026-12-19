@@ -2,7 +2,7 @@
 //  SkinThumbnailPlanner.swift
 //  3ds2apple
 //
-//  Pure planning for the controller-skin list/detail previews (0.3.4 M1-3):
+//  Pure planning for the controller-skin list/detail previews (M1-3):
 //  which installed skin representation, orientation and artwork file a
 //  thumbnail should render, and how large the artwork is drawn inside the
 //  requested thumbnail box.
@@ -12,7 +12,7 @@
 //  the plan through SkinAssetRenderer (NSCache, background queue); the SwiftUI
 //  row only shows the result or a placeholder icon.
 //
-//  Rule (0.3.4 task): prefer the background asset (edgeToEdge portrait, else
+//  Rule: prefer the background asset (edgeToEdge portrait, else
 //  landscape); if the package has no usable background fall back to its first
 //  PNG, and finally to a placeholder.
 //

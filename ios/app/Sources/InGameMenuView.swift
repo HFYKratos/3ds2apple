@@ -2,8 +2,8 @@
 //  InGameMenuView.swift
 //  3ds2apple
 //
-//  In-game menu (0.2.1-beta2). The menu now speaks the same iOS-native grouped
-//  language as the 0.2.1 Settings redesign: inset-grouped cards on a
+//  In-game menu. The menu now speaks the same iOS-native grouped
+//  language as the Settings redesign: inset-grouped cards on a
 //  system-grouped page, one 29 pt coloured rounded-square SF Symbol tile per row
 //  with a white glyph, body-weight regular row titles, footnote secondary
 //  explanations, secondary trailing values and the system chevron / Toggle /
@@ -16,7 +16,7 @@
 //  game's name and the power / restart / close buttons, and every sub-page is a
 //  NavigationStack push with the system pop animation.
 //
-//  0.2.1-beta2 animation fix: the landscape card could stutter for one frame when
+//  Animation fix: the landscape card could stutter for one frame when
 //  it popped up because the insertion transaction animated two transitions at
 //  once (GameView's container transition plus the sheet's own scale/opacity
 //  transition), the old dimmed backdrop faded on its own, and the onAppear save-state
@@ -31,7 +31,7 @@
 //  Virtual controls, Landscape screen layout, Portrait screen layout, Swap
 //  screens, Rotate screen clockwise, Global Settings, Per-Application Settings
 //  (per-game overrides keyed by title ID) and Close game. The Landscape screen
-//  layout page is the six-choice radio list (0.5.1 second round); the numeric
+//  layout page is the six-choice radio list; the numeric
 //  custom layout pages live in Settings -> Layout only. Save Manager / Export /
 //  Fast-forward / Sound intentionally stay in Settings/Debug instead of this
 //  menu; Amiibo and Cheats have their own in-game pages, and Multiplayer is
@@ -52,11 +52,11 @@ struct InGameMenuView: View {
     /// Game data page is only offered while this game has DLC.
     let game: GameEntry?
     /// What the runtime did with this game's DLC at the load that made the
-    /// current handle (nil before a load / with a pre-0.4.1 runtime).
+    /// current handle (nil before a load / with an older runtime).
     let dlcReport: DLCLoadReport?
     /// A warning from the DLC launch path, nil when the list applied cleanly.
     let dlcWarning: String?
-    /// 0.5.1 Amiibo page: imports a picked .bin (copy + load), loads one of the
+    /// Amiibo page: imports a picked .bin (copy + load), loads one of the
     /// files already in Documents/Amiibo, removes the loaded dump, and the loaded
     /// file name for the list's checkmark.
     let onImportAmiibo: (URL) -> String?
@@ -83,11 +83,11 @@ struct InGameMenuView: View {
         case perApplication
         case cheats
         case gameData
-        /// 0.5.0-beta1: the portrait layout choices, one of the in-game menu's
+        /// The portrait layout choices, one of the in-game menu's
         /// root rows (the landscape choices stay on the Landscape screen layout
         /// page).
         case portraitLayout
-        /// 0.5.0 final: load/remove an amiibo dump while the game runs.
+        /// Load/remove an amiibo dump while the game runs.
         case amiibo
     }
 
@@ -379,17 +379,17 @@ struct InGameMenuView: View {
     // MARK: - Pages
 
     /// One pushed page. Every card page keeps the menu's outer ScrollView (the
-    /// virtual-control options page, task-28, included: a bare push left its
-    /// taller card stack unscrollable, the 0.5.1 fix). The two numeric custom
+    /// virtual-control options page, included: a bare push left its taller
+    /// card stack unscrollable (the fix). The two numeric custom
     /// layout pages are Forms with their own scrolling and are pushed directly.
     @ViewBuilder
     private func destinationView(for page: MenuPage) -> some View {
         switch page {
         case .virtualControls:
-            // 0.5.1 fix: the page is a stack of cards taller than the menu
+            // Fix: the page is a stack of cards taller than the menu
             // sheet, so it needs the same outer ScrollView as every other page.
             // Pushed on its own the lower cards could not be reached and the
-            // content overflowed the sheet. onEditLayout keeps the 0.4.1 "Edit
+            // content overflowed the sheet. OnEditLayout keeps the "Edit
             // layout" entry (the vector control editor).
             scrollable(VirtualControlsOptionsPage(settings: settings,
                                                  orientation: orientation,
@@ -441,7 +441,7 @@ struct InGameMenuView: View {
                     pushPage(.virtualControls)
                 }
                 rowDivider
-                // 0.5.0 final: load/remove an amiibo while the game runs.
+                // Load/remove an amiibo while the game runs.
                 actionRow(L10n.tr("Amiibo"),
                           systemImage: "dot.radiowaves.left.and.right",
                           tint: tintPink,
@@ -450,7 +450,7 @@ struct InGameMenuView: View {
                 }
             }
             rowGroup {
-                // 0.5.1: renamed from "Screen layout"; the page is the same
+                // Renamed from "Screen layout"; the page is the same
                 // six-choice radio list as Settings -> Layout (the numeric
                 // custom layout pages stay in Settings only).
                 actionRow(L10n.tr("Landscape screen layout"),
@@ -460,7 +460,7 @@ struct InGameMenuView: View {
                     pushPage(.screenLayout)
                 }
                 rowDivider
-                // 0.5.0-beta1: the portrait layout entry and the clockwise
+                // The portrait layout entry and the clockwise
                 // rotation switch, as in the reference in-game menu.
                 actionRow(L10n.tr("Portrait screen layout"),
                           systemImage: "rectangle.portrait",
@@ -475,7 +475,7 @@ struct InGameMenuView: View {
                           identifier: "menu-swap-screens",
                           isOn: swapScreensBinding)
                 rowDivider
-                // 0.5.1: the same global switch as Settings -> Layout
+                // The same global switch as Settings -> Layout
                 // ("Rotate screen clockwise"); toggling one updates the other.
                 toggleRow(L10n.tr("Rotate screen clockwise"),
                           systemImage: "rotate.right",
@@ -492,11 +492,11 @@ struct InGameMenuView: View {
                     .padding(.horizontal, rowHorizontalPadding)
                     // Stable identifier for QA: the same notice must exist in
                     // portrait and landscape while a skin's artwork pins the
-                    // picture (see the 0.3.4 M1-1 verification steps).
+                    // picture (see the verification steps).
                     .accessibilityIdentifier("menu-skin-screen-lock")
             }
-            // DLC (0.4.1): only a game the launcher pushed DLC for grows this
-            // page; a game without DLC keeps exactly the pre-0.4.1 menu.
+            // DLC: only a game the launcher pushed DLC for grows this
+            // page; a game without DLC keeps exactly the older menu.
             if game?.hasDLC == true {
                 rowGroup {
                     actionRow(L10n.tr("Game data"),
@@ -571,7 +571,7 @@ struct InGameMenuView: View {
     private var screenLayoutContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             rowGroup {
-                // 0.5.1 second round: the same six-option radio list as
+                // the same six-option radio list as
                 // Settings -> Layout's "Landscape screen layout" choice — the
                 // same stored value, the same default and the same immediate
                 // apply. A checkmark shows the current choice.
@@ -597,13 +597,13 @@ struct InGameMenuView: View {
                     .padding(.horizontal, rowHorizontalPadding)
                     // Stable identifier for QA: the same notice must exist in
                     // portrait and landscape while a skin's artwork pins the
-                    // picture (see the 0.3.4 M1-1 verification steps).
+                    // picture (see the verification steps).
                     .accessibilityIdentifier("menu-skin-screen-lock")
             }
         }
     }
 
-    /// 0.5.0-beta1: the portrait layout choices as their own page (the root
+    /// The portrait layout choices as their own page (the root
     /// row the reference in-game menu shows).
     private var portraitLayoutContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
@@ -787,8 +787,8 @@ struct InGameMenuView: View {
         guard let titleID else { return }
         var overrides = currentOverrides
         mutate(&overrides)
-        // The picture-aspect override is no longer edited anywhere (0.5.0
-        // removed the setting); an old stored value stays in the archive but
+        // The picture-aspect override is no longer edited anywhere (the setting
+        // was removed); an old stored value stays in the archive but
         // does not keep the other overrides from being cleared.
         let empty = overrides.screenRotationRaw == nil && overrides.swapScreens == nil
             && overrides.integerScale == nil

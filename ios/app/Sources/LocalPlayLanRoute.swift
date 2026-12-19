@@ -2,7 +2,7 @@
 //  LocalPlayLanRoute.swift
 //  3ds2apple
 //
-//  Diagnostic-only LAN route probe (task-41): the guest room client is forced
+//  Diagnostic-only LAN route probe: the guest room client is forced
 //  to use the Wi-Fi interface source address (en0 IPv4) instead of letting the
 //  OS pick a tunnel/cellular/other adapter. The Rust room still runs its normal
 //  room handshake; this file only bridges the guest's local loopback join to a

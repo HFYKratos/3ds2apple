@@ -2,8 +2,8 @@
 //  LocalPlayDiscovery.swift
 //  3ds2apple
 //
-//  Bonjour discovery engine for the S2Arm-style Local Play (0.6.1 task-47,
-//  design section 4). Independent implementation, not a port of S2Arm.
+//  Bonjour discovery engine for the S2Arm-style Local Play (design section 4).
+//  Independent implementation, not a port of S2Arm.
 //
 //  Responsibilities:
 //  - TXT record encode/decode for proto/app/dev/nick/room/pw/pwh/host/port/state/mem/cap;
@@ -16,7 +16,7 @@
 //    cleanup, background stop / foreground restart, permission failure hooks.
 //
 //  The engine never grants the local network permission by itself: ready/ready
-//  callbacks are ignored for that decision (T0 task-31 evidence). The caller
+//  callbacks are ignored for that decision (device evidence). The caller
 //  owns the permission UI and calls setPermissionGranted(true) only after the
 //  positive-evidence probe. Foundation only outside the iOS transport (the
 //  host tests compile this file on the macOS build VM or a Linux host).
@@ -31,7 +31,7 @@ import CryptoKit
 // MARK: - Discovery configuration
 
 /// The discovery protocol configuration shared by the engine, the TXT codec
-/// and the permission probe (0.6.1 task-47, design 4.1-4.3).
+/// and the permission probe (design 4.1-4.3).
 struct LocalPlayDiscoveryConfiguration: Equatable {
     let serviceType: String
     let domain: String
@@ -76,10 +76,10 @@ struct LocalPlayTXTRecord: Equatable {
     var isHostCandidate: Bool
     var port: UInt16
     var state: String
-    /// Current room member count (task-44 capacity UI; default 0 when an older
+    /// Current room member count (capacity UI; default 0 when an older
     /// peer omits the field).
     var memberCount: Int
-    /// Room member capacity including the host (task-44; default 8).
+    /// Room member capacity including the host (default 8).
     var capacity: Int
 
     static let protocolKey = "proto"
@@ -172,7 +172,7 @@ struct LocalPlayTXTRecord: Equatable {
                            capacity: capacity)
     }
 
-    /// Encodes the record as a Bonjour TXT dictionary. pw is always present;
+    /// Encodes the record as a Bonjour TXT dictionary. Pw is always present;
     /// pwh is omitted when there is no password (or on a platform without
     /// CryptoKit, e.g. the Linux host tests).
     func encodedFields() -> [String: String] {
@@ -393,8 +393,8 @@ enum LocalPlayDeviceIdentity {
 
 /// What a publish/browse failure means for the caller. Only a foreground
 /// policy/denied failure is a permission denial; a background -72000 is the
-/// system suspending Bonjour and must not be reported as denied (design 4.5,
-/// task-31). The engine never guesses a positive permission from ready events.
+/// system suspending Bonjour and must not be reported as denied (design 4.5).
+/// The engine never guesses a positive permission from ready events.
 enum LocalPlayDiscoveryFailure: Equatable {
     case permissionDenied
     case backgroundSuspended
@@ -438,7 +438,7 @@ enum LocalPlayDiscoveryEvent: Equatable {
     case removed(name: String)
     case resolved(name: String, addresses: [String], port: UInt16, txt: [String: String])
     case resolveFailed(name: String, code: Int, message: String)
-    /// The browser started searching; NOT permission evidence (task-31).
+    /// The browser started searching; NOT permission evidence.
     case browserReady
     case browserFailed(code: Int, message: String)
 }
@@ -455,7 +455,7 @@ protocol LocalPlayDiscoveryTransport: AnyObject {
     /// Updates the TXT record of an already-published service in place (same
     /// name/port/type/domain). Used for member-count/capacity changes so peers
     /// receive an mDNS TXT update instead of a same-name unpublish/publish race
-    /// (task-61 W1: Nearby capacity stayed stale at 1/8).
+    /// (Nearby capacity stayed stale at 1/8).
     @discardableResult
     func updateTXTRecord(name: String, txt: [String: String]) -> Bool
 }
@@ -481,14 +481,14 @@ final class LocalPlayDiscoveryEngine {
     private(set) var ownCandidate: LocalPlayCandidate?
     /// Peer candidates, sorted by service name (deterministic for tests/UI).
     private(set) var candidates: [LocalPlayCandidate] = []
-    /// True only after the caller proved the permission elsewhere (task-31).
+    /// True only after the caller proved the permission elsewhere.
     private(set) var permissionGranted: Bool
 
     var onCandidatesChanged: (([LocalPlayCandidate]) -> Void)?
     var onStateChanged: ((State) -> Void)?
     /// Optional app log sink (the host tests leave it nil; LocalPlayCoordinator
     /// forwards it to AppLog). Used to diagnose discovery/interface failures
-    /// such as the T1 hotspot-host empty-list case (task-54).
+    /// such as the T1 hotspot-host empty-list case.
     var log: ((String) -> Void)?
 
     let configuration: LocalPlayDiscoveryConfiguration
@@ -516,7 +516,7 @@ final class LocalPlayDiscoveryEngine {
         }
     }
 
-    /// The caller confirms the permission (positive evidence only, task-31).
+    /// The caller confirms the permission (positive evidence only).
     func setPermissionGranted(_ granted: Bool) {
         permissionGranted = granted
         logEvent("set permission granted=\(granted) started=\(isStarted) state=\(state)")
@@ -552,7 +552,7 @@ final class LocalPlayDiscoveryEngine {
     }
 
     /// Browses nearby candidates without publishing an own relay yet (the page
-    /// opens before Start Local Play starts a relay; task-48). The caller later
+    /// opens before Start Local Play starts a relay). The caller later
     /// calls updateOwnCandidate to publish once a relay is running.
     func startBrowsingOnly() {
         guard !isStarted else { return }
@@ -591,7 +591,7 @@ final class LocalPlayDiscoveryEngine {
 
     /// Drops the published own candidate while keeping the browser running.
     /// Used when a host candidate loses the election and becomes a guest
-    /// (task-52): it must not keep advertising host=1. A later
+    ///  it must not keep advertising host=1. A later
     /// updateOwnCandidate (e.g. retry as standby) publishes again.
     func clearOwnCandidate() {
         ownCandidate = nil
@@ -651,7 +651,7 @@ final class LocalPlayDiscoveryEngine {
     }
 
     /// Refreshes peer candidates so a host's republished TXT (mem/cap, active)
-    /// reaches the Nearby list (task-61 W1). The lightweight mode re-resolves
+    /// reaches the Nearby list. The lightweight mode re-resolves
     /// the known peer services; `forceRebrowse` also restarts the browser as a
     /// fallback for caches that keep the old TXT. Cached rows are kept until a
     /// fresh resolve updates/removes them, so the list does not flicker.
@@ -711,7 +711,7 @@ final class LocalPlayDiscoveryEngine {
                 return
             }
         }
-        // task-61: same service identity (name/port/type/domain) with only TXT
+        // Same service identity (name/port/type/domain) with only TXT
         // changes (member count/capacity) → update in place. An unpublish +
         // same-name publish can leave peers' resolved TXT cached at the old
         // member count, so Nearby rows stayed at 1/8 while the room was full.
@@ -798,7 +798,7 @@ final class LocalPlayDiscoveryEngine {
             break
         case .browserReady:
             // NEVER permission evidence: ready fires before the user allows
-            // local network access on iOS 26 (T0 task-31). Keep whatever the
+            // local network access on iOS 26. Keep whatever the
             // caller proved; only refresh the browsing state.
             if isStarted, permissionGranted, !isInBackground, state != .denied {
                 setState(.browsing)
@@ -1015,13 +1015,13 @@ extension LocalPlayNSNetServiceTransport: NetServiceDelegate, NetServiceBrowserD
     func netServiceDidResolveAddress(_ sender: NetService) {
         // Ignore a resolve that finishes after the browser was restarted (the
         // old service object is no longer the current one for this name); its
-        // TXT snapshot could overwrite a fresher resolve (task-61 rebrowse).
+        // TXT snapshot could overwrite a fresher resolve (rebrowse).
         guard let current = discovered[sender.name], current === sender else {
             logEvent("transport ignore stale resolve name=\(sender.name)")
             return
         }
         // Monitor TXT updates for this resolved peer; without this a host's
-        // in-place mem/cap update never reaches the Nearby row (task-61 W1).
+        // in-place mem/cap update never reaches the Nearby row.
         sender.startMonitoring()
         let addresses = (sender.addresses ?? []).compactMap { ipv4Address(from: $0) }
         logEvent("transport didResolve name=\(sender.name) port=\(sender.port) ipv4=\(addresses)")

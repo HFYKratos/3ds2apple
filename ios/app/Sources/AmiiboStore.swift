@@ -2,14 +2,14 @@
 //  AmiiboStore.swift
 //  3ds2apple
 //
-//  0.5.1: the in-game Amiibo page's file side. Documents/Amiibo is a folder of
+//  The in-game Amiibo page's file side. Documents/Amiibo is a folder of
 //  already decrypted amiibo dumps (.bin, the tag's 540-byte NFC read); the page
 //  lists them and taps load one, and the Files picker can copy another one in.
 //  The runtime is pointed at the chosen file with zk_set_amiibo_path; "Remove"
 //  deletes the loaded file and calls zk_clear_amiibo.
 //
 //  The app does not decrypt anything and does not handle amiibo keys: the
-//  runtime accepts a decrypted 540-byte dump directly. Unlike the 0.5.0 page the
+//  runtime accepts a decrypted 540-byte dump directly. Unlike the page the
 //  folder may keep several dumps (the page lists them all); importing only adds
 //  or replaces one file, it never deletes the others.
 //

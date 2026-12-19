@@ -2,7 +2,7 @@
 //  ConsoleFontFile.swift
 //  3ds2apple
 //
-//  0.5.0 final: the user's own 3DS shared font block (shared_font.bin).
+//  The user's own 3DS shared font block (shared_font.bin).
 //
 //  A retail console keeps its shared font as a CFNU block in NAND
 //  (sysdata/shared_font.bin); without it the runtime uses its built-in character
@@ -11,10 +11,10 @@
 //  copies the user's file, never ships one:
 //  Documents/Fonts/shared_font.bin, with the console's own 3,145,728-byte dump
 //  format:
-//    0x00 u32 status   == 2
-//    0x04 u32 version  == 1
+//    0x00 u32 status == 2
+//    0x04 u32 version == 1
 //    0x08 u32 block size (the payload length after the 0x80-byte header)
-//    0x80      "CFNU"  magic
+//    0x80 "CFNU" magic
 //    file length >= 0x80 + block size
 //  gpu patch 0036 validates the same header and points the runtime at the file
 //  with ZAKURO_SHARED_FONT_BLOCK; it truncates the payload by the header size.
@@ -140,7 +140,7 @@ enum ConsoleFontFileStore {
     }
 
     /// One diagnostics suffix for the settings toggle and the runtime env:
-    /// off / applied:/path / invalid:reason / missing.
+    /// off / applied:/path / invalid: reason / missing.
     static func diagnosticsLine(enabled: Bool, documents: URL) -> String {
         guard enabled else { return "off" }
         switch status(documents: documents) {

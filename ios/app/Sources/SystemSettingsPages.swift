@@ -2,7 +2,7 @@
 //  SystemSettingsPages.swift
 //  3ds2apple
 //
-//  0.5.0-beta1 settings pages that the first version did not have: the redone
+//  Settings pages that the first version did not have: the redone
 //  System page (the emulated console's own region/country/language, system clock
 //  and birthday), the country picker and the Camera page (a still picture for
 //  the emulated cameras, or none).
@@ -25,7 +25,7 @@ import UniformTypeIdentifiers
 
 // MARK: - System
 
-/// The emulated console's own data (0.5.0-beta1): region, country, language,
+/// The emulated console's own data: region, country, language,
 /// birthday and the system clock. The old page (appearance, device/version
 /// facts) is gone: appearance moved to General and the device facts to Other.
 struct SystemSettingsPage: View {
@@ -34,7 +34,7 @@ struct SystemSettingsPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "System") {
-            // 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS.
+            // Emulate a New Nintendo 3DS instead of an Old 3DS.
             Section {
                 SettingsToggleRow(
                     title: "New 3DS mode",
@@ -118,7 +118,7 @@ struct SystemSettingsPage: View {
                 Text("The emulated console's own settings; applied after reloading the game.").lineLimit(2)
             }
 
-            // 0.5.0 final console profile: the cfg user name, the MAC address the
+            // Console profile: the cfg user name, the MAC address the
             // shared config page reports and the read-only device ID.
             Section {
                 SystemTextEntryRow(
@@ -153,7 +153,7 @@ struct SystemSettingsPage: View {
                 Text("User name, MAC and read-only device ID; applied after reloading the game.").lineLimit(2)
             }
 
-            // 0.5.0 final play coins / step counter: written into the shared
+            // Play coins / step counter: written into the shared
             // extdata and returned by ptm; both apply to the next load.
             Section {
                 SystemNumberEntryRow(
@@ -254,7 +254,7 @@ struct SystemSettingsPage: View {
         )
     }
 
-    // MARK: - Console profile (0.5.0 final)
+    // MARK: - Console profile
 
     /// The user name is stored already clamped to the console's 10 UTF-16 units.
     private var usernameBinding: Binding<String> {
@@ -312,7 +312,7 @@ struct SystemSettingsPage: View {
 
     @State private var consoleIDState = SystemProfile.formattedConsoleID(0)
 
-    // MARK: - Console font file (0.5.0 final)
+    // MARK: - Console font file
 
     @State private var consoleFontStatus: ConsoleFontFileStatus = .missing
     @State private var consoleFontError: String? = nil
@@ -451,7 +451,7 @@ struct CountryPickerPage: View {
 
 // MARK: - Camera
 
-/// Settings -> Camera (0.5.0): the emulated cameras' picture source. Each of the
+/// Settings -> Camera: the emulated cameras' picture source. Each of the
 /// three cameras (inner, outer left, outer right) has its own source (blank, a
 /// still picture or this device's real camera), its own picture/device and its
 /// own flip. Still pictures live in Documents/Camera and are handed over before
@@ -553,7 +553,7 @@ private struct CameraSlotSection: View {
             .accessibilityIdentifier("settings-camera-flip-\(slot.rawValue)")
 
             if slotSettings.source == .device {
-                // 0.5.0 final: which physical camera this slot captures.
+                // Which physical camera this slot captures.
                 SettingsChoiceRow(
                     title: "Camera device",
                     description: "Which phone camera this view uses.",
@@ -730,7 +730,7 @@ private struct CameraSlotSection: View {
     }
 }
 
-// MARK: - System profile rows (0.5.0 final)
+// MARK: - System profile rows
 
 /// A text-entry row in the System page's console profile card (user name, MAC
 /// address): the label on the left, the text field on the right and a footnote

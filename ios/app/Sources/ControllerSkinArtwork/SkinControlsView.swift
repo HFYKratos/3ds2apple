@@ -481,7 +481,7 @@ struct SkinControllerOverlay: View {
 
     var body: some View {
         ZStack {
-            // 0.5.1 beta6: this overlay now carries only the item artwork; the
+            // This overlay now carries only the item artwork; the
             // background layer is composed around the game picture by GameView
             // (below for normal skins, above for translucent overlay skins).
             SkinItemsLayerView(layout: layout,

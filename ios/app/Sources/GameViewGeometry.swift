@@ -7,7 +7,7 @@
 //
 //  Stock (no skin): the running picture, the app's on-screen controls and the
 //  touchscreen mapping use the safe-area content box in both orientations; only
-//  the black window background stays edge-to-edge. Since 0.6.3 a whole skin fills
+//  the black window background stays edge-to-edge. A whole skin fills
 //  the entire window instead: its background art, item art, screen holes, hit
 //  frames, outputFrames, screens, touch mapping, app controls, Settings gear and
 //  edit canvas all share the full-window stage (`GameViewContentStage.stageRect`).
@@ -38,7 +38,7 @@ import UIKit
 /// The editors build their preview from the same box model, so a change here
 /// moves the runtime and both previews together.
 ///
-/// Round-1 layout redesign: the picture fills the whole game view (no title bar,
+/// Layout: the picture fills the whole game view (no title bar,
 /// no rounded card and no reserved control pad); only the floating FPS/pause
 /// controls have inner paddings.
 enum GameViewLayout {
@@ -147,8 +147,8 @@ struct GameViewDeviceMetrics: Equatable {
 
     /// The full window size in points for an orientation (the physical screen on
     /// a full-screen phone window, the smaller window in iPad multitasking).
-    /// Since 0.6.2-beta1 this is the full-window black-background stage; picture,
-    /// controls, the whole skin (background art included, task-99), skin holes and
+    /// This is the full-window black-background stage; picture,
+    /// controls, the whole skin (background art included), skin holes and
     /// touch maps use contentStage.
     func stagePointSize(for orientation: ControlLayoutOrientation) -> CGSize {
         let stage = windowPointSize(for: orientation)
@@ -185,7 +185,7 @@ struct GameViewDeviceMetrics: Equatable {
     /// The safe-area content box inside the game window for this direction.
     /// Screens, controls, the whole skin (background art, item art, holes and hit
     /// frames) and touch maps are normalized to this box; only the black window
-    /// background stays edge-to-edge (task-99). Built from the live window size (so iPad Split View works)
+    /// background stays edge-to-edge. Built from the live window size (so iPad Split View works)
     /// and the window's safe-area insets (notch / Dynamic Island / home bar).
     func contentStage(for orientation: ControlLayoutOrientation) -> GameViewContentStage {
         let full = windowPointSize(for: orientation)
@@ -374,7 +374,7 @@ struct ControlFrame: Equatable {
 extension ControlElement {
     /// The control's drawn width relative to its diameter is `widthRatio`,
     /// defined in ControlLayout.swift (square 1.0 for every control since the
-    /// Azahar-aligned 0.6.2-beta2 default; see ControlElement.widthRatio).
+    /// Azahar-aligned default; see ControlElement.widthRatio).
 
     /// The minimum drawn diameter the runtime and the editors share.
     static let minimumDiameter: CGFloat = 18
@@ -386,7 +386,7 @@ extension ControlElement {
         frame(for: placement, in: container, sizeScale: 1.0)
     }
 
-    /// The control's point frame with the round-4 per-row size scale applied
+    /// The control's point frame with the per-row size scale applied
     /// (1.0 = the profile size; the pause menu's Adjust size sheet stores it).
     func frame(for placement: ControlPlacement, in container: CGSize,
                sizeScale: Double) -> ControlFrame {
@@ -400,7 +400,7 @@ extension ControlElement {
     }
 }
 
-// MARK: - D-pad group geometry (round 7)
+// MARK: - D-pad group geometry
 
 /// The D-pad is one cross-shaped control on screen. The four directional
 /// placements in the profile stay independent (input bits, visibility and size

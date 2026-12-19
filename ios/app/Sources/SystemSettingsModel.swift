@@ -2,7 +2,7 @@
 //  SystemSettingsModel.swift
 //  3ds2apple
 //
-//  The model behind the 0.5.0-beta1 System and Graphics settings: the emulated
+//  The model behind the System and Graphics settings: the emulated
 //  console's region, country, language, system clock, birthday, texture
 //  sampling, internal render resolution and the small-screen position of the
 //  "Large screen" landscape layout.
@@ -11,8 +11,8 @@
 //    - AppSettings stores these values and the Settings pages show them;
 //    - the host unit tests (ios/app/Tests/SettingsModelTests) compile this file
 //      with swiftc on the macOS VM, without UIKit or the runtime library;
-//    - the numeric values are exactly the C ABI values task-27 added to
-//      ios/ZakuroBridge.h (zk_set_region / zk_set_country / zk_set_language /
+//    - the numeric values are exactly the C ABI values the runtime takes
+//      (ios/ZakuroBridge.h: zk_set_region / zk_set_country / zk_set_language /
 //      zk_set_clock / zk_set_birthday / zk_set_texture_sampling).
 //
 //  The country table is the console's own country-code table (the facts 3dbrew
@@ -424,7 +424,7 @@ enum SystemBirthday {
     }
 }
 
-// MARK: - Console profile (0.5.0 final)
+// MARK: - Console profile
 
 /// The console identity the System page edits: the user name, the MAC address,
 /// the play coins and the step counter. The device ID is read-only (it comes
@@ -437,7 +437,7 @@ enum SystemBirthday {
 enum SystemProfile {
     static let usernameDefault = "Zakuro"
     static let usernameMaximumUTF16 = 10
-    /// The current core default: the shared page writes 40:F4:07:00:00:01.
+    /// The current core default: the shared page writes 40: F4:07:00:00:01.
     static let macDefault = "40:F4:07:00:00:01"
     static let playCoinsDefault = 42
     static let playCoinsRange = 0...300
@@ -455,7 +455,7 @@ enum SystemProfile {
         return result
     }
 
-    /// Canonical upper-case colon form (AA:BB:CC:DD:EE:FF), or nil when the
+    /// Canonical upper-case colon form (AA: BB: CC: DD: EE: FF), or nil when the
     /// text is not exactly six hex bytes; ":" "-" and spaces are accepted as
     /// separators.
     static func normalizedMAC(_ raw: String) -> String? {
@@ -637,8 +637,8 @@ enum RenderResolution: String, CaseIterable, Identifiable {
 // MARK: - Small screen position
 
 /// Where the small lower screen sits inside the landscape "Large screen"
-/// layout. The eight places mirror the reference settings page; since
-/// 0.6.2-beta3 the default is the **upper right** (matching the shipped
+/// layout. The eight places mirror the reference settings page; the default is
+/// the **upper right** (matching the shipped
 /// presenter's LargeTopRight arrangement). The old lower-right default is
 /// migrated once in `migratingStoredDefault`.
 enum SmallScreenPosition: String, CaseIterable, Identifiable {
@@ -675,7 +675,7 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
         return L10n.tr("Places the small screen at this point of the large screen; the large screen keeps its size.")
     }
 
-    /// 0.6.2-beta3 default migration. The shipped default moved from
+    /// Migration: the shipped default moved from
     /// `.bottomRight` to `.topRight` and the "(default)" label was removed. A
     /// stored lower-right value from before the migration marker is treated as
     /// the old untouched default and moves to the upper right once; after the
@@ -696,7 +696,7 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
 
 // MARK: - Camera
 
-/// Where the emulated cameras' picture comes from (0.5.0 final): a blank frame,
+/// Where the emulated cameras' picture comes from: a blank frame,
 /// a still picture chosen from the photo library, or this device's real camera,
 /// captured live while the game runs.
 enum CameraSource: String, Codable, CaseIterable, Identifiable {
@@ -727,7 +727,7 @@ enum CameraSource: String, Codable, CaseIterable, Identifiable {
 }
 
 /// Which physical camera one emulated camera uses when its source is Camera
-/// (0.5.0 final). The default follows the console: the inner camera uses the
+/// The default follows the console: the inner camera uses the
 /// front camera and the two outer cameras use the back camera. A back camera
 /// with several lenses lets the user pick the ultra-wide or telephoto lens.
 enum CameraDevicePreference: String, Codable, CaseIterable, Identifiable {
@@ -780,7 +780,7 @@ enum CameraDeviceRole: String, CaseIterable, Identifiable {
 }
 
 /// How the camera picture is flipped before it is handed to the runtime
-/// (0.5.0-beta1). The runtime receives the already-flipped RGBA frame; the
+/// The runtime receives the already-flipped RGBA frame; the
 /// emulated cameras all see the same picture.
 enum CameraFlip: String, Codable, CaseIterable, Identifiable {
     case none
@@ -839,7 +839,7 @@ enum CameraSlot: Int, CaseIterable, Identifiable {
     }
 }
 
-/// One camera's persisted settings (0.5.0-beta1): what it sees and how the
+/// One camera's persisted settings: what it sees and how the
 /// picture is flipped. The picture itself lives in Documents/Camera.
 struct CameraSlotSettings: Codable, Equatable {
     var source: CameraSource
@@ -888,7 +888,7 @@ struct CameraSettings: Codable, Equatable {
         self.outerRight = outerRight
     }
 
-    /// 0.5.1 third UI round: no camera is live by default. Every source starts
+    /// No camera is live by default. Every source starts
     /// at blank; the stored device preference is the console mapping (inner =
     /// front phone camera, outer left/right = back phone camera) and is used as
     /// soon as the user selects the live camera for that source. The settings
@@ -900,11 +900,11 @@ struct CameraSettings: Codable, Equatable {
         outerRight: CameraSlotSettings(source: .none, device: .backWide)
     )
 
-    /// The 0.5.0 shipped default (all cameras blank), used to migrate a stored
+    /// The shipped default (all cameras blank), used to migrate a stored
     /// default untouched by the user to the current live-camera default.
     static let legacyShippedDefault = CameraSettings()
 
-    /// The 0.5.1 first shipped default (all three live-front), migrated to the
+    /// The first shipped default (all three live-front), migrated to the
     /// no-live default so an install from that build does not keep a live camera
     /// the user never chose.
     static let legacyLiveFrontShippedDefault = CameraSettings(
@@ -913,7 +913,7 @@ struct CameraSettings: Codable, Equatable {
         outerRight: CameraSlotSettings(source: .device, device: .front)
     )
 
-    /// The 0.5.1 second shipped default (inner blank, both outer live-front),
+    /// The second shipped default (inner blank, both outer live-front),
     /// also migrated to the no-live default.
     static let legacyOuterLiveShippedDefault = CameraSettings(
         inner: CameraSlotSettings(),
@@ -966,10 +966,10 @@ struct SystemSettingsSnapshot: Equatable {
     var birthdayDay: Int
     var textureSampling: TextureSampling
     var disableRightEye: Bool
-    /// 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS
+    /// Emulate a New Nintendo 3DS instead of an Old 3DS
     /// (zk_set_new3ds; read by the next zk_create).
     var new3DS: Bool
-    /// 0.5.0 final console profile: the user name the cfg block reports
+    /// Console profile: the user name the cfg block reports
     /// (zk_set_username), the MAC address the shared page reports (zk_set_mac),
     /// the play coins and the step counter (zk_set_play_coins /
     /// zk_set_steps_per_hour). All read by the next load.

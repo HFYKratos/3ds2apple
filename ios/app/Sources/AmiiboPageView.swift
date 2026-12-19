@@ -2,7 +2,7 @@
 //  AmiiboPageView.swift
 //  3ds2apple
 //
-//  0.5.1: the in-game menu's minimal Amiibo page. It shows one Load button and
+//  The in-game menu's minimal Amiibo page. It shows one Load button and
 //  the list of .bin dumps in Documents/Amiibo. Load opens the Files picker and
 //  only copies the picked file into Documents/Amiibo; it does not apply it. A
 //  tap on a list row is what loads/applies that amiibo to the running runtime.

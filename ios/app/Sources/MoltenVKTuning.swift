@@ -15,14 +15,14 @@
 //  rebuild. See scripts/README.md §5.3 for the candidate matrix and the
 //  measurement procedure.
 //
-//  0.1.3 adds *diagnostic GPU profiles* on top: a build can carry one profile
+//  Adds *diagnostic GPU profiles* on top: a build can carry one profile
 //  name in its Info.plist ("GPUDiagnosticsProfile", injected by
 //  scripts/build-gpu-diagnostic-ipa.sh) and App.init applies that profile's
 //  allow-listed MoltenVK parameters and renderer switches before the first
 //  Vulkan device. A profile is what the GPU A/B IPAs differ in, so the same
 //  binary code can be measured with and without a candidate optimisation; a
 //  normal release build has no such key and instead applies the release
-//  renderer defaults (0.1.3: the fast-math fragment build only).
+//  renderer defaults (the fast-math fragment build only).
 //
 //  Only names the pinned framework actually understands are accepted: the
 //  supportedKeys list below was read from the MoltenVK 1.4.2 binary embedded in
@@ -37,7 +37,7 @@ import Foundation
 /// diagnostic switches before the first Vulkan device exists.
 enum MoltenVKTuning {
     /// The `MVK_CONFIG_*` names the pinned MoltenVK 1.4.2 framework in the shell
-    /// IPA understands (44 names; verified 2026-11-16 with `strings` on
+    /// IPA understands (44 names; verified with `strings` on
     /// `Frameworks/MoltenVK.framework/MoltenVK`).
     static let supportedKeys: [String] = [
         "MVK_CONFIG_ACTIVITY_PERFORMANCE_LOGGING_STYLE",
@@ -106,12 +106,12 @@ enum MoltenVKTuning {
         "ZAKURO_GENERIC_SHADERS",
         "ZAKURO_INTERPRET_SHADERS",
         "ZAKURO_WAIT_FOR_SHADERS",
-        // the fourth round's measurement profiles and the safe skips, see
+        // the measurement profiles and the safe skips, see
         // ios/zakuro-ios/README.md and scripts/README.md §GPU A/B
         "ZAKURO_MEASURE_NOBLEND",
         "ZAKURO_MEASURE_FLAT",
         "ZAKURO_SAFE_SKIPS",
-        // the fifth round's fragment shader builds: the fast-math A/B, the
+        // the fragment shader builds: the fast-math A/B, the
         // specialized A/B and the texonly measurement, see
         // ios/zakuro-ios/README.md and scripts/README.md §GPU A/B
         "ZAKURO_FRAG_FAST_MATH",
@@ -148,7 +148,7 @@ enum MoltenVKTuning {
     ]
 
     /// The renderer switches a normal release build applies when no diagnostic
-    /// GPU profile is selected (0.1.3: the fast-math fragment build only).
+    /// GPU profile is selected (the fast-math fragment build only).
     /// Diagnostic IPAs carry a profile, so A/B runs never inherit these
     /// defaults; an explicit `THREEDS2APPLE_RENDERER_OPTIONS` value wins because
     /// `apply` skips a key that is already set. Kill switch:
@@ -204,10 +204,10 @@ enum MoltenVKTuning {
     /// What a diagnostic profile sets: MoltenVK parameters and renderer
     /// switches, as `NAME=value`. Unknown names set nothing.
     ///
-    /// `baseline` is the first round's control: it measures the GPU's own
+    /// `baseline` is the control: it measures the GPU's own
     /// execution time and changes nothing else. `baseline2` is the second
     /// round's control (pass attribution in the GPU line). `baseline3` is the
-    /// third round's control: the same timing, plus the per-pass report (each
+    /// control: the same timing, plus the per-pass report (each
     /// pass's GPU milliseconds and draws, and what ended the pass before it),
     /// the pass-break reasons, the kinds of work started and the work
     /// operations per frame. `sort2` is `baseline3` plus the relaxed opaque
@@ -219,30 +219,30 @@ enum MoltenVKTuning {
     /// write off, so the pass does not end and begin again. `capture` is
     /// `baseline3` plus duplicate-capture skipping
     /// (`ZAKURO_DEDUPE_CAPTURE=1`). `mvk` adds the MoltenVK performance
-    /// parameters an iPhone can use. `renderer` adds the renderer's 0.1.3
+    /// parameters an iPhone can use. `renderer` adds the renderer's
     /// A/B switches (image clears where they can be, a narrower barrier
-    /// between render passes). `sort` is the second round's sort profile,
+    /// between render passes). `sort` is the sort profile,
     /// kept so an old IPA can be compared on the same scene. `baseline6` is
-    /// the sixth round's control: the same timing as `baseline5` with the
+    /// the control: the same timing as `baseline5` with the
     /// fast-math and specialized fragment builds off, so a run measures the
-    /// default build. `combo` is the sixth round's combination: the fast-math
+    /// default build. `combo` is the combination: the fast-math
     /// and the specialization switch on together, which the renderer runs as
     /// its combined build (the specialized constants without `precise`), so
     /// the two savings are measured at once when both defaults could ship.
     /// `mvkrenderer` is the old `mvk` + `renderer` combination, kept for the
-    /// run after the first round's A/B names a winner.
+    /// run after the A/B names a winner.
     static func profileOptions(_ name: String) -> (moltenvk: [String], renderer: [String]) {
         switch name {
         case "baseline", "baseline2", "baseline3":
             return ([], ["ZAKURO_GPU_TIMES=1"])
         case "baseline4":
             return ([], ["ZAKURO_GPU_TIMES=1"])
-        // the fifth round's control: the same timing, plus the fragment state
+        // the control: the same timing, plus the fragment state
         // the draws ask for (which lights, whether the fog is on) in the GPU
         // line, so a run says whether the fragment-work A/Bs can help
         case "baseline5":
             return ([], ["ZAKURO_GPU_TIMES=1"])
-        // the sixth round's control: the same timing as baseline5, and the
+        // the control: the same timing as baseline5, and the
         // fast-math and specialized fragment builds off, so combo is measured
         // against the default build
         case "baseline6":
@@ -297,7 +297,7 @@ enum MoltenVKTuning {
                     "ZAKURO_FAST_BARRIERS=1",
                 ]
             )
-        // the sixth round's combination: both fragment A/B switches on at
+        // the combination: both fragment A/B switches on at
         // once, which the renderer runs as the combined build (the
         // specialized constants and no precise), so a run measures the two
         // savings together; the picture must stay visually the same
@@ -310,7 +310,7 @@ enum MoltenVKTuning {
                     "ZAKURO_FRAG_SPECIALIZE=1",
                 ]
             )
-        // the first round's confirmation run after its A/B: mvk + renderer,
+        // the confirmation run after its A/B: mvk + renderer,
         // kept so that run can still be reproduced
         case "mvkrenderer":
             return (
@@ -355,7 +355,7 @@ enum MoltenVKTuning {
         let renderer = environment[rendererEnvironmentVariable] ?? ""
         apply(pairsCSV: renderer, keys: supportedRendererKeys, into: &rendererApplied, source: rendererEnvironmentVariable)
         // 3) the release defaults last: a normal build applies the renderer
-        // switches 0.1.3 ships with (the fast-math fragment build). A
+        // switches ships with (the fast-math fragment build). A
         // diagnostic profile and an explicit environment variable both win,
         // because `apply` skips a key that is already set; this block runs only
         // when no profile was selected.

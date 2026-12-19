@@ -2,14 +2,14 @@
 //  AmiiboBridge.swift
 //  3ds2apple
 //
-//  0.5.0 final: the C ABI side of the in-game Amiibo page. The app copies the
+//  The C ABI side of the in-game Amiibo page. The app copies the
 //  picked .bin into Documents/Amiibo and points the runtime at it; the runtime
 //  reads the dump into memory and serves it as an amiibo tag. Both calls can be
 //  made while a game runs (gpu patch: the next scan/tag read sees the change).
 //  Returning -1 leaves the previous amiibo (or none) in place; the reason is in
 //  zk_last_error() on the calling thread.
 //
-//  Contract (ios/ZakuroBridge.h, task-37):
+//  Contract (ios/ZakuroBridge.h):
 //    int32_t zk_set_amiibo_path(const char *path);
 //    int32_t zk_clear_amiibo(void);
 //

@@ -8,9 +8,9 @@
 //  into Documents, so packs cannot be pushed. What the desktop launcher pushes
 //  after installing the build is the game data:
 //
-//    Documents/Games/<TITLEID>/GameInfo.json   launcher manifest
-//    Documents/Games/<TITLEID>/GameRom.<cci|3ds|cia>  the user's decrypted game data
-//    Documents/Games/<TITLEID>/cover.png       optional
+//    Documents/Games/<TITLEID>/GameInfo.json launcher manifest
+//    Documents/Games/<TITLEID>/GameRom.<cci|3ds|cia> the user's decrypted game data
+//    Documents/Games/<TITLEID>/cover.png optional
 //
 //  This file scans that folder and validates what the launcher pushed:
 //
@@ -18,7 +18,7 @@
 //     a title ID, the manifest parses and names the same title, and the game
 //     data exists as a non-empty regular file inside the game folder with the
 //     recorded size.
-//  2. When the manifest carries an "update" record (0.6) the pushed update CIA
+//  2. When the manifest carries an "update" record the pushed update CIA
 //     is preflighted too: recorded file name, update title id (0004000E + the
 //     base game's low half), raw TMD version, size and a cheap CIA/TMD/NCCH
 //     read must all match. A mismatch keeps update.cia unattached and turns the
@@ -190,9 +190,9 @@ struct InstalledGame: Hashable {
     let romBytes: UInt64
     /// Optional decrypted update CIA pushed beside the ROM (`update.cia`).
     let updateURL: URL?
-    /// Decrypted DLC CIAs in the game's dlc/ folder (0.4.1). Empty when the
+    /// Decrypted DLC CIAs in the game's dlc/ folder. Empty when the
     /// launcher pushed none: the library, home page and detail pages then show
-    /// no DLC at all, exactly like before 0.4.1.
+    /// no DLC at all, exactly like before.
     let dlc: [InstalledDLC]
     let coverURL: URL?
     /// Size and hash the manifest recorded; nil when not recorded.
@@ -426,7 +426,7 @@ enum DocumentsGames {
 
         // --- optional update CIA (a decrypted base-game patch) ---------------
         // The launcher records the update's identity/size/hash in GameInfo.json
-        // (0.6). A present record must match the file exactly: a mismatch keeps
+        //  A present record must match the file exactly: a mismatch keeps
         // update.cia unattached and turns the card into an actionable error. A
         // push from an older launcher has no record: keep the 0.5.x compatible
         // attach and log a warning (Lead decision #4).
@@ -437,7 +437,7 @@ enum DocumentsGames {
         warnings.append(contentsOf: updateScan.warnings)
         let updateURL = updateScan.url
 
-        // --- decrypted DLC CIAs (optional, 0.4.1) --------------------------
+        // --- decrypted DLC CIAs (optional) --------------------------
         // Documents/Games/<TITLEID>/dlc/*.cia; the launcher may also have
         // recorded them in GameInfo.json. The files are authoritative; a
         // disagreeing record is a warning (DLC is data only) and never fails
@@ -505,7 +505,7 @@ enum DocumentsGames {
         var warnings: [String] = []
     }
 
-    /// Validates the pushed update CIA against GameInfo.json's record (0.6).
+    /// Validates the pushed update CIA against GameInfo.json's record.
     ///
     /// - Record present: the launcher promised a specific decrypted update. Its
     ///   file name, update title id (0004000E + the base game's low half), raw
@@ -590,7 +590,7 @@ enum DocumentsGames {
 
     /// Low-cost checks of the launcher's DLC records against the files on disk.
     /// DLC is data only: a disagreement is a warning and never fails the base
-    /// game (the files stay authoritative, exactly like 0.4.1).
+    /// game (the files stay authoritative, exactly like before).
     private static func dlcRecordWarnings(for files: [InstalledDLC],
                                           manifest: GameInfo?) -> [String] {
         guard let records = manifest?.dlc, !records.isEmpty else { return [] }

@@ -2,27 +2,27 @@
 //  GameDataView.swift
 //  3ds2apple
 //
-//  "Game data" page of the library detail (0.4.1 DLC, 0.6 bundled data). It
+//  "Game data" page of the library detail (DLC, bundled data). It
 //  lists what is installed for one game, from the two places game data can come
 //  from:
 //
 //    Pushed data (Documents/Games/<TITLEID>/):
-//      GameRom.<cci|3ds|cia>   the base game data
-//      update.cia              the optional decrypted update
-//      dlc/*.cia               the decrypted DLC data packs
+//      GameRom.<cci|3ds|cia> the base game data
+//      update.cia the optional decrypted update
+//      dlc/*.cia the decrypted DLC data packs
 //
 //    Bundled data (inside the signed app, single-game IPA 0.6):
-//      GameData/<TITLEID>/update.cia           the update the AOT pack needs
-//      GameData/<TITLEID>/dlc/<DLC_TITLE>.cia  decrypted DLC data packs
+//      GameData/<TITLEID>/update.cia the update the AOT pack needs
+//      GameData/<TITLEID>/dlc/<DLC_TITLE>.cia decrypted DLC data packs
 //
 //  Bundled files are read in place: they are part of the signed app and are
 //  replaced when the app is updated, so the page says so instead of offering a
 //  delete. The channel that owns every DLC fact is:
 //
-//    DLCDiscovery / DLCCIAReader  the files on disk + the metadata read from each
-//    BundledGameDataReader       the in-app files + their cheap identity check
+//    DLCDiscovery / DLCCIAReader the files on disk + the metadata read from each
+//    BundledGameDataReader the in-app files + their cheap identity check
 //    BundledDataValidationStore the full-file SHA-256 result and its cache
-//    DLCLoadReport               what the runtime did with them at the last load
+//    DLCLoadReport what the runtime did with them at the last load
 //
 //  A file with a problem stays listed with the reason; a refused DLC never
 //  blocks the game (the runtime loads the base game without it). A bundled

@@ -32,7 +32,7 @@ struct StorageSnapshot {
     var cacheBytes: UInt64 = 0
     var cacheFileCount = 0
     /// Application Support/ControllerSkins: imported ManicSkin/DeltaSkin
-    /// packages (0.3.3).
+    /// packages.
     var skinBytes: UInt64 = 0
     var skinCount = 0
 

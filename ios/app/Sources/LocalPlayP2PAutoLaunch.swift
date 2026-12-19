@@ -2,15 +2,15 @@
 //  LocalPlayP2PAutoLaunch.swift
 //  3ds2apple
 //
-//  Diagnostic-only headless hooks for the P2P spike page (task-38). Compiled
+//  Diagnostic-only headless hooks for the P2P spike page. Compiled
 //  only with THREEDS2APPLE_DIAG_LOCAL_PLAY; the product shell reads no such
 //  arguments and does not contain this file's symbols.
 //
 //  Arguments (all optional):
-//    -p2pAutoHost              start the P2P listener/advertising side
-//    -p2pAutoJoin <name>       browse, find <name>, connect, then echo/relay
-//    -p2pAutoRelay             use the room relay instead of raw echo
-//    -p2pAutoTimeout <secs>    run budget (default 45, clamped 5...300)
+//    -p2pAutoHost start the P2P listener/advertising side
+//    -p2pAutoJoin <name> browse, find <name>, connect, then echo/relay
+//    -p2pAutoRelay use the room relay instead of raw echo
+//    -p2pAutoTimeout <secs> run budget (default 45, clamped 5...300)
 //
 //  The app opens the P2P spike page by itself (LocalPlayAutoPresenter in
 //  LocalPlayAutoLaunch.swift), the page starts the run on appear, and the run

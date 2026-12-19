@@ -65,7 +65,7 @@ final class MetalScreenView: UIView {
     /// only.
     private var renderScale: CGFloat = 1
 
-    /// Round 0.1.6 custom GPU layouts: the drawable is the whole game-view stage
+    /// Custom GPU layouts: the drawable is the whole game-view stage
     /// at the display's native pixel size instead of a fixed arrangement. Main
     /// queue only; changed through `setCustomFill`.
     private var customFill = false
@@ -130,7 +130,7 @@ final class MetalScreenView: UIView {
         // The presenter only renders into the drawable; reading it back as a
         // texture is not needed.
         metalLayer.framebufferOnly = true
-        // Presentation path, stated explicitly (0.1.2): MoltenVK already makes a
+        // Presentation path, stated explicitly: MoltenVK already makes a
         // three-image swapchain for this layer (the device log says "Created 3
         // swapchain images", the iOS default of three drawables), so the
         // emulated GPU's command walk gets one more frame of headroom before a
@@ -248,7 +248,7 @@ final class MetalScreenView: UIView {
         renderScale: CGFloat,
         integerScaling: Bool
     ) {
-        // 0.5.0-beta1: patch 0030 raised the runtime's render scale to 10, but
+        // Patch 0030 raised the runtime's render scale to 10, but
         // the product caps at 8x (10x can trip the system watchdog).
         let factor = min(max(renderScale.rounded(), 1), CGFloat(RenderResolution.maximumScale))
         // A fixed arrangement leaves the custom full-stage mode.

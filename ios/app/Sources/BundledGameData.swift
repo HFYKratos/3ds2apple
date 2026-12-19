@@ -7,8 +7,8 @@
 //  A single-game IPA exported by the desktop launcher may carry the game's
 //  decrypted update and DLC data inside the signed app bundle:
 //
-//    GameData/<TITLEID>/update.cia             optional, the game's update
-//    GameData/<TITLEID>/dlc/<DLC_TITLE>.cia    optional, decrypted DLC files
+//    GameData/<TITLEID>/update.cia optional, the game's update
+//    GameData/<TITLEID>/dlc/<DLC_TITLE>.cia optional, decrypted DLC files
 //
 //  The bundle GameCatalog.json is the only manifest of those files: the entry's
 //  optional fields updateFile/updateAOT/updateVersion/updateSha256/dlcFiles/

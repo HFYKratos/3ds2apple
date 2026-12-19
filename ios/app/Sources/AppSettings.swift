@@ -34,7 +34,7 @@ enum ScreenLayout: String, CaseIterable, Identifiable {
     /// Upper screen left, lower screen right (wide, for landscape).
     case sideBySide
     /// Large upper screen with the lower one small at its lower right (the old
-    /// round-0 landscape arrangement, kept for compatibility).
+    /// old landscape arrangement, kept for compatibility).
     case largeTop
     case upperOnly
     case lowerOnly
@@ -51,7 +51,7 @@ enum ScreenLayout: String, CaseIterable, Identifiable {
     /// the lower screen scaled to the same width (400x300) below it;
     /// arrangement 400x540 (presenter layout size, ABI 7). Portrait only.
     case topFullWidth
-    /// Round-0.1.6: the user-defined custom rectangles, drawn by the presenter
+    /// The user-defined custom rectangles, drawn by the presenter
     /// with two arbitrary normalised viewports (ABI 8; fallback readback when
     /// the screen rotation is not upright or no presenter can be made).
     case custom
@@ -60,7 +60,7 @@ enum ScreenLayout: String, CaseIterable, Identifiable {
 
     /// The layout number the presenter and `zk_present_layout_size` take.
     ///
-    /// The last three ids are the round-3 additions of the presenter patch
+    /// The last three ids are the additions of the presenter patch
     /// (0008): ABI 5 LargeTopRight, 6 Hybrid, 7 TopFullWidth. They are passed as
     /// plain numbers on purpose so the app builds independently of the bridging
     /// header's constant names.
@@ -79,16 +79,16 @@ enum ScreenLayout: String, CaseIterable, Identifiable {
     }
 }
 
-/// The landscape screen layout presets (round-2 split: landscape and portrait
+/// The landscape screen layout presets (landscape and portrait
 /// are independent settings).
 ///
 /// Display order is the case order: Large screen, Single screen, Side by side,
 /// Hybrid, Original, Custom layout. Every choice except `custom` is a presenter
-/// arrangement (round 3 adds LargeTopRight and Hybrid, presenter ABI 5-6); only
+/// arrangement (includes LargeTopRight and Hybrid, presenter ABI 5-6); only
 /// `custom` uses the app's own readback placement (see ScreenGeometry.swift and
 /// CustomScreenLayout.swift).
 ///
-/// The stored raw values are stable. The round-1 single choice is migrated in
+/// The stored raw values are stable. The single choice is migrated in
 /// `AppSettings.migratedScreenLayouts(fromLegacy:)`.
 enum LandscapeScreenLayout: String, CaseIterable, Identifiable {
     /// Large upper screen left, the lower screen small at the top right.
@@ -134,7 +134,7 @@ enum LandscapeScreenLayout: String, CaseIterable, Identifiable {
     }
 }
 
-/// The portrait screen layout presets (round-2 split): the separate portrait
+/// The portrait screen layout presets: the separate portrait
 /// setting, default first.
 enum PortraitScreenLayout: String, CaseIterable, Identifiable {
     /// Top full width: the upper screen fills the width and the lower screen is
@@ -169,11 +169,11 @@ enum PortraitScreenLayout: String, CaseIterable, Identifiable {
     }
 }
 
-/// The simplified on-screen control layout choice (0.1.3): the shipped default
+/// The simplified on-screen control layout choice: the shipped default
 /// positions, or a hand-edited profile per orientation.
 ///
 /// The stored profiles (`UI.controlLayoutPortrait` / `...Landscape`, versioned
-/// Codable data) are unchanged, so a 0.1.2 layout is kept; a 0.1.2 install is
+/// Codable data) are unchanged, so a layout is kept; an install is
 /// treated as `custom` on upgrade so its saved positions keep applying.
 enum ControlLayoutMode: String, CaseIterable, Identifiable {
     /// The shipped positions; nothing needs the editor.
@@ -238,7 +238,7 @@ enum ScreenAspect: String, CaseIterable, Identifiable {
 /// with the console held sideways (the stacked screens become two columns) or
 /// upside down, like a console lying on a table.
 ///
-/// 0.5.1: the user-facing global choice is the "Rotate screen clockwise" switch
+/// The user-facing global choice is the "Rotate screen clockwise" switch
 /// (upright/clockwise); the remaining two values survive for per-game overrides
 /// and the screen geometry code that already handles all four turns.
 enum ScreenRotation: String, CaseIterable, Identifiable {
@@ -276,7 +276,7 @@ enum ScreenRotation: String, CaseIterable, Identifiable {
 /// interface (see `ScreenRotation` for turning the picture, and the "Rotate
 /// screen clockwise" switch for the user-facing 90° turn).
 ///
-/// 0.5.1: replaces the old separate "Orientation lock" row; the stored
+/// Replaces the old separate "Orientation lock" row; the stored
 /// `UI.orientation` value migrates to `UI.screenDirection` with the same raw
 /// values (automatic/portrait/landscape).
 enum ScreenDirection: String, CaseIterable, Identifiable {
@@ -344,7 +344,7 @@ enum FrameRateCap: Int, CaseIterable, Identifiable {
 /// frame. 1× is normal speed; higher values run extra `zk_run_frame` calls
 /// before the frame that is presented, so the game time advances that many
 /// times faster (as long as the device keeps up; see the frame loop in
-/// ROMSession). 3× was added in 0.1.7-beta5 for the General page's Default and
+/// ROMSession). 3× was added for the General page's Default and
 /// Turbo speed choices.
 enum PlaybackSpeed: Int, CaseIterable, Identifiable {
     case normal = 1
@@ -362,7 +362,7 @@ enum PlaybackSpeed: Int, CaseIterable, Identifiable {
     var isFastForward: Bool { rawValue > 1 }
 }
 
-/// Per-game presentation overrides keyed by title ID (0.2.0 MVP). Every field is
+/// Per-game presentation overrides keyed by title ID. Every field is
 /// optional: nil means "use the global setting". Stored as raw values so the
 /// archive stays stable if an enum name changes.
 struct PerGameOverrides: Codable, Equatable {
@@ -370,7 +370,7 @@ struct PerGameOverrides: Codable, Equatable {
     var swapScreens: Bool? = nil
     var integerScale: Bool? = nil
     var screenAspectRaw: String? = nil
-    /// Optional per-app Gamepad profile (0.2.0 C).
+    /// Optional per-app Gamepad profile.
     var analogDeadzone: Double? = nil
     var controlAppearanceRaw: String? = nil
     var controllerButtonMap: [String: String]? = nil
@@ -392,7 +392,7 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
     }
 }
 
-/// Physical-controller hotkey actions (0.2.0 final). A hotkey is a 2–4 button
+/// Physical-controller hotkey actions. A hotkey is a 2–4 button
 /// combination of PhysicalControllerButton values.
 enum HotkeyAction: String, CaseIterable, Identifiable, Hashable {
     case toggleTurbo
@@ -666,7 +666,7 @@ enum MetalBackend {
     }
 }
 
-/// Where the performance overlay sits over the game picture (0.2.1-beta4).
+/// Where the performance overlay sits over the game picture.
 ///
 /// The six places are the two corners on each side plus the middle of the top
 /// and bottom edges. The place is one stored choice, not one per direction, so
@@ -701,7 +701,7 @@ enum PerformanceOverlayPosition: String, CaseIterable, Identifiable, Codable {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
-    /// 0.6.3: Large Screen Proportion slider range/step and clamping, shared by
+    /// Large Screen Proportion slider range/step and clamping, shared by
     /// the Settings row and the layout geometry (default 2.25, range 1...5).
     static let largeScreenProportionRange = AzaharScreenLayoutGeometry.largeProportionRange
     static let largeScreenProportionStep = AzaharScreenLayoutGeometry.largeProportionStep
@@ -709,14 +709,14 @@ final class AppSettings: ObservableObject {
         AzaharScreenLayoutGeometry.clampedLargeProportion(value)
     }
 
-    /// The picture-aspect choice was removed in 0.5.0-beta1: the layouts are
+    /// The picture-aspect choice was removed: the layouts are
     /// presenter arrangements and a custom layout places its own rectangles, so
     /// the stored value is ignored and the property stays at fit for the skin /
     /// readback code that still consults it.
     @Published var screenAspect: ScreenAspect
     /// Turn the picture 90° clockwise. The Settings -> Layout switch and the
     /// in-game menu's "Rotate screen clockwise" switch share this value. It
-    /// replaced the old four-way global rotation setting in 0.5.1.
+    /// replaced the old four-way global rotation setting.
     @Published var rotateScreenClockwise: Bool
     /// The picture turn the presenter and the layout geometry take: upright, or
     /// 90° clockwise while the switch is on. A per-game override can still pick
@@ -728,7 +728,7 @@ final class AppSettings: ObservableObject {
     /// settings no longer expose integer scaling (the presets are presenter
     /// arrangements), so the value stays at its default.
     @Published var integerScale: Bool
-    /// The internal 3D render resolution (0.5.0-beta1): automatic (screen size),
+    /// The internal 3D render resolution: automatic (screen size),
     /// native (1x) or 2x...8x. The Metal drawable and the presenter geometry use
     /// the resolved factor at once; the runtime's internal renderer reads it when
     /// a system loads, so an already loaded game keeps its internal resolution
@@ -741,7 +741,7 @@ final class AppSettings: ObservableObject {
     @Published var audioBuffer: AudioBufferSize
 
     @Published var showTouchControls: Bool
-    /// 0.6.2-beta3 build 2 (task-113): true only while the controls are off
+    /// True only while the controls are off
     /// because selecting a skin hid them automatically. Persisted so selecting
     /// Built-in after a relaunch (or launching without the skin) restores them;
     /// a user's manual off is never overridden (see ControlsAutoHidePolicy).
@@ -760,10 +760,10 @@ final class AppSettings: ObservableObject {
     /// when the hotkey is disabled. A hotkey is 2–4 buttons.
     @Published var hotkeys: [String: [String]]
 
-    // MARK: In-game virtual control options (round 4)
+    // MARK: In-game virtual control options
 
     /// Rows the user hid from the pause menu's "Toggle controls" sheet, one set
-    /// per device direction since 0.1.6-beta2 (the sheet edits the current
+    /// per device direction (the sheet edits the current
     /// direction). Size scales stay global.
     @Published var hiddenControlItemsPortrait: Set<ControlOptionItem>
     @Published var hiddenControlItemsLandscape: Set<ControlOptionItem>
@@ -778,7 +778,7 @@ final class AppSettings: ObservableObject {
     // MARK: Editable layouts (requirements 7 + 8)
 
     /// The landscape screen layout preset (see `LandscapeScreenLayout`;
-    /// default `.large`). Split from the portrait choice in round 2.
+    /// default `.large`). Split from the portrait choice.
     @Published var landscapeScreenLayout: LandscapeScreenLayout
     /// The portrait screen layout preset (see `PortraitScreenLayout`; default
     /// `.topFullWidth`).
@@ -792,11 +792,11 @@ final class AppSettings: ObservableObject {
     /// used by `.custom`). Archive version 2; see CustomScreenLayout.swift.
     @Published var customScreenLayout: CustomScreenLayout
 
-    // MARK: Controller skins (0.3.3; see ControllerSkinIntegration.swift)
+    // MARK: Controller skins (see ControllerSkinIntegration.swift)
 
     /// The imported ManicSkin/DeltaSkin package selected for the portrait
     /// direction, or nil for the built-in layout. A selected skin always draws
-    /// its artwork and screen layout (0.5.2 always renders a selected skin).
+    /// its artwork and screen layout (always renders a selected skin).
     @Published var skinPortraitIdentifier: String?
     /// The selected skin for the landscape direction, or nil.
     @Published var skinLandscapeIdentifier: String?
@@ -804,19 +804,19 @@ final class AppSettings: ObservableObject {
     @Published var frameCap: FrameRateCap
 
     /// Show the system Metal Performance HUD (FPS / GPU time / memory) over the
-    /// presented CAMetalLayer. ON by default since 0.1.0; applied to the layer
+    /// presented CAMetalLayer. ON by default; applied to the layer
     /// at run time and remembered across launches. The Settings switch can turn
-    /// it off, and a pre-0.1.0 install is migrated to on once (see init).
+    /// it off, and an older install is migrated to on once (see init).
     @Published var systemMetalHUD: Bool
 
-    // MARK: Performance overlay (0.2.1-beta4; opt-in since 0.2.2-beta3)
+    // MARK: Performance overlay (opt-in)
 
     /// The performance overlay drawn over the running game. It replaces the old
     /// FPS pill: one overlay that shows the frame rate, the frame generation
     /// time, the emulation speed, the memory the app is using and the memory
     /// still free, each line on its own. `GameView`
     /// draws it; these values only decide what it shows and where.
-    /// OFF by default since 0.2.2-beta3 (it used to ship on): the overlay is
+    /// OFF by default (it used to ship on): the overlay is
     /// opt-in, and turning it on shows the frame rate only. OFF hides the whole
     /// overlay.
     @Published var performanceOverlayEnabled: Bool
@@ -826,10 +826,10 @@ final class AppSettings: ObservableObject {
     /// Which place over the game picture the overlay uses (see
     /// `PerformanceOverlayPosition`; top left by default).
     @Published var performanceOverlayPosition: PerformanceOverlayPosition
-    /// The overlay's information lines. The shipped defaults since 0.2.2-beta3:
+    /// The overlay's information lines. The shipped defaults:
     /// only the frame rate on; frame generation time, speed, the app's memory
     /// use and the available memory off. An install still on the old default
-    /// combination (0.2.1-beta4..0.2.2-beta2: enabled, frame rate + frame time
+    /// combination (enabled, frame rate + frame time
     /// + app memory on) is migrated once (see init).
     @Published var performanceOverlayShowFPS: Bool
     @Published var performanceOverlayShowFrameTime: Bool
@@ -837,10 +837,10 @@ final class AppSettings: ObservableObject {
     @Published var performanceOverlayShowProcessMemory: Bool
     @Published var performanceOverlayShowAvailableMemory: Bool
 
-    /// The old FPS pill switch, kept for compatibility (0.2.1-beta4). It is a
+    /// The old FPS pill switch, kept for compatibility. It is a
     /// mirror of `performanceOverlayEnabled`: the Settings page no longer shows
     /// it, the stored "UI.showFPS" key is still written on every save and by
-    /// the 0.2.2-beta3 default migrations, so older builds and the diagnostics
+    /// the default migrations, so older builds and the diagnostics
     /// report keep reading a meaningful value, and the in-game pause menu's
     /// performance-stats row keeps working as the overlay's master switch.
     var showFPS: Bool {
@@ -866,10 +866,10 @@ final class AppSettings: ObservableObject {
     @Published var checkForUpdates: Bool
     /// Stable or Beta GitHub release channel for the update check.
     @Published var updateChannel: UpdateChannel
-    /// Per-game presentation overrides by upper-case title ID (0.2.0 MVP).
+    /// Per-game presentation overrides by upper-case title ID.
     @Published var perGameOverrides: [String: PerGameOverrides]
 
-    // MARK: Console identity and system clock (0.5.0-beta1)
+    // MARK: Console identity and system clock
 
     /// The emulated console's region (zk_set_region). Automatic derives it from
     /// the running game's SMDH product code, which the runtime already does.
@@ -889,43 +889,43 @@ final class AppSettings: ObservableObject {
     @Published var birthdayMonth: Int
     @Published var birthdayDay: Int
 
-    // MARK: Graphics (0.5.0-beta1)
+    // MARK: Graphics
 
     /// Global texture sampler override (zk_set_texture_sampling).
     @Published var textureSampling: TextureSampling
     /// Render the left eye only (zk_set_disable_right_eye): the 3D stays off and
     /// the right-eye render is skipped.
     @Published var disableRightEye: Bool
-    // MARK: Layout and in-game menu (0.5.0-beta1)
+    // MARK: Layout and in-game menu
 
     /// Where the small lower screen sits in the landscape "Large screen" layout.
     @Published var smallScreenPosition: SmallScreenPosition
-    /// 0.6.3 (Azahar alignment): how many times larger the large screen is than
+    /// How many times larger the large screen is than
     /// the small screen in the landscape "Large screen" layout. Default 2.25,
     /// range 1...5 (Azahar Android's Large Screen Proportion slider). Older
     /// installs have no stored value and start on the Azahar default.
     @Published var largeScreenProportion: Double
-    /// 0.6.2-beta3: swap the upper and lower screens in the Hybrid landscape
+    /// Swap the upper and lower screens in the Hybrid landscape
     /// sidebar (default off; only effective for the Hybrid preset while no skin
     /// artwork owns the screen placement). See `usesHybridSidebarSwap`.
     @Published var hybridSidebarSwap: Bool
 
-    // MARK: Camera (0.5.0-beta1)
+    // MARK: Camera
 
-    /// The three emulated cameras' settings (0.5.0): each camera has its own
+    /// The three emulated cameras' settings: each camera has its own
     /// blank/still-picture/live-camera source, its own picture in Documents/
     /// Camera, its own flip and (for the live camera) its own physical camera.
     @Published var cameraSettings: CameraSettings
-    /// 0.5.1 Amiibo page: the last loaded dump file name in Documents/Amiibo,
+    /// Amiibo page: the last loaded dump file name in Documents/Amiibo,
     /// nil when none is loaded. Persisted so the next game load applies the same
     /// file without the user re-selecting it.
     @Published var amiiboFileName: String?
-    /// 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS
+    /// Emulate a New Nintendo 3DS instead of an Old 3DS
     /// (zk_set_new3ds; read by the next game load, so the row says the game is
     /// reloaded for it).
     @Published var new3DSMode: Bool
 
-    /// 0.5.0 final console profile (System page): user name, MAC address, play
+    /// Console profile (System page): user name, MAC address, play
     /// coins and hourly steps. All are applied by the next load; the device ID
     /// is read-only and comes from the runtime (zk_console_id).
     @Published var username: String
@@ -933,7 +933,7 @@ final class AppSettings: ObservableObject {
     @Published var playCoins: Int
     @Published var stepsPerHour: Int
 
-    // MARK: Debug (0.5.0-beta1)
+    // MARK: Debug
 
     /// Flush the in-app log file after every line (Settings -> Debug).
     @Published var logFlush: Bool
@@ -952,7 +952,7 @@ final class AppSettings: ObservableObject {
     /// gpuVertexShaders.
     @Published var preciseShading: Bool
     /// The six experimental renderer optimisations Settings -> Graphics exposes
-    /// (0.2.2). One Codable value persisted in a single key
+    /// One Codable value persisted in a single key
     /// ("UI.graphics.advanced"), all off by default; App.init puts the enabled
     /// ones into the environment, so a change applies on the NEXT APP LAUNCH.
     @Published var advancedGraphics: AdvancedGraphicsOptions
@@ -962,12 +962,12 @@ final class AppSettings: ObservableObject {
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
-        // 0.5.0-beta1 removed the picture-aspect setting: the layouts are
+        // Earlier releases removed the picture-aspect setting: the layouts are
         // presenter arrangements and the custom layout places its own
         // rectangles. The stored value is ignored; the property stays at fit for
         // the skin and readback code that still consults it.
         screenAspect = .fit
-        // 0.5.1: the four-way global rotation choice became the "Rotate screen
+        // The four-way global rotation choice became the "Rotate screen
         // clockwise" switch. A stored turn other than upright cannot be kept
         // exactly; it migrates to "turned 90° clockwise", the closest the switch
         // can express. The replaced key is dropped after the migration.
@@ -981,7 +981,7 @@ final class AppSettings: ObservableObject {
         }
         defaults.removeObject(forKey: Keys.legacyScreenRotation)
         integerScale = Self.bool(defaults, Keys.integerScale, fallback: false)
-        // Internal resolution (0.5.0-beta1): auto/native/2x...8x. Install for
+        // Internal resolution: auto/native/2x...8x. Install for
         // an older build stored a 1...4 factor (UI.renderScale), or, before
         // that, only a "double resolution" switch; both migrate to the closest
         // new choice. A fresh install starts on Auto (fit to the screen). Old
@@ -1006,7 +1006,7 @@ final class AppSettings: ObservableObject {
         } else {
             renderResolution = .auto
         }
-        // 0.5.1: the old "Orientation lock" setting is now the "Screen
+        // The old "Orientation lock" setting is now the "Screen
         // direction" choice with the same raw values, so the old key migrates
         // 1:1 and is dropped afterwards.
         let storedDirection = defaults.string(forKey: Keys.screenDirection)
@@ -1055,8 +1055,8 @@ final class AppSettings: ObservableObject {
         // unreadable entry falls back to the shipped default, so an install that
         // predates this feature keeps a usable layout and an older app reading a
         // newer profile does not crash.
-        // Screen layouts (round 2): landscape and portrait are independent
-        // settings with their own stored keys. The round-1 single choice is
+        // Screen layouts: landscape and portrait are independent
+        // settings with their own stored keys. The single choice is
         // migrated once (see migratedScreenLayouts(fromLegacy:)); a fresh or
         // unreadable install starts on the shipped defaults.
         let storedLandscape = defaults.string(forKey: Keys.landscapeScreenLayout)
@@ -1079,14 +1079,12 @@ final class AppSettings: ObservableObject {
         let decodedControlLandscape = Self.decodeControlLayout(
             defaults, Keys.controlLayoutLandscape, orientation: .landscape
         )
-        // Shipped-default migration: a stored profile that is still an
-        // untouched shipped default (0.2.0, the 0.2.1-beta1 skin layout, the
-        // 0.2.1-beta2 layout with its MENU key, the 0.2.1-beta3 layout, or the
-        // older round-5 beta3 / round 4 arrangements) moves to the current
-        // 0.2.1-beta4 layout; a profile the user moved is kept unchanged. A
-        // profile written before 0.2.1-beta3 may still carry the MENU placement
-        // or lack the Settings placement; the decode above heals the current
-        // elements and the migration ignores the removed MENU key, so an
+        // Shipped-default migration: a stored profile that is still an untouched
+        // legacy shipped default (the older default sets kept below) moves to the
+        // current shipped layout; a profile the user moved is kept unchanged. A
+        // profile written by an older build may still carry the removed MENU
+        // placement or lack the Settings placement; the decode above heals the
+        // current elements and the migration ignores the removed MENU key, so an
         // untouched upgraded user lands on the current default.
         let storedControlPortrait = ControlLayoutProfile.migratingPreviousShippedDefault(
             decodedControlPortrait, for: .portrait
@@ -1097,7 +1095,7 @@ final class AppSettings: ObservableObject {
         controlLayoutPortrait = storedControlPortrait
         controlLayoutLandscape = storedControlLandscape
         customScreenLayout = Self.decodeCustomScreenLayout(defaults, Keys.customScreenLayout)
-        // Control layout: a 0.1.2 install always wrote its layout profiles (it
+        // Control layout: an install always wrote its layout profiles (it
         // had no Default/Custom flag). On upgrade a profile that differs from
         // the shipped default means the user positioned controls, so the mode
         // becomes Custom and those positions keep applying; untouched defaults
@@ -1112,7 +1110,7 @@ final class AppSettings: ObservableObject {
             controlLayoutMode = .standard
         }
         // In-game virtual-control options: the hidden rows became per direction
-        // in 0.1.6-beta2. Migrate the old global set once: an empty/absent old
+        // in earlier releases. Migrate the old global set once: an empty/absent old
         // set gets the current shipped defaults (see
         // defaultHiddenItems(for:)); a customised old set is copied to both
         // directions unchanged.
@@ -1147,16 +1145,16 @@ final class AppSettings: ObservableObject {
             hiddenControlItemsPortrait = Set((portrait ?? []).compactMap(ControlOptionItem.init(rawValue:)))
             hiddenControlItemsLandscape = Set((landscape ?? []).compactMap(ControlOptionItem.init(rawValue:)))
         }
-        // 0.2.1: the shipped default layouts now follow the ModernFS (portrait) /
+        // The shipped default layouts now follow the ModernFS (portrait) /
         // ModernHybrid (landscape) reference skins, which draw neither ZL/ZR nor
-        // a C-stick and do draw the portrait D-pad. An untouched 0.2.0 shipped
+        // a C-stick and do draw the portrait D-pad. An untouched shipped
         // hidden set (see legacyDefaultHiddenItems(for:)) becomes the new shipped
         // set once; a customised set is kept. The marker makes this run once, and
         // the sets are written back because a later launch reads the per-direction
         // keys instead of these defaults.
         if defaults.object(forKey: Keys.hiddenControlItemsSkinDefaultsMigrated) == nil {
             // Read the sets back from UserDefaults: the block above either wrote
-            // the migrated 0.1.5 sets or just loaded the per-direction keys, and
+            // the migrated sets or just loaded the per-direction keys, and
             // reading the @Published properties here would touch `self` before
             // every stored property is initialised.
             var portrait = Set((defaults.stringArray(forKey: Keys.hiddenControlItemsPortraitKey) ?? [])
@@ -1180,13 +1178,12 @@ final class AppSettings: ObservableObject {
                        portrait.map(\.rawValue).sorted().joined(separator: ","),
                        landscape.map(\.rawValue).sorted().joined(separator: ","))
         }
-        // 0.2.1-beta3: fastForward / swapScreens join the shipped hidden rows
-        // (the reference skins draw neither, and beta2 showed them in the app
-        // bands). An untouched beta1/beta2 shipped set (see
-        // betaTwoDefaultHiddenItems(for:)) becomes the new shipped set once; a
-        // set the user changed is kept. The marker makes this run once, and the
-        // sets are written back because a later launch reads the per-direction
-        // keys instead of these defaults.
+        // fastForward / swapScreens join the shipped hidden rows (the reference
+        // skins draw neither, and earlier builds showed them in the app bands).
+        // An untouched older shipped set (see `betaTwoDefaultHiddenItems(for:)`)
+        // becomes the new shipped set once; a set the user changed is kept. The
+        // marker makes this run once, and the sets are written back because a
+        // later launch reads the per-direction keys instead of these defaults.
         if defaults.object(forKey: Keys.hiddenControlItemsBetaTwoDefaultsMigrated) == nil {
             var portrait = Set((defaults.stringArray(forKey: Keys.hiddenControlItemsPortraitKey) ?? [])
                 .compactMap(ControlOptionItem.init(rawValue:)))
@@ -1209,10 +1206,10 @@ final class AppSettings: ObservableObject {
                        portrait.map(\.rawValue).sorted().joined(separator: ","),
                        landscape.map(\.rawValue).sorted().joined(separator: ","))
         }
-        // 0.2.1-beta5: the Settings button can never be hidden (it is the only
-        // in-game entry into Settings since beta3 removed the MENU row). Builds
-        // up to beta4 offered it in Toggle controls, so drop it from both stored
-        // sets on load and write the cleaned sets back. Read them from
+        // The Settings button can never be hidden: it is the only in-game entry
+        // into Settings since the MENU row was removed. Earlier builds offered it
+        // in Toggle controls, so drop it from both stored sets on load and write
+        // the cleaned sets back. Read them from
         // UserDefaults for the same reason as the migrations above: touching the
         // @Published properties here would access `self` before every stored
         // property is initialised.
@@ -1248,7 +1245,7 @@ final class AppSettings: ObservableObject {
         // speed control, so an old stored 30 fps value is ignored on purpose.
         frameCap = .sixty
 
-        // System Metal HUD: OFF by default since 0.1.6-beta3, including a
+        // System Metal HUD: OFF by default, including a
         // one-time migration that turns it off for every existing install. The
         // migration marker makes it run exactly once; afterwards the user's
         // Settings toggle (on or off) is the stored value and wins.
@@ -1262,8 +1259,8 @@ final class AppSettings: ObservableObject {
         } else {
             systemMetalHUD = false
         }
-        // GPU vertex shading: ON by default since 0.3.3, including a one-time
-        // migration for installs that predate the default (the earlier builds
+        // GPU vertex shading: ON by default, including a one-time
+        // migration for installs that predate the default (the old builds
         // shipped it off). The marker makes this run exactly once; afterwards
         // the user's Settings toggle (on or off) is the stored value and wins.
         if defaults.object(forKey: Keys.gpuVertexShadersDefaultOnMigrated) == nil {
@@ -1272,7 +1269,7 @@ final class AppSettings: ObservableObject {
             defaults.set(true, forKey: Keys.gpuVertexShadersDefaultOnMigrated)
             AppLog.log("[3ds2apple] GPU vertex shading: enabled by the 0.3.3 default migration")
         }
-        // Performance overlay (0.2.1-beta4; OFF by default since 0.2.2-beta3).
+        // Performance overlay (OFF by default).
         // The overlay replaces the FPS pill, but the shipped default is now off
         // with only the frame-rate line on. Both migrations below work on local
         // copies: reading the @Published properties this early would touch
@@ -1324,7 +1321,7 @@ final class AppSettings: ObservableObject {
             overlayShowAvailableMemory = Self.bool(
                 defaults, Keys.performanceOverlayShowAvailableMemory, fallback: false)
         }
-        // 0.2.2-beta3 default migration: the overlay used to ship enabled with
+        // Default migration: the overlay used to ship enabled with
         // the frame rate, the frame time and the app-memory lines on (background
         // off, speed/available memory off, top left). An install still on
         // exactly that combination moves to the new default (off; only the frame
@@ -1377,7 +1374,7 @@ final class AppSettings: ObservableObject {
         ) ?? .system
         checkForUpdates = Self.bool(defaults, Keys.checkForUpdates, fallback: true)
 
-        // 0.5.0-beta1: the console identity, system clock and birthday. The
+        // The console identity, system clock and birthday. The
         // numeric values are the runtime's ABI values (see SystemSettingsModel);
         // the defaults match the runtime's own defaults (auto region, USA
         // country, English, device clock, birthday 1/1).
@@ -1404,15 +1401,15 @@ final class AppSettings: ObservableObject {
         birthdayMonth = birthday.month
         birthdayDay = birthday.day
 
-        // Graphics (0.5.0-beta1): sampler override and right-eye toggle.
+        // Graphics: sampler override and right-eye toggle.
         // Defaults keep the runtime's own behaviour.
         textureSampling = TextureSampling(rawValue: defaults.integer(forKey: Keys.textureSampling))
             ?? .game
         disableRightEye = Self.bool(defaults, Keys.disableRightEye, fallback: false)
 
-        // Layout / in-game menu (0.5.0-beta1). The removed side-menu lock
-        // setting's stored key is simply ignored from 0.5.1 on.
-        // 0.6.2-beta3: the shipped default moved from lower right to upper
+        // Layout / in-game menu. The removed side-menu lock
+        // setting's stored key is simply ignored.
+        // The shipped default moved from lower right to upper
         // right. An old untouched lower-right value migrates once (the marker
         // makes an explicit lower-right choice after the upgrade stick); the
         // migrated value is written back so later launches do not re-migrate.
@@ -1428,7 +1425,7 @@ final class AppSettings: ObservableObject {
             defaults.set(true, forKey: Keys.smallScreenDefaultMigrated)
             AppLog.log("[3ds2apple] small screen position: migrated the old lower-right default to upper right")
         }
-        // 0.6.3 (Azahar alignment): Large Screen Proportion (default 2.25, slider
+        // Large Screen Proportion (default 2.25, slider
         // 1...5). No migration marker is needed: an install without the key and
         // an out-of-range/garbage stored value both land on the clamped default.
         let storedLargeProportion: Double
@@ -1442,10 +1439,10 @@ final class AppSettings: ObservableObject {
         if resolvedLargeProportion != storedLargeProportion {
             defaults.set(resolvedLargeProportion, forKey: Keys.largeScreenProportion)
         }
-        // 0.6.2-beta3: Hybrid sidebar top/bottom screen swap (default off).
+        // Hybrid sidebar top/bottom screen swap (default off).
         hybridSidebarSwap = Self.bool(defaults, Keys.hybridSidebarSwap, fallback: false)
 
-        // Camera (0.5.1): the real CAMU slots show AR titles reading the outer
+        // Camera: the real CAMU slots show AR titles reading the outer
         // cameras, so the default is inner blank + both outer slots live front;
         // each camera can pick Front/Back explicitly and no slot is forced to the
         // back. Old shipped defaults (all blank / all live-front) and the old
@@ -1477,7 +1474,7 @@ final class AppSettings: ObservableObject {
             perGameOverrides = [:]
         }
         // Debug page's renderer options. GPU vertex shading is ON by default
-        // since 0.3.3: the fixed heavy-scene A/B (same save, ~36 °C) went from
+        // the fixed heavy-scene A/B (same save, ~36 °C) went from
         // 36–59 FPS with 9–18 ms/frame of CPU command walking to 60 FPS with
         // 1.7 ms, picture unchanged; the Settings toggle stays as the fallback.
         // The values are read by App.init and only take effect on the next app
@@ -1486,14 +1483,14 @@ final class AppSettings: ObservableObject {
         preciseShading = Self.bool(defaults, Keys.preciseShading, fallback: false)
         // Six experimental renderer optimisations (Settings -> Graphics): one
         // Codable value under one key, all off when the key is missing or not
-        // readable (every build before 0.2.2 has no such key).
+        // readable (older builds have no such key).
         if let data = defaults.data(forKey: Keys.advancedGraphics),
            let decoded = try? JSONDecoder().decode(AdvancedGraphicsOptions.self, from: data) {
             advancedGraphics = decoded
         } else {
             advancedGraphics = .none
         }
-        // Controller skins (0.3.3): the stored identifiers are hints; the
+        // Controller skins: the stored identifiers are hints; the
         // installed packages are the source of truth. An identifier whose
         // package is gone (failed import, deleted package) is dropped so the app
         // cannot start in a half-enabled state.
@@ -1509,15 +1506,15 @@ final class AppSettings: ObservableObject {
         skinLandscapeIdentifier = ControllerSkins.shared.installedSkinExists(storedSkinLandscape)
             ? storedSkinLandscape
             : nil
-        // 0.5.2: a selected skin always renders its artwork (and the skin's sounds).
-        // always follow the selected skin; delete the old preference so a user
+        // A selected skin always renders its artwork (and the skin's sounds).
+        // Always follow the selected skin; delete the old preference so a user
         // who had turned it off now gets the same behaviour as a fresh install.
         defaults.removeObject(forKey: "UI.skinArtworkEnabled")
     }
 
     /// Stores the current values. Called by the settings UI after a change.
     func persist() {
-        // The aspect choice was removed in 0.5.0-beta1; the stored key is left
+        // The aspect choice was removed; the stored key is left
         // alone (an older build may still read it) and the app always uses fit.
         defaults.set(rotateScreenClockwise, forKey: Keys.rotateScreenClockwise)
         defaults.set(integerScale, forKey: Keys.integerScale)
@@ -1545,7 +1542,7 @@ final class AppSettings: ObservableObject {
         // to the next device (the layer property switches the live layer).
         MetalHUD.apply(enabled: systemMetalHUD)
         // The old "UI.showFPS" key stays in sync with the overlay's master switch
-        // (off by default since 0.2.2-beta3) so pre-0.2.1-beta4 builds and the
+        // (off by default) so older builds and the
         // diagnostics report keep reading a meaningful value; the overlay's own
         // keys follow.
         defaults.set(showFPS, forKey: Keys.showFPS)
@@ -1577,7 +1574,7 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.advancedGraphics)
         }
-        // 0.5.0-beta1: console identity, clock, birthday, graphics, layout,
+        // Console identity, clock, birthday, graphics, layout,
         // camera and the log flush switch.
         defaults.set(region.rawValue, forKey: Keys.region)
         defaults.set(countryCode, forKey: Keys.country)
@@ -1625,7 +1622,7 @@ final class AppSettings: ObservableObject {
         if let data = customScreenLayout.encoded() {
             defaults.set(data, forKey: Keys.customScreenLayout)
         }
-        // Controller skins (0.3.3).
+        // Controller skins.
         if let identifier = skinPortraitIdentifier {
             defaults.set(identifier, forKey: Keys.skinPortraitIdentifier)
         } else {
@@ -1636,8 +1633,8 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.skinLandscapeIdentifier)
         }
-        // In-game virtual-control options (per-direction hidden rows since
-        // 0.1.6-beta2, global size scales).
+        // In-game virtual-control options (per-direction hidden rows; size
+        // scales stay global).
         defaults.set(hiddenControlItemsPortrait.map(\.rawValue).sorted(),
                      forKey: Keys.hiddenControlItemsPortraitKey)
         defaults.set(hiddenControlItemsLandscape.map(\.rawValue).sorted(),
@@ -1666,7 +1663,7 @@ final class AppSettings: ObservableObject {
     /// draw return a sensible fallback; those directions use the readback path
     /// instead (see `usesReadbackPresentation(isLandscape:)`).
     ///
-    /// 0.6.3 Azahar alignment: the landscape Large screen and the swapped forms
+    /// Azahar alignment: the landscape Large screen and the swapped forms
     /// of Side / Original / Portrait Default / Portrait Original use the custom
     /// viewport path (ABI 8), so their Azahar geometry works on both the GPU
     /// presenter and the readback fallback. A swapped Single screen uses the
@@ -1694,7 +1691,7 @@ final class AppSettings: ObservableObject {
         return AzaharScreenLayoutGeometry.slotSwapApplies(layout: layout, rawSwap: rawSwap)
     }
 
-    /// 0.6.2-beta3: whether the landscape Hybrid sidebar shows the upper screen
+    /// Whether the landscape Hybrid sidebar shows the upper screen
     /// in the lower slot and the lower screen in the upper slot. The setting is
     /// ignored outside the landscape Hybrid preset, while a skin's own screen
     /// placement is active, or in portrait. The GPU presenter (0013 flag) and
@@ -1711,11 +1708,11 @@ final class AppSettings: ObservableObject {
     /// Whether this direction's picture is drawn by the app's own readback
     /// placement instead of the presenter. Every preset is a presenter
     /// arrangement; the custom layout is a GPU presenter arrangement too since
-    /// 0.1.6, except while the screen rotation is not upright (the v1 custom
+    /// Except while the screen rotation is not upright (the v1 custom
     /// presenter ABI only handles the upright orientation, so that case keeps
     /// the readback placement).
     func usesReadbackPresentation(isLandscape: Bool) -> Bool {
-        // 0.1.6-beta2: every custom rotation is a GPU presenter layout. Only a
+        // Every custom rotation is a GPU presenter layout. Only a
         // device where no presenter can be made keeps the readback fallback,
         // which is decided at runtime by ROMSession.
         false
@@ -1755,7 +1752,7 @@ final class AppSettings: ObservableObject {
     /// profile in Custom mode. A skin's controls the app does not have keep the
     /// shipped fill-in placements (see ControllerSkins.controlLayout).
     func controlLayout(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
-        // 0.6.2-beta3 build 3 (task-115): in Default/standard mode a skin layout
+        // In Default/standard mode a skin layout
         // keeps the skin's geometry, but the app-only Quick buttons keep their
         // shipped safe-area margin anchors (the skin layout's own Quick chips
         // have none); Custom profiles are returned untouched. The same merged
@@ -1770,7 +1767,7 @@ final class AppSettings: ObservableObject {
         )
     }
 
-    // MARK: - Controller skins (0.3.3)
+    // MARK: - Controller skins
 
     /// The imported skin selected for a direction, or nil.
     func storedSkinIdentifier(for orientation: ControlLayoutOrientation) -> String? {
@@ -1792,7 +1789,7 @@ final class AppSettings: ObservableObject {
     }
 
     /// Whether the skin's artwork and screen rectangles drive the game view.
-    /// A selected skin always draws its artwork now (0.5.2 removed the switch).
+    /// A selected skin always draws its artwork now.
     /// Needs the skin's two screen rectangles: artwork without screens has no
     /// hole to show the picture through, so that skin keeps the user's screen
     /// layout and only supplies the control geometry (design 6.7).
@@ -1864,7 +1861,7 @@ final class AppSettings: ObservableObject {
     /// The presentation values a skin forces while its artwork is shown: the
     /// skin's screen rectangles are fixed, so screen rotation, screen swapping,
     /// aspect changes and integer scaling would move the picture away from them.
-    /// nil when the direction has no selected skin presentation. GameView applies
+    /// Nil when the direction has no selected skin presentation. GameView applies
     /// these (Lead integration).
     func skinPresentationOverride(for orientation: ControlLayoutOrientation) -> SkinPresentationOverride? {
         guard isSkinArtworkActive(for: orientation) else { return nil }
@@ -1942,7 +1939,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    // MARK: - In-game virtual control options (round 4)
+    // MARK: - In-game virtual control options
 
     /// Supported per-row size scale range (10%-200%).
     static let controlSizeScaleRange: ClosedRange<Double> = 0.10...2.0
@@ -1951,20 +1948,20 @@ final class AppSettings: ObservableObject {
         min(max(value, controlSizeScaleRange.lowerBound), controlSizeScaleRange.upperBound)
     }
 
-    /// The shipped hidden rows (0.2.1-beta3): both reference skins draw neither
+    /// The shipped hidden rows: both reference skins draw neither
     /// ZL/ZR nor a C-stick, and they draw no fast-forward / swap-screens item
     /// either, so those five stay hidden in both directions (the layout still
     /// places them as design fill-ins in the top-centre row so the user can find
     /// and move them after enabling them); every control the skins do draw is
     /// visible, including the portrait D-pad, which the ModernFS skin places in
-    /// the band below the picture (0.1.6-0.2.0 additionally hid it in portrait).
-    /// The app-only Settings button added in 0.2.1-beta2 ships visible in both
-    /// directions and can never be hidden (its MENU sibling was removed in
-    /// beta3); the default set below therefore never contains it.
-    /// 0.6.2-beta2: the shipped hidden rows are aligned with Azahar's default
+    /// the band below the picture (earlier releases additionally hid it in portrait).
+    /// The app-only Settings button ships visible in both directions and can
+    /// never be hidden (its MENU sibling was removed); the default set below
+    /// therefore never contains it.
+    /// The shipped hidden rows are aligned with Azahar's default
     /// overlay (ZL/ZR, C-stick and Swap off) plus app-only Fast-forward hidden;
     /// Settings (HOME slot) and Quick save/load stay visible. Same set in both
-    /// directions, so no new hidden-set migration is needed (the 0.2.1-beta3
+    /// directions, so no new hidden-set migration is needed (the
     /// migration already produced exactly this set).
     static func defaultHiddenItems(
         for orientation: ControlLayoutOrientation
@@ -1973,8 +1970,8 @@ final class AppSettings: ObservableObject {
         return ControlOptionItem.shippedDefaultHidden
     }
 
-    /// The 0.1.6-0.2.0 shipped hidden rows, kept only to recognise an untouched
-    /// stored default during the 0.2.1 migration: both directions hid the
+    /// The old releases shipped hidden rows, kept only to recognise an untouched
+    /// stored default during the migration: both directions hid the
     /// C-stick and the two triggers, portrait also hid the D-pad.
     static func legacyDefaultHiddenItems(
         for orientation: ControlLayoutOrientation
@@ -1984,8 +1981,8 @@ final class AppSettings: ObservableObject {
         return items
     }
 
-    /// The 0.2.1-beta1/beta2 shipped hidden rows, kept only to recognise an
-    /// untouched stored default during the one-time 0.2.1-beta3 migration: both
+    /// The old shipped hidden rows, kept only to recognise an
+    /// untouched stored default during the one-time migration: both
     /// directions hid the C-stick and the two triggers; fastForward and
     /// swapScreens still shipped visible back then.
     static func betaTwoDefaultHiddenItems(
@@ -2059,7 +2056,7 @@ final class AppSettings: ObservableObject {
     /// Restores the shipped placements for both orientations, every row to
     /// 100% and the shipped hidden rows, shows the virtual controls again and
     /// clears the auto-hidden-for-skin flag (the pause menu's Reset action and
-    /// the edit overlay's Reset; 0.6.2-beta3 build 2). Reset never changes the
+    /// the edit overlay's Reset). Reset never changes the
     /// small-screen position or Hybrid sidebar swap (those are screen-layout
     /// settings, not virtual controls).
     func resetVirtualControls() {
@@ -2080,7 +2077,7 @@ final class AppSettings: ObservableObject {
     /// Turbo speed as a plain number for the on-screen Turbo button.
     var turboSpeedValue: Int { turboSpeed.rawValue }
 
-    // MARK: - Per-game presentation overrides (0.2.0 MVP)
+    // MARK: - Per-game presentation overrides
 
     /// The overrides stored for a game, or nil when it follows the globals.
     func overrides(for titleID: String?) -> PerGameOverrides? {
@@ -2196,7 +2193,7 @@ final class AppSettings: ObservableObject {
         persist()
     }
 
-    // MARK: - Console identity / system clock snapshot (0.5.0-beta1)
+    // MARK: - Console identity / system clock snapshot
 
     /// The country selected by the stored console code, nil for an invalid code.
     var country: SystemCountry? { SystemCountry.country(forCode: countryCode) }
@@ -2248,11 +2245,11 @@ final class AppSettings: ObservableObject {
         /// to rotateScreenClockwise.
         static let legacyScreenRotation = "UI.screenRotation"
         static let integerScale = "UI.integerScale"
-        /// 0.5.0-beta1 internal resolution choice (RenderResolution raw value).
+        /// Internal resolution choice (RenderResolution raw value).
         static let renderResolution = "UI.renderResolution"
         /// The legacy 1...4 render scale, read once to migrate to renderResolution.
         static let renderScale = "UI.renderScale"
-        // Earlier builds stored only this "double resolution" switch; read it
+        // earlier builds stored only this "double resolution" switch; read it
         // once to migrate it to renderResolution.
         static let legacyRenderScaleDoubleX = "UI.renderScaleDoubleX"
         static let screenDirection = "UI.screenDirection"
@@ -2269,16 +2266,16 @@ final class AppSettings: ObservableObject {
         static let hotkeys = "UI.hotkeys"
         static let frameCap = "UI.frameCap"
         static let systemMetalHUD = "UI.systemMetalHUD"
-        /// One-time marker: the 0.1.0 default switched the Metal HUD to on.
+        /// One-time marker: the default switched the Metal HUD to on.
         static let systemMetalHUDDefaultMigrated = "UI.systemMetalHUDDefaultMigrated"
-        /// One-time 0.1.6-beta3 migration that turns the HUD off everywhere.
+        /// One-time migration that turns the HUD off everywhere.
         static let systemMetalHUDDefaultOffMigrated = "UI.systemMetalHUDDefaultOffMigrated"
         /// The removed first-load graphics warm-up wrote
         /// "UI.graphicsWarmUpEnabled"; old values are ignored on purpose.
         static let showFPS = "UI.showFPS"
-        // Performance overlay (0.2.1-beta4; off by default since 0.2.2-beta3).
+        // Performance overlay (off by default).
         // "UI.showFPS" above stays as a mirror of the master switch; these keys
-        // hold the overlay's own choices. performanceOverlayMigrated is the
+        // hold the overlay's own choices. PerformanceOverlayMigrated is the
         // one-time move from the old FPS pill, and
         // performanceOverlayBeta3DefaultsMigrated the one-time move from the old
         // "enabled, frame rate + frame time + app memory" default combination.
@@ -2291,7 +2288,7 @@ final class AppSettings: ObservableObject {
         static let performanceOverlayShowProcessMemory = "UI.performanceOverlayShowProcessMemory"
         static let performanceOverlayShowAvailableMemory = "UI.performanceOverlayShowAvailableMemory"
         static let performanceOverlayMigrated = "UI.performanceOverlayMigrated"
-        /// One-time 0.2.2-beta3 migration: the old default combination (enabled,
+        /// One-time migration: the old default combination (enabled,
         /// frame rate + frame time + app memory on) becomes the new default
         /// (off, frame rate only).
         static let performanceOverlayBeta3DefaultsMigrated = "UI.performanceOverlayBeta3DefaultsMigrated"
@@ -2303,7 +2300,7 @@ final class AppSettings: ObservableObject {
         static let appearance = "UI.appearance"
         static let checkForUpdates = "UI.checkForUpdates"
         static let perGameOverrides = "UI.perGameOverrides"
-        // 0.5.0-beta1 console identity, system clock and birthday (SystemSettingsModel).
+        // Console identity, system clock and birthday (SystemSettingsModel).
         static let region = "UI.region"
         static let country = "UI.country"
         static let language = "UI.consoleLanguage"
@@ -2311,23 +2308,23 @@ final class AppSettings: ObservableObject {
         static let simulatedClockMillis = "UI.simulatedClockMillis"
         static let birthdayMonth = "UI.birthdayMonth"
         static let birthdayDay = "UI.birthdayDay"
-        // 0.5.0-beta1 graphics.
+        // Graphics.
         static let textureSampling = "UI.textureSampling"
         static let disableRightEye = "UI.disableRightEye"
-        // 0.5.0-beta1 layout / in-game menu / camera / debug.
+        // Layout / in-game menu / camera / debug.
         static let smallScreenPosition = "UI.smallScreenPosition"
-        /// 0.6.3 (Azahar alignment): Large Screen Proportion, default 2.25.
+        /// Large Screen Proportion, default 2.25.
         static let largeScreenProportion = "UI.largeScreenProportion"
-        /// 0.6.2-beta3 one-time migration marker: old lower-right default -> upper right.
+        /// One-time migration marker: old lower-right default -> upper right.
         static let smallScreenDefaultMigrated = "UI.smallScreenPositionDefaultMigrated"
-        /// 0.6.2-beta3: swap the upper/lower screens in the Hybrid landscape sidebar.
+        /// Swap the upper/lower screens in the Hybrid landscape sidebar.
         static let hybridSidebarSwap = "UI.hybridSidebarSwap"
         static let cameraSettings = "UI.cameraSettings"
-        /// 0.5.1 Amiibo page: the last loaded dump name in Documents/Amiibo.
+        /// Amiibo page: the last loaded dump name in Documents/Amiibo.
         static let amiiboFileName = "UI.amiiboFileName"
-        /// 0.5.0 final: New 3DS emulation mode (next game load).
+        /// New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
-        /// 0.5.0 final console profile (next game load).
+        /// Console profile (next game load).
         static let username = "UI.username"
         static let macAddress = "UI.macAddress"
         static let playCoins = "UI.playCoins"
@@ -2342,41 +2339,41 @@ final class AppSettings: ObservableObject {
         /// one JSON value under one key; read once by App.init and applied on
         /// the next app launch.
         static let advancedGraphics = "UI.graphics.advanced"
-        /// Round-2 landscape / portrait screen layout choices (independent).
+        /// Landscape / portrait screen layout choices (independent).
         static let landscapeScreenLayout = "UI.landscapeScreenLayout"
         static let portraitScreenLayout = "UI.portraitScreenLayout"
-        /// The round-1 single screen layout choice; read once to migrate it to
-        /// the two round-2 settings.
+        /// The single screen layout choice; read once to migrate it to
+        /// the two settings.
         static let legacyScreenLayoutMode = "UI.screenLayoutMode"
-        /// 0.1.3 Default/Custom choice for the on-screen controls.
+        /// Default/Custom choice for the on-screen controls.
         static let controlLayoutMode = "UI.controlLayoutMode"
-        /// Round-4 in-game virtual-control options; the pre-beta2 key held one
+        /// In-game virtual-control options; the legacy key held one
         /// global set and is only read for the one-time migration.
         static let hiddenControlItems = "UI.hiddenControlItems"
         static let hiddenControlItemsPortraitKey = "UI.hiddenControlItemsPortrait"
         static let hiddenControlItemsLandscapeKey = "UI.hiddenControlItemsLandscape"
         static let hiddenControlItemsMigrated = "UI.hiddenControlItemsMigrated"
-        /// One-time 0.2.1 migration to the hidden rows that match the new
+        /// One-time migration to the hidden rows that match the new
         /// ModernFS/ModernHybrid default layouts.
         static let hiddenControlItemsSkinDefaultsMigrated = "UI.hiddenControlItemsSkinDefaultsMigrated"
-        /// One-time 0.2.1-beta3 migration: fastForward/swapScreens join the
-        /// shipped hidden rows of the beta1/beta2 default set.
+        /// One-time migration: fastForward/swapScreens join the
+        /// shipped hidden rows of the old default set.
         static let hiddenControlItemsBetaTwoDefaultsMigrated = "UI.hiddenControlItemsBetaTwoDefaultsMigrated"
         static let controlSizeScales = "UI.controlSizeScales"
         static let swapScreens = "UI.swapScreens"
         static let controlLayoutPortrait = "UI.controlLayoutPortrait"
         static let controlLayoutLandscape = "UI.controlLayoutLandscape"
         static let customScreenLayout = "UI.customScreenLayout"
-        /// 0.3.3 controller skins: the selected skin per orientation and the
+        /// Controller skins: the selected skin per orientation and the
         /// one-time hidden-row migration marker (the old skin-artwork setting key was
-        /// removed in 0.5.2 and is cleaned up in load()).
+        /// removed and is cleaned up in load()).
         static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
         static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"
         static let skinHiddenDefaultsMigrated = "UI.skinHiddenDefaultsMigrated"
         // Keys already used by earlier builds; kept so existing installs keep
         // their preference.
         static let showTouchControls = "I3.showTouchControls"
-        /// 0.6.2-beta3 build 2: controls were hidden automatically by a skin.
+        /// Controls were hidden automatically by a skin.
         static let controlsAutoHiddenForSkin = "UI.controlsAutoHiddenForSkin"
         static let audioMuted = "I3.audioMuted"
     }
@@ -2402,8 +2399,8 @@ final class AppSettings: ObservableObject {
 
     // MARK: Layout decoding
 
-    /// The round-2 migration of the round-1 single screen layout choice. The
-    /// round-1 `UI.screenLayoutMode` held one of the six round-1 presets (or the
+    /// The migration of the single screen layout choice. The
+    /// `UI.screenLayoutMode` held one of the six presets (or the
     /// older Default/Custom values); it becomes one landscape and one portrait
     /// choice:
     /// - original -> landscape original + portrait original;

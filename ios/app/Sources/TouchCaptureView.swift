@@ -3,7 +3,7 @@
 //  3ds2apple
 //
 //  Reliable press/drag input for the in-game controls, the skin hit layer and
-//  the touchscreen overlays (0.6.2-beta1).
+//  the touchscreen overlays.
 //
 //  The old controls relied on SwiftUI DragGesture(minimumDistance: 0) firing
 //  onChanged on touch-down. On newer iOS a stationary touch may never deliver

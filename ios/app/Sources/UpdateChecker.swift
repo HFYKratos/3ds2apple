@@ -47,7 +47,7 @@ final class UpdateChecker: ObservableObject {
             let latest = release.version
             let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let isNewer = Self.versionIsNewer(latest, than: current)
-            // 0.6 P0 (task-11): log the successful manual check once, so a
+            // Log the successful manual check once, so a
             // device session that finds an update has the versions on file.
             AppLog.log(
                 "[3ds2apple] update check: channel=%@ current=%@ latest=%@ status=%@",
@@ -76,7 +76,7 @@ final class UpdateChecker: ObservableObject {
             let release = try await latestRelease(channel: channel)
             let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let isNewer = Self.versionIsNewer(release.version, than: current)
-            // 0.6 P0 (task-11): the daily background pass logs its result too;
+            // The daily background pass logs its result too;
             // the 24-hour throttle and the notification de-duplication are
             // unchanged, only the success line is new.
             AppLog.log(

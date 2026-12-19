@@ -2,7 +2,7 @@
 //  ControlOptionsViews.swift
 //  3ds2apple
 //
-//  The pause menu's virtual-control option sheets (round 4): Toggle controls
+//  The pause menu's virtual-control option sheets: Toggle controls
 //  (per row visibility), Adjust size (per row 10%-200% slider) and Adjust
 //  opacity (the existing global overlay opacity). Every value is global, not
 //  per orientation, and persists through AppSettings.
@@ -11,8 +11,7 @@
 //  directions as one group. They match the labels in the reference layout
 //  app's controller-options page, without its unimplemented behaviour rows.
 //  The rows are enumerated from ControlOptionItem, so a control the layout adds
-//  turns up in the sheets with no extra code; 0.2.1-beta3 removed the separate
-//  MENU row again. "Toggle controls" lists only the rows that may be hidden (the
+//  turns up in the sheets with no extra code; the separate MENU row was removed. "Toggle controls" lists only the rows that may be hidden (the
 //  Settings button must stay reachable, so it is excluded), while "Adjust size"
 //  lists every row.
 //
@@ -41,7 +40,7 @@ enum ControlOptionsPage: String, Identifiable {
 struct ControlVisibilitySheet: View {
     @ObservedObject var settings: AppSettings
     /// The direction the pause menu was opened in: visibility is per direction
-    /// since 0.1.6-beta2 (size stays global).
+    /// (size stays global).
     let orientation: ControlLayoutOrientation
 
     @Environment(\.dismiss) private var dismiss

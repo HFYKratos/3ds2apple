@@ -3,13 +3,13 @@
 //  3ds2apple
 //
 //  Pure IPv4 interface selection for the S2Arm-style Local Play discovery
-//  (0.6.1 task-47, design section 8).
+//  (design section 8).
 //
 //  The discovery engine advertises a reachable LAN address and prefers the
 //  peer address that shares our subnet. Loopback, link-local, tunnel/VPN
 //  (utun*/ipsec*/tun*/tap*), cellular (pdp_ip*), peer-to-peer (awdl*/llw*)
 //  and bridge plumbing interfaces are not room addresses: another device
-//  cannot reach them as a normal LAN address (T0 task-32 evidence: the page
+//  cannot reach them as a normal LAN address (device evidence: the page
 //  showed the cellular 10.92.5.49 next to the real Wi-Fi address).
 //
 //  Foundation only: the data and the selection rules are pure so
@@ -176,7 +176,7 @@ enum LocalPlayInterfaceSelection {
 import Darwin
 
 extension LocalPlayInterfaceSelection {
-    /// Reads the current IPv4 interfaces with getifaddrs. iOS-only: the app
+    /// Reads the current IPv4 interfaces with getifaddrs. IOS-only: the app
     /// uses this to advertise a reachable LAN address; host tests are pure.
     static func currentInterfaces() -> [LocalPlayIPv4Interface] {
         var interfaces: [LocalPlayIPv4Interface] = []
@@ -226,7 +226,7 @@ extension LocalPlayInterfaceSelection {
 
     /// One-line diagnostics for every AF_INET interface, prepared vs ignored.
     /// The T1 hotspot-host case needs to show en0 (home Wi-Fi) next to
-    /// bridge100 (hotspot) to debug Bonjour interface selection (task-54).
+    /// bridge100 (hotspot) to debug Bonjour interface selection.
     static func currentInterfaceDescriptions() -> [String] {
         currentInterfaces().map { interface in
             let state = isUsable(interface) ? "usable" : "ignored"

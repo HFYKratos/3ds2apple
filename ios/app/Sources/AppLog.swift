@@ -129,7 +129,7 @@ final class AppLog {
         guard let fileHandle, let data = (block + "\n").data(using: .utf8) else { return }
         if fileBytes + UInt64(data.count) > maxFileBytes {
             // Keep the current session bounded; the previous session file holds
-            // the earlier part when it was rotated at launch.
+            // the older part from when the log rotated at launch.
             try? fileHandle.truncate(atOffset: 0)
             try? fileHandle.seek(toOffset: 0)
             fileBytes = 0

@@ -2,7 +2,7 @@
 //  ControlLayoutEditorView.swift
 //  3ds2apple
 //
-//  The full-screen on-screen control layout editor (0.1.3 simplification).
+//  The full-screen on-screen control layout editor.
 //
 //  The Settings page opens it for the direction the device is in right now
 //  (portrait edits the portrait profile, landscape the landscape one); there is
@@ -17,10 +17,10 @@
 //  control, this direction or both) are one tap away; every change is saved
 //  immediately in the Custom profile.
 //
-//  The model is unchanged from 0.1.2 - positions normalised to the container,
+//  The model is unchanged - positions normalised to the container,
 //  size as a fraction of the shorter side, per-control opacity, versioned
 //  Codable profiles (UI.controlLayoutPortrait / ...Landscape) - so layouts saved
-//  by 0.1.2 keep working.
+//  by older builds keep working.
 //
 
 import Foundation
@@ -212,8 +212,8 @@ struct ControlLayoutEditorView: View {
     private func controls(_ scaler: GameViewPreviewScaler) -> some View {
         let container = geometry.controlContainerRect
         // Every element is enumerated from allCases, so a control the layout
-        // adds or removes (0.2.1-beta2 added Settings/Menu, 0.2.1-beta3 removed
-        // Menu again) needs no per-control code here.
+        // adds or removes (Settings was added and the MENU row removed) needs no
+        // per-control code here.
         ForEach(ControlElement.allCases) { element in
             if !element.isDpadDirection {
                 editableOverlayControl(element, container: container, scaler: scaler)

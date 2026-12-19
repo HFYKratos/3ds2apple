@@ -146,7 +146,7 @@ enum LocalPlayErrorMessage {
     }
 }
 
-// MARK: - Local network permission copy (0.6.1 task-31)
+// MARK: - Local network permission copy
 
 /// The local network privacy state the product page shows. The default is
 /// unknown: on iOS 26 Wi-Fi a ready NWBrowser is NOT evidence of access (T0
@@ -223,7 +223,7 @@ enum LocalPlayPermissionMessage {
     }
 }
 
-// MARK: - LAN address filtering (0.6.1 task-32)
+// MARK: - LAN address filtering
 
 /// One IPv4 interface/address pair collected from getifaddrs. Pure data so
 /// ios/app/Tests/LocalPlayTests can feed synthetic interface lists into the
@@ -264,7 +264,7 @@ enum LocalPlayLANAddresses {
     }
 }
 
-// MARK: - Host port default + busy fallback (0.6.1 task-37; internal automatic)
+// MARK: - Host port default + busy fallback (internal automatic)
 
 /// The internal host-port policy for opening a room: the product default is
 /// 9527; when the default port is busy the app tries 19527, 29527, ... (+10000,
@@ -273,7 +273,7 @@ enum LocalPlayLANAddresses {
 /// a port; a custom port (diagnostic/manual path only) is tried once and never
 /// shifted. Pure and Foundation-only so LocalPlayTests covers the rule.
 enum LocalPlayPortFallback {
-    /// The product default room port (user decision for the internal beta).
+    /// The product default room port (user decision for the internal build).
     static let defaultPort: UInt16 = 9527
     /// Distance between fallback candidates.
     static let step: UInt16 = 10_000
@@ -309,7 +309,7 @@ enum LocalPlayPortFallback {
     }
 }
 
-// MARK: - Discovery / automatic flow UI copy (0.6.1 task-48)
+// MARK: - Discovery / automatic flow UI copy
 
 /// UI-only copy for the automatic discovery/relay flow. Runtime failures keep
 /// using the structured LocalPlayErrorKind copy above; this covers the page
@@ -381,7 +381,7 @@ enum LocalPlayDiscoveryCopy {
     static func activeRoomBadge(_ active: Bool) -> String? {
         active ? L10n.tr("Active") : nil
     }
-    // task-114: foreground recovery / prominent Current room banner.
+    // Foreground recovery / prominent Current room banner.
     static var currentRoomTitle: String { L10n.tr("Current room") }
     static var roomClosedAfterBackground: String {
         L10n.tr("The previous Local Play room was closed when the app left the foreground. Start again or join a nearby room.")

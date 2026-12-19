@@ -2,7 +2,7 @@
 //  CameraFrameStore.swift
 //  3ds2apple
 //
-//  0.5.0 camera settings: the three emulated cameras (inner, outer left, outer
+//  Camera settings: the three emulated cameras (inner, outer left, outer
 //  right) can each see its own still picture chosen from the photo library
 //  ("Picture"), a blank frame ("Blank") or this device's real camera live
 //  ("Camera", captured by CameraCaptureService).

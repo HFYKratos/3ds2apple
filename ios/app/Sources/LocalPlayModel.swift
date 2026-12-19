@@ -2,7 +2,7 @@
 //  LocalPlayModel.swift
 //  3ds2apple
 //
-//  Swift mirror of zk_room_status_json() schema 2 (0.6.1 Local Play) and the
+//  Swift mirror of zk_room_status_json() schema 2 (Local Play) and the
 //  pure helpers the product page, the diagnostics extras and the host tests
 //  share: state/role/member/error decoding, room name and nickname defaults, and
 //  the host-port fallback policy. The product page has no manual IP:port entry;
@@ -18,7 +18,7 @@
 //    {"schema":2,
 //     "state":"off|hosting|joining|connected|failed|roomLost",
 //     "role":"host|guest",
-//     "room":{"name":"3ds2apple","port":24873,"protocol":1,"passwordRequired":false},
+//     "room":{"name":"3ds2apple","port":24873,"protocol":1,"passwordRequired": false},
 //     "address":"192.168.1.11:24873",
 //     "members":[{"nickname":"player","game":"","mac":"02:5A:4B:00:00:01"}],
 //     "error":{"kind":"none|permissionDenied|unreachable|timeout|refusedVersion|refusedPassword|refusedFull|refusedNickname|badAddress|portInUse|roomLost","message":""},
@@ -36,7 +36,7 @@ import Foundation
 
 /// Frozen Local Play constants shared with the Rust room module and the UI.
 enum LocalPlayProtocol {
-    /// Room protocol version this build speaks (upstream zakuro room::VERSION).
+    /// Room protocol version this build speaks (upstream zakuro room:: VERSION).
     static let version = 1
     /// Legacy schema/design default TCP port of the room server. The product
     /// host flow uses LocalPlayPortFallback.defaultPort (9527) with its busy
@@ -49,7 +49,7 @@ enum LocalPlayProtocol {
     /// Nickname when the console user name (Settings -> System) is empty.
     static let fallbackNickname = "player"
     /// Room member capacity including the host (Rust ROOM_MAX_MEMBERS = 8,
-    /// task-45). Used when status JSON maxMembers or TXT cap is absent/invalid;
+    /// Used when status JSON maxMembers or TXT cap is absent/invalid;
     /// the UI displays "Joined X/8" and disables joining full rooms.
     static let maxMembers = 8
     /// Upper bound for a capacity read from TXT/status (guards absurd values).
@@ -66,7 +66,7 @@ enum LocalPlayProtocol {
     static let pollInterval: TimeInterval = 0.5
     /// How long the permission probe waits for the browser to become ready.
     static let permissionProbeTimeout: TimeInterval = 3
-    /// Bonjour service type for the S2Arm-style discovery list (0.6.1 task-47):
+    /// Bonjour service type for the S2Arm-style discovery list:
     /// candidate relays advertise this type and the permission probe uses it.
     /// NSBonjourServices in ios/app/project.yml must declare exactly this type.
     static let bonjourServiceType = "_3ds2apple-ldn._tcp"
@@ -157,7 +157,7 @@ struct LocalPlayRoom: Decodable, Hashable {
     let port: Int
     let protocolVersion: Int?
     let passwordRequired: Bool?
-    /// Member capacity including the host (task-45 status JSON); defaults to 8
+    /// Member capacity including the host (status JSON); defaults to 8
     /// when an older runtime document omits it.
     let maxMembers: Int
 
@@ -203,8 +203,8 @@ struct LocalPlayRoom: Decodable, Hashable {
 }
 
 /// The candidate relay block of the status document (schema 2 additive data,
-/// task-46). Always present in current runtime documents; optional here so an
-/// older document still decodes. hostFlag is runtime-derived (loopback session)
+/// Always present in current runtime documents; optional here so an
+/// older document still decodes. HostFlag is runtime-derived (loopback session)
 /// and is NOT the discovery layer's host=1/standby=0 election intent.
 struct LocalPlayRelay: Decodable, Hashable {
     let running: Bool
@@ -213,7 +213,7 @@ struct LocalPlayRelay: Decodable, Hashable {
     let passwordRequired: Bool
     let hasMembers: Bool
     let members: Int
-    /// Member capacity including the host (task-45 status JSON); defaults to 8.
+    /// Member capacity including the host (status JSON); defaults to 8.
     let maxMembers: Int
     let owned: Bool
     let hostFlag: Bool
@@ -333,7 +333,7 @@ struct LocalPlayStatus: Decodable, Hashable {
     let address: String
     let members: [LocalPlayMember]
     let error: LocalPlayError?
-    /// Candidate relay status (task-46 additive block; nil on older documents).
+    /// Candidate relay status (additive block; nil on older documents).
     let relay: LocalPlayRelay?
     let elapsedMs: Int
     let echo: LocalPlayEcho?
@@ -450,7 +450,7 @@ struct LocalPlayStatus: Decodable, Hashable {
     }
 
     /// Decodes the C string the FFI returned; nil for a null or malformed one.
-    /// zk_room_status_json() points into a thread-local buffer that is only
+    /// Zk_room_status_json() points into a thread-local buffer that is only
     /// valid until the next status call on the same thread, so it is copied
     /// with String(cString:) before anything else runs (Lead decision, M1a).
     static func decode(pointer: UnsafePointer<CChar>?) -> LocalPlayStatus? {
@@ -462,7 +462,7 @@ struct LocalPlayStatus: Decodable, Hashable {
 }
 
 
-// MARK: - Nearby rooms (discovery list, task-48)
+// MARK: - Nearby rooms (discovery list)
 
 /// One row of the Nearby rooms list: the host candidates that advertise the
 /// same room name and password group (design 4.4/9.1). Standby candidates are
@@ -545,7 +545,7 @@ enum LocalPlayNearbyRooms {
     }
 }
 
-/// Nearby-list freshness policy (task-61 W1). The page keeps its long-lived
+/// Nearby-list freshness policy. The page keeps its long-lived
 /// browser and re-resolves peer TXT records periodically so member
 /// count/capacity (mem/cap) and the Full state follow a host's in-place TXT
 /// updates. An explicit Refresh restarts browsing and after a grace period
@@ -560,7 +560,7 @@ enum LocalPlayNearbyRefreshPolicy {
     static let rebrowseSweepDelay: TimeInterval = 5.5
 }
 
-/// Host-vs-host lifecycle rule (task-52): when a host-intent device loses the
+/// Host-vs-host lifecycle rule: when a host-intent device loses the
 /// relay election to a peer, it must stop/degrade its own candidate relay before
 /// joining the peer. Otherwise it keeps advertising host=1 and two host rooms
 /// can split (design R2/T5). Guest-intent devices and the winning host keep
@@ -571,9 +571,9 @@ enum LocalPlayHostElectionPolicy {
     }
 }
 
-/// Auto-start liveness policy (task-64 W1-fix2). A Bonjour host candidate can
+/// Auto-start liveness policy. A Bonjour host candidate can
 /// be a live host still electing/starting (idle, mem=0), a full room, or a
-/// stale/idle residual record left by a killed host (e.g. W1b's
+/// stale/idle residual record left by a killed host (e.g. a previous run's
 /// `3ds2apple-ldn-6077f779`). TXT state alone cannot tell the first from the
 /// third, so auto-join peers are gated by a TCP reachability probe to their
 /// advertised relay address:port:
@@ -595,7 +595,7 @@ enum LocalPlayAutoTargetPolicy {
     /// Bound join-failure fallbacks so a broken path cannot loop forever.
     static let maxJoinFallbacks = 3
     /// Failure kinds proving the elected peer cannot be joined: exclude it and
-    /// fall back/re-elect. refusedFull/refusedPassword/refusedNickname are real
+    /// fall back/re-elect. RefusedFull/refusedPassword/refusedNickname are real
     /// room answers and keep their existing UI (error card / nickname retry).
     static let deadTargetFailureKinds: Set<LocalPlayErrorKind> = [
         .unreachable, .timeout, .roomLost, .badAddress,
@@ -708,7 +708,7 @@ enum LocalPlayRelayRole {
     }
 }
 
-/// Foreground/session recovery rule (task-114): when the app comes back from
+/// Foreground/session recovery rule: when the app comes back from
 /// the background, a previous Local Play room, relay or auto flow must not be
 /// restored as if the user had just joined. The coordinator closes it instead
 /// (zk_room_leave -> zk_relay_stop -> discovery stop) and shows a notice, so the
@@ -729,7 +729,7 @@ enum LocalPlaySessionPolicy {
     }
 }
 
-/// Create-room section visibility (0.6.2-beta2, task-101). Once any live room
+/// Create-room section visibility. Once any live room
 /// state exists - the automatic flow is active (starting relay/electing/joining/
 /// hosting/connected), the candidate relay is running, or a manual/diagnostic
 /// session is active - the whole Create a room section is hidden. The Current

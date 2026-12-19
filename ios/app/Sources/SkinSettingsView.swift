@@ -4,7 +4,7 @@
 //
 //  Settings -> Skin management: import ManicSkin/DeltaSkin packages, choose the
 //  package used for each screen direction and delete installed packages. The
-//  page is a top-level Settings category since 0.5.2 (it used to live under
+//  page is a top-level Settings category (it used to live under
 //  Layout as "Controller skin"). There is no installed-package list on the main
 //  page: the two direction rows and the delete page are the entry points.
 //

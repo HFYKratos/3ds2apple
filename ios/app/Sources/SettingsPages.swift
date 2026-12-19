@@ -2,7 +2,7 @@
 //  SettingsPages.swift
 //  3ds2apple
 //
-//  The category pages of the 0.2.1 settings redesign. Everything here follows
+//  The category pages of the settings redesign. Everything here follows
 //  the system Settings app: an inset-grouped List card per topic with the
 //  system section header/footer styling, an iOS large title on every page, and
 //  rows that use the system semantic text colours - body regular weight for a
@@ -60,14 +60,14 @@ enum SettingsStyle {
 enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case general
     case system
-    /// 0.5.0-beta1: the emulated cameras' picture source (reference menu order).
+    /// The emulated cameras' picture source (reference menu order).
     case camera
     case gamepad
-    /// 0.6.1: Local Play (experimental) product page. The page itself is a
+    /// Local Play (experimental) product page. The page itself is a
     /// product feature; the echo/auto diagnostics stay behind the diag build
     /// flag and have no UI entry (headless -autoRoom* runs only).
     case localPlay
-    /// 0.5.2: top-level skin management (the old Layout -> Controller skin row
+    /// Top-level skin management (the old Layout -> Controller skin row
     /// moved here).
     case skin
     case graphics
@@ -147,17 +147,17 @@ struct SettingsCategoryPage: View {
             case .camera:
                 CameraSettingsPage(settings: settings, model: model)
             case .gamepad:
-                // 0.5.0-beta1 (task-28): the whole gamepad page is the
+                // The whole gamepad page is the
                 // ios-controls component; this is the only entry point.
                 ControllerGamepadSettingsPage(settings: settings)
             case .localPlay:
-                // 0.6.1: the product Local Play page (Current room, Create a
+                // The product Local Play page (Current room, Create a
                 // room, Nearby rooms, permission and error cards). There is no
                 // manual IP:port form, no port field and no nickname editor;
                 // diagnostic extras have no UI entry.
                 LocalPlayView(settings: settings)
             case .skin:
-                // 0.5.2: top-level skin management page (import, per-direction
+                // Top-level skin management page (import, per-direction
                 // selection and delete; the installed list moved out of here).
                 SkinSettingsView(settings: settings)
             case .graphics:
@@ -692,7 +692,7 @@ struct GeneralSettingsPage: View {
                 Text("Speed")
             }
 
-            // 0.5.0-beta1: the old System page's appearance choice moved here
+            // The old System page's appearance choice moved here
             // (the System page now holds the emulated console's own data).
             Section {
                 SettingsChoiceRow(
@@ -796,7 +796,7 @@ struct LayoutSettingsPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Layout") {
             Section {
-                // 0.5.1 second UI round (user screenshot 2): the card follows the
+                // Second UI round (user screenshot 2): the card follows the
                 // requested 1-8 order:
                 //   1 screen direction, 2 landscape layout, 3 rotate clockwise,
                 //   4 portrait layout, 5 small-screen position,
@@ -921,7 +921,7 @@ struct LayoutSettingsPage: View {
         return L10n.tr("Only the Large screen landscape layout uses this place.")
     }
 
-    /// 0.6.3: the Large Screen Proportion slider only changes the Large screen
+    /// The Large Screen Proportion slider only changes the Large screen
     /// layout; elsewhere the row explains that.
     private var largeScreenProportionHint: String? {
         guard settings.landscapeScreenLayout != .large else { return nil }
@@ -933,7 +933,7 @@ struct LayoutSettingsPage: View {
         String(format: "%.2f×", AppSettings.clampedLargeScreenProportion(settings.largeScreenProportion))
     }
 
-    /// 0.6.2-beta3: the Hybrid sidebar swap only changes the Hybrid preset; the
+    /// The Hybrid sidebar swap only changes the Hybrid preset; the
     /// row explains that instead of pretending it applies to every layout.
     private var hybridSidebarSwapHint: String? {
         guard settings.landscapeScreenLayout != .hybrid else { return nil }
@@ -954,14 +954,14 @@ struct LayoutSettingsPage: View {
 
 // MARK: - Performance overlay
 
-/// The performance overlay page (0.2.1-beta4). It replaces the old FPS pill
+/// The performance overlay page. It replaces the old FPS pill
 /// row: two groups, Visibility (the master switch, the background behind the
 /// text and the place on screen, which pushes a radio selection page) and
 /// Information (one switch per line the overlay can show).
 ///
 /// The page order follows reference screenshots of another emulator's settings
 /// app; every string here is our own and is localized through
-/// Localizable.strings / L10n. Since 0.2.2-beta3 the shipped default is off with
+/// Localizable.strings / L10n. The shipped default is off with
 /// only the frame-rate line on (an install still on the old default combination
 /// is migrated once in AppSettings.init). The overlay itself is drawn by
 /// GameView; this page only stores the choices in AppSettings.
@@ -1041,8 +1041,8 @@ struct PerformanceOverlaySettingsView: View {
 
 // MARK: - Other
 
-/// Storage, version, language and the About page (moved from System in
-/// 0.1.7-beta5; the main category is now called Other with an ellipsis icon).
+/// Storage, version, language and the About page (the main category is now
+/// called Other with an ellipsis icon; moved from the old System page).
 struct OtherSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
@@ -1084,7 +1084,7 @@ struct OtherSettingsPage: View {
                 Text("Storage")
             }
 
-            // 0.5.0-beta1: the device/version facts moved here from the old
+            // The device/version facts moved here from the old
             // System page (which now holds the emulated console's own data).
             Section {
                 SettingsInfoRow(
@@ -1139,8 +1139,7 @@ struct OtherSettingsPage: View {
     }
 
     /// The package label the build script writes next to the version (e.g.
-    /// "0.5.0-beta1"); moved here with the other device facts from the old
-    /// System page in 0.5.0-beta1.
+    /// "1.2.3"); moved here with the other device facts from the old System page.
     private var packageVersionText: String {
         Bundle.main.object(forInfoDictionaryKey: "ThreeDS2ApplePackageVersion") as? String
             ?? L10n.tr("Unknown")
@@ -1159,7 +1158,7 @@ struct OtherSettingsPage: View {
 
 // MARK: - Graphics
 
-/// Settings -> Graphics (0.5.0-beta1 rework): the internal resolution (auto /
+/// Settings -> Graphics (rework): the internal resolution (auto /
 /// native / 2x...8x), the global texture sampler override, the right-eye
 /// toggle, the Custom textures sub-page and the disk shader cache entry that
 /// moved here from Other.
@@ -1275,7 +1274,7 @@ struct GraphicsSettingsPage: View {
                 Text("Experimental")
             }
 
-            // 0.2.2: the six renderer optimisations are their own section (not
+            // The six renderer optimisations are their own section (not
             // an Advanced sub-page): all off, Experimental and next-launch. The
             // order is the risk order from the R&D contract, lowest first.
             Section {
@@ -1464,7 +1463,7 @@ struct DebugSettingsPage: View {
                 Text("Tools")
             }
 
-            // 0.5.0-beta1: the Debug page's log flush switch (the log writer
+            // The Debug page's log flush switch (the log writer
             // checks it on every line; no restart needed).
             Section {
                 SettingsToggleRow(
@@ -1495,7 +1494,7 @@ private func settingsPercentText(_ value: Double) -> String {
 }
 
 /// The caption under the old resolution control, kept for any caller that still
-/// wants the pixel arithmetic (the 0.5.0 Graphics page builds its own labels).
+/// wants the pixel arithmetic (the Graphics page builds its own labels).
 func resolutionCaption(for renderScale: Int) -> String {
     guard renderScale > 1 else {
         return L10n.tr("1x is the 3DS's native 400×240.")

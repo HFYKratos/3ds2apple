@@ -2,7 +2,7 @@
 //  CustomTexturesPage.swift
 //  3ds2apple
 //
-//  0.5.1: Settings -> Graphics -> Custom textures. Lists the games that have a
+//  Settings -> Graphics -> Custom textures. Lists the games that have a
 //  replacement texture pack installed in Documents/data/<TITLEID>/mods/<TITLEID>/
 //  textures (the Citra/Azahar layout the launcher pushes) and lets the user
 //  enable or disable one per game. Disabling renames the folder to

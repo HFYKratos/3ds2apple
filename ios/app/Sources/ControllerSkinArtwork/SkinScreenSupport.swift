@@ -8,7 +8,7 @@
 //  SkinScreenIntegration.swift and this file runs in the macOS swiftc test
 //  runner.
 //
-//  The important rule (0.5.1 beta6 skin renderer):
+//  The important rule (skin renderer):
 //  - the skin's outputFrame rectangles become a CustomScreenPlacement, which the
 //    existing custom GPU presenter (ABI 8) + zk_present_custom_touch_map already
 //    consume, so no runtime/FFI change is needed;
@@ -31,7 +31,7 @@ enum SkinScreenSlot: String, CaseIterable, Equatable {
     case bottom
 }
 
-/// One console screen in the skin presentation. 0.5.1 beta6: the picture fills the
+/// One console screen in the skin presentation. The picture fills the
 /// skin's outputFrame exactly (stretch, DeltaSkin semantics), so placement and
 /// picture are the same rectangle. Kept as two properties because callers and
 /// tests conceptually distinguish "where the skin puts the screen" from "where
@@ -138,7 +138,7 @@ struct SkinScreenPresentationPolicy: Equatable {
 struct SkinScreenMode: Equatable {
     var portraitLayout: SkinLayout?
     var landscapeLayout: SkinLayout?
-    /// Whether the skin presentation is active. 0.5.2 removed the app switch:
+    /// Whether the skin presentation is active. The app switch was removed:
     /// the app always passes true when a skin supplies screens. The field stays
     /// as the resolver's/testable on-off for the pure mode.
     var artworkEnabled: Bool
@@ -260,7 +260,7 @@ extension SkinScreenMode {
 /// size class, and the skin artwork layer is laid out in exactly that box. The
 /// SwiftUI screen-stage frame can report a larger box than the physical screen:
 /// the edge-to-edge modifier expands a GeometryReader by a safe-area inset on
-/// the long axis (0.5.1 beta4 device log: portrait 375x856, landscape 856x375,
+/// the long axis (device log: portrait 375x856, landscape 856x375,
 /// physical 375x812 / 812x375). Normalising the presenter viewports against the
 /// larger measured box scaled the picture by 856/812 along that axis and moved
 /// the bottom screen off the skin's screen hole.
@@ -290,7 +290,7 @@ enum SkinArtworkPictureStage {
 
 // MARK: - Background composition
 
-/// How the skin background is composited around the game picture (0.5.1 beta6).
+/// How the skin background is composited around the game picture.
 ///
 /// The picture stage's Metal layer is opaque, so the skin background must be
 /// drawn ABOVE it. A normal skin is an opaque overlay around the picture, so the

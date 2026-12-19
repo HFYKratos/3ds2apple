@@ -72,7 +72,7 @@ final class ScreenFrameBufferPool {
     private var allocated: [Geometry: Int] = [:]
 
     /// Returns a free buffer, or a new one while the per-geometry cap allows.
-    /// runtime serial queue only (the free-list itself is also locked).
+    /// Runtime serial queue only (the free-list itself is also locked).
     func acquire(width: Int, height: Int) -> ScreenFrameBuffer? {
         guard width > 0, height > 0 else { return nil }
         let geometry = Geometry(width: width, height: height)
@@ -128,7 +128,7 @@ enum ScreenImage {
     /// Builds an image from `width * height * 4` bytes of RGBA8 pixels.
     ///
     /// Fallback path used only when the buffer pool has no buffer left (e.g.
-    /// the presentation layer temporarily retains several old images); costs
+    /// The presentation layer temporarily retains several old images); costs
     /// one allocation per frame, which is what pre-I3-T6 always did.
     static func makeImage(rgba pixels: Data, width: Int, height: Int) -> CGImage? {
         guard width > 0, height > 0 else { return nil }

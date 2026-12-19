@@ -18,7 +18,7 @@
 //  view, which is what multi-touch on the 3DS needs (D-pad + A + touchscreen, or
 //  Circle Pad + C-stick + ZL in a New 3DS title).
 //
-//  0.2.1-beta6 adds `showsOnlySettings`: while the player has "Show virtual
+//  Supports `showsOnlySettings`: while the player has "Show virtual
 //  controls" off, the same overlay draws only the Settings button (at its normal
 //  placement, size and opacity) so the in-game menu stays reachable.
 //
@@ -31,7 +31,7 @@
 //  component shapes/behaviour were reimplemented as original SwiftUI vector
 //  drawing; no Azahar PNG/XML assets are copied.
 //
-//  0.6.2-beta3 (task-109 ③): the button/D-pad/stick vector proportions and
+//  The button/D-pad/stick vector proportions and
 //  interaction follow Azahar Emulator's Android touch-overlay behaviour
 //  (GPL-3.0-or-later; see NOTICE/THIRD_PARTY_LICENSES.md): L/R/ZL/ZR 2.04:1
 //  pills, light-grey circles for face/Start/Select/Settings/Swap, a unified
@@ -67,23 +67,23 @@ struct VirtualControlsView: View {
     var isVisible: (ControlElement) -> Bool = { _ in true }
     /// Per-control size multiplier (pause menu "Adjust size", 1.0 = 100%).
     var sizeScale: (ControlElement) -> Double = { _ in 1.0 }
-    /// Round 0.1.6 app buttons: fast-forward held (true) / released (false).
+    /// App buttons: fast-forward held (true) / released (false).
     var onFastForward: (Bool) -> Void = { _ in }
-    /// Round 0.1.6 app buttons: quick-save tapped.
+    /// App buttons: quick-save tapped.
     var onQuickSave: () -> Void = {}
-    /// Round 0.1.6-beta2 app buttons.
+    /// App buttons: quick-load and swap-screens tapped.
     var onQuickLoad: () -> Void = {}
     var onSwapScreens: () -> Void = {}
-    /// 0.2.1 app button (tap on release, like Quick save): `onSettings` is the
+    /// App button (tap on release, like Quick save): `onSettings` is the
     /// SETTINGS element in the skins' HOME slot and opens the app's in-game
-    /// menu (0.2.1-beta3: the separate MENU element and its `onMenu` callback
+    /// menu (the separate MENU element and its `onMenu` callback
     /// were removed after user feedback, so the HOME slot is the only app menu
     /// button). It reports no 3DS button bit, so it never touches the hold
     /// logic.
     var onSettings: () -> Void = {}
     /// Whether the Fast-forward toggle is currently active (button highlight).
     var fastForwardActive: Bool = false
-    /// 0.2.1-beta6: render only the Settings button. Set while "Show virtual
+    /// Render only the Settings button. Set while "Show virtual
     /// controls" is off so the player can still reach the in-game menu (and
     /// Settings) from a running game: the Settings button keeps its profile
     /// placement, size, opacity, haptics and accessibility, while every other
@@ -92,7 +92,7 @@ struct VirtualControlsView: View {
     /// hidden, so `isVisible(.settings)` is true). Default false: the full
     /// overlay, unchanged.
     var showsOnlySettings: Bool = false
-    /// 0.3.3 P1-B (M4): elements the skin artwork layer already draws and
+    /// P1-B (M4): elements the skin artwork layer already draws and
     /// hit-tests. They are skipped here so a second vector control is not
     /// painted over the skin art and does not intercept the touch. The skin's
     /// own layer uses the item frame + extendedEdges hit rectangles; controls
@@ -106,7 +106,7 @@ struct VirtualControlsView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear
                 if showsOnlySettings {
-                    // 0.2.1-beta6: with "Show virtual controls" off the overlay
+                    // With "Show virtual controls" off the overlay
                     // keeps only the Settings button, at its normal placement,
                     // size, opacity and accessibility. It is the only way back to
                     // the in-game menu and Settings, so it must stay reachable;
@@ -117,13 +117,13 @@ struct VirtualControlsView: View {
                     }
                 } else {
                     // The four D-pad directions are one cross-shaped control on
-                    // screen (round 7): they stay four elements in the profile for
+                    // screen: they stay four elements in the profile for
                     // input/visibility/size, but only the cross is drawn.
                     ForEach(ControlElement.allCases) { element in
                         if !element.isDpadDirection,
                            !skippedElements.contains(element),
                            isVisible(element),
-                           // 0.6.2-beta2 task-101: controls anchored in a
+                           // Controls anchored in a
                            // safe-area margin (quick save/load) are drawn and
                            // hit-tested by MarginQuickControlsView in the
                            // full-window layer, never inside the content box.
@@ -171,12 +171,12 @@ struct VirtualControlsView: View {
         let placement = profile.placement(for: element)
         // Same point frame the controls editor manipulates; see
         // ControlElement.frame(for:in:) in GameViewGeometry.swift. The
-        // round-4 size scale multiplies the profile size.
+        // size scale multiplies the profile size.
         let frame = element.frame(for: placement,
                                   in: container,
                                   sizeScale: sizeScale(element))
         let opacity = min(max(placement.opacity * opacityScale, 0.05), 1.0)
-        // 0.6.2-beta3: Azahar-style vector treatment per control (circles for
+        // Azahar-style vector treatment per control (circles for
         // face/Start/Select/Settings/Swap, 49%-high pills for L/R/ZL/ZR, dark
         // chips kept for the app-only Quick/Fast-forward buttons).
         let buttonStyle = AzaharControlMetrics.style(forRawValue: element.rawValue)
@@ -210,7 +210,7 @@ struct VirtualControlsView: View {
                 isActive: fastForwardActive,
                 onCancel: {}
             ) { pressed in
-                // A tap toggles the temporary 2x mode (0.1.6-beta2).
+                // A tap toggles the temporary 2x mode.
                 if !pressed { onFastForward(true) }
             }
             .position(frame.center)
@@ -367,7 +367,7 @@ struct OverlayButtonControl: View {
     let height: CGFloat
     /// Corner-radius factor of the chip's rounded square; 0.16 for the D-pad cross.
     let cornerFactor: CGFloat
-    /// 0.6.2-beta3 Azahar-style vector treatment (default keeps the app-only
+    /// Azahar-style vector treatment (default keeps the app-only
     /// dark chip; face/Start/Select/Home/Swap use circles; L/R/ZL/ZR use pills).
     var style: AzaharButtonStyleKind = .chip
     let opacity: Double
@@ -528,7 +528,7 @@ struct OverlayButtonControl: View {
 
 // MARK: - Analog stick
 
-/// The Circle Pad / C-stick (0.6.2-beta3 Azahar-style): a full-slot dark
+/// The Circle Pad / C-stick (Azahar-style): a full-slot dark
 /// translucent range with a light-grey cap (65% of the slot for the Circle Pad,
 /// 77% for the C-stick). Dragging anywhere in the square slot moves the knob and
 /// reports the vector with the existing analog math/travel; releasing recentres.
@@ -690,7 +690,7 @@ struct DpadCrossShape: Shape {
     }
 }
 
-/// The unified runtime D-pad (0.6.2-beta3): one cross in a square slot, square
+/// The unified runtime D-pad: one cross in a square slot, square
 /// hit box (the corners no longer fall through to the touchscreen), Azahar's
 /// per-axis 0.5 dead zone and up to two adjacent directions (diagonals) with
 /// press-and-slide/reverse. Normal: light cross + dark short arrow bars; pressed:

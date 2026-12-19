@@ -8,7 +8,7 @@
 //
 //  Data contract (ios/zakuro-ios/docs/dlc.md):
 //
-//    Documents/Games/<BASE_TID>/dlc/*.cia   decrypted DLC CIAs, one or more
+//    Documents/Games/<BASE_TID>/dlc/*.cia decrypted DLC CIAs, one or more
 //
 //  The app owns the folder layout: it discovers the files here and hands their
 //  paths to the runtime with zk_set_dlc_paths() before the next load. The
@@ -94,7 +94,7 @@ enum DLCTitleID {
 }
 
 /// 3DS title version formatting: the runtime prints v<major>.<minor>.<patch>
-/// (zakuro_fs::version_name), derived the same way the console does.
+/// (zakuro_fs:: version_name), derived the same way the console does.
 enum DLCVersion {
     static func name(_ version: UInt16) -> String {
         let major = Int(version >> 10) & 0x3F
@@ -709,7 +709,7 @@ struct DLCLoadReport: Hashable {
         let attached = attachedEntries(in: head)
         let leftOut = leftOutEntries(in: leftOutText ?? "")
         // The runtime joins the notes of one load with "; ", and a note can
-        // itself contain "; " ("... holds 1 of its 2 contents; missing indexes
+        // itself contain "; " ("... Holds 1 of its 2 contents; missing indexes
         // [1]"). Keep the note block as one string; the UI shows it as-is.
         let notes: [String]
         if let notesText = notesText?.trimmingCharacters(in: .whitespacesAndNewlines),

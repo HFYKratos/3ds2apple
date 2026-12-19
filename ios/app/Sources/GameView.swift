@@ -5,10 +5,10 @@
 //  The running game: the two 3DS screens on the CAMetalLayer (or the CGImage
 //  readback fallback), the on-screen controls and the in-game overlay menu.
 //
-//  Round-1 layout redesign: the picture fills the whole game view (safe-area
+//  Layout: the picture fills the whole game view (safe-area
 //  aware, plain black around it) with no title bar, no rounded card and no
 //  reserved control pad. The on-screen controls float over the picture as a
-//  full-screen overlay from the user's layout profile. Round 4 adds the pause
+//  full-screen overlay from the user's layout profile. Adds the pause
 //  menu's virtual-control options (per-row visibility and size) and the in-game
 //  edit mode: the menu closes, the game stays paused, the HUD is hidden and the
 //  controls are dragged directly over the frozen picture until the centered Done
@@ -20,7 +20,7 @@
 //  The screen arrangement comes from the split Settings choices: the landscape
 //  preset (large / single / side / hybrid / original / custom) and the separate
 //  portrait preset (default / original / custom). Every preset is a presenter
-//  arrangement (round 3 adds LargeTopRight / Hybrid / TopFullWidth, ABI 5-7); only
+//  arrangement (includes LargeTopRight / Hybrid / TopFullWidth, ABI 5-7); only
 //  the custom-layout rectangles are drawn by the app's readback path, which needs
 //  the session to skip the presenter for the next load. The no-presenter
 //  emergency fallback mirrors every arrangement in SwiftUI (hybrid draws the
@@ -54,7 +54,7 @@ struct GameView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var isMenuPresented = false
-    /// Round-4 in-game control editing: the pause menu closes, the runtime stays
+    /// In-game control editing: the pause menu closes, the runtime stays
     /// paused and the on-screen controls are dragged over the frozen picture.
     @State private var isEditingControls = false
     @State private var controlDraft: ControlLayoutProfile?
@@ -68,12 +68,12 @@ struct GameView: View {
     @State private var isConfirmationPresented = false
     @State private var confirmationKind: ConfirmationKind = .reset
 
-    /// Round 0.1.6 app buttons: FF is a toggle (2x / the menu's normal speed)
+    /// App buttons: FF is a toggle (2x / the menu's normal speed)
     /// and the toast reports quick save/load results.
     @State private var fastForwardToggled = false
     @State private var quickSaveToast: String?
     /// The point size `screenStage` currently reports: the safe-area content
-    /// box (0.6.2-beta1).
+    /// box.
     @State private var screenStageSize: CGSize = .zero
 
     private let topScreen = ZakuroScreen(which: 0)
@@ -171,7 +171,7 @@ struct GameView: View {
                 model.onHotkey = { action in
                     handleHotkey(action)
                 }
-                // task-28: the mapping store's non-HotkeyAction hotkeys.
+                // The mapping store's non-HotkeyAction hotkeys.
                 model.onMappingHotkey = { target, pressed in
                     handleMappingHotkey(target, pressed: pressed)
                 }
@@ -204,7 +204,7 @@ struct GameView: View {
                 // The interface can finish rotating a moment after the device
                 // does. Resync once with the direction the interface is really
                 // in; the captured direction of the last layout pass may belong
-                // to the old orientation (0.5.1 beta3 swapped-layout report).
+                // to the old orientation (swapped-layout report).
                 DispatchQueue.main.async {
                     syncPresentedLayout(currentLayoutIsLandscape)
                 }
@@ -245,18 +245,18 @@ struct GameView: View {
                 syncPresentedLayout(isLandscape)
             }
             .onChange(of: settings.smallScreenPosition) { _ in
-                // 0.5.0-beta1: the Large screen layout places its small screen
+                // The Large screen layout places its small screen
                 // through the custom viewport path, so a place change is a
                 // presentation change.
                 syncPresentedLayout(isLandscape)
             }
             .onChange(of: settings.largeScreenProportion) { _ in
-                // 0.6.3 (Azahar alignment): the Large screen proportion changes
+                // The Large screen proportion changes
                 // the arrangement through the same custom viewport path.
                 syncPresentedLayout(isLandscape)
             }
             .onChange(of: settings.swapScreens) { _ in
-                // 0.6.3: Swap screens changes the Azahar geometry of Large, Side,
+                // Swap screens changes the Azahar geometry of Large, Side,
                 // Original and Portrait layouts (not only the screen identities),
                 // so the presenter/readback placement must be re-applied.
                 syncPresentedLayout(isLandscape)
@@ -267,7 +267,7 @@ struct GameView: View {
                 syncPresentedLayout(isLandscape)
             }
             .onChange(of: settings.hybridSidebarSwap) { _ in
-                // 0.6.2-beta3: Hybrid sidebar top/bottom swap. The presenter
+                // Hybrid sidebar top/bottom swap. The presenter
                 // flag and the readback/preview slots both follow it.
                 syncPresentedLayout(isLandscape)
             }
@@ -382,7 +382,7 @@ struct GameView: View {
             let orientation = presentationOrientation(isLandscape)
             let content = contentStage(for: orientation, fullSize: fullSize)
             let skinArtwork = isSkinArtworkActive(isLandscape)
-            // Whole skin full-window (0.6.3): the skin background, item art, hit
+            // Whole skin full-window: the skin background, item art, hit
             // frames, outputFrames/holes, screens, touch mapping, app controls,
             // Settings gear, HUD and the edit canvas all share this one stage.
             // Stock keeps the safe-area content box; the black window background
@@ -490,7 +490,7 @@ struct GameView: View {
                         .position(x: stage.midX, y: stage.midY)
                 }
 
-                // Round 0.1.6 quick-save confirmation toast (never intercepts input).
+                // Quick-save confirmation toast (never intercepts input).
                 if let quickSaveToast, !isEditingControls {
                     Text(quickSaveToast)
                         .font(.footnote.weight(.semibold))
@@ -550,12 +550,12 @@ struct GameView: View {
                                     trailing: insets.trailing)
     }
 
-    // MARK: - Controller skin artwork (0.3.3 P1-B)
+    // MARK: - Controller skin artwork (P1-B)
 
     /// The resolved skin layout for the current direction and stage: while a
     /// skin owns the look, `presentationStage` is the whole game window, so
     /// background art, screen placement, holes, item artwork, hit frames and
-    /// app controls all share the full-window layout (0.6.3 whole-skin
+    /// app controls all share the full-window layout (whole-skin
     /// full-screen). One layout means background holes and screens cannot drift.
     private func activeSkinArtworkLayout(_ isLandscape: Bool) -> SkinLayout? {
         let orientation = presentationOrientation(isLandscape)
@@ -707,7 +707,7 @@ struct GameView: View {
                     return true
                 case .button(let key), .analog(let key):
                     guard let element = key.controlElement else { return true }
-                    // 0.6.2-beta2 task-101: when the shipped/custom profile
+                    // When the shipped/custom profile
                     // anchors Quick save/load in the safe-area margin, the
                     // full-window MarginQuickControlsView owns those buttons, so
                     // the skin's own quick chips are hidden (no duplicate).
@@ -727,7 +727,7 @@ struct GameView: View {
             hitTestingEnabled: !model.isPaused,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             haptics: settings.haptics,
-            // 0.5.1 beta6: "Show virtual controls" now only controls the APP's
+            // "Show virtual controls" now only controls the APP's
             // own buttons; the skin's hit layer is always live (the skin is the
             // whole control UI while the skin supplies the artwork).
             showsOnlySettings: false,
@@ -759,7 +759,7 @@ struct GameView: View {
     private func screenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
             let skinArtwork = isSkinArtworkActive(isLandscape)
-            // 0.5.3 Plan A: the picture box is the same unified stage in both
+            // The picture box is the same unified stage in both
             // modes (skin or app preset). The measured frame is logged only.
             let available = presentationStage(isLandscape)
             screenContent(available: available, isLandscape: isLandscape)
@@ -779,7 +779,7 @@ struct GameView: View {
         }
         .background(Color.black)
         // The caller frames this at the stage rect: the whole window while a
-        // skin owns the look (0.6.3 whole-skin full-screen), the safe-area
+        // skin owns the look (whole-skin full-screen), the safe-area
         // content box for stock. The black window background stays edge-to-edge.
         .accessibilityIdentifier("screens-area")
     }
@@ -792,7 +792,7 @@ struct GameView: View {
     /// value captured when this body was built: during a rotation the old body's
     /// callback can run after the new body's onAppear, and re-applying the old
     /// direction's layout left the portrait arrangement on the landscape screen
-    /// (and the other way round) — the 0.5.1 beta3 report.
+    /// (and the other way round) — the swapped-layout report.
     private func updateScreenStageSize(_ size: CGSize) {
         guard size.width >= 1, size.height >= 1, size != screenStageSize else { return }
         screenStageSize = size
@@ -866,7 +866,7 @@ struct GameView: View {
                 .padding(.horizontal, 10)
                 .padding(.top, isLandscape ? 6 : 0)
                 .padding(.bottom, isLandscape ? 22 : 34)
-            // The Settings button is always visible (0.2.1-beta5), so there is
+            // The Settings button is always visible, so there is
             // no floating pause fallback any more.
         }
     }
@@ -879,7 +879,7 @@ struct GameView: View {
     /// presenter arrangement, or the requirement to skip the presenter and draw
     /// the picture through the readback path.
     /// The running game's title ID and its effective (per-game override or
-    /// global) presentation values. 0.2.0 MVP overrides are keyed by title ID.
+    /// global) presentation values. Overrides are keyed by title ID.
     private var presentationTitleID: String? { model.currentGame?.titleID }
 
     private func presentationOrientation(_ isLandscape: Bool) -> ControlLayoutOrientation {
@@ -894,7 +894,7 @@ struct GameView: View {
     }
 
     /// True while the active controller skin drives the picture through its own
-    /// artwork in this direction (0.3.3 P1-B). The skin's screen rectangles are
+    /// artwork in this direction (P1-B). The skin's screen rectangles are
     /// fixed, so the picture is upright, not swapped and keeps its native shape.
     private func isSkinArtworkActive(_ isLandscape: Bool) -> Bool {
         settings.isSkinArtworkActive(for: presentationOrientation(isLandscape))
@@ -902,7 +902,7 @@ struct GameView: View {
 
     /// The point space the current direction is laid out in.
     ///
-    /// - Whole-skin full-screen (0.6.3): while a skin owns the look, the stage is
+    /// - Whole-skin full-screen: while a skin owns the look, the stage is
     ///   the whole game window. The skin's background art, item art, hit frames,
     ///   outputFrames/holes, screens, the presenter/readback mapping, app
     ///   controls, Settings gear, HUD and edit canvas all share this coordinate
@@ -915,7 +915,7 @@ struct GameView: View {
     ///
     /// Use the live window metrics rather than the measured GeometryReader frame:
     /// the measured frame can briefly be inflated by safe-area expansion
-    /// (0.5.1 beta4 device log: 375x856 / 856x375 instead of 375x812 / 812x375).
+    /// (device log: 375x856 / 856x375 instead of 375x812 / 812x375).
     private func presentationStage(_ isLandscape: Bool) -> CGSize {
         let orientation = presentationOrientation(isLandscape)
         let metrics = GameViewDeviceMetrics.current()
@@ -973,7 +973,7 @@ struct GameView: View {
         // other swapped layout keeps swapping the slot screen identities.
         model.setScreenSwap(settings.effectiveSlotSwap(isLandscape: isLandscape,
                                                        swappedOverride: rawSwap))
-        // 0.6.2-beta3: only the landscape Hybrid preset uses the sidebar swap;
+        // Only the landscape Hybrid preset uses the sidebar swap;
         // the presenter (0013) and readback/preview paths share this decision.
         model.setHybridSidebarSwap(settings.usesHybridSidebarSwap(isLandscape: isLandscape))
         model.setScreenRotation(presentedScreenRotation(isLandscape))
@@ -983,14 +983,14 @@ struct GameView: View {
         // readback fallback and the skin artwork holes: the effective placement
         // (the skin rectangles while a skin supplies the artwork, the user's
         // layout else), normalised to the stage — the whole window while a skin
-        // owns the look (0.6.3 whole-skin full-screen), the safe-area content box
+        // owns the look (whole-skin full-screen), the safe-area content box
         // for stock. The Metal view's drawable is the same stage, so the
         // presenter viewports, holes, picture and touch map share one box.
         let stage = presentationStage(isLandscape)
         let placement = settings.effectiveCustomScreenPlacement(for: orientation,
                                                                 stage: stage,
                                                                 swappedOverride: rawSwap)
-        // 0.5.1 beta6: skin outputFrames are the exact picture rectangles
+        // Skin outputFrames are the exact picture rectangles
         // (stretched); the user's own custom layout keeps the native-shape fit.
         let skinArtwork = isSkinArtworkActive(isLandscape)
         model.setCustomScreenStretch(skinArtwork)
@@ -1052,7 +1052,7 @@ struct GameView: View {
         .accessibilityIdentifier("in-game-menu")
     }
 
-    // MARK: - In-game control editing (round 4)
+    // MARK: - In-game control editing
 
     /// Opens the in-game control edit mode. The pause menu already paused the
     /// runtime, so this only closes the menu and keeps that pause in place. The
@@ -1111,7 +1111,7 @@ struct GameView: View {
         }
     }
 
-    /// 0.6.2-beta3 build 2 (task-113): the edit overlay's Reset. Restores the
+    /// The edit overlay's Reset. Restores the
     /// shipped virtual controls (standard profiles + Quick margin anchors,
     /// default hidden rows, 100% sizes, Show virtual controls on, auto-hidden
     /// flag cleared), discards the draft, leaves edit mode and resumes.
@@ -1147,7 +1147,7 @@ struct GameView: View {
         }
     }
 
-    /// task-28: the mapping store's hotkeys that are not HotkeyAction cases.
+    /// The mapping store's hotkeys that are not HotkeyAction cases.
     /// Close game uses the same confirmation as the menu's close row, pause and
     /// resume keep the in-game menu closed, and Turbo Hold applies the fast
     /// forward speed while the mapped input is held.
@@ -1176,7 +1176,7 @@ struct GameView: View {
         }
     }
 
-    /// 0.6.2-beta2 P1 Cycle Layout hotkey: advances the current direction's
+    /// Cycle Layout hotkey: advances the current direction's
     /// screen-layout preset list (Azahar CYCLE_LAYOUT; landscape order follows
     /// Azahar's landscapeValues, portrait the picker order). A selected skin owns
     /// the screen rectangles, so the cycle is a no-op while skin artwork is active.
@@ -1230,7 +1230,7 @@ struct GameView: View {
         isSkinArtworkActive(GameViewDeviceMetrics.currentLayoutOrientation == .landscape)
     }
 
-    /// The physical-controller "Rotate screen" hotkey. 0.5.1 replaced the global
+    /// The physical-controller "Rotate screen" hotkey. It replaced the global
     /// four-way rotation setting with the "Rotate screen clockwise" switch, so the
     /// hotkey toggles that switch (and a per-app override, when the running game
     /// has one, between upright and clockwise; the per-application page still
@@ -1253,7 +1253,7 @@ struct GameView: View {
         }
     }
 
-    /// Round 0.1.6-beta2 Turbo button: one tap switches the runtime to the
+    /// Turbo button: one tap switches the runtime to the
     /// configured Turbo speed (or unlimited guest frames when Turbo limit is
     /// off), the next tap restores the menu's Default speed. With Run speed
     /// limit off the runtime is already unlimited, so the button does nothing.
@@ -1322,7 +1322,7 @@ struct GameView: View {
         }
     }
 
-    /// Round 0.1.6 Quick-save button: save to the existing quick slot and show a
+    /// Quick-save button: save to the existing quick slot and show a
     /// short toast; an unavailable save is a silent no-op.
     private func performQuickSave() {
         guard model.saveStates.canSave else { return }
@@ -1694,7 +1694,7 @@ struct GameView: View {
     }
 
     /// No placeholder text is drawn while the first frame is pending
-    /// (0.1.6-beta3 removed the last startup placeholder label).
+    /// (the last startup placeholder label was removed).
     private var metalFirstFramePlaceholder: some View {
         EmptyView()
     }
@@ -1825,7 +1825,7 @@ struct GameView: View {
 
     /// True while a ROM is being loaded: zk_create runs, or the first frames
     /// arrive. The legacy `.preparing` phase is accepted too (unreachable since
-    /// the warm-up option was removed in 0.1.1).
+    /// the warm-up option was removed).
     private var isRuntimeStarting: Bool {
         if case .starting = model.phase { return true }
         if case .preparing = model.phase { return true }
@@ -1834,9 +1834,9 @@ struct GameView: View {
 
 }
 
-// MARK: - Skin artwork stage (0.3.3 P1-B)
+// MARK: - Skin artwork stage (P1-B)
 
-/// Legacy helper from the edge-to-edge era, kept unused: since 0.6.2-beta1 the
+/// Legacy helper from the edge-to-edge era, kept unused:
 /// picture, controls and whole skin (background art included) live in the
 /// safe-area content box; only the black window background stays edge-to-edge.
 private struct SkinEdgeToEdgeStageModifier: ViewModifier {

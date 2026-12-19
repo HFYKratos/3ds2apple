@@ -450,7 +450,7 @@ public enum SkinValidator {
                 }
                 // A standard D-pad's values are direction names ("up","down" and
                 // the dpadUp spelling), not button names: they are part of the
-                // D-pad item, not an unsupported input (0.5.1 beta4 report).
+                // D-pad item, not an unsupported input (user report).
                 if SkinInputVocabulary.isDpadDirection(name) {
                     recognisedControls += 1
                     continue
@@ -549,10 +549,9 @@ public enum SkinValidator {
                                      "only one screen is mapped; the artwork screen layout is unavailable"))
         }
 
-        // 3DS: only outputFrame is validated/used. inputFrame is a DS-style
+        // 3DS: only outputFrame is validated/used. InputFrame is a DS-style
         // framebuffer crop in many 3DS skins (e.g. 300x400) and must never be
-        // compared with the console aspect or reject the skin (0.5.1 beta6
-        // regression).
+        // compared with the console aspect or reject the skin (a regression).
         for (index, screen) in screens.enumerated() {
             let screenField = field + "[\(index)].outputFrame"
             let rect = screen.outputFrame

@@ -18,18 +18,18 @@
 //
 //  {
 //    "schemaVersion": 2,
-//    "autoLaunch": false,                       // optional; single-game IPA only
+//    "autoLaunch": false, // optional; single-game IPA only
 //    "games": [
-//      { "titleID": "0004000000055E00",          // 16 upper-case hex digits
+//      { "titleID": "0004000000055E00", // 16 upper-case hex digits
 //        "displayName": "Pokémon Y",
-//        "productCode": "CTR-P-EK2A",            // optional
-//        "aot": true,                            // AOT code allocated for this game
-//        "aotVersion": 1,                        // optional, >= 1 when aot is true
-//        "packFile": "Frameworks/GamePack-0004000000055E00.dylib",  // optional
-//        "packABIVersion": 1,                    // optional, default 1
-//        "registrationSymbol": "zk_gamepack_register",  // optional override
-//        "coverFile": "Covers/0004000000055E00.png",    // optional
-//        "notes": "" }                           // optional
+//        "productCode": "CTR-P-EK2A", // optional
+//        "aot": true, // AOT code allocated for this game
+//        "aotVersion": 1, // optional, >= 1 when aot is true
+//        "packFile": "Frameworks/GamePack-0004000000055E00.dylib", // optional
+//        "packABIVersion": 1, // optional, default 1
+//        "registrationSymbol": "zk_gamepack_register", // optional override
+//        "coverFile": "Covers/0004000000055E00.png", // optional
+//        "notes": "" } // optional
 //    ]
 //  }
 //

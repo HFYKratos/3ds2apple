@@ -2,7 +2,7 @@
 //  CustomScreenLayoutValuesView.swift
 //  3ds2apple
 //
-//  The numeric custom screen layout pages (round 2): one page per device
+//  The numeric custom screen layout pages: one page per device
 //  direction, reached from Settings -> Display -> Landscape screen layout, the in-game
 //  quick display settings or the -openCustomLayoutPage launch hook.
 //
@@ -52,7 +52,7 @@ struct CustomScreenLayoutValuesView: View {
             } header: {
                 Text(L10n.tr("Lower screen"))
             }
-            // Round-8 live preview: draw the current percentages as the two
+            // Live preview: draw the current percentages as the two
             // screens so a numeric edit has immediate visual feedback.
             Section {
                 CustomScreenLayoutPreview(layout: settings.customScreenLayout,

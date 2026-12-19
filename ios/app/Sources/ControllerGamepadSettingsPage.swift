@@ -2,7 +2,7 @@
 //  ControllerGamepadSettingsPage.swift
 //  3ds2apple
 //
-//  Settings -> Gamepad (0.5.0-beta1). Reconstructed from the reference
+//  Settings -> Gamepad. Reconstructed from the reference
 //  screenshot: the Auto-Map switch, one row per console input
 //  (Buttons / Circle Pad / C-Stick / D-Pad / Shoulder Buttons), the single-
 //  input Hotkeys list (Hotkey Enable, swap screens, close game, pause/resume,
@@ -28,7 +28,7 @@ import SwiftUI
 
 struct ControllerGamepadSettingsPage: View {
     @ObservedObject var mapping: ControllerMappingStore
-    /// Used only for the shared analog Deadzone row (0.6.2-beta2 P1); the
+    /// Used only for the shared analog Deadzone row; the
     /// mapping store itself remains the controller mapping's single writer.
     @ObservedObject var settings: AppSettings
 
@@ -101,7 +101,7 @@ struct ControllerGamepadSettingsPage: View {
         }
     }
 
-    // MARK: - Face button layout (0.6.2-beta2 task-101)
+    // MARK: - Face button layout
 
     /// Auto / Nintendo / Xbox face layout for Auto-Map, plus the connected
     /// controller and the Auto-detected layout. Manual custom bindings are
@@ -134,7 +134,7 @@ struct ControllerGamepadSettingsPage: View {
         }
     }
 
-    // MARK: - Shared analog deadzone (0.6.2-beta2 P1)
+    // MARK: - Shared analog deadzone
 
     private var deadzoneSection: some View {
         Section {
@@ -162,7 +162,7 @@ struct ControllerGamepadSettingsPage: View {
         }
     }
 
-    // MARK: - Reset (0.6.2-beta2 P1)
+    // MARK: - Reset
 
     private var resetSection: some View {
         Section {

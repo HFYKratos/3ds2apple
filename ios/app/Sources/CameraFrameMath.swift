@@ -2,7 +2,7 @@
 //  CameraFrameMath.swift
 //  3ds2apple
 //
-//  Shared RGBA frame maths for the camera settings (0.5.0 final): applying the
+//  Shared RGBA frame maths for the camera settings: applying the
 //  CameraFlip to an RGBA8 buffer, and converting one BGRA pixel buffer row into
 //  an RGBA row. Foundation only, so the host unit tests can cover the flips.
 //
@@ -13,7 +13,7 @@
 
 import Foundation
 
-// MARK: - Capture orientation mapping (0.5.1 beta3 fix)
+// MARK: - Capture orientation mapping (fix)
 
 /// The interface/device orientation the live camera is being shown in. Kept
 /// Foundation-only so the mapping below is covered by the host unit tests; the

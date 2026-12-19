@@ -2,7 +2,7 @@
 //  LocalPlayP2PSpike.swift
 //  3ds2apple
 //
-//  Diagnostic-only M0 spike (task-34): Network.framework Apple peer-to-peer
+//  Diagnostic-only M0 spike: Network.framework Apple peer-to-peer
 //  Wi-Fi (NWParameters.includePeerToPeer) discovery + a loopback TCP relay onto
 //  the existing Rust room. This file is compiled only with
 //  THREEDS2APPLE_DIAG_LOCAL_PLAY; the product shell has no reference to it.
@@ -48,7 +48,7 @@ enum LocalPlayP2PSpikeProtocol {
     static let instanceSuffix = " · "
     static let connectTimeout: TimeInterval = 10
     /// iOS 26 needs a short settle window after the browse result before the
-    /// peer-to-peer NWConnection can reach .ready (T0 evidence, task-38).
+    /// peer-to-peer NWConnection can reach .ready (device evidence).
     static let settleDelay: TimeInterval = 0.8
     /// Delay before the one retry of a failed/timed-out attempt.
     static let retryDelay: TimeInterval = 0.5
@@ -165,7 +165,7 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
     @Published private(set) var echoVerified: UInt32 = 0
     @Published private(set) var echoBytes: UInt64 = 0
     @Published private(set) var relayNote: String = ""
-    /// Auto-run diagnostics (task-38): how many P2P peers the listener accepted
+    /// Auto-run diagnostics: how many P2P peers the listener accepted
     /// and the advertised Bonjour name, so a headless host can report result.
     @Published private(set) var acceptedPeerCount = 0
     @Published private(set) var advertisedName = ""
@@ -400,7 +400,7 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
                  onLoopbackPort: ((UInt16) -> Void)? = nil) {
         // Keep the browser alive through the settle window and the retry: the
         // iOS 26 peer-to-peer browsing path sometimes needs the browse to stay
-        // up while the NWConnection is preparing (T0 task-38).
+        // up while the NWConnection is preparing.
         connectTimeout?.cancel()
         connectTimeout = nil
         connection?.cancel()
@@ -1134,7 +1134,7 @@ struct LocalPlayP2PSpikeView: View {
     @State private var joinPassword = ""
     @State private var selectedMode: LocalPlayP2PSpikeMode = .relay
     @State private var userNote: String?
-    /// task-38 auto-run state; the product shell never compiles this view.
+    /// auto-run state; the product shell never compiles this view.
     @State private var autoStarted = false
     @State private var autoTask: Task<Void, Never>?
     @State private var autoStatus = "manual"
@@ -1333,7 +1333,7 @@ struct LocalPlayP2PSpikeView: View {
         }
     }
 
-    // MARK: - Auto run (task-38, diagnostic only)
+    // MARK: - Auto run (diagnostic only)
 
     private func startP2PAutoIfRequested() {
         guard !autoStarted, let request = LocalPlayP2PAutoLaunch.request else { return }

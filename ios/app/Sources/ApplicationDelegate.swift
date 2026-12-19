@@ -31,7 +31,7 @@ enum AppOrientation {
         overrideMask ?? mask(for: AppSettings.shared.screenDirection)
     }
 
-    /// Forces one mask while an editor is presented (round 0.1.6).
+    /// Forces one mask while an editor is presented.
     static func beginOverride(_ mask: UIInterfaceOrientationMask) {
         overrideMask = mask
         request(mask)

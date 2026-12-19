@@ -99,7 +99,7 @@ struct ContentView: View {
                 HomeView(model: model, settings: settings, library: library)
             }
             #if THREEDS2APPLE_DIAG_LOCAL_PLAY
-            // 0.6.1 M1b: a headless Local Play run (-autoRoomHost/-autoRoomJoin)
+            // M1b: a headless Local Play run (-autoRoomHost/-autoRoomJoin)
             // opens the diagnostic page by itself. Diagnostic builds only; a
             // normal launch has no such arguments and shows nothing.
             LocalPlayAutoPresenter()
@@ -134,7 +134,7 @@ struct ContentView: View {
             // `-previewScreenLayout <preset>`, `-previewLandscape`): written to the
             // in-memory settings, never persisted. Inert in normal launches.
             DebugLaunch.applyPreviewSettings(to: settings)
-            // 0.5.0-beta1 (task-28): the controller mapping store owns the
+            // The controller mapping store owns the
             // physical controller bindings, hotkeys and combo buttons; the
             // legacy AppSettings maps above remain for paths where no store is
             // installed.
@@ -183,7 +183,7 @@ struct ContentView: View {
             }
         }
         .onChange(of: settings.cameraSettings) { _ in
-            // 0.5.0 final: a live-camera source/device/flip change restarts the
+            // A live-camera source/device/flip change restarts the
             // capture to match; still pictures apply on the next game load.
             model.cameraSettingsDidChange()
         }
@@ -191,7 +191,7 @@ struct ContentView: View {
             model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
                 for: settings.renderResolution)))
         }
-        // 0.5.0-beta1: the automatic resolution fits the current device
+        // The automatic resolution fits the current device
         // direction, so a turn re-resolves it (the runtime reads the scale on the
         // next load; the drawable resizes at once).
         .onReceive(NotificationCenter.default.publisher(
@@ -203,7 +203,7 @@ struct ContentView: View {
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
             case .background:
-                // 0.1.4: keep the runtime and pause. Returning to the foreground
+                // Keep the runtime and pause. Returning to the foreground
                 // continues the same game; the session writes a recovery
                 // snapshot in case iOS jettisons the process while it is
                 // backgrounded.
@@ -217,7 +217,7 @@ struct ContentView: View {
                 // Returned from a scene transition or from the background:
                 // continue the same session with its running statistics kept.
                 model.resumeAfterInactiveScene()
-                // 0.5.0 final: the live camera was stopped when the app went to
+                // The live camera was stopped when the app went to
                 // the background; restart it for the loaded game now (the
                 // resume path has a few early returns, so ask directly).
                 model.cameraSettingsDidChange()

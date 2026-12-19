@@ -9,9 +9,9 @@
 //  in the bundle GameCatalog.json. The layout the launcher pushes is:
 //
 //    Documents/Games/0004000000055E00/
-//      GameInfo.json     this manifest (required; written last)
-//      GameRom.cci       user's decrypted game data (required; "rom.file"; .3ds/.cia also accepted)
-//      cover.png         optional cover image ("cover")
+//      GameInfo.json this manifest (required; written last)
+//      GameRom.cci user's decrypted game data (required; "rom.file"; .3ds/.cia also accepted)
+//      cover.png optional cover image ("cover")
 //
 //  GameInfo.json is authoritative for the game's display title, save namespace
 //  and the pushed game data's size/SHA-256. The "pack" object is informational
@@ -22,31 +22,31 @@
 //
 //  {
 //    "schemaVersion": 1,
-//    "titleID": "0004000000055E00",                 // 16 upper-case hex digits
+//    "titleID": "0004000000055E00", // 16 upper-case hex digits
 //    "displayName": "Pokémon Y",
-//    "productCode": "CTR-P-EK2A",                   // optional
+//    "productCode": "CTR-P-EK2A", // optional
 //    "displayNames": { "en": "Pokémon Y", "ja": "…" }, // optional SMDH titles
-//    "publisher": "Nintendo",                      // optional SMDH publisher
-//    "region": "EU",                               // optional SMDH region lockout
-//    "aot": true,                                    // optional, default true
-//    "aotVersion": 1,                                // optional, informational
-//    "packABIVersion": 1,                            // optional, default 1
-//    "registrationSymbol": "zk_gamepack_register",   // optional override
-//    "saveNamespace": "0004000000055E00",            // optional, default titleID
+//    "publisher": "Nintendo", // optional SMDH publisher
+//    "region": "EU", // optional SMDH region lockout
+//    "aot": true, // optional, default true
+//    "aotVersion": 1, // optional, informational
+//    "packABIVersion": 1, // optional, default 1
+//    "registrationSymbol": "zk_gamepack_register", // optional override
+//    "saveNamespace": "0004000000055E00", // optional, default titleID
 //    "pack": { "file": "GamePack.dylib", "size": 1234567, "sha256": "…" },
-//    "rom":  { "file": "GameRom.cci", "size": 1446201088, "sha256": "…" },
-//    "dlc":  [                                       // optional, 0.4.1
+//    "rom": { "file": "GameRom.cci", "size": 1446201088, "sha256": "…" },
+//    "dlc": [ // optional,
 //      { "file": "0004008C00055D00.cia", "titleID": "0004008C00055D00",
 //        "version": 1056, "size": 123456, "sha256": "…", "contentCount": 1 }
 //    ],
-//    "update": {                                     // optional, 0.6
+//    "update": { // optional, 0.6
 //      "file": "update.cia", "titleID": "0004000E00055D00",
 //      "version": 4224, "bytes": 234567, "sha256": "…"
 //    },
-//    "cover": "cover.png",                           // optional
-//    "launcherVersion": "3ds2apple-launcher-macos/0.1.0",   // optional
-//    "pushedAt": "2026-11-14T14:00:00Z",             // optional, informational
-//    "notes": ""                                     // optional
+//    "cover": "cover.png", // optional
+//    "launcherVersion": "3ds2apple-launcher-macos/0.1.0", // optional
+//    "pushedAt": "2026-11-14T14:00:00Z", // optional, informational
+//    "notes": "" // optional
 //  }
 //
 //  - Every field except the game data file is optional. The shell defaults the
@@ -60,14 +60,14 @@
 //    by AOTPackageLoader: title, ABI and registration hook.)
 //  - Unknown fields are ignored, so a newer launcher can add fields without
 //    breaking an older shell.
-//  - "dlc" (0.4.1) lists the decrypted DLC CIAs the launcher pushed into the
+//  - "dlc" lists the decrypted DLC CIAs the launcher pushed into the
 //    game's dlc/ folder: file name, full DLC title id (0004008C + the base
 //    game's low half), raw TMD version, size, SHA-256 and content count. The
 //    field is additive and optional: an older launcher omits it and the app
 //    still discovers the files from the folder itself (DLCDiscovery), so there
 //    is no regression for a manifest without DLC. The files are authoritative;
 //    the records are what the launcher measured.
-//  - "update" (0.6) is the launcher's record of the decrypted update CIA it
+//  - "update" is the launcher's record of the decrypted update CIA it
 //    pushed next to the game data: fixed file name "update.cia", full update
 //    title id (0004000E + the base game's low half), raw TMD console version,
 //    size under "bytes" (the DLC block keeps the older "size" spelling) and its
@@ -106,7 +106,7 @@ struct GameFileInfo: Codable, Hashable {
 }
 
 /// One decrypted DLC CIA of a pushed game as recorded in GameInfo.json
-/// (schema-1 additive field, 0.4.1). Every field is optional: the files on disk
+/// (schema-1 additive field). Every field is optional: the files on disk
 /// are authoritative (DLCDiscovery) and these records are what the launcher
 /// measured, so an older push without them still works.
 struct GameDLCInfo: Codable, Hashable {
@@ -146,7 +146,7 @@ struct GameDLCInfo: Codable, Hashable {
 }
 
 /// The optional decrypted update CIA the launcher pushed next to the game data
-/// (schema-1 additive field, 0.6). The launcher's GameInfoUpdate: "bytes"
+/// (schema-1 additive field). The launcher's GameInfoUpdate: "bytes"
 /// (not "size") is the CIA's size, "version" is the raw TMD console version
 /// and "sha256" its lower-case hex hash. Every field is optional so an
 /// older/partial manifest still decodes; the app refuses a record that is not
@@ -359,7 +359,7 @@ struct GameInfo: Codable, Hashable {
     let pack: GameFileInfo?
     /// The game data: name, optional size and SHA-256.
     let rom: GameFileInfo?
-    /// Decrypted DLC CIAs pushed into the game's dlc/ folder (0.4.1 additive
+    /// Decrypted DLC CIAs pushed into the game's dlc/ folder (additive
     /// field). nil for an older manifest; the app then discovers the files from
     /// the folder only.
     let dlc: [GameDLCInfo]?

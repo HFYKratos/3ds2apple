@@ -2,7 +2,7 @@
 //  SystemSettingsBridge.swift
 //  3ds2apple
 //
-//  0.5.0-beta1: applies the System/Graphics settings and the camera picture to
+//  Applies the System/Graphics settings and the camera picture to
 //  the runtime for the next load. Every setter is process-wide and read while a
 //  system loads (ios/ZakuroBridge.h, patch 0030), so the app calls them right
 //  before zk_create()/zk_create_presented() on the runtime serial queue and a
@@ -44,10 +44,10 @@ enum SystemSettingsBridge {
         check(zk_set_texture_sampling(Int32(snapshot.textureSampling.rawValue)),
               "zk_set_texture_sampling")
         check(zk_set_disable_right_eye(snapshot.disableRightEye ? 1 : 0), "zk_set_disable_right_eye")
-        // 0.5.0 final: New 3DS emulation mode, read by the next load.
+        // New 3DS emulation mode, read by the next load.
         check(zk_set_new3ds(snapshot.new3DS ? 1 : 0), "zk_set_new3ds")
 
-        // 0.5.0 final console profile, read by the next load: the user name the
+        // Console profile, read by the next load: the user name the
         // cfg block reports, the MAC address the shared config page reports,
         // the play coins the fs writes into gamecoin.dat and the hourly steps
         // ptm returns.
@@ -103,7 +103,7 @@ enum SystemSettingsBridge {
         SystemProfile.formattedConsoleID(zk_console_id())
     }
 
-    /// 0.5.0 final live camera: pushes one captured frame for one camera while a
+    /// Live camera: pushes one captured frame for one camera while a
     /// game runs (the runtime reads the latest frame without a reload). Returns
     /// a user-facing error, nil on success. Must run on the runtime queue, like
     /// the other zk_* calls.

@@ -2,7 +2,7 @@
 //  VirtualControlsOptionsPage.swift
 //  3ds2apple
 //
-//  The in-game menu's Virtual controls page (0.5.0-beta1): the existing
+//  The in-game menu's Virtual controls page: the existing
 //  on-screen-control settings collected on one page - show/hide the overlay,
 //  the per-control hidden list, overlay opacity, haptics, stick deadzone,
 //  control appearance and the vector control-layout editor.
@@ -11,10 +11,10 @@
 //  cards, 29 pt coloured icon tiles, hairline dividers and system semantic
 //  colours as InGameMenuView) and deliberately has no NavigationStack or
 //  ScrollView of its own: InGameMenuView pushes it inside its NavigationStack
-//  and gives it the same outer ScrollView as every other page. 0.5.1 fixed that
-//  wrapper (before it the page was pushed bare, so a card stack taller than the
+//  and gives it the same outer ScrollView as every other page. That wrapper fixes
+//  an older issue: before it the page was pushed bare, so a card stack taller than the
 //  sheet could not scroll: the lower cards and the back button were
-//  unreachable). Its first card keeps the 0.4.1 in-game "Edit layout" entry (the
+//  unreachable). Its first card keeps the in-game "Edit layout" entry (the
 //  vector control editor), so the ControlLayoutEditorView stays reachable from
 //  the normal UI. The existing ControlVisibilitySheet (per-control hide toggles)
 //  is reused unchanged. The separate controller-skin category lives in
@@ -28,13 +28,13 @@ struct VirtualControlsOptionsPage: View {
     /// The direction the in-game menu was opened in: the hidden-control set is
     /// per direction, so the Toggle controls sheet edits this one.
     let orientation: ControlLayoutOrientation
-    /// 0.4.1 kept the control-layout editor on the in-game menu's virtual
-    /// controls page ("Edit layout"); 0.5.0-beta1 moved that page into this
-    /// component, so the action comes in as a callback. InGameMenuView passes
+    /// Kept the control-layout editor on the in-game menu's virtual
+    /// controls page ("Edit layout"); the page moved into this component, so the
+    /// action comes in as a callback. InGameMenuView passes
     /// GameView's beginControlEditing(isLandscape:) - the caller keeps the skin
     /// artwork refusal and the menu close/editor transition.
     let onEditLayout: () -> Void
-    /// 0.6.2-beta3 build 2 (task-113): shows the parent's Reset confirmation
+    /// Shows the parent's Reset confirmation
     /// alert (InGameMenuView owns the .alert and calls settings.resetVirtualControls()).
     let onResetControls: () -> Void
 
@@ -162,7 +162,7 @@ struct VirtualControlsOptionsPage: View {
         }
     }
 
-    /// The 0.4.1 "Edit layout" entry: enters the vector control-layout editor
+    /// The "Edit layout" entry: enters the vector control-layout editor
     /// (ControlLayoutEditorView) for the direction the menu was opened in. The
     /// callback is GameView's beginControlEditing, which keeps the skin-artwork
     /// refusal and the pause/editor transition unchanged.
@@ -178,7 +178,7 @@ struct VirtualControlsOptionsPage: View {
         }
     }
 
-    /// 0.6.2-beta3 build 2 (task-113): the user-reachable Reset entry. The
+    /// The user-reachable Reset entry. The
     /// confirmation alert lives in InGameMenuView; it calls
     /// settings.resetVirtualControls() (positions/hidden/sizes/Quick anchors,
     /// shows the controls).

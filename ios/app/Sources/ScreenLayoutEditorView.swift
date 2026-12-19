@@ -2,8 +2,8 @@
 //  ScreenLayoutEditorView.swift
 //  3ds2apple
 //
-//  Full-screen custom screen layout editor (0.1.6-beta2). No device frame, no
-//  rounded stage border and no padding: since 0.6.2-beta1 the editable canvas is
+//  Full-screen custom screen layout editor. No device frame, no
+//  rounded stage border and no padding: editable canvas is
 //  the safe-area content box (the runtime stage; black background stays
 //  full-screen) and the two screens can be dragged to its edges.
 //
@@ -39,7 +39,7 @@ struct ScreenLayoutEditorView: View {
     /// already tracking a one-finger pan is cancelled without onEnded when the
     /// pinch starts, so its captured base/start must be cleared on pinch start —
     /// otherwise the next tap reuses the stale base and the screen jumps/shrinks
-    /// (the 0.1.6-beta4 user video).
+    /// (a user report).
     @State private var pinching = false
     @State private var previewRect: ScreenRect?
     @State private var previewKind: ScreenKind?
@@ -60,7 +60,7 @@ struct ScreenLayoutEditorView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            // 0.6.2-beta1: the editable canvas is the safe-area content box, the
+            // The editable canvas is the safe-area content box, the
             // same stage the runtime places the screens/controls in; the black
             // background stays full-screen.
             let content = contentStage(for: proxy.size)
@@ -117,7 +117,7 @@ struct ScreenLayoutEditorView: View {
             controlOverlay(available: available)
                 .allowsHitTesting(false)
             // Visuals must not hit-test: the stationary canvas gesture below
-            // needs every touch (0.1.6-beta3 fix).
+            // needs every touch.
             screenBox(.upper, available: available)
                 .allowsHitTesting(false)
             screenBox(.lower, available: available)

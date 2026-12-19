@@ -18,7 +18,7 @@
 //  L10n.tr()/L10n.format(), which look up the same tables. An incomplete
 //  translation falls back to the English source text.
 //
-//  The bundle resolves the language at launch. iOS restarts apps when the
+//  The bundle resolves the language at launch. IOS restarts apps when the
 //  system language changes; LocalizationStore additionally watches for a locale
 //  change (region and number/date formatting while the app is running) and
 //  publishes a revision so the view tree rebuilds.

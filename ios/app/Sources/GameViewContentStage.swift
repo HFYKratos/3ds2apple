@@ -10,7 +10,7 @@
 //  screens/controls stay clear of the sensor housing. Only the black window
 //  background stays edge-to-edge.
 //
-//  With a skin active (0.6.3) the whole skin is full-window: the skin's
+//  With a skin active the whole skin is full-window: the skin's
 //  background art, item art, hit frames, outputFrames/holes, screens and touch
 //  mapping use the whole window (`stageRect(skinArtworkActive: true)`), so the
 //  skin is not cut off at the notch / Dynamic Island / home indicator. The
@@ -57,7 +57,7 @@ struct GameViewContentStage: Equatable {
     var origin: CGPoint { rect.origin }
 
     /// The stage the running game content is laid out in: the whole game window
-    /// while a skin owns the look (0.6.3: background art, item art, hit frames,
+    /// while a skin owns the look (background art, item art, hit frames,
     /// outputFrames/holes, screens, touch mapping, app controls, Settings gear,
     /// HUD and the control editor all share one full-window coordinate space),
     /// or the safe-area content box for the app's own (stock) layout.

@@ -2,7 +2,7 @@
 //  SettingsScreenMetrics.swift
 //  3ds2apple
 //
-//  The screen sizes the 0.5.0-beta1 settings need: the automatic internal
+//  The screen sizes the settings need: the automatic internal
 //  resolution ("largest whole 400x240 multiple that still fits the screen") and
 //  the effective render scale the launch path applies. Kept out of AppSettings
 //  so the stored model stays Foundation-only and host-testable.

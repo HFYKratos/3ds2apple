@@ -28,7 +28,7 @@
 //  rendering), and whole-pixel scaling snaps each screen to whole console
 //  pixels.
 //
-//  0.1.2 (archive version 2):
+//  (archive version 2):
 //  - Each placement remembers whether the editor keeps the console's screen
 //    shape ("Lock screen ratio"). The shipped default uses the real screen
 //    shapes (upper 400x240 = 5:3, lower 320x240 = 4:3) instead of the old rough
@@ -38,13 +38,13 @@
 //    ratio-lock flag (true); the old untouched default rectangles are upgraded
 //    to the new native-aspect default, because those are not a user layout.
 //
-//  0.1.3 (still archive version 2; same Codable shape):
+//  (still archive version 2; same Codable shape):
 //  - The UI exposes only Default / Custom, so the editor no longer has presets
 //    or "upper only" / "lower only": both screens are always shown and the
 //    stored show flags are healed to true on read.
 //  - The shipped landscape default became the large-top arrangement (the same
 //    picture the Default choice shows) instead of side by side; an untouched
-//    0.1.2 default is upgraded, a user layout is kept.
+//    Default is upgraded, a user layout is kept.
 //
 
 import CoreGraphics
@@ -193,14 +193,14 @@ struct CustomScreenPlacement: Codable, Equatable {
 /// Both orientations of the custom screen layout, with a format version so an
 /// older app can heal a newer saved profile (see `withDefaultsFilled`).
 struct CustomScreenLayout: Codable, Equatable {
-    /// Round 2: the shipped defaults are the placements measured from the
+    /// The shipped defaults are the placements measured from the
     /// reference screenshots (percentages of the game view), and archive v2's
-    /// round-1 defaults are migrated to them.
+    /// defaults are migrated to them.
     static let currentVersion = 3
 
-    /// The picture-stage shapes the round-1 shipped defaults were calculated
+    /// The picture-stage shapes the shipped defaults were calculated
     /// for. Kept only so the migration can recognise those untouched defaults;
-    /// the round-2 defaults are explicit percentages.
+    /// the defaults are explicit percentages.
     static let legacyReferencePortraitAspect: CGFloat = 0.756
     static let legacyReferenceLandscapeAspect: CGFloat = 2.319
 
@@ -235,8 +235,8 @@ struct CustomScreenLayout: Codable, Equatable {
     /// synthesized Codable, so this only has to repair out-of-range values
     /// written by an older build or a bug.
     ///
-    /// 0.1.3 no longer offers "upper only" / "lower only", so both screens are
-    /// always shown here; 0.1.2 archives that hid one screen heal to both. The
+    /// No longer offers "upper only" / "lower only", so both screens are
+    /// always shown here; archives that hid one screen heal to both. The
     /// flags stay in the Codable shape so v2 archives keep decoding.
     func withDefaultsFilled() -> CustomScreenLayout {
         var layout = CustomScreenLayout(version: Self.currentVersion,
@@ -249,7 +249,7 @@ struct CustomScreenLayout: Codable, Equatable {
         return layout
     }
 
-    /// The shipped round-2 default archive (both directions).
+    /// The shipped default archive (both directions).
     static func standard() -> CustomScreenLayout {
         CustomScreenLayout(
             portrait: defaultPlacement(for: .portrait),
@@ -257,7 +257,7 @@ struct CustomScreenLayout: Codable, Equatable {
         )
     }
 
-    /// The shipped round-2 default placement for one orientation, measured from
+    /// The shipped default placement for one orientation, measured from
     /// the reference screenshots and expressed as percentages of the game view:
     /// - portrait: upper {0, 0, 74, 21}, lower {7, 22, 59, 21};
     /// - landscape: upper {0, 0, 35, 47}, lower {4, 46, 27, 45}.
@@ -297,8 +297,8 @@ struct CustomScreenLayout: Codable, Equatable {
 
     // MARK: - Version migration
 
-    /// Upgrades an archive to the current version. The round-2 defaults replace
-    /// the round-1 (and older) shipped defaults, so an install that still has an
+    /// Upgrades an archive to the current version. The defaults replace
+    /// the previous (and older) shipped defaults, so an install that still has an
     /// untouched old default gets the measured reference placements; a layout the
     /// user moved is kept exactly. The Codable rectangle shape is unchanged, so
     /// an older build can still decode a v3 archive (it heals it to its own
@@ -318,8 +318,8 @@ struct CustomScreenLayout: Codable, Equatable {
     }
 
     /// True when a placement is exactly one of the shipped defaults of an older
-    /// build: 0.1.1/0.1.2 (side by side in landscape) or the round-1 large-top
-    /// and stacked defaults. A layout the user moved never matches.
+    /// builds: the side-by-side landscape default, the large-top landscape
+    /// default or the stacked default. A layout the user moved never matches.
     private static func matchesLegacyShippedDefault(
         _ placement: CustomScreenPlacement,
         orientation: ControlLayoutOrientation
@@ -333,7 +333,7 @@ struct CustomScreenLayout: Codable, Equatable {
         return false
     }
 
-    /// The shipped defaults of the builds before round 2, for one direction.
+    /// The shipped defaults from before the measured reference, for one direction.
     private static func legacyShippedDefaults(
         for orientation: ControlLayoutOrientation
     ) -> [CustomScreenPlacement] {
@@ -347,7 +347,7 @@ struct CustomScreenLayout: Codable, Equatable {
         }
     }
 
-    /// The rectangles CustomScreenLayout.standard() shipped in 0.1.1 (portrait).
+    /// The rectangles CustomScreenLayout.standard() shipped originally (portrait).
     private static let version1PortraitDefault = CustomScreenPlacement(
         top: ScreenRect(x: 0.06, y: 0.02, width: 0.88, height: 0.38),
         bottom: ScreenRect(x: 0.14, y: 0.44, width: 0.72, height: 0.39),
@@ -355,7 +355,7 @@ struct CustomScreenLayout: Codable, Equatable {
         showsBottom: true
     )
 
-    /// The rectangles CustomScreenLayout.standard() shipped in 0.1.1/0.1.2
+    /// The rectangles CustomScreenLayout.standard() shipped in earlier releases
     /// (landscape).
     private static let version1LandscapeDefault = CustomScreenPlacement(
         top: ScreenRect(x: 0.03, y: 0.21, width: 0.40, height: 0.58),
@@ -364,8 +364,8 @@ struct CustomScreenLayout: Codable, Equatable {
         showsBottom: true
     )
 
-    /// The landscape default 0.1.1 and 0.1.2 shipped: the two screens side by
-    /// side at their native shapes.
+    /// The landscape default shipped before the measured reference: the two
+    /// screens side by side at their native shapes.
     private static let version2LandscapeSideBySideDefault: CustomScreenPlacement = {
         let margin = 0.02
         let gap = 0.02
@@ -397,7 +397,7 @@ struct CustomScreenLayout: Codable, Equatable {
         )
     }()
 
-    /// The round-1 portrait default: the stacked screens at their native shapes.
+    /// The portrait default: the stacked screens at their native shapes.
     private static let roundOnePortraitDefault: CustomScreenPlacement = {
         let margin = 0.02
         let gap = 0.02
@@ -427,7 +427,7 @@ struct CustomScreenLayout: Codable, Equatable {
         )
     }()
 
-    /// The round-1 landscape default: the large upper screen with the small
+    /// The landscape default: the large upper screen with the small
     /// lower screen at its lower right.
     private static let roundOneLandscapeDefault: CustomScreenPlacement = {
         let margin = 0.03

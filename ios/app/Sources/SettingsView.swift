@@ -4,7 +4,7 @@
 //
 //  Settings main page and the in-game quick display sheet.
 //
-//  0.2.1 restyles Settings as the system Settings app: the main page is an
+//  Restyles Settings as the system Settings app: the main page is an
 //  inset-grouped List with a large title, one card of category rows and a
 //  destructive Reset All Settings card at the bottom. Each category row has a
 //  coloured rounded-square SF Symbol tile (29 pt, white glyph) and the system

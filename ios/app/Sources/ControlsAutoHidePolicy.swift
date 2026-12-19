@@ -2,7 +2,7 @@
 //  ControlsAutoHidePolicy.swift
 //  3ds2apple
 //
-//  0.6.2-beta3 build 2 (task-113 ②): pure state transitions for the
+//  Pure state transitions for the
 //  auto-hidden-for-skin virtual controls. The flag is persisted in AppSettings
 //  (UI.controlsAutoHiddenForSkin) so selecting Built-in after a relaunch (or
 //  launching without the skin) restores the controls that were hidden ONLY
@@ -40,7 +40,7 @@ enum ControlsAutoHidePolicy {
     }
 
     /// The device rotated (or the interface direction changed): the direction
-    /// that is now on screen either has a skin (0.6.3) or uses the app's own
+    /// that is now on screen either has a skin or uses the app's own
     /// controls. Entering a skin direction follows the same rule as a skin
     /// starting to own the look: shown controls auto-hide and the automatic flag
     /// is set, so rotating back to a Built-in direction restores them. Leaving a

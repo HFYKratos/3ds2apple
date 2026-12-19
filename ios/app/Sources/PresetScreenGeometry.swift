@@ -6,7 +6,7 @@
 //  Custom layout, the Azahar Large screen geometry, the swapped Side / Original /
 //  Portrait forms while Swap screens is on, and a skin's own rectangles).
 //  Split out of ScreenGeometry.swift so the pure geometry file has no AppSettings
-//  dependency and can run in the host-pure test runners (0.6.3).
+//  dependency and can run in the host-pure test runners.
 //
 
 import CoreGraphics

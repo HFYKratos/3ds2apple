@@ -2,7 +2,7 @@
 //  ControllerFaceLayout.swift
 //  3ds2apple
 //
-//  0.6.2-beta2 (task-101 item 3): face-button layout normalisation for Auto-Map.
+//  Face-button layout normalisation for Auto-Map.
 //
 //  Apple's GCController names the four face buttons by POSITION (A = bottom,
 //  B = right, X = left, Y = top) regardless of the physical labels. The 3DS
@@ -16,7 +16,7 @@
 //
 //  Only Auto-Map is affected: a manual binding still stores and uses the
 //  physical input label (buttonA/B/X/Y as reported by GCController). Unknown
-//  controllers keep the identity layout so the pre-beta2 Auto-Map behaviour is
+//  controllers keep the identity layout so the old Auto-Map behaviour is
 //  preserved; the user can force Xbox layout manually.
 //
 

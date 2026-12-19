@@ -20,13 +20,13 @@
 //  presenter, the readback fallback, the touch map and the Built-in preview, so
 //  one source of truth drives all four.
 //
-//  Hybrid + global Swap is tracked separately (gpu task-17 presenter/ABI +
-//  ios-ui task-16 Swift wiring): Azahar's swapped Hybrid geometry (497.78x240,
+//  Hybrid + global Swap is tracked separately (gpu presenter/ABI +
+//  ios-ui Swift wiring): Azahar's swapped Hybrid geometry (497.78x240,
 //  left large 320x240 = lower screen, upper sidebar 177.78x106.67 = upper
 //  screen, lower sidebar 177.78x133.33 = lower screen again) needs a third
 //  viewport/duplicate slot the current presenter ABI does not have. Until that
-//  lands, the runtime keeps the existing 578x240 Hybrid + 0.6.2 sidebar-swap
-//  feature (see the task-6 comparison matrix).
+//  lands, the runtime keeps the existing 578x240 Hybrid + sidebar-swap
+//  feature (see the comparison matrix).
 //
 
 import CoreGraphics
@@ -113,7 +113,7 @@ enum AzaharScreenLayoutGeometry {
     // MARK: - Azahar arrangements
 
     /// Azahar `LargeFrameLayout`: the large screen plus the small screen at one
-    /// of the eight `SmallScreenPosition` places. `proportion` is large:small
+    /// of the eight `SmallScreenPosition` places. `proportion` is large: small
     /// (default 2.25); the small screen is a scaled copy of the *other* screen,
     /// and with the global Swap screens setting the large screen is the lower
     /// (4:3) screen and the small one the upper (5:3) screen.

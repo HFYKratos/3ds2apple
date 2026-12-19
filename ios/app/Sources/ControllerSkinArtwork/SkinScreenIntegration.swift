@@ -153,7 +153,7 @@ extension SkinScreenMode {
     }
 
     /// Every control the skin declares (with or without artwork) and hit-tests.
-    /// 0.5.1 beta6: the skin is the whole look while it supplies the artwork; the
+    /// The skin is the whole look while it supplies the artwork; the
     /// app's vector controls are hidden automatically and only appear (centred)
     /// when the user turns them back on. An input the skin does not declare at
     /// all has no control while the app's buttons are hidden.

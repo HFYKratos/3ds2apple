@@ -3,7 +3,7 @@
 //  3ds2apple
 //
 //  The six experimental renderer optimisations Settings -> Graphics exposes
-//  (0.2.2). They are the Vulkan/MoltenVK renderer's own A/B switches; each one
+//   They are the Vulkan/MoltenVK renderer's own A/B switches; each one
 //  is read ONCE, while the renderer builds the device for a game load, so
 //  App.init has to put the chosen ones into the process environment before the
 //  first load and a change in Settings applies on the NEXT APP LAUNCH. Every

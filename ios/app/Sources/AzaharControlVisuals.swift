@@ -8,11 +8,11 @@
 //  measured proportions and interaction rules were reimplemented as original
 //  SwiftUI vector drawing; no Azahar PNG/XML assets are copied.
 //
-//  0.6.2-beta3 (task-109 ③): vector geometry/style metrics for the Azahar-style
+//  Vector geometry/style metrics for the Azahar-style
 //  touch controls. Azahar's Android overlay PNGs are GPL-3.0-or-later and are
 //  NOT copied into the product; these are independent vector proportions and
 //  interaction constants derived from the measured spec in
-//  .internal/beta3-azahar-components.md (L/R pill 2.04:1 at 49% slot height,
+//  the internal Azahar component notes (L/R pill 2.04:1 at 49% slot height,
 //  face 44% glyph / Start 22% glyph, D-pad arm 32.3% span with 16% tip radius
 //  and 0.5 per-axis dead zone, joystick caps 65% / 77% of their slots).
 //

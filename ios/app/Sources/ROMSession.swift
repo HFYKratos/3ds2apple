@@ -11,14 +11,14 @@
 //         the 3DS 60 Hz timeline, instead of being paced by CADisplayLink. The
 //         display-link loop is kept behind the `frameLoopDriver` constant as a
 //         one-line fallback.
-//  A1:     the screens can be presented on a CAMetalLayer owned by the app
+//  A1: the screens can be presented on a CAMetalLayer owned by the app
 //          (`MetalScreenView`) instead of being read back into a CGImage. The
 //          presenter and the Metal view are main-queue objects; `zk_present()`
 //          runs on the runtime queue right after `zk_run_frame()`. When the
 //          layer/presenter cannot be made the session falls back to the
 //          `zk_read_screen` + CGImage path unchanged.
 //
-//  0.1.4: scene lifecycle. The inactive/background scene pauses the frame loop
+//  Scene lifecycle. The inactive/background scene pauses the frame loop
 //         and the audio engine but keeps the runtime, so the active scene
 //         resumes the same session instead of returning to the home page. A
 //         recovery snapshot is written while the app is in the background, so a
@@ -65,17 +65,17 @@ struct GameLaunch {
     /// runtime's battery-save directory.
     let dataDirectory: URL
     /// Optional decrypted update CIA: the launcher-pushed one beside the ROM
-    /// (0.4.1), else the one bundled inside a single-game IPA (0.6). nil for a
+    ///  else the one bundled inside a single-game IPA. nil for a
     /// plain base game, and for a bundled update the catalog marks updateAOT
     /// false (loading it would break the AOT match).
     let updateURL: URL?
     /// Decrypted DLC CIAs: the launcher-pushed Documents/Games/<TITLEID>/dlc/
-    /// files (0.4.1) first, the single-game IPA's in-bundle files (0.6) as the
+    /// files first, the single-game IPA's in-bundle files as the
     /// fallback. Empty for a game without DLC; the launch then clears the
     /// runtime's DLC setting so a previous game's files can never leak into this
     /// load.
     let dlcFiles: [InstalledDLC]
-    /// System/Graphics settings for this load (0.5.0-beta1): region, country,
+    /// System/Graphics settings for this load: region, country,
     /// language, clock, birthday, texture sampling and the right-eye switch. The
     /// values are the runtime's process-wide setter inputs; they were read on the
     /// main thread before the load started.
@@ -240,7 +240,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         /// zk_create() is running on the runtime queue.
         case starting(name: String)
         /// Legacy warm-up phase: zk_create() succeeded while the first-load
-        /// warm-up ran. Unreachable since 0.1.1 (the warm-up option was
+        /// warm-up ran. Unreachable (the warm-up option was
         /// removed); kept so the phase plumbing stays compatible.
         case preparing(name: String)
         /// zk_create() succeeded and a handle is alive.
@@ -309,8 +309,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     @Published private(set) var aotDiagnostics = AOTDiagnostics()
     /// What the runtime did with this game's DLC at the load that made the
     /// current handle (zk_dlc_status()): attached files and refused files with
-    /// the runtime's reasons. nil while nothing is loaded or before 0.4.1
-    /// runtimes; the in-game Game Data page and diagnostics show it.
+    /// the runtime's reasons. nil while nothing is loaded or on older runtimes;
+    /// the in-game Game Data page and diagnostics show it.
     @Published private(set) var dlcLoadReport: DLCLoadReport? = nil
     /// A warning from the DLC launch path (the list could not be applied, or
     /// more files were found than the runtime accepts). Shown on the in-game
@@ -344,7 +344,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private(set) var screenLayout: ScreenLayout = .stacked
 
     /// The custom layout rectangles the presenter is configured with when the
-    /// active layout is `.custom` (round 0.1.6). Updated from the game view like
+    /// active layout is `.custom`. Updated from the game view like
     /// the layout preset; the presenter receives aspect-fitted normalised
     /// viewports when a custom presenter is configured.
     private var customScreenPlacement: CustomScreenPlacement?
@@ -353,9 +353,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// shape inside the user's rectangle.
     private var customScreenStretches = false
 
-    /// The on-screen Swap screens button's persisted setting (0.1.6-beta2).
+    /// The on-screen Swap screens button's persisted setting.
     private var screenSwapped = false
-    /// 0.6.2-beta3: landscape Hybrid sidebar top/bottom swap. The GPU presenter
+    /// Landscape Hybrid sidebar top/bottom swap. The GPU presenter
     /// flag/touch mapping is wired once the 0013 ABI lands; the Swift readback
     /// path consumes the setting directly. `setHybridSidebarSwap` keeps the
     /// state in one place for both paths.
@@ -399,12 +399,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// A1: presenter handle (`zk_presenter_*`). Created and destroyed on the
     /// main queue; the value is handed to the runtime queue for `zk_present`.
     private var presenter: UnsafeMutableRawPointer?
-    /// A1: presenter copy the frame loop presents through. runtimeQueue only.
+    /// A1: presenter copy the frame loop presents through. RuntimeQueue only.
     private var framePresenter: UnsafeMutableRawPointer?
     /// A1: set once the Metal view/presenter could not be made; later loads use
     /// the readback path instead of retrying the same failure every time.
     private var presenterUnavailable = false
-    /// A1: consecutive `zk_present` failures. runtimeQueue only.
+    /// A1: consecutive `zk_present` failures. RuntimeQueue only.
     private var presentFailures = 0
 
     /// Serial queue that owns every zk_* call.
@@ -419,7 +419,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private let dlcBridge: DLCBridge = ZakuroDLCBridge()
     private let fileManager = FileManager.default
 
-    // MARK: - Live camera and Amiibo (0.5.0 final)
+    // MARK: - Live camera and Amiibo
 
     /// AVFoundation live camera capture for Settings -> Camera's "Camera"
     /// source: started with a loaded game, stopped on unload/background, frames
@@ -437,10 +437,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private let inputState = InputState()
     /// Hardware controller bridge; created by `startControllerSupport()`.
     private var controllerManager: GameControllerManager?
-    /// 0.5.0-beta1 (task-28): the mapping store is set before the controller
+    /// The mapping store is set before the controller
     /// support starts, so it is kept here until the manager exists.
     private var pendingControllerMappingStore: ControllerMappingStore?
-    /// Hotkeys that are not HotkeyAction cases (task-28): close game,
+    /// Hotkeys that are not HotkeyAction cases: close game,
     /// pause/resume and Turbo Hold's pressed state.
     private var mappingHotkeyHandler: ((ControllerHotkeyTarget, Bool) -> Void)?
     /// Called on the main thread when a physical hotkey combination fires.
@@ -469,15 +469,15 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private let freeRunState = FreeRunLoopState()
     /// The free-run loop's 60 Hz timeline (FreeRunPacer.swift): the frames
     /// after one that overran its slot start at once until the loop is back
-    /// on the timeline. runtimeQueue only.
+    /// on the timeline. RuntimeQueue only.
     private var freeRunPacer = FreeRunPacer()
     /// The loop generation `freeRunPacer`'s timeline belongs to: a new loop
     /// (start, or a rearm after a pause) starts a new timeline. Generations
-    /// start at 1, so 0 means none yet. runtimeQueue only.
+    /// start at 1, so 0 means none yet. RuntimeQueue only.
     private var freeRunPacerGeneration: UInt64 = 0
     /// `freeRunPacer.timelineRestarts` as of the last perf line, so a restart
     /// is logged once. The pacer count is cumulative over this launch, so the
-    /// log line says "this launch" too. runtimeQueue only.
+    /// log line says "this launch" too. RuntimeQueue only.
     private var loggedPacerRestarts: UInt64 = 0
     /// Fast-forward value requested in Settings (main queue only). Kept apart
     /// from `playbackSpeedState` so diagnostics can show both the requested and
@@ -488,7 +488,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// used while unlimited speed is active.
     private var userAudioMuted = false
     /// Consecutive 0.5 s windows in which fast-forward kept missing the speed
-    /// floor; two in a row lower the speed one step. runtimeQueue only.
+    /// floor; two in a row lower the speed one step. RuntimeQueue only.
     private var slowPlaybackSpeedWindows = 0
     /// System Metal Performance HUD preference (main queue only); applied to
     /// the Metal view whenever it exists and when it is created.
@@ -500,7 +500,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// FrameClock tick when the current 0.5 s stats window started.
     private var statsWindowStartTicks: UInt64 = 0
     /// FrameClock tick the previous frame started at, for the frame-interval
-    /// phase (start to start, what the player sees). runtimeQueue only.
+    /// phase (start to start, what the player sees). RuntimeQueue only.
     private var lastFrameStartTicks: UInt64 = 0
     /// Throttles the periodic `perf:` NSLog line (every 2 s).
     private var lastPerfLogTicks: UInt64 = 0
@@ -520,7 +520,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// returning to the app only resumes what the scene pause stopped.
     private var scenePauseActive = false
     /// True between the move to the background and the return to the active
-    /// scene (0.1.4): the runtime is kept, the frame loop and audio are stopped,
+    /// scene: the runtime is kept, the frame loop and audio are stopped,
     /// and the scene pause resumes the session instead of unloading it. Main
     /// queue only.
     private var backgroundSuspended = false
@@ -548,12 +548,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// reason). Written on the runtime queue, read by the CADisplayLink fallback.
     private let keyboardPauseState = LockedFlagState()
     /// Whether the runtime queue last saw an open applet request, so a request is
-    /// published once instead of on every polled frame. runtimeQueue only.
+    /// published once instead of on every polled frame. RuntimeQueue only.
     private var keyboardRequestPending = false
     /// Reusable RGBA8 buffers for zk_read_screen + CGImage presentation.
     private let screenBufferPool = ScreenFrameBufferPool()
     /// The warm-up running behind the loading overlay, nil when the game is
-    /// already revealed. runtimeQueue only; `warmUp` is its main-queue copy.
+    /// already revealed. RuntimeQueue only; `warmUp` is its main-queue copy.
     private var warmUpRun: GraphicsWarmUpRun?
 
     init() {
@@ -697,7 +697,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Loads the game whose recompiled code is linked into this binary (the
-    /// 0.1.x single-game IPA shape). The cartridge image comes from the old
+    /// single-game IPA shape). The cartridge image comes from the old
     /// Documents/roms library; the save folders are moved to the title-id
     /// namespace first.
     private func startStaticallyLinked(_ entry: GameEntry) {
@@ -774,7 +774,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         isPaused = false
         warmUp = GraphicsWarmUpStatus()
         setPhase(.starting(name: game.title))
-        // 0.5.0-beta1: read the System/Graphics settings and decode the camera
+        // Read the System/Graphics settings and decode the camera
         // picture here, on the main thread; the runtime queue only receives the
         // immutable values, no AppSettings access crosses threads.
         let launchSettings = AppSettings.shared
@@ -806,7 +806,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             cartridgeURL: cartridgeURL,
             dataDirectory: dataDirectory,
             // Pushed data first, the signed app bundle as the fallback
-            // (single-game IPA 0.6). The bundled update is used only when the
+            // (single-game IPA). The bundled update is used only when the
             // catalog says the AOT pack was built from it; both kinds of DLC
             // are data only and are read in place.
             updateURL: AOTPackageLoader.launchUpdateURL(for: game),
@@ -940,7 +940,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    // MARK: - Cheat codes (0.2.2; runtimeQueue owns the handle)
+    // MARK: - Cheat codes (runtimeQueue owns the handle)
 
     /// Installs the in-game Cheats bridge. Main queue (init): both handlers hop
     /// to `runtimeQueue`, because every zk_cheats_* call takes the live handle
@@ -985,9 +985,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// Pauses the session when the app moves to the background (0.1.4).
+    /// Pauses the session when the app moves to the background.
     ///
-    /// The runtime handle is kept. iOS suspends a backgrounded process in the
+    /// The runtime handle is kept. IOS suspends a backgrounded process in the
     /// normal case, and returning to the active scene continues the same console
     /// where it stopped. The frame loop and the audio engine are stopped right
     /// away so no frame runs while the system suspends the process, and the
@@ -997,9 +997,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     func suspendForBackground() {
         guard !backgroundSuspended else { return }
         backgroundSuspended = true
-        // 0.5.0 final: never capture while the app is in the background.
+        // Never capture while the app is in the background.
         cameraCapture.stop()
-        // Open the pause exactly once. iOS sends .inactive before .background,
+        // Open the pause exactly once. IOS sends .inactive before .background,
         // so the scene pause usually already owns it; a game paused by its own
         // in-game menu keeps that pause (its resume path owns it).
         if !scenePauseActive {
@@ -1021,7 +1021,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Ends the running graphics warm-up at the next frame. Unreachable since
-    /// 0.1.1 (the warm-up option and its overlay were removed); kept with the
+    /// Kept with the
     /// warm-up plumbing.
     func skipGraphicsWarmUp() {
         guard case .preparing = phase else { return }
@@ -1067,14 +1067,14 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         manager.setDeadzone(deadzone)
         manager.setButtonMap(buttonMap)
         manager.setHotkeyMap(hotkeyMap)
-        // task-28 mapping store and its (target, pressed) hotkeys.
+        // mapping store and its (target, pressed) hotkeys.
         manager.setMappingStore(pendingControllerMappingStore)
         manager.onMappingHotkey = mappingHotkeyHandler
         controllerManager = manager
         manager.start()
     }
 
-    /// 0.5.0-beta1 (task-28): the controller mapping store owns the bindings,
+    /// The controller mapping store owns the bindings,
     /// hotkeys and combo buttons. Keep it for the next manager if the controller
     /// support has not started yet, and hand it over when it has.
     func setControllerMappingStore(_ store: ControllerMappingStore?) {
@@ -1082,7 +1082,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         controllerManager?.setMappingStore(store)
     }
 
-    /// 0.5.0-beta1 (task-28): hotkeys whose action lives in the game view
+    /// Hotkeys whose action lives in the game view
     /// (close game, pause/resume, Turbo Hold while pressed). The controller
     /// manager reports them as (target, pressed) pairs.
     var onMappingHotkey: ((ControllerHotkeyTarget, Bool) -> Void)? {
@@ -1172,7 +1172,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// every custom-layout edit/rotation change while running.
     /// Applies the Swap screens button to the presenter immediately; the
     /// readback fallback swaps the images in GameView.
-    /// 0.6.2-beta3: Hybrid sidebar swap (patch 0013). Only the landscape Hybrid
+    /// Hybrid sidebar swap (patch 0013). Only the landscape Hybrid
     /// preset sets this true; the presenter flag is sent with the layout and the
     /// touch map receives it as `zk_present_touch_map_hybrid`'s `hybrid_swap`.
     /// The Swift readback/preview path reads the setting directly.
@@ -1427,7 +1427,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// already loaded keeps its internal resolution until it is reloaded or
     /// restarted (see zk_set_render_scale in ios/ZakuroBridge.h).
     func applyRenderScale(_ scale: CGFloat) {
-        // 0.5.0-beta1: patch 0030 raised the runtime's render scale to 10, but
+        // Patch 0030 raised the runtime's render scale to 10, but
         // the product caps at 8x (10x can trip the system watchdog); old 9x/10x
         // settings are migrated before they reach this path.
         let factor = min(max(Int(scale.rounded()), 1), RenderResolution.maximumScale)
@@ -1694,7 +1694,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// Continues a session paused by `pauseForInactiveScene()`. Unlike the
     /// in-game menu, the loop is only restarted: the session keeps its running
     /// frame statistics, and the pause is excluded from them instead of
-    /// resetting them. The same path returns from the background (0.1.4): the
+    /// resetting them. The same path returns from the background: the
     /// runtime was kept, so the game simply continues here.
     func resumeAfterInactiveScene() {
         let returnedFromBackground = backgroundSuspended
@@ -1757,7 +1757,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    // MARK: - Live camera and Amiibo (0.5.0 final, main queue)
+    // MARK: - Live camera and Amiibo (main queue)
 
     /// Settings -> Camera changed: start/stop/restart the live capture to match
     /// the new sources and flips. Called from ContentView's onChange.
@@ -2147,7 +2147,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// A presented load is started from `runtimeQueue`; the Metal view and its
     /// presenter are main-queue objects, so this hops over, creates them if
-    /// needed, and starts the load back on the runtime queue. runtimeQueue only
+    /// needed, and starts the load back on the runtime queue. RuntimeQueue only
     /// (the calls themselves follow the queue rules above).
     private func beginLoad(_ launch: GameLaunch) {
         // Show "Starting Zakuro…" (and the Metal view, once it exists) while
@@ -2308,7 +2308,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         guard let presenter else { return }
         let width = UInt32(max(1, size.width.rounded()))
         let height = UInt32(max(1, size.height.rounded()))
-        // 0.3.3 P1-B: a custom layout (the skin's two screen rectangles) is
+        // P1-B: a custom layout (the skin's two screen rectangles) is
         // normalised against the drawable size, so a drawable change must
         // re-send the layout and its viewports, not only resize the swapchain.
         // Otherwise the picture and the skin's screen holes diverge after
@@ -2374,7 +2374,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 onLowerScreen = 0
             }
         } else {
-            // 0.6.2-beta3 (patch 0013): the hybrid sidebar swap is passed as the
+            // The hybrid sidebar swap is passed as the
             // extra `hybrid_swap` argument; other layouts ignore it. Global swap
             // keeps its old meaning (lower picture in the upper place / large
             // left screen for Hybrid); without global swap, hybrid_swap maps a
@@ -2403,7 +2403,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// Releases the current handle. Must run on `runtimeQueue`.
     private func destroySystem() {
-        // 0.5.0 final: the live camera belongs to the running game; stop it
+        // The live camera belongs to the running game; stop it
         // before the runtime goes away.
         cameraCapture.stop()
         // A warm-up cannot outlive the runtime it runs frames on.
@@ -2495,7 +2495,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let cacheAtLoad = PipelineCacheStats.read()
         AppLog.log("[3ds2apple] pipeline cache at load: %@", cacheAtLoad.summary)
 
-        // DLC (0.4.1): hand the decrypted DLC CIAs discovered in
+        // DLC: hand the decrypted DLC CIAs discovered in
         // Documents/Games/<TITLEID>/dlc/ to the runtime before the load. The
         // setting is process-wide and read by the next zk_create; an empty list
         // clears the previous game's files so one game's DLC can never leak into
@@ -2510,7 +2510,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
               dlcPlan.paths.count,
               dlcPlan.paths.isEmpty ? "none" : dlcPlan.paths.joined(separator: ", "))
 
-        // 0.5.0-beta1 System/Graphics settings: process-wide values the next
+        // System/Graphics settings: process-wide values the next
         // zk_create() reads (patch 0030). Applied here, on the runtime queue,
         // right before the load; the camera frame is the picture chosen in
         // Settings (or a clear for "None"). A refused setter keeps that one
@@ -2524,7 +2524,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                    SystemSettingsBridge.diagnosticsLine(launch.systemSettings,
                                                         cameraFrames: launch.cameraFrames))
 
-        // 0.5.0 final: the amiibo dump the in-game Amiibo page loaded (nil
+        // The amiibo dump the in-game Amiibo page loaded (nil
         // clears). The runtime reads the dump into memory; the same FFI calls
         // are used live when the user loads/removes an amiibo while playing.
         if let amiiboPath = launch.amiiboPath {
@@ -2685,7 +2685,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                                             path: cheatPath)
         AppLog.log("[3ds2apple] cheats: %@", cheatSnapshot.diagnosticsLine)
 
-        // The optional first-load warm-up was removed in 0.1.1: a load always
+        // The optional first-load warm-up was removed: a load always
         // reveals the game as soon as zk_create succeeds. The runtime still
         // persists its pipeline cache while the game runs, so later loads start
         // warm; a pipeline first used later compiles on a worker thread.
@@ -2722,7 +2722,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 self.framePauseClock.resume(at: FrameClock.now())
             }
             self.startLoadedSession(romKey: launch.entry.titleID)
-            // 0.5.0 final: any camera whose source is Camera captures live now
+            // Any camera whose source is Camera captures live now
             // that the runtime is loaded (frames are pushed while it runs).
             self.updateLiveCamera()
         }
@@ -2910,7 +2910,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// Executes one free-run frame and schedules its successor. runtimeQueue
+    /// Executes one free-run frame and schedules its successor. RuntimeQueue
     /// only. This is the I3-T9 core: the next frame starts as soon as this one
     /// finished (or at its 60 Hz deadline when it finished early), so the loop
     /// throughput is the real frame cost instead of a display-refresh multiple.
@@ -3014,7 +3014,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Excludes a pause that ended since the previous frame from every timing
-    /// baseline. runtimeQueue only: called with the loop idle at the start of the
+    /// baseline. RuntimeQueue only: called with the loop idle at the start of the
     /// first frame after a resume.
     ///
     /// A pause is not a frame. Without this rebase the first frame after (for
@@ -3037,7 +3037,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Executes one presented frame, times every phase and publishes screens +
-    /// stats. runtimeQueue only.
+    /// stats. RuntimeQueue only.
     ///
     /// Fast-forward: at 2×/4× the runtime advances `speed` console frames per
     /// presented frame. The extra frames call `zk_run_frame` without presenting
@@ -3235,7 +3235,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     // MARK: - Software keyboard (3DS library applet)
 
     /// Polls the software keyboard after a completed frame and publishes a newly
-    /// opened request to the main queue. runtimeQueue only.
+    /// opened request to the main queue. RuntimeQueue only.
     ///
     /// The title that starts the applet waits for the text, so once a request is
     /// open the frame loop stops (`runFreeRunFrame` / `displayLinkFired`) and the
@@ -3281,7 +3281,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// Copies the pending request's JSON. The library-owned pointer is valid only
     /// until the next keyboard call on the same thread, so it is copied here
-    /// immediately. runtimeQueue only.
+    /// immediately. RuntimeQueue only.
     private static func keyboardJSON(system: zk_system_t) -> String {
         guard let pointer = zk_keyboard_request_json(system) else { return "" }
         return String(cString: pointer)
@@ -3380,7 +3380,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// Records one completed warm-up frame and reveals the game once the run is
     /// over. Called from `renderFrame()` for every frame; a no-op when no
-    /// warm-up is running. runtimeQueue only.
+    /// warm-up is running. RuntimeQueue only.
     ///
     /// The frame's wall time is what a hitch would be: the first-run pipeline
     /// compiles happen inside `zk_run_frame`, so a >50 ms frame is exactly the
@@ -3406,7 +3406,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Records the outcome, logs it with the pipeline-cache state and, for
-    /// `ready`/`maximumTime`/`skippedByUser`, reveals the game. runtimeQueue
+    /// `ready`/`maximumTime`/`skippedByUser`, reveals the game. RuntimeQueue
     /// only.
     private func finishGraphicsWarmUp(run: GraphicsWarmUpRun, outcome: GraphicsWarmUpOutcome) {
         let status = run.status(outcome: outcome)
@@ -3435,7 +3435,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// A1: `zk_present()` failed (a negative result below -1). Counts
     /// consecutive failures and, after a short run of them, stops presenting and
     /// lets the next frames use the CGImage readback path, so a broken swapchain
-    /// cannot leave a black picture for the rest of the session. runtimeQueue
+    /// cannot leave a black picture for the rest of the session. RuntimeQueue
     /// only.
     private func presentFailed(result: Int32) {
         presentFailures += 1
@@ -3534,8 +3534,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Publishes a rendered frame and (on a 0.5 s boundary) a full timing
-    /// snapshot. runtimeQueue computes everything; the main queue only assigns
-    /// immutable values. runtimeQueue only.
+    /// snapshot. RuntimeQueue computes everything; the main queue only assigns
+    /// immutable values. RuntimeQueue only.
     private func publishFrame(top: CGImage?, bottom: CGImage?, result: Int32) {
         framesSinceStats += 1
         let now = FrameClock.now()
@@ -3615,7 +3615,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// One compact log line for device logs: average and maximum per phase in
-    /// milliseconds (total also carries the last frame). runtimeQueue only.
+    /// milliseconds (total also carries the last frame). RuntimeQueue only.
     private func logPerfLine(_ stats: FrameStats) {
         let timing = stats.timing
         let stutter = stats.stutter
@@ -3651,7 +3651,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Handles zk_run_frame exit/fault: stops the loop, releases the handle and
-    /// publishes a terminal state. runtimeQueue only.
+    /// publishes a terminal state. RuntimeQueue only.
     private func finishRuntime(message: String, isError: Bool) {
         AppLog.log("[3ds2apple] frame loop ending: %@", message)
         // A warm-up cannot finish once the runtime is gone: record why instead
@@ -3758,7 +3758,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Drains whatever audio the runtime produced this frame into the ring
-    /// buffer. runtimeQueue only; never blocks the frame loop (the ring drops
+    /// buffer. RuntimeQueue only; never blocks the frame loop (the ring drops
     /// the oldest audio when full and the render block outputs silence when
     /// empty).
     private func pumpAudio(system: zk_system_t) {

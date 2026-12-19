@@ -2,14 +2,14 @@
 //  LocalPlayAutoLaunch.swift
 //  3ds2apple
 //
-//  Headless launch hooks for the diagnostic Local Play page (0.6 P2-T2,
-//  ported to 0.6.1 M1b). Same idea as DebugLaunch, compiled only into
+//  Headless launch hooks for the diagnostic Local Play page. Same idea as
+//  DebugLaunch, compiled only into
 //  diagnostic builds:
 //
-//    -autoRoomHost <port>     open a room on that port (0 = system picks one)
-//    -autoRoomJoin <IP:port>  join that room
-//    -autoRoomEcho <count>    once the room is up, send count x 1 KiB and poll
-//    -autoRoomTimeout <secs>  echo wait budget (default 60)
+//    -autoRoomHost <port> open a room on that port (0 = system picks one)
+//    -autoRoomJoin <IP:port> join that room
+//    -autoRoomEcho <count> once the room is up, send count x 1 KiB and poll
+//    -autoRoomTimeout <secs> echo wait budget (default 60)
 //
 //  The diagnostic page opens by itself (LocalPlayAutoPresenter) and the run
 //  writes Documents/LocalPlayAutoResult-<host|join>.json for the host-side
@@ -38,7 +38,7 @@ enum LocalPlayAutoLaunch {
         /// How long the echo test may take before the result is written anyway.
         let timeout: TimeInterval
         /// "auto" when -autoRoomBind was passed: the join uses the diag
-        /// Wi-Fi-source-bound relay (task-41). nil keeps the normal join.
+        /// Wi-Fi-source-bound relay. nil keeps the normal join.
         let bindSource: String?
 
         var roleName: String {
@@ -126,14 +126,14 @@ struct LocalPlayAutoPresenter: View {
         Color.clear
             .frame(width: 0, height: 0)
             .onAppear {
-                // task-74: raw TCP probe auto flags (-tcpProbeServer/-tcpProbeClient)
+                // Raw TCP probe auto flags (-tcpProbeServer/-tcpProbeClient)
                 // run at launch, independent of the diagnostic page/section
                 // being scrolled into view. Idempotent inside the runtime.
                 RawTCPProbeRuntime.shared.startAutoRunIfRequested()
             }
             .sheet(isPresented: $isPresented) {
                 NavigationStack {
-                    // task-38: the P2P spike has its own headless run
+                    // The P2P spike has its own headless run
                     // (-p2pAutoHost / -p2pAutoJoin); room auto runs keep the
                     // original diagnostic page. A launch with both sets would
                     // be ambiguous, so the P2P request wins.

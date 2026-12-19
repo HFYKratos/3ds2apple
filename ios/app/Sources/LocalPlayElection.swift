@@ -3,7 +3,7 @@
 //  3ds2apple
 //
 //  Pure, deterministic relay election for the S2Arm-style Local Play
-//  discovery (0.6.1 task-47, design section 5).
+//  discovery (design section 5).
 //
 //  Rules (independent implementation of the S2Arm architecture, not a port):
 //  - candidates are host relays advertising _3ds2apple-ldn._tcp; a standby
@@ -27,7 +27,7 @@
 import Foundation
 
 /// One relay candidate from the discovery layer (our own relay or a peer).
-/// name is the full Bonjour service name and is the election key; the TXT
+/// Name is the full Bonjour service name and is the election key; the TXT
 /// metadata only filters/groups candidates.
 struct LocalPlayCandidate: Equatable, Hashable {
     /// Full service name: prefix + optional "!" + deviceId8.
@@ -52,7 +52,7 @@ struct LocalPlayCandidate: Equatable, Hashable {
     let isActive: Bool
     /// TXT state hint (idle/joining/connected/lost); never election input.
     let state: String
-    /// Current room member count advertised in TXT mem (task-44 capacity UI;
+    /// Current room member count advertised in TXT mem (capacity UI;
     /// never election input).
     let memberCount: Int
     /// Room member capacity advertised in TXT cap (including the host;
@@ -300,7 +300,7 @@ enum LocalPlayElection {
 ///
 /// The owner calls discoveryChanged() on every Bonjour change, evaluates the
 /// election target after the settle timer and submits it via observe(). Only a
-/// .ready decision may start a join. generation lets the owner drop results
+/// `.ready` decision may start a join. Generation lets the owner drop results
 /// computed before a newer discovery change; freeze(on:) pins the target once
 /// a join succeeded, unfreeze() is for leave/roomLost.
 struct LocalPlaySettleTracker {

@@ -3,9 +3,9 @@
 //  3ds2apple
 //
 //  Safe-area margin anchors for the app-only quick save/load buttons.
-//  0.6.2-beta2 (task-101): quick buttons stay visible but sit OUTSIDE the game
+//  Quick buttons stay visible but sit OUTSIDE the game
 //  picture, in the notch / Dynamic Island band (portrait top) or the side
-//  safe-area strips (landscape). 0.6.2-beta3 (task-109 ④, user rule): portrait
+//  safe-area strips (landscape). Portrait
 //  moves inward to 16% / 84% of the width (not the top corners, clear of the
 //  sensor with a gap); landscape puts BOTH buttons in the leading strip, one
 //  above and one below the sensor housing (16% / 84% of the full height, not
@@ -30,7 +30,7 @@ enum ControlMarginLayout {
     /// Gap between the screen edge and the button in the margin, and between the
     /// content box and the button in the in-content fallback.
     static let padding: CGFloat = 4
-    /// 0.6.2-beta3 (user rule): portrait Quick buttons no longer hug the top
+    /// Portrait Quick buttons no longer hug the top
     /// corners; they move inward to 16% / 84% of the width so they sit beside
     /// the notch / Dynamic Island with a safe gap. The same 16% / 84% fractions
     /// place the landscape buttons in the upper / lower quarter of the window:

@@ -8,12 +8,12 @@
 //  isPressed state, so there is no per-bit bookkeeping that can get out of
 //  sync when controllers connect, disconnect or repeat events.
 //
-//  0.2.0 C adds a radial stick dead zone and physical-button → 3DS-button
-//  remapping. 0.2.0 final adds physical hotkey combinations: a 2–4 button
+//  The gamepad model adds a radial stick dead zone and physical-button → 3DS-button
+//  remapping. Adds physical hotkey combinations: a 2–4 button
 //  combination triggers a GameView action once and its buttons are suppressed
 //  from the guest while the combination is held.
 //
-//  0.5.0-beta1 adds the controller-mapping model path. When the app connects a
+//  Adds the controller-mapping model path. When the app connects a
 //  ControllerMappingStore (ROMSession → setMappingStore) the manager uses that
 //  store instead of AppSettings' legacy buttonMap/hotkeyMap:
 //  - Auto-Map ON applies the standard layout (buttons/dpad identity, left
@@ -51,7 +51,7 @@ final class GameControllerManager {
     /// UI hotkey recorder: receives the currently pressed physical buttons.
     private var recordingHandler: (([PhysicalControllerButton]) -> Void)?
 
-    // MARK: 0.5.0-beta1 mapping model
+    // MARK: mapping model
 
     /// The Gamepad page's persisted mappings/hotkeys. nil keeps the legacy
     /// AppSettings path above; GameControllerInput never creates one itself.
@@ -175,13 +175,13 @@ final class GameControllerManager {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            // 0.6.2-beta2 P1: clear hotkey/combo/home edge state and release the
+            // Clear hotkey/combo/home edge state and release the
             // guest input before recomputing from the remaining pads, so a
             // disconnect can never leave a stuck button or stick direction.
             self?.resetInputs()
             self?.refresh()
         })
-        // 0.6.2-beta2 P1: background/inactive must not leave a held controller
+        // Background/inactive must not leave a held controller
         // button latched in the guest; release it and resume cleanly on active.
         for name in [UIApplication.willResignActiveNotification,
                      UIApplication.didEnterBackgroundNotification] {
@@ -203,7 +203,7 @@ final class GameControllerManager {
 
     /// Releases every guest controller input and clears hotkey/Combo/HOME edge
     /// state. Used on disconnect, app background/inactive and stop so a held
-    /// physical button cannot stay latched (0.6.2-beta2 P1). Main thread.
+    /// physical button cannot stay latched. Main thread.
     private func resetInputs() {
         activeHotkeyButtons = []
         activeMappingHotkeys = []
@@ -249,7 +249,7 @@ final class GameControllerManager {
         for button in Self.allInputs(of: gamepad) {
             button.valueChangedHandler = handler
         }
-        // 0.6.2-beta2 P1 (S2Arm pattern, independent implementation): keep the
+        // Keep the
         // system from consuming Options/Home/Menu as a system gesture before
         // the guest/menu mapping sees them.
         gamepad.buttonMenu.preferredSystemGestureState = .disabled
@@ -269,9 +269,9 @@ final class GameControllerManager {
         }
     }
 
-    /// Auto face-layout detection for one controller (0.6.2-beta2): Xbox and
+    /// Auto face-layout detection for one controller: Xbox and
     /// PlayStation pads use the positional A/B & X/Y swap; Nintendo/Switch and
-    /// unknown/MFi pads use the identity layout (preserving pre-beta2 Auto-Map).
+    /// unknown/MFi pads use the identity layout (preserving earlier Auto-Map).
     private static func detectedFaceLayout(for controller: GCController) -> ControllerFaceLayout {
         let profile = controller.physicalInputProfile
         return ControllerFaceLayoutResolver.detected(
@@ -350,7 +350,7 @@ final class GameControllerManager {
             return
         }
 
-        // The 0.5.0-beta1 Gamepad page model replaces the legacy mapping when
+        // The Gamepad page model replaces the legacy mapping when
         // the app connects it; otherwise the legacy path below is unchanged.
         if let mappingStore {
             refresh(mappingStore: mappingStore,
@@ -396,7 +396,7 @@ final class GameControllerManager {
         onConnectionChange(controllerName)
     }
 
-    // MARK: - 0.5.0-beta1 mapping model
+    // MARK: - mapping model
 
     /// Builds the guest input from the Gamepad page's mapping store.
     ///
@@ -450,7 +450,7 @@ final class GameControllerManager {
         var cStickY: Float = 0
         var homeActive = false
 
-        // 0.6.2-beta2: one target-driven loop for both modes. Auto-Map uses
+        // One target-driven loop for both modes. Auto-Map uses
         // the standard layout for the effective face layout (Xbox/PlayStation
         // positional A/B & X/Y swap; Nintendo/unknown identity); Auto-Map off
         // uses the custom physical-label bindings. Face layout never changes a

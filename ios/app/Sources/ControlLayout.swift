@@ -10,14 +10,14 @@
 //  size is a fraction of the container's shorter side for the same reason.
 //
 //  Two profiles are kept: portrait and landscape have different container shapes
-//  (both are the safe-area content box since 0.6.2-beta1; the background stays
+//  (both are the safe-area content box; the background stays
 //  full-bleed), so they need different arrangements.
 //  A profile is Codable with an explicit version so a future change can migrate
 //  old saved layouts instead of dropping them; `withDefaultsFilled(for:)` also
 //  heals a profile that a newer build wrote with elements this build does not
 //  know (an old app reading a newer profile keeps its known controls).
 //  Placements are keyed by `ControlElement.rawValue`, so an element a later
-//  build removes (0.2.1-beta3 removed MENU) leaves a stale key behind: the
+//  build removes (the MENU element was removed) leaves a stale key behind: the
 //  runtime ignores it and the shipped-default migration compares only keys that
 //  still have a ControlElement. The stale key is kept on purpose so a downgrade
 //  to the older build still finds its MENU placement.
@@ -60,7 +60,7 @@ enum ControlLayoutOrientation: String, CaseIterable, Identifiable {
     }
 
     /// Where the profile is applied. The container itself is not a fixed
-    /// aspect: both orientations use the safe-area content box (0.6.2-beta1),
+    /// aspect: both orientations use the safe-area content box,
     /// which is the window minus the notch/Dynamic-Island/home-bar insets.
     /// Both editors get the real container from `GameViewPreviewGeometry`
     /// (GameViewGeometry.swift), which derives it from the live window scene
@@ -87,16 +87,16 @@ enum ControlElement: String, CaseIterable, Codable, Identifiable {
     case buttonSelect
     case circlePad
     case cStick
-    /// Round 0.1.6 app-only buttons: press-and-hold temporary fast-forward and
+    /// App-only buttons: press-and-hold temporary fast-forward and
     /// tap quick save. They report no 3DS button bit.
     case fastForward
     case quickSave
     case quickLoad
     case swapScreens
-    /// 0.2.1 app-only Settings button (user request 2026-11-25). The two Delta
+    /// App-only Settings button (user request). The two Delta
     /// reference skins draw a HOME button; on the overlay that slot becomes our
-    /// Settings button, which opens the in-game menu. 0.2.1-beta3 removed the
-    /// separate MENU element beta2 had next to it (user feedback: one menu
+    /// Settings button, which opens the in-game menu. A separate MENU element used
+    /// to sit next to it but was removed (user feedback: one menu
     /// button is enough, and the HOME slot is the natural place for it). The
     /// button reports no 3DS button bit (the console's HOME is a system button,
     /// not a HID input). The skins' volume buttons are deliberately left out of
@@ -134,7 +134,7 @@ enum ControlElement: String, CaseIterable, Codable, Identifiable {
     }
 
     /// True for the four D-pad directions. The runtime and the editors draw and
-    /// drag them as one cross-shaped control since round 7; they stay separate
+    /// drag them as one cross-shaped control; they stay separate
     /// elements for input bits, visibility and size semantics.
     var isDpadDirection: Bool {
         switch self {
@@ -148,7 +148,7 @@ enum ControlElement: String, CaseIterable, Codable, Identifiable {
     /// buttons any more (DpadCrossShape draws it as one plus).
     var shapeCornerFactor: Double { 0.42 }
 
-    /// Drawn width relative to the button diameter. 0.6.2-beta2: the Azahar
+    /// Drawn width relative to the button diameter. The Azahar
     /// default overlay uses square buttons for every control (shoulders,
     /// Start/Select, Home and the app buttons), so the vector overlay draws all
     /// of them square; old custom layouts keep their normalised positions/sizes
@@ -225,7 +225,7 @@ enum ControlElement: String, CaseIterable, Codable, Identifiable {
     static var editorOrder: [ControlElement] { allCases }
 }
 
-/// One row of the in-game virtual-control options (round 4). A row is usually
+/// One row of the in-game virtual-control options. A row is usually
 /// one control, but the D-pad's four directions are toggled and scaled as one
 /// group so the pause menu stays short (reference-layout-app style).
 enum ControlOptionItem: String, CaseIterable, Identifiable {
@@ -246,11 +246,11 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
     case quickSave
     case quickLoad
     case swapScreens
-    /// 0.2.1 app-only Settings row (the skins' HOME slot is our single menu
+    /// App-only Settings row (the skins' HOME slot is our single menu
     /// button). It ships visible in both directions and can never be hidden: it
     /// is the only in-game entry into Settings, so "Toggle controls" omits it
     /// (see `canToggleVisibility`) while "Adjust size" still lists it so the
-    /// button stays resizable. (0.2.1-beta3 removed beta2's separate MENU row.)
+    /// button stays resizable. (The separate MENU row was removed.)
     case settings
 
     var id: String { rawValue }
@@ -305,8 +305,8 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
     }
 
     /// Whether "Toggle controls" may hide this row. The Settings button is how
-    /// the player reaches Settings while a game is running (0.2.1-beta3 removed
-    /// the separate MENU row), so it always stays visible; the user can still
+    /// the player reaches Settings while a game is running (the separate MENU row
+    /// was removed), so it always stays visible; the user can still
     /// change its size in "Adjust size" and the global overlay opacity.
     var canToggleVisibility: Bool {
         switch self {
@@ -321,7 +321,7 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
         allCases.filter { $0.canToggleVisibility }
     }
 
-    /// The rows hidden in the shipped default (0.6.2-beta2, aligned with
+    /// The rows hidden in the shipped default (aligned with
     /// Azahar: ZL/ZR, C-stick, Swap, Turbo are off by default; Home is off in
     /// Azahar but our Settings button maps to HOME and is always visible).
     /// App-only Fast-forward is hidden like Azahar's Turbo; Quick save/load
@@ -358,17 +358,17 @@ enum ControlOptionItem: String, CaseIterable, Identifiable {
 
 /// Where one control sits and how big it is.
 /// Where a control sits when it is anchored in a safe-area margin outside the
-/// content box (0.6.2-beta2, task-101 quick save/load rule). The anchor is
+/// content box (quick save/load rule). The anchor is
 /// resolved at runtime from the live safe-area insets, so it stays in the
 /// notch / Dynamic Island band on every device instead of covering the picture.
 /// Profiles without an anchor keep the normal content-box placement.
 enum ControlMarginAnchor: String, Codable, Equatable {
-    /// Portrait top safe-area band, left / right of the notch or island. Since
-    /// 0.6.2-beta3 the resolver places these inward at 16% / 84% of the width
+    /// Portrait top safe-area band, left / right of the notch or island. The
+    /// resolver places these inward at 16% / 84% of the width
     /// (not the top corners; see ControlMarginLayout).
     case topLeading
     case topTrailing
-    /// Landscape side safe-area strip. Since 0.6.2-beta3 both Quick buttons use
+    /// Landscape side safe-area strip. Both Quick buttons use
     /// the leading strip: `.leadingUpper` above the sensor housing and
     /// `.leadingLower` below it (16% / 84% of the full height, not the corners).
     /// `trailing*` remains for old/custom profiles.
@@ -388,7 +388,7 @@ struct ControlPlacement: Codable, Equatable {
     /// Opacity of this control on its own, 0.2...1 (the Settings opacity slider
     /// scales it further).
     var opacity: Double
-    /// 0.6.2-beta2: when set, the runtime anchors this control in the safe-area
+    /// When set, the runtime anchors this control in the safe-area
     /// margin (outside the content box) and `x`/`y` are only the in-content
     /// fallback used when the anchor is cleared (for example dragging the
     /// button in the editor, or an old/margin-less profile). Default nil keeps
@@ -456,7 +456,7 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// Fills every missing control with its default and clamps what is there.
     /// Returns the healed profile; `orientation` picks the defaults. Keys with
     /// no current ControlElement (a placement for an element a later build
-    /// removed, such as beta2's MENU) are preserved untouched: the runtime never
+    /// removed, such as the old MENU) are preserved untouched: the runtime never
     /// reads them and keeping them lets a downgrade restore that control.
     func withDefaultsFilled(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
         var healed = placements
@@ -485,7 +485,7 @@ struct ControlLayoutProfile: Codable, Equatable {
         return copy
     }
 
-    /// 0.6.2-beta3 build 3 (task-115): a selected skin's `ControlLayoutProfile`
+    /// A selected skin's `ControlLayoutProfile`
     /// (ControllerSkins.controlLayout) starts from the shipped defaults and then
     /// writes the skin's own placements. Skin-declared Quick save/load chips have
     /// no `marginAnchor`, so in Default/standard mode the app-only Quick buttons
@@ -529,7 +529,7 @@ struct ControlLayoutProfile: Codable, Equatable {
         )
     }
 
-    /// The Delta ModernFS/ModernHybrid shipped default used through 0.6.2-beta1.
+    /// The Delta ModernFS/ModernHybrid shipped default used in earlier releases.
     /// Kept only as a migration fingerprint and exposed for the layout tests:
     /// `migratingPreviousShippedDefault` moves an untouched one to the Azahar
     /// default once; a customised profile is left alone.
@@ -551,7 +551,7 @@ struct ControlLayoutProfile: Codable, Equatable {
     }
 
     /// The shipped default translated so the whole cluster is centred on the
-    /// screen. 0.5.1 beta6: while skin artwork owns the look the skin already
+    /// screen. While skin artwork owns the look the skin already
     /// covers the skin-declared control positions, so the app's default controls
     /// only appear when the user manually turns them back on; they appear as one
     /// centred cluster that the normal layout editor can then move/scale (the
@@ -603,10 +603,10 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    // MARK: - Shipped defaults (0.6.2-beta2: Azahar)
+    // MARK: - Shipped defaults (Azahar)
 
-    /// Since 0.6.2-beta2 the shipped default follows Azahar's Android N3DS
-    /// touch overlay (task-101 item 2; GPL-3.0-or-later source, attribution in
+    /// The shipped default follows Azahar's Android N3DS
+    /// touch overlay (GPL-3.0-or-later source, attribution in
     /// `AzaharControlDefaults.swift`): A/B/X/Y, L/R, Start/Select, D-pad and
     /// Circle Pad visible; ZL/ZR, C-stick, Swap and app-only Fast-forward hidden;
     /// A/B/X/Y square 0.11, L/R/ZL/ZR square 0.18, Start/Select/Home 0.08,
@@ -622,22 +622,21 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// (`centeredDefault` is used only when the user turns app controls back
     /// on over a skin).
     ///
-    /// Migration: an untouched pre-0.6.2-beta2 default (the Delta ModernFS /
+    /// Migration: an untouched older default (the Delta ModernFS /
     /// ModernHybrid layout below) is preserved as a legacy fingerprint and
     /// moves once to this Azahar default; a customised profile is kept.
     ///
-    /// The previous shipped default (0.2.1-beta4 – 0.6.2-beta1) follows the two
-    /// Delta `.deltaskin` skins the
-    /// user pointed at for 0.2.1 (read-only geometry references; no skin assets,
+    /// The previous shipped default follows the two Delta `.deltaskin` skins the
+    /// user pointed at (read-only geometry references; no skin assets,
     /// artwork or skin text are copied into the repo):
     /// - portrait: **ModernFS** (`com.stars33k.3ds.modernfs`);
     /// - landscape: **ModernHybrid** (`com.stars33k.3ds.modernhybrid`).
-    /// 0.2.1-beta3 keeps every skin item where the skins draw it and only
+    /// It keeps every skin item where the skins draw it and only
     /// reshuffles the items the skins do not draw (see "Not in the skins"
-    /// below): the beta2 MENU element is gone, the app-only fill-ins move to one
+    /// below): the old MENU element is gone, the app-only fill-ins move to one
     /// row at the top centre, and portrait SAVE/LOAD move up under the notch.
-    /// 0.2.1-beta4 only moves the four SAVE/LOAD chips: portrait keeps the
-    /// ModernFS chip x and rises above the beta3 y, landscape keeps the
+    /// The previous default only moves the four SAVE/LOAD chips: portrait keeps
+    /// the ModernFS chip x and rises above the old y, landscape keeps the
     /// ModernHybrid notch-side x and puts SAVE in the upper half / LOAD in the
     /// lower half, symmetric about the middle of the screen.
     ///
@@ -646,10 +645,10 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// `mappingSize` is the point space (portrait **414 x 896**, landscape
     /// **896 x 414**) and every `items[].frame` is an absolute point rect in it.
     ///
-    /// Normalisation (unchanged since round 5; the tables below are the result):
+    /// Normalisation (unchanged; the tables below are the result):
     /// - centre: x = (frame.x + frame.width / 2) / mappingWidth,
     ///           y = (frame.y + frame.height / 2) / mappingHeight;
-    /// - size:   frame.width / min(mappingWidth, mappingHeight) (= / 414), except
+    /// - size: frame.width / min(mappingWidth, mappingHeight) (= / 414), except
     ///           the wide L/R capsules, whose frame height is used; the A/B/X/Y
     ///           cluster rides on one size (the skins' X item is 1 pt smaller);
     /// - opacity 0.85 (the shipped value; the Settings opacity slider scales it).
@@ -661,22 +660,22 @@ struct ControlLayoutProfile: Codable, Equatable {
     ///       .dpadUp/.dpadDown/.dpadLeft/.dpadRight arms. The arm centres are the
     ///       item centre +/- half an arm and `dpadGroup(in:)` recovers the item
     ///       centre and the arm thickness; the cross span is 2 x arm = the item
-    ///       width (round 7).
+    ///       width.
     ///   A / B / X / Y (54-55 portrait, 63 landscape) -> .buttonA/B/X/Y
     ///   L / R (wide pills, 130 x 32 / 128 x 32 portrait, 57 x 31 landscape) ->
     ///       .buttonL/.buttonR (sized by the frame height, drawn 1.65 x wide)
     ///   select / start (34 x 34 portrait, 34 x 34 landscape) ->
     ///       .buttonSelect/.buttonStart
     ///   homeMenu (34 x 34) -> **.settings**. The console HOME slot is our single
-    ///       app-menu button: it opens the in-game menu (0.2.1-beta3; beta2 also
-    ///       had a separate MENU element there, which user feedback removed).
+    ///       app-menu button: it opens the in-game menu (a separate MENU element
+    ///       was removed after user feedback).
     ///   quickLoad / quickSave (chips, 31 x 18 portrait, 46 x 28 landscape) ->
     ///       .quickLoad/.quickSave, in the skin's notch-side chips: portrait top
     ///       corners flanking the sensor housing (LOAD left, SAVE right; x is the
-    ///       exact ModernFS chip centre since 0.2.1-beta4 and y moved further
+    ///       exact ModernFS chip centre and y moved further
     ///       up), landscape notch-side strip with SAVE in the upper half and
     ///       LOAD in the lower half, symmetric about the screen middle
-    ///       (0.2.1-beta4).
+    ///
     ///
     /// The skins' volume buttons are deliberately **not** part of the layout: the
     /// user does not want on-screen volume keys.
@@ -690,7 +689,7 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// Landscape normalised table (mapping 896 x 414; ModernHybrid; both skins
     /// have identical landscape items):
     ///   circlePad (0.185826, 0.807971) 0.277778 (115 x 113 pt)
-    ///   dpad      group centre (0.349888, 0.822464), item 105 x 97 pt ->
+    ///   dpad group centre (0.349888, 0.822464), item 105 x 97 pt ->
     ///             arm size 0.126812 (52.5 pt), arms dx 0.029297 / dy 0.063406:
     ///             up (0.349888, 0.759058) down (0.349888, 0.885870)
     ///             left (0.320591, 0.822464) right (0.379185, 0.822464)
@@ -703,7 +702,7 @@ struct ControlLayoutProfile: Codable, Equatable {
     ///
     /// Portrait normalised table (mapping 414 x 896; ModernFS):
     ///   circlePad (0.164251, 0.825893) 0.241546 (100 x 100 pt)
-    ///   dpad      group centre (0.446860, 0.857143), item 102 x 102 pt ->
+    ///   dpad group centre (0.446860, 0.857143), item 102 x 102 pt ->
     ///             arm size 0.123188 (51 pt), arms dx 0.061594 / dy 0.028460:
     ///             up (0.446860, 0.828683) down (0.446860, 0.885603)
     ///             left (0.385266, 0.857143) right (0.508454, 0.857143)
@@ -717,9 +716,9 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// Not in the skins (design fill-ins; all five ship hidden by default):
     /// - ZL/ZR, the C-stick and the app-only fastForward / swapScreens: neither
     ///   skin draws a C-stick, the two triggers or the fast-forward / swap
-    ///   buttons (the user's beta2 feedback: the skins have none of these, so
+    ///   buttons (the user's earlier feedback: the skins have none of these, so
     ///   they should not cover the picture or sit where a skin item lives).
-    ///   Since 0.2.1-beta3 they share one starting row in the top-centre of the
+    ///   They share one starting row in the top-centre of the
     ///   game area: y 0.13, x 0.28 (ZL) / 0.39 (fastForward) / 0.50 (C-stick) /
     ///   0.61 (swapScreens) / 0.72 (ZR), sizes 0.065 / 0.07 / 0.08-0.10 /
     ///   0.07 / 0.065. The row keeps the wide ZL/ZR capsules clear of their
@@ -734,19 +733,19 @@ struct ControlLayoutProfile: Codable, Equatable {
     /// keeps the FPS pill + pause button in the top-right corner (clear of the
     /// SAVE chip on a 430 pt-wide screen; on narrower phones the non-interactive
     /// FPS pill can touch it) and landscape keeps the pause button bottom-centre.
-    /// Since 0.2.1-beta3 the Settings button in the skin HOME slot is the only
+    /// The Settings button in the skin HOME slot is the only
     /// menu button, so GameView draws the floating pause button only when that
     /// control is hidden. GameView owns that HUD (out of this file's scope).
     ///
-    /// Migration: the 0.2.1-beta2 default (the same skins plus the extra MENU
-    /// key, beta2's SAVE/LOAD corners and FF/swap bands) is kept verbatim in
-    /// `betaTwoShippedPlacements`, and the 0.2.1-beta3 default (the beta3 quick
-    /// chip positions; every other placement identical) in
-    /// `betaThreeShippedPlacements`; an untouched beta2/beta3 profile migrates
+    /// Migration: the older default (the same skins plus the extra MENU key, the
+    /// old SAVE/LOAD corners and FF/swap bands) is kept verbatim in
+    /// `betaTwoShippedPlacements`, and the default with the old quick-chip
+    /// positions (every other placement identical) in
+    /// `betaThreeShippedPlacements`; an untouched earlier profile migrates
     /// once to this layout (see `migratingPreviousShippedDefault`).
     ///
     /// The D-pad stays four directional placements whose centres are the cross
-    /// arms (round 7 draws and drags them as one cross-shaped control): the arm
+    /// arms (drawn and dragged as one cross-shaped control): the arm
     /// centres are the skin item centre +/- half an arm, so `dpadGroup(in:)`
     /// recovers the item centre and half its width as the arm thickness (the
     /// cross span equals the skin item width).
@@ -771,9 +770,9 @@ struct ControlLayoutProfile: Codable, Equatable {
                 (.buttonSelect, ControlPlacement(x: 0.45201, y: 0.90097, size: 0.08213, opacity: 0.85)),
                 (.buttonStart, ControlPlacement(x: 0.54688, y: 0.90097, size: 0.08213, opacity: 0.85)),
                 // The skin's HOME slot: our only app-menu button (opens the
-                // in-game menu; beta2's separate MENU element was removed).
+                // in-game menu; the old separate MENU element was removed).
                 (.settings, ControlPlacement(x: 0.49888, y: 0.90097, size: 0.08213, opacity: 0.85)),
-                // The skin's SAVE / LOAD chips on the notch side: 0.2.1-beta4
+                // The skin's SAVE / LOAD chips on the notch side:
                 // puts SAVE in the upper half and LOAD in the lower half,
                 // symmetric about the screen middle (x keeps the skin strip).
                 (.quickSave, ControlPlacement(x: 0.02902, y: 0.30, size: 0.07, opacity: 0.85)),
@@ -807,12 +806,12 @@ struct ControlLayoutProfile: Codable, Equatable {
                 (.buttonSelect, ControlPlacement(x: 0.39372, y: 0.71652, size: 0.08213, opacity: 0.85)),
                 (.buttonStart, ControlPlacement(x: 0.60870, y: 0.71652, size: 0.08213, opacity: 0.85)),
                 // The skin's HOME slot: our only app-menu button (opens the
-                // in-game menu; beta2's separate MENU element was removed).
+                // in-game menu; the old separate MENU element was removed).
                 (.settings, ControlPlacement(x: 0.50242, y: 0.71652, size: 0.08213, opacity: 0.85)),
                 // The skin's SAVE / LOAD chips in the notch-side top corners,
-                // flanking the sensor housing (0.2.1-beta4: x is the exact
+                // flanking the sensor housing (x is the exact
                 // ModernFS chip centre .25725 / .74275 and y .030 rises above
-                // the beta3 .045; the portrait status bar is hidden and the 0.07
+                // the old .045; the portrait status bar is hidden and the 0.07
                 // square stays fully on screen): LOAD left, SAVE right.
                 (.quickLoad, ControlPlacement(x: 0.25725, y: 0.030, size: 0.07, opacity: 0.85)),
                 (.quickSave, ControlPlacement(x: 0.74275, y: 0.030, size: 0.07, opacity: 0.85)),
@@ -833,10 +832,10 @@ struct ControlLayoutProfile: Codable, Equatable {
 
     // MARK: - Legacy shipped defaults (migration sources)
 
-    /// The 0.2.0 shipped defaults (round 6/7: the ModernCenteredX2-derived
+    /// The original hand-tuned shipped defaults (the ModernCenteredX2-derived
     /// portrait band layout, the landscape frames from the same reference and
-    /// the round-0.1.6 app buttons). Kept only to recognise an untouched stored
-    /// profile during the 0.2.1 migration.
+    /// the app buttons). Kept only to recognise an untouched stored
+    /// profile during the migration.
     private static func zeroTwoShippedPlacements(
         for orientation: ControlLayoutOrientation
     ) -> [String: ControlPlacement] {
@@ -896,7 +895,7 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    /// The beta3 (round-5) shipped defaults, kept only to recognise an untouched
+    /// The old shipped defaults, kept only to recognise an untouched
     /// stored profile during the shipped-default migrations.
     private static func beta3ShippedPlacements(
         for orientation: ControlLayoutOrientation
@@ -949,7 +948,7 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    /// The hand-tuned defaults shipped before round 5 (kept so an untouched
+    /// The hand-tuned defaults shipped before the Azahar layout (kept so an untouched
     /// older profile still migrates cleanly).
     private static func roundFourShippedPlacements(
         for orientation: ControlLayoutOrientation
@@ -1002,8 +1001,8 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    /// The 0.2.1-beta1 shipped defaults: the same two skins, before the
-    /// 0.2.1-beta2/beta3 reshuffles (no menu/settings elements; quickSave/quickLoad
+    /// The shipped defaults: the same two skins, before the earlier reshuffles
+    /// (no menu/settings elements; quickSave/quickLoad
     /// sit in the app-button band instead of the skins' notch-side chips). Kept
     /// verbatim only to recognise an untouched stored profile during the
     /// shipped-default migrations.
@@ -1066,10 +1065,10 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    /// The 0.2.1-beta2 shipped defaults, kept verbatim (22 placements per
+    /// The shipped defaults, kept verbatim (22 placements per
     /// direction, including the MENU element) only to recognise an untouched
-    /// stored profile during the 0.2.1-beta3 migration. The MENU element was
-    /// removed in beta3, so its placement is stored under the raw "menu" key at
+    /// stored profile during the migration. The MENU element was removed, so its
+    /// placement is stored under the raw "menu" key at
     /// the end instead of a ControlElement case; `isPreviousShippedDefault`
     /// ignores keys this build no longer knows.
     private static func betaTwoShippedPlacements(
@@ -1141,11 +1140,10 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    /// The 0.2.1-beta3 shipped defaults, kept verbatim only to recognise an
-    /// untouched stored profile during the 0.2.1-beta4 migration. The element
+    /// The shipped defaults, kept verbatim only to recognise an
+    /// untouched stored profile during the migration. The element
     /// set is the same as the current layout; only the four SAVE/LOAD chips
-    /// differ (portrait x 0.25 / 0.75 at y 0.045; landscape notch strip at
-    /// y 0.16425 / 0.24155).
+    /// differ (the previous portrait y and landscape strip positions).
     private static func betaThreeShippedPlacements(
         for orientation: ControlLayoutOrientation
     ) -> [String: ControlPlacement] {
@@ -1207,11 +1205,10 @@ struct ControlLayoutProfile: Codable, Equatable {
         return result
     }
 
-    /// All legacy shipped defaults: 0.2.0 (round 6/7), the 0.2.1-beta1 skin
-    /// layout, the 0.2.1-beta2 skin layout with its MENU key, the 0.2.1-beta3
-    /// layout (beta4 moved the SAVE/LOAD chips), the older round-5 beta3 /
-    /// round 4 hand-tuned arrangements, and the Delta ModernFS/ModernHybrid
-    /// layout shipped through 0.6.2-beta1 (migrates once to the Azahar default).
+    /// All legacy shipped defaults: the hand-tuned and skin-layout sets, the
+    /// layout with its MENU key, the layout after the SAVE/LOAD chip move, the
+    /// older hand-tuned arrangements, and the Delta ModernFS/ModernHybrid
+    /// layout (migrates once to the Azahar default).
     private static func legacyShippedPlacements(
         for orientation: ControlLayoutOrientation
     ) -> [[String: ControlPlacement]] {
@@ -1236,8 +1233,8 @@ struct ControlLayoutProfile: Codable, Equatable {
     ///   `withDefaultsFilled` from the current defaults) must still sit on the
     ///   current shipped placement, so a profile where the user only moved a
     ///   newly added control is not migrated away;
-    /// - the element set can also shrink: 0.2.1-beta3 removed the MENU element,
-    ///   so `betaTwoShippedPlacements` still names "menu" and a beta2 profile
+    /// - the element set can also shrink: the MENU element was removed, so
+    ///   `betaTwoShippedPlacements` still names "menu" and an older profile
     ///   still stores that key. Both loops ignore keys with no current
     ///   ControlElement (the legacy set's MENU key and the stored profile's MENU
     ///   key) instead of rejecting an otherwise untouched profile.
@@ -1250,7 +1247,7 @@ struct ControlLayoutProfile: Codable, Equatable {
             var matches = true
             for (key, value) in expected {
                 // A legacy default may name an element this build removed (the
-                // 0.2.1-beta2 MENU). There is nothing to compare against, so
+                // MENU). There is nothing to compare against, so
                 // ignore it instead of rejecting the whole legacy set.
                 guard current[key] != nil else { continue }
                 guard let stored = profile.placements[key],
@@ -1285,11 +1282,11 @@ struct ControlLayoutProfile: Codable, Equatable {
     }
 
     /// The shipped-default migration: an untouched stored profile from an older
-    /// shipped default (0.2.0 round 6/7, the 0.2.1-beta1 skin layout, the
-    /// 0.2.1-beta2 layout with its MENU key, the 0.2.1-beta3 layout, or the older
-    /// round-5 beta3 / round 4 arrangements) becomes the current 0.2.1-beta4
-    /// default; a customised profile is returned unchanged. A beta2 profile
-    /// still carries the removed MENU placement and a pre-beta2 profile has no
+    /// shipped default (the hand-tuned defaults, the skin layout, the layout with
+    /// its MENU key, the layout after the SAVE/LOAD chip move, or the older
+    /// hand-tuned arrangements) becomes the current default; a customised profile
+    /// is returned unchanged. An earlier profile
+    /// still carries the removed MENU placement and an earlier profile has no
     /// Settings placement; `withDefaultsFilled` already healed the current
     /// elements, and `isPreviousShippedDefault` ignores the removed MENU key, so
     /// an untouched upgraded user always lands on the current default. It runs

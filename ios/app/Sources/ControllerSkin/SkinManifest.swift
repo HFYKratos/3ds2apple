@@ -89,7 +89,7 @@ public struct SkinManifest: Codable, Equatable {
     /// The orientations a device variant supports, e.g. ["portrait", "landscape"].
     /// The importer writes the device part lower-case ("iphone.edgeToEdge"); the
     /// enum's own spelling is accepted too so older/handwritten manifests keep
-    /// working. (Before 0.3.3 the reader used only `device.rawValue`, so every
+    /// working. (Before, the reader used only `device.rawValue`, so every
     /// list row showed "Not available on this device".)
     public func orientations(device: SkinDeviceKind, variant: SkinVariantKind) -> [String] {
         let lower = (device == .iPhone ? "iphone" : "ipad") + "." + variant.rawValue

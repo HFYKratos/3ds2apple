@@ -52,7 +52,7 @@ struct GameEntry: Identifiable, Hashable {
     /// fallback only; the launcher-first build leaves this empty).
     let romFile: String?
     /// Whether the catalog says the AOT pack was built from the bundled update
-    /// (single-game IPA 0.6). Then the update must be present and loaded or the
+    /// (single-game IPA). Then the update must be present and loaded or the
     /// runtime's AOT check cannot match; the launch gate refuses the game.
     let updateAOT: Bool
     /// The catalog's in-app update/DLC data (single-game IPA 0.6), nil when the
@@ -98,7 +98,7 @@ struct GameEntry: Identifiable, Hashable {
     /// Decrypted DLC CIAs of this game: the ones the launcher pushed
     /// (Documents/Games/<TITLEID>/dlc/*.cia) first, else the ones bundled inside
     /// the signed app (single-game IPA 0.6). Every DLC surface is hidden while
-    /// this is empty, so a game without DLC looks exactly like before 0.4.1.
+    /// this is empty, so a game without DLC looks exactly like before.
     var dlcFiles: [InstalledDLC] {
         if let pushed = pushedData?.dlc, !pushed.isEmpty { return pushed }
         return bundledData?.dlc.map { $0.file } ?? []

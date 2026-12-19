@@ -2,7 +2,7 @@
 //  VirtualControlTouchMath.swift
 //  3ds2apple
 //  SPDX-License-Identifier: GPL-3.0-or-later
-//  The 0.6.2-beta3 D-pad mapping follows Azahar Android touch-overlay behaviour
+//  The D-pad mapping follows Azahar Android touch-overlay behaviour
 //  (per-axis 0.5 dead zone, up to two adjacent directions; GPL-3.0-or-later; see
 //  NOTICE and THIRD_PARTY_LICENSES.md). Original Swift vector math; no Azahar
 //  PNG/XML assets or Kotlin code are copied.
@@ -25,7 +25,7 @@ enum VirtualControlTouchMath {
     /// How far the analog knob travels, as a fraction of the base radius.
     static let analogKnobTravel: CGFloat = 0.62
 
-    /// 0.6.2-beta3 Azahar-style D-pad mapping: `span` is the square slot /
+    /// Azahar-style D-pad mapping: `span` is the square slot /
     /// cross span (2 x arm size); each axis has a 0.5 dead zone (the central
     /// ±25% of the slot), and up to two adjacent directions can be active at
     /// once (a diagonal). `x`/`y` outside the slot keep reporting a direction,
@@ -44,7 +44,7 @@ enum VirtualControlTouchMath {
         return result
     }
 
-    /// Legacy 18%-arm D-pad mapping (round 7): the middle of the cross is
+    /// Legacy 18%-arm D-pad mapping: the middle of the cross is
     /// neutral; otherwise the dominant axis picks one direction. Kept for old
     /// callers/tests; the unified runtime D-pad uses `dpadDirections` above.
     /// `diameter` is one arm's thickness (the cross spans 2 x diameter).

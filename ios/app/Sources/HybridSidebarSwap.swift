@@ -2,7 +2,7 @@
 //  HybridSidebarSwap.swift
 //  3ds2apple
 //
-//  0.6.2-beta3 (task-109 ②): landscape Hybrid sidebar top/bottom screen swap.
+//  Landscape Hybrid sidebar top/bottom screen swap.
 //
 //  User setting `UI.hybridSidebarSwap` (default false, only effective for the
 //  landscape Hybrid preset while no skin artwork owns the screen placement):

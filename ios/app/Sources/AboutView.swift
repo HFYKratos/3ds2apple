@@ -6,7 +6,7 @@
 //  positioning, project links, acknowledgements and the legal notice. A compact
 //  runtime card appears only while a game is loaded; the old technical rows
 //  (AOT linking details, Metal backend, frame loop, screens, controller) were
-//  removed in 0.1.2 because the diagnostics export carries them.
+//  removed because the diagnostics export carries them.
 //
 
 import Foundation
@@ -114,7 +114,7 @@ struct AboutView: View {
     /// Project and licence links: the GPL-3.0-or-later licence, the GPLv3
     /// compliance record and corresponding-source/build information, the
     /// third-party notices, the project notices and the historical Apache-2.0
-    /// text for 0.6.0 and earlier.
+    /// text for earlier releases.
     private var linksCard: some View {
         card(title: "Links", systemImage: "link") {
             linkRow("Repository", "https://github.com/HFYKratos/3ds2apple")
@@ -239,7 +239,7 @@ struct AboutView: View {
 
     // MARK: - App icon
 
-    /// The shipped app icon. scripts/package-ipa.sh copies the AppIcon PNGs to
+    /// The shipped app icon. Scripts/package-ipa.sh copies the AppIcon PNGs to
     /// the bundle root and declares them in CFBundleIcons; a plain xcodebuild
     /// app has neither, so the hero falls back to the placeholder above.
     private static func bundledAppIcon() -> UIImage? {

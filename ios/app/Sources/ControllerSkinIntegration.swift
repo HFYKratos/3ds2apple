@@ -284,7 +284,7 @@ final class ControllerSkins {
     /// The skin geometry as a ControlLayoutProfile. Positions are normalised to
     /// the mappingSize (not the window), which keeps the layout stable on every
     /// device size. Controls the skin does not draw keep the app's shipped
-    /// fill-in placements, exactly like the hand-derived 0.2.1 defaults.
+    /// fill-in placements, exactly like the hand-derived defaults.
     func controlLayout(identifier: String, orientation: ControlLayoutOrientation) -> ControlLayoutProfile? {
         guard let selected = selectedSkin(identifier: identifier, orientation: orientation),
               let variant = selected.info.variant(device: selected.selection.device,
@@ -310,7 +310,7 @@ final class ControllerSkins {
         return ControlLayoutProfile(placements: placements)
     }
 
-    // MARK: Settings previews (0.3.4)
+    // MARK: Settings previews
 
     /// The plan for one list/detail thumbnail: which representation and
     /// artwork file to render, and at what size. Pure apart from the device
@@ -444,7 +444,7 @@ final class ControllerSkins {
 
     /// The skin's two screens as the custom screen placement the GPU presenter
     /// and the readback path consume, normalised to the stage (the whole game
-    /// window while a skin owns the look, 0.6.3 whole-skin full-screen; see the
+    /// window while a skin owns the look, whole-skin full-screen; see the
     /// design doc section 6.7.5). nil when the selected skin cannot supply both
     /// screens.
     func screenPlacement(identifier: String,
@@ -509,14 +509,14 @@ final class ControllerSkins {
         let installed = installedSkins()
         lines.append("controller_skins_installed=" + String(installed.count))
         lines.append("controller_skins_bytes=" + String(totalBytes()))
-        // 0.5.1 beta3: the skin screen-rectangle report. The two normalised
+        // The skin screen-rectangle report. The two normalised
         // rectangles the presenter and the artwork mask share, with the stage
         // they were computed against, so a device report can tell whether a
         // skin's screen holes and the game picture disagree.
         let metrics = GameViewDeviceMetrics.current()
         for orientation in ControlLayoutOrientation.allCases {
             let name = orientation.rawValue
-            // A skin fills the whole window (0.6.3), so its screen rectangles are
+            // A skin fills the whole window, so its screen rectangles are
             // normalised to the window stage, not the stock safe-area content box.
             let stage = metrics.stagePointSize(for: orientation)
             guard let identifier = settings.storedSkinIdentifier(for: orientation),

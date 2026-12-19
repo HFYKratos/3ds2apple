@@ -3,7 +3,7 @@
 //  3ds2apple
 //
 //  Full-window layer for the app-only Quick save / Quick load buttons when the
-//  shipped profile anchors them in the safe-area margin (0.6.2-beta2, task-101).
+//  shipped profile anchors them in the safe-area margin.
 //  They sit outside the game picture: portrait in the top notch / Dynamic Island
 //  band left/right, landscape in the leading/trailing side safe-area strips.
 //  VirtualControlsView skips anchored placements; this view draws/hit-tests them
@@ -45,7 +45,7 @@ struct MarginQuickControlsView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         // No container accessibility identifier: it can override the child
-        // control-quickSave/control-quickLoad IDs (O-1 lesson).
+        // control-quickSave/control-quickLoad IDs (accessibility lesson).
     }
 
     @ViewBuilder

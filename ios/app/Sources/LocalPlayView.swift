@@ -2,9 +2,9 @@
 //  LocalPlayView.swift
 //  3ds2apple
 //
-//  Settings -> Local Play (Experimental) product page (0.6.1; redesigned in
-//  task-34, simplified in task-44). The page uses the automatic discovery/relay
-//  flow only — there is no manual IP:port entry, no port field, no nickname row
+//  Settings -> Local Play (Experimental) product page. The page uses the
+//  automatic discovery/relay flow only — there is no manual IP:port entry, no
+//  port field, no nickname row
 //  and no Notes section (the page title keeps "Experimental"):
 //
 //    1. Current room (always at the top): a neutral "Not in a room" row, or the
@@ -13,7 +13,7 @@
 //       right below it.
 //    2. Create a room: room name, optional password and Start Local Play. The
 //       nickname is always the System user name internally (no UI row); the
-//       footer only says the room starts on this device. 0.6.2-beta2 (task-101):
+//       footer only says the room starts on this device.:
 //       the whole section is hidden while any live room/auto flow/relay is
 //       active; the Current room card keeps Close/Leave and the section returns
 //       after leaving. Nearby rooms and permission stay visible.
@@ -39,14 +39,14 @@ struct LocalPlayView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject private var coordinator = LocalPlayCoordinator.shared
 
-    /// Automatic discovery/relay flow form state (task-48).
+    /// Automatic discovery/relay flow form state.
     @State private var autoRoomName = LocalPlayProtocol.defaultRoomName
     @State private var autoPassword = ""
     @State private var selectedRoom: LocalPlayNearbyRoom?
     @State private var selectedRoomPassword = ""
 
     var body: some View {
-        // task-101: in a live room (auto flow/relay/manual session) the whole
+        // In a live room (auto flow/relay/manual session) the whole
         // Create a room section is hidden; the Current room card keeps the
         // Close/Leave action, and leaving makes the section reappear.
         let showsCreateRoom = LocalPlayPageVisibility.showsCreateRoom(
@@ -202,7 +202,7 @@ struct LocalPlayView: View {
                     }
                 }
             }
-            // QA task-47 O-1: without an accessibility container SwiftUI
+            // Accessibility: without an accessibility container SwiftUI
             // propagates local-play-members to each child Text and hides
             // local-play-capacity/local-play-member in the WDA tree. Expose
             // the children while keeping the container identifier.
@@ -213,7 +213,7 @@ struct LocalPlayView: View {
 
     // MARK: - Create a room
 
-    /// Hidden while a room/auto flow/relay is live (task-101); only the Current
+    /// Hidden while a room/auto flow/relay is live; only the Current
     /// room card's Close/Leave is shown then. The defensive blocked hint/leave
     /// below therefore only matters if a live state arrives between render and
     /// tap; the normal in-room path never renders this section's IDs.
@@ -226,13 +226,13 @@ struct LocalPlayView: View {
             Button(LocalPlayDiscoveryCopy.startLocalPlay) {
                 coordinator.startAutoHost(roomName: autoRoomName, password: autoPassword)
             }
-            // task-114: only an actually live room blocks Start. A stale
+            // Only an actually live room blocks Start. A stale
             // roomLost/failed auto flow is cleared inside startAutoHost, and
             // the Current room card offers Leave for a live room.
             .disabled(!coordinator.canStartAuto)
             .accessibilityIdentifier("local-play-auto-start")
         } header: {
-            // task-101: stable marker for QA to assert the whole section is
+            // Stable marker for QA to assert the whole section is
             // hidden in-room / present after leaving; child field IDs stay
             // local-play-auto-* so existing idle-flow selectors keep working.
             Text("Create a room")
@@ -468,7 +468,7 @@ struct LocalPlayView: View {
 
     /// Row tap / per-row Join: a password-protected room opens the inline
     /// password + Join/Cancel controls; a room without a password joins
-    /// directly (the build4 T1 room used the default empty password).
+    /// directly (a previous test room used the default empty password).
     private func chooseNearbyRoom(_ room: LocalPlayNearbyRoom) {
         AppLog.log("[3ds2apple] local play: nearby room chosen %@ passwordRequired=%@ joined=%ld/%ld full=%@",
                    room.roomName,

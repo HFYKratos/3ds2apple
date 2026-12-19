@@ -26,7 +26,7 @@ public struct SkinDeviceContext: Equatable {
     public var isEdgeToEdge: Bool
     /// iPad multitasking (Split View / Slide Over / Stage Manager): the window is
     /// smaller than the physical screen and the skin may ship a splitView
-    /// representation. iPhone always keeps this false.
+    /// representation. IPhone always keeps this false.
     public var isSplitView: Bool
 
     public init(isPad: Bool, isEdgeToEdge: Bool, isSplitView: Bool = false) {
@@ -565,7 +565,7 @@ public enum SkinGeometry {
             ))
         }
 
-        // 0.5.1 beta6: the touchscreen item's hit area is the lower screen's
+        // The touchscreen item's hit area is the lower screen's
         // outputFrame, never the item frame: the picture, the presenter touch
         // map and the hit area must share one rect (a skin's touch item frame
         // is expected to equal that outputFrame, and older skins occasionally
@@ -614,7 +614,7 @@ public enum SkinGeometry {
     /// values appear in real 3DS ManicSkins, e.g. a 300x400 bottom inputFrame),
     /// while the 3DS renders the two screens as independent textures. The
     /// inputFrame is therefore decoded for diagnostics and never used for
-    /// geometry or aspect checks (0.5.1 beta6 regression: an inputFrame aspect
+    /// geometry or aspect checks (regression: an inputFrame aspect
     /// must never reject an otherwise valid skin).
     private static func screenLayout(orientation: SkinOrientation,
                                      frame: SkinFrame,
@@ -669,8 +669,8 @@ public enum SkinGeometry {
         )
     }
 
-    /// 0.5.1 beta6: the format puts the inputFrame crop into outputFrame, i.e.
-    /// the picture is stretched to the skin's rectangle (Delta's own docs only
+    /// The format puts the inputFrame crop into outputFrame, i.e.
+    /// The picture is stretched to the skin's rectangle (Delta's own docs only
     /// "strongly recommend" keeping the console aspect, they do not correct it).
     /// Report a mismatch as a warning but never adjust the rectangle: adjusting
     /// it would move the picture away from the skin's screen hole.
@@ -887,7 +887,7 @@ public enum SkinHitTesting {
     /// Where the movable thumbstick artwork is drawn for a stick vector and a
     /// known travel range.
     ///
-    /// 0.5.1 beta6: the knob artwork is a PDF/PNG that usually has transparent
+    /// The knob artwork is a PDF/PNG that usually has transparent
     /// padding, so the renderer measures the visible content and passes the
     /// travel it allows inside the item frame. A zero travel still keeps the
     /// knob centred (a skin whose knob is larger than its frame).
@@ -900,7 +900,7 @@ public enum SkinHitTesting {
 
     /// Backwards-compatible centre when the knob's visible size is not known
     /// yet: travel is half the touch frame per axis (a touch can reach the frame
-    /// edge), which also fixed the 0.5.1 beta3 zero-travel bug.
+    /// edge), which also fixed the zero-travel bug.
     public static func thumbstickArtCenter(frame: CGRect,
                                            vector: CGVector) -> CGPoint {
         thumbstickArtCenter(frame: frame,

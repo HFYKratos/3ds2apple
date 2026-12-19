@@ -2,7 +2,7 @@
 //  CheatBridge.swift
 //  3ds2apple
 //
-//  The runtime half of the cheat codes (0.2.2): the zk_cheats_* ABI from
+//  The runtime half of the cheat codes: the zk_cheats_* ABI from
 //  ios/ZakuroBridge.h (provided by the runtime work) and the observable state
 //  the in-game menu shows.
 //

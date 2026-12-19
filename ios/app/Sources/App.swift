@@ -98,7 +98,7 @@ struct ThreeDS2AppleApp: App {
         }
         // Redirect stderr and start the in-app log before the runtime loads.
         AppLog.shared.start()
-        // 0.5.0-beta1: the Debug page's "flush every message" switch applies at
+        // The Debug page's "flush every message" switch applies at
         // once (the log writer checks it per line).
         AppLog.shared.setFlushEachMessage(launchSettings.logFlush)
         // The runtime's built-in character set is used unless the user imported
