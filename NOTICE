@@ -90,7 +90,7 @@ project's own code (main commits f407cb9, 144429c, 50b4a17, 68281eb, a353dad,
 front-end code are used. See THIRD_PARTY_LICENSES.md for the upstream file list,
 modification record and corresponding-source/build information.
 
-Azahar Android touch-overlay defaults (GPL-3.0-or-later, since 0.6.2-beta2). The
+Azahar Android touch-overlay defaults (GPL-3.0-or-later, since 0.6.2). The
 default on-screen control set and geometry (which buttons are enabled by default,
 and their per-mille positions and sizes) are taken from the Azahar Emulator's
 Android N3DS touch overlay: https://github.com/azahar-emu/azahar, commit
@@ -107,7 +107,7 @@ THIRD_PARTY_LICENSES.md.
 
 
 Azahar Android touch-overlay button components (GPL-3.0-or-later, since
-0.6.2-beta3). The appearance and interaction of the on-screen buttons, D-pad and
+0.6.2). The appearance and interaction of the on-screen buttons, D-pad and
 analog-stick caps are modelled on the Azahar Emulator's Android N3DS touch
 overlay at the same upstream revision and files as above, additionally
 src/android/app/src/main/java/org/citra/citra_emu/overlay/InputOverlayDrawableButton.kt,
