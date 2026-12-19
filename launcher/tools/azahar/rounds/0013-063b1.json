@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "round": "0013-063b1",
+  "mode": "mhxx",
+  "base_commit": "46c0c0ba7b536f3265c9b7166cd2799f6ee00dc4",
+  "date_utc": "2026-12-19",
+  "patch": {
+    "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
+    "sha256": "3d24e4c62669ee4945ebadf90cc67f588e342e88195fc89e5017a1f875ce930c",
+    "lines": 2664,
+    "bytes": 138196,
+    "total_groups": 13,
+    "t1": "1b8c8718965ede617534e6876d7e86a3252f9155"
+  },
+  "titles": [
+    "0004000000197100"
+  ],
+  "ref_rounds": [
+    "0013-062b3",
+    "0012",
+    "0018-ui",
+    "0018",
+    "0017",
+    "0016",
+    "0015-ui2",
+    "0015",
+    "0080"
+  ],
+  "profile": {
+    "device_count": 2,
+    "require_same_devices_as_ref": true
+  },
+  "markers": {
+    "new": {
+      "-> success stub (Azahar ReportUnimplementedFunction)": ">=1",
+      "Azahar stub success+zeros": ">=1",
+      "GetFriendAttributeFlags": ">=1",
+      "GetFriendKeyList": ">=1",
+      "GetFriendProfile": ">=1",
+      "GetMyPresence": ">=1",
+      "ReportUnimplementedFunction": ">=1",
+      "UnscrambleLocalFriendCode": ">=1",
+      "[uds-trace] connect rejected reason=spectators-disallowed": ">=1",
+      "[uds-trace] data relay src=": ">=1",
+      "[uds-trace] data rx accepted channel=": ">=1",
+      "[uds-trace] data rx from=": ">=1",
+      "[uds-trace] data tx src=": ">=1",
+      "[uds-trace] deauth guest from=": ">=1",
+      "[uds-trace] deauth host removed from=": ">=1",
+      "[uds-trace] deauth tx to=": ">=1",
+      "[uds-trace] eject spectators network_msg=": ">=1",
+      "[uds-trace] guest connect buffer total=": ">=1",
+      "[uds-trace] guest network writeback": ">=1",
+      "[uds-trace] update network attributes bitmask=": ">=1",
+      "dst=0x": ">=1",
+      "eject requested node=": ">=1",
+      "frd command 0x": ">=1",
+      "frd login event fired logged_in=true": ">=1",
+      "frd login event scheduled object=": ">=1",
+      "frd login without resolvable event handle (success stub)": ">=1",
+      "host=true matching=": ">=1",
+      "out_bytes=": ">=1",
+      "scan requested out_size=": ">=1",
+      "shutdown cmd=0x": ">=1",
+      "unbind id=": ">=1",
+      "zero bytes (Azahar stub)": ">=1"
+    },
+    "retained": {
+      "host appdata applied pre-guest len=": 1,
+      "host appdata synced len=": 1,
+      "host auth guest=": 1,
+      "host begin signaled host-ready once": 1,
+      "host eapol guest-joined": 1,
+      "host network ready appdata_len=": 1,
+      "reason=eapol-node2": 1,
+      "[uds-trace] host auth guest=": 1,
+      "[uds-trace] host eapol guest-joined status peers=": 1,
+      "[uds-trace] host network ready appdata_len=": 1,
+      "[uds-trace] host appdata synced len=": 1,
+      "[uds-trace] host appdata applied pre-guest len=": 1,
+      "[uds-trace] pull request bind=": 1,
+      "[uds-trace] pull reply bind=": 4,
+      "[uds-trace] bind id=": 1,
+      "[uds-trace] unbind id=": 1
+    },
+    "gone": {
+      "host begin waiting_guest_ready": 0,
+      "host ready deferred pending_guest": 0,
+      "host appdata deferred at READY": 0,
+      "host appdata deferred until guest READY": 0,
+      "drop pre-guest 176 for unconnected guest": 0,
+      "host ready guest-joined status": 0,
+      "reason=guest-ready": 0,
+      "host post-set flush beacon_len=": 0,
+      "auth node2 guest-joined": 0,
+      "guest-joined node_map": 0,
+      "host ready defer-timeout": 0,
+      "status suppressed reason=warmup-running": 0,
+      "guest first pre-Set 176 delivered count=": 0,
+      "guest 176 hold fallback count=": 0,
+      "guest join deferred waiting host network-ready 176": 0,
+      "guest deferred pre-Set 176 withheld": 0,
+      "guest join deferred fallback timeout": 0,
+      "guest extra network-ready 176": 0,
+      "guest join deferred": 0,
+      "reason=network-176": 0,
+      "network-176": 0,
+      "network-176-already-seen": 0,
+      "reason={reason}": 0,
+      "warmup host status peers=": 0,
+      "placeholder=": 0,
+      "guest_52_seen": 0,
+      "guest READY: node2 hidden": 0,
+      "first guest 52": 0,
+      "host 176 peer_count 2->1 before first guest 52": 0,
+      "guest READY: host internal 1 node": 0,
+      "GetNodeInformation id=2 hidden": 0,
+      "guest fast keepalive disabled": 0,
+      "guest fast 112 disabled": 0,
+      "guest fast keepalive seq=": 0,
+      "guest fast 112 seq=": 0,
+      "set appdata ignored reason=stale-host-reuse": 0,
+      "shutdown requested cmd=": 0,
+      "auth stage=eapol": 0,
+      "eapol start from=": 0,
+      "eapol logoff assigned=": 0,
+      "node map rx bitmask=": 0,
+      "data tx to_node=": 0,
+      "guest withheld pre-Set 176 count=": 0,
+      "guest held join response flushed count=": 0,
+      "guest held join response pending count=": 0,
+      "guest held join response waiting count=": 0,
+      "guest pre-Set 176 held count=": 0,
+      "host 40 buffered until 112": 0,
+      "host 40 burst-before-112": 0,
+      "real_guest=": 0,
+      "queued=": 0,
+      "accelerate held join response flush": 0,
+      "delivered after synthetic c2": 0,
+      "drop c2 176 for uninitialized guest": 0,
+      "drop pre-Set 176 for unconnected guest": 0,
+      "guest duplicate 176 suppressed": 0,
+      "guest duplicate 52 suppressed": 0,
+      "guest first 176 is native network-ready c2": 0,
+      "guest first 176 rewritten c1->c2": 0,
+      "guest first 52 counter 2->1": 0,
+      "guest first network-ready 176 delivered count=": 0,
+      "guest held join response flushed after real c2 count=": 0,
+      "guest hold fallback held_176=": 0,
+      "guest host 40/112 held len=": 0,
+      "guest network-ready 176 count=": 0,
+      "guest ready sent host=": 0,
+      "guest real network-ready 176 count=": 0,
+      "host pre-guest initial 176 allowed count=": 0,
+      "host pre-guest tx suppressed len=": 0,
+      "host ready sync post-Set network": 0,
+      "no real network-ready 176": 0,
+      "[uds-trace] host early sync to=": 0,
+      "[uds-trace] guest appdata synced from=": 0
+    },
+    "literals": {
+      "connect success node=": 1
+    }
+  },
+  "qa_focus": [
+    "FINAL (main 46c0c0b = 358c585 binary + task-20 test-only fix): Swift wiring present (filter FFI calls + zk_present_layout_size_swaps drawable resize + 3-slot readback/preview mirror + Hybrid touch flags; new SkinScreenFilterEncoding.swift); filters and Hybrid+global Swap are live in beta1.",
+    "Filters (task-15): GPU presenter applies 8 supported Core Image colour filters in linear sRGB working space, encodes to sRGB UNORM; top/bottom JSON chains independent, follow screen identity (Shown), never layout slot; NULL/empty clears; empty chain uses original unfiltered pipeline bit-for-bit; unsupported/bad/cap entries skipped and reported (return 1 + zk_last_error + log); malformed JSON/UTF-8 returns -2 and keeps old chains; readback CoreImage chain unchanged; GL presenter logs explicit warning (not product path). Supported-name query: zk_presenter_filter_supported(name) 1/0 for validation; task-16 should warn only unsupported names; supported filters not reported ignored. Fixtures: /mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/fixtures/ (ModernFS-filter-basic.deltaskin, ModernFS-filter-unsupported.deltaskin, make-filter-skin.py; reference filter_reference.py); QA plan: /mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/qa-filter-skin-plan.md",
+    "Hybrid + global Swap (task-17): Hybrid + screen_swap: Azahar 497.78x240 (drawable 498x240; portrait 240x498), centred; left large 320x240 = bottom screen; right column 177.78: top screen 106.667 slot + repeated bottom 133.333 slot; sidebar swap trades right slots (upper bottom 133.333 / lower top 106.667), left large stays bottom; global off preserves 0.6.2 normal/sidebar 578x240; non-Hybrid layouts unchanged; custom unchanged. Touch: Hybrid: normal -> lower sidebar slot; sidebar only -> upper sidebar slot; global on (with/without sidebar) -> left large 320x240 only, repeated right slot display-only; other layouts follow global swap on lower-screen primary place; rotation undoes as before.; QA plan: /mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/qa-hybrid-test-plan.md; matrix: /mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/geometry-matrix.json",
+    "Must check: basic filter skin: top inverted+darker, bottom grayscale+darker; two screens distinct; follow screen identity in normal/global/sidebar/global+sidebar; repeated bottom slot uses bottom chain | unsupported filter skin: validation warning lists only CIGaussianBlur and CIColorPosterize (not supported filters); GPU skips them and still applies supported subset; readback applies full chain | Hybrid + global swap drawable 498x240 (turned 240x498), 3 slots centred, left large bottom in both left and repeated slot; touch only left large; normal/sidebar-only 578x240 unchanged; non-Hybrid untouched | Hybrid global+sidebar: upper-right 4:3 bottom repeat, lower-right 5:3 top; sidebar-only: upper bottom / lower top | readback/preview mirror 3 slots; skin active still custom 2 slots; no crash/regression; performance near baseline",
+    "C1/0012 unchanged: W1a/W1b criteria and --mode 0012-063 remain valid (verification-0.6.3-beta1/early-c1/qa-w1-criteria-0012-063.md); markers unchanged 32/16/73/1; verify-uds on built IPA/lib expected 32/16/73/1, pull reply bind=4, eject network_msg static=3; no new [uds-trace].",
+    "Rollback: C1-only 0013 6393364e.../212 lines + T1_13 2d0de70c... (durable backup uds-0013-063-c1-ref) or 0.6.2 (0012 9f9e7145.../7473, T1_12 4fc4e012..., T1_13 3249d99b...); no timer hacks; 0.6.2 assets/tags/Release untouched.",
+    "task-5/task-6 device re-tests per ios-ui qa-reverify; task-9 Hybrid/filters retest; empty filter chain keeps the unfiltered pipeline bit-for-bit; Hybrid global swap/sidebar controlled by app settings without reverting the patch."
+  ],
+  "c1": {
+    "feature": "0.6.3-beta1 C1 - local guest writeback, drop early 0x88B6 (group 0012; unchanged by task-15/17)",
+    "patch_0012": {
+      "file": "ios/zakuro-ios/patches/0012-azahar-localplay.patch",
+      "sha256": "20f8a3f25c71768fcaf201c99b1ed4516482ed7793a8c38f1d9753feef66bd49",
+      "lines": 7627
+    },
+    "t1_12": "2d659b8cdddcc3c7fadc979b9113bbb8d6c72b3d",
+    "t1_11": "76f48352d018494dadc83cffc77be720bccb288e",
+    "clean_base": "5ed9e349619744f5a3e1495273089427dd0b0d9a",
+    "uds_blob": "83d20567d60e79d442599c8a2427dd90d49103e7",
+    "uds_sha256": "5fdcdbd1c246766937b6622bbf981ee8648d66dfc8049832d5e82b27513efd09",
+    "refs_durable": {
+      "uds-0012-063-ref": "/mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0012-063-ref",
+      "uds-0013-063-ref": "/mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0013-063-ref",
+      "uds-0013-063-c1-ref (C1-only backup)": "/mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0013-063-c1-ref"
+    },
+    "evidence": "/mnt/data/3ds2apple/verification-0.6.3-beta1/early-c1/"
+  },
+  "gpu_final": {
+    "feature": "0.6.3-beta1 task-15 (GPU skin screen filters) + task-17 (Azahar Hybrid + global Swap geometry/ABI/touch)",
+    "commit": "0514f5d781aa68952918e8e391e9f3e6836243bd (merged main 5fe0f4b; gpu worktree removed)",
+    "patch_0013": {
+      "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
+      "sha256": "3d24e4c62669ee4945ebadf90cc67f588e342e88195fc89e5017a1f875ce930c",
+      "lines": 2664,
+      "bytes": 138196,
+      "binary": true,
+      "contains": "task-15 filters (skin_filter.rs, present_filter/present_stereo_filter frag + 2 SPIR-V, filtered Vulkan pipelines) + task-17 Hybrid/global swap geometry + zk_present_layout_size_swaps + touch rules; overlay 0013 only (ZakuroBridge.h/presenter.rs/README are separate tracked files in commit)"
+    },
+    "t1_13": "1b8c8718965ede617534e6876d7e86a3252f9155",
+    "t1_12": "2d659b8cdddcc3c7fadc979b9113bbb8d6c72b3d",
+    "t1_11": "76f48352d018494dadc83cffc77be720bccb288e",
+    "clean_base": "5ed9e349619744f5a3e1495273089427dd0b0d9a",
+    "tests": {
+      "gpu_backend": "37/37 pass (cargo test -p zakuro-gpu --lib --no-default-features --features vulkan backend::; 12 skin_filter + 3 hybrid/global + 1 identity + 21 already existing)",
+      "gpu_full_lib": "243 passed / 4 ignored (cargo test -p zakuro-gpu --lib --no-default-features --features vulkan; 49.47s; no regression)",
+      "overlay_presenter": "23/23 pass (cargo test -p zakuro-ios --lib presenter::; includes new layout_size_swaps, hybrid touch rules, filter FFI/JSON rejection)",
+      "gpu_check": "0 errors, 5 pre-existing warnings (no new warnings; cargo check -p zakuro-gpu --no-default-features --features vulkan)",
+      "shaders": "spirv-val valid; SPIR-V reflection push constants 2D 16/32/48/52, stereo 16/32/48/52/56/60/64/80/96; SkinFilters std140 2320 B; glslangValidator rebuild matches committed SPIR-V byte-for-byte (030c5200... / 567bbd31...)",
+      "header": "cc -std=c11 -fsyntax-only ZakuroBridge.h OK",
+      "strict": "13 applied / 0 failed from clean base 14e5786",
+      "roundtrip": "reverse 0013..0001 -> clean base 5ed9e349...; forward -> T1_13 1b8c8718... (0 failed)",
+      "device": "NOT RUN by gpu; QA task-12 pending task-16 wiring + task-11 beta1 build"
+    },
+    "behavior": {
+      "filters": "GPU presenter applies 8 supported Core Image colour filters in linear sRGB working space, encodes to sRGB UNORM; top/bottom JSON chains independent, follow screen identity (Shown), never layout slot; NULL/empty clears; empty chain uses original unfiltered pipeline bit-for-bit; unsupported/bad/cap entries skipped and reported (return 1 + zk_last_error + log); malformed JSON/UTF-8 returns -2 and keeps old chains; readback CoreImage chain unchanged; GL presenter logs explicit warning (not product path).",
+      "filter_supported": "zk_presenter_filter_supported(name) 1/0 for validation; task-16 should warn only unsupported names; supported filters not reported ignored.",
+      "hybrid_geometry": "Hybrid + screen_swap: Azahar 497.78x240 (drawable 498x240; portrait 240x498), centred; left large 320x240 = bottom screen; right column 177.78: top screen 106.667 slot + repeated bottom 133.333 slot; sidebar swap trades right slots (upper bottom 133.333 / lower top 106.667), left large stays bottom; global off preserves 0.6.2 normal/sidebar 578x240; non-Hybrid layouts unchanged; custom unchanged.",
+      "touch": "Hybrid: normal -> lower sidebar slot; sidebar only -> upper sidebar slot; global on (with/without sidebar) -> left large 320x240 only, repeated right slot display-only; other layouts follow global swap on lower-screen primary place; rotation undoes as before.",
+      "abi": "existing set_screen_swap/set_hybrid_swap reused; new zk_present_layout_size_swaps(layout, orientation, screen_swap, hybrid_swap, out_w, out_h); zk_present_layout_size remains flags-0 (Hybrid 578x240); touch_hybrid/touch_map parameters unchanged, semantics updated; header C syntax OK.",
+      "not_changed": [
+        "0012/C1 UDS behavior and traces",
+        "0001-0011 patches",
+        "Swift product code (task-16)",
+        "readback CoreImage path",
+        "0.6.2 assets/tag/Release/out/shell/out/release",
+        "T1_12"
+      ]
+    },
+    "markers": "unchanged 32/16/73/1 (no new/removed [uds-trace]); verify-uds on built IPA expected 32/16/73/1",
+    "qa_focus_inputs": {
+      "prerequisite": "Merge task-16 wiring (FFI filter calls + layout_size_swaps drawable resize + 3-slot readback/preview mirror + touch flags) before beta1 build; otherwise filters are not applied and Hybrid+global drawable stays 578x240.",
+      "fixtures": "/mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/fixtures/ (ModernFS-filter-basic.deltaskin, ModernFS-filter-unsupported.deltaskin, make-filter-skin.py; reference filter_reference.py)",
+      "filter_plan": "/mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/qa-filter-skin-plan.md",
+      "hybrid_plan": "/mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/qa-hybrid-test-plan.md",
+      "geometry_matrix": "/mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/geometry-matrix.json",
+      "must_check": [
+        "basic filter skin: top inverted+darker, bottom grayscale+darker; two screens distinct; follow screen identity in normal/global/sidebar/global+sidebar; repeated bottom slot uses bottom chain",
+        "unsupported filter skin: validation warning lists only CIGaussianBlur and CIColorPosterize (not supported filters); GPU skips them and still applies supported subset; readback applies full chain",
+        "Hybrid + global swap drawable 498x240 (turned 240x498), 3 slots centred, left large bottom in both left and repeated slot; touch only left large; normal/sidebar-only 578x240 unchanged; non-Hybrid untouched",
+        "Hybrid global+sidebar: upper-right 4:3 bottom repeat, lower-right 5:3 top; sidebar-only: upper bottom / lower top",
+        "readback/preview mirror 3 slots; skin active still custom 2 slots; no crash/regression; performance near baseline"
+      ]
+    },
+    "evidence_dirs": [
+      "/mnt/data/3ds2apple/verification-0.6.3-beta1/gpu-filters/",
+      "/mnt/data/3ds2apple/verification-0.6.3-beta1/hybrid-swap-abi/"
+    ],
+    "launcher_actions_done": [
+      "C1-only durable uds-0013-063-ref backed up to uds-0013-063-c1-ref (tree 2d0de70c)",
+      "new durable uds-0013-063-ref rebuilt from clean base + main 13 patches = T1_13 1b8c8718 (identical to gpu snapshot; compute_t1_ref match)",
+      "uds-0012-063-ref unchanged (2d659b8c; identical to gpu snapshot)",
+      "round draft updated with new 0013/T1_13/refs/markers/qa_focus/rollback; plan validated with placeholder base=5fe0f4b"
+    ],
+    "launcher_actions_pending": [
+      "build beta1 on final main 36a1c2e (diag IPA, product shell+pin, three-platform assets, verify-release/WinVM/macOS/Linux gates)",
+      "verify-uds on built IPA (32/16/73/1), T1_13 1b8c8718, UDS blob 83d20567",
+      "QA task-12 with task-16 + beta1"
+    ]
+  },
+  "rollback": {
+    "c1_only": {
+      "patch": "0013 6393364ed8ed732dd6a1ac23fb0cf9f7bbe719f839387afe3a56bbac57b6632a (212 lines)",
+      "t1_13": "2d0de70ca1b6182c9458966b48f030cf878108d0",
+      "note": "T1_12 2d659b8c unchanged; old durable uds-0013-063-ref (backed up by launcher) and early-c1 refs valid"
+    },
+    "0_6_2": {
+      "patch": "0012 9f9e7145819304f4ade50b9ec201bc90ae6d4b365271c10690ffad468376ec10 (7473 lines)",
+      "t1_12": "4fc4e012aff71fb06c37a04de14f425dbd55ef06",
+      "t1_13": "3249d99b431f1ae2f379442d54a8ce246da8710f",
+      "known_good_build": "0.6.2 build4 diag 0013-062b3 signed 40eda74c.../190,464,284 B; round toolchain/mac/t1-refs/uds-0013-062b3-ref"
+    },
+    "policy": "If filters or Hybrid geometry fail on device, revert 0013/T1_13 to C1-only (0013 6393364e + T1_13 2d0de70c) or 0.6.2; do not modify 0.6.2 assets/tags/Release; no separate 0013 sub-toggle (empty filters bypass new pipeline; Hybrid global swap flag can be turned off by app setting without reverting patch)."
+  },
+  "marker_notes": [
+    "round 0013-063b1 FINAL (task-15/17): 0013-hybrid-sidebar-swap.patch extended to 2664 lines / 138,196 B / sha256 3d24e4c6... (2 SPIR-V binaries; --binary); 0012-azahar-localplay.patch unchanged 20f8a3f2.../7627 lines; 0001-0011 unchanged; 13 patches total; T1_12 2d659b8c..., T1_13 1b8c8718..., T1_11 76f48352... / clean base 5ed9e349... unchanged. Round file created in .worktrees/launcher-063b1 base 36a1c2e (task-16 wired).",
+    "markers unchanged vs C1: new 32 / retained 16 / gone 73 / literals 1 (task-15/17 added no [uds-trace] literals; UDS/frd/uds_azahar sources untouched); retained exact [uds-trace] pull reply bind=4; new static non-1: UnscrambleLocalFriendCode=2, ReportUnimplementedFunction=2, [uds-trace] eject spectators network_msg= 3. Launcher must run verify-uds on built IPA/lib: expect 32 new / 16 retained / 73 gone / 1 literal; no new round-specific trace.",
+    "UDS blob after C1 (unchanged by task-15/17): 83d20567d60e79d442599c8a2427dd90d49103e7 (sha256 5fdcdbd1...); after_prefix for 0013 = none; lib sha will change with new 0013 (measure at build; reserve expected-value check until build)."
+  ],
+  "comment": "0.6.3-beta1 (internal beta; no tag/Release/Pages): base main 46c0c0b (task-16 Swift wiring + task-19 swiftc fix + task-20 ControllerSkinTests test-only fix; 0.6.3 version; binary same as 358c585); task-15/17 final: 0013 3d24e4c6.../2664 lines/138,196 B (filters + Hybrid/global swap; T1_13 1b8c8718...), 0012 20f8a3f2.../7627 (T1_12 2d659b8c...); 13 patches; rollback C1-only 0013 6393364e.../T1_13 2d0de70c... or round 0013-062b3.",
+  "version": "0.6.3"
+}
