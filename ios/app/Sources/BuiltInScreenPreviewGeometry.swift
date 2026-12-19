@@ -180,7 +180,8 @@ enum BuiltInScreenPreviewGeometry {
             placement: placement,
             rotation: rotation,
             displayScale: displayScale,
-            integerScale: integerScale
+            integerScale: integerScale,
+            screenSwapped: swapped
         )
         let screens = AzaharScreenLayoutGeometry.screenViewports(
             fromSlots: (top: slots.top, bottom: slots.bottom),

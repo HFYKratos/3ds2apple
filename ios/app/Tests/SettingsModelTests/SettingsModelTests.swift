@@ -41,6 +41,7 @@ func runSettingsModelTests() {
     runGameViewContentStageTests()
     runBuiltInPreviewGeometryTests()
     runAzaharScreenLayoutGeometryTests()
+    runAzaharPresenterSwapTests()
     runHybridGlobalSwapTests()
 }
 
@@ -1701,7 +1702,8 @@ private func placementScreenRects(_ placement: CustomScreenPlacement,
                                               placement: placement,
                                               rotation: .upright,
                                               displayScale: 3,
-                                              integerScale: false)
+                                              integerScale: false,
+                                              screenSwapped: swapped)
     let screens = AzaharScreenLayoutGeometry.screenViewports(
         fromSlots: (top: slots.top, bottom: slots.bottom),
         swapped: swapped
@@ -1715,6 +1717,27 @@ private func expectRect(_ rect: CGRect, _ expected: CGRect, tolerance: Double = 
     tests.expectClose(Double(rect.minY), Double(expected.minY), tolerance, label() + " y")
     tests.expectClose(Double(rect.width), Double(expected.width), tolerance, label() + " width")
     tests.expectClose(Double(rect.height), Double(expected.height), tolerance, label() + " height")
+}
+
+/// The viewports the ABI 8 presenter is given for a placement (normalised by
+/// `CustomScreenGeometry.presenterNormalisedViewports`, scaled back to points).
+private func presenterRects(_ placement: CustomScreenPlacement,
+                            stage: CGSize,
+                            swapped: Bool,
+                            stretches: Bool = false) -> (top: CGRect, bottom: CGRect) {
+    let viewports = CustomScreenGeometry.presenterNormalisedViewports(
+        available: stage,
+        placement: placement,
+        stretchesToPlacement: stretches,
+        screenSwapped: swapped
+    )
+    func points(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX * stage.width,
+               y: rect.minY * stage.height,
+               width: rect.width * stage.width,
+               height: rect.height * stage.height)
+    }
+    return (points(viewports.top), points(viewports.bottom))
 }
 
 private func expectCentred(_ top: CGRect, _ bottom: CGRect, in stage: CGSize,
@@ -2049,6 +2072,138 @@ func runAzaharScreenLayoutGeometryTests() {
                    tolerance: 0.2, "swapped Hybrid preview upper slot (top screen)")
         expectRect(pLower, CGRect(x: 593.41, y: 191.11, width: 318.52, height: 238.89),
                    tolerance: 0.2, "swapped Hybrid preview lower slot (repeated bottom screen)")
+    }
+}
+
+func runAzaharPresenterSwapTests() {
+    tests.test("Azahar presenter Swap: Large/Side/Original/Portrait content fills the swapped 4:3 lower / 5:3 upper slots") {
+        let landscape = CGSize(width: 932, height: 430)
+        let portrait = CGSize(width: 430, height: 932)
+        func checkSwapped(_ placement: CustomScreenPlacement, stage: CGSize, _ label: String) {
+            let viewports = presenterRects(placement, stage: stage, swapped: true)
+            let screens = placementScreenRects(placement, stage: stage, swapped: true)
+            // Swap on: the top slot displays the lower (4:3) screen and the
+            // bottom slot the upper (5:3) screen. Their slot rectangles already
+            // have the shown screen's exact shape (Azahar placements); the
+            // presenter viewport must fill that slot instead of fitting the
+            // unswapped screen shape inside it a second time.
+            expectRect(viewports.top, screens.bottom, tolerance: 0.2,
+                       "\(label) presenter top = lower screen")
+            expectRect(viewports.bottom, screens.top, tolerance: 0.2,
+                       "\(label) presenter bottom = upper screen")
+            tests.expectClose(Double(viewports.top.width / viewports.top.height), 4.0 / 3.0, 0.002,
+                              "\(label) lower content is 4:3")
+            tests.expectClose(Double(viewports.bottom.width / viewports.bottom.height), 5.0 / 3.0, 0.002,
+                              "\(label) upper content is 5:3")
+        }
+        for place in SmallScreenPosition.allCases {
+            let placement = AzaharScreenLayoutGeometry.largePlacement(stage: landscape,
+                                                                      proportion: 2.25,
+                                                                      smallScreen: place,
+                                                                      swapped: true)
+            checkSwapped(placement, stage: landscape, "Large+swap \(place.rawValue)")
+        }
+        for proportion in [1.0, 2.25, 4.0, 5.0] {
+            let placement = AzaharScreenLayoutGeometry.largePlacement(stage: landscape,
+                                                                      proportion: proportion,
+                                                                      smallScreen: .topRight,
+                                                                      swapped: true)
+            checkSwapped(placement, stage: landscape, "Large+swap p=\(proportion)")
+        }
+        checkSwapped(AzaharScreenLayoutGeometry.sidePlacement(stage: landscape, swapped: true),
+                     stage: landscape, "Side+swap")
+        checkSwapped(AzaharScreenLayoutGeometry.originalPlacement(stage: landscape, swapped: true),
+                     stage: landscape, "Original+swap")
+        checkSwapped(AzaharScreenLayoutGeometry.portraitTopFullWidthPlacement(stage: portrait,
+                                                                               swapped: true),
+                     stage: portrait, "Portrait Default+swap")
+        checkSwapped(AzaharScreenLayoutGeometry.portraitOriginalPlacement(stage: portrait,
+                                                                           swapped: true),
+                     stage: portrait, "Portrait Original+swap")
+
+        // The QA-observed Large+Swap case: the lower 4:3 large slot is
+        // 573.33x430 at x=20.07; the upper 5:3 small slot is 318.52x191.11 at
+        // x=593.41. The old code fitted 400x240 into the 4:3 slot and 320x240
+        // into the 5:3 slot, producing 5:3 and 4:3 content instead.
+        let large = AzaharScreenLayoutGeometry.largePlacement(stage: landscape,
+                                                              proportion: 2.25,
+                                                              smallScreen: .topRight,
+                                                              swapped: true)
+        let rects = presenterRects(large, stage: landscape, swapped: true)
+        expectRect(rects.top, CGRect(x: 20.07, y: 0, width: 573.33, height: 430.0),
+                   tolerance: 0.2, "Large+swap presenter large lower 4:3")
+        expectRect(rects.bottom, CGRect(x: 593.41, y: 0, width: 318.52, height: 191.11),
+                   tolerance: 0.2, "Large+swap presenter small upper 5:3")
+    }
+
+    tests.test("Presenter fit: unswapped Azahar/Custom unchanged; Custom+swap fits the shown screen; skin stretches") {
+        let landscape = CGSize(width: 932, height: 430)
+        // Unswapped Large: the slot rects already match the shown screen (upper
+        // large 5:3, lower small 4:3); the presenter viewports are unchanged.
+        let large = AzaharScreenLayoutGeometry.largePlacement(stage: landscape,
+                                                              proportion: 2.25,
+                                                              smallScreen: .topRight,
+                                                              swapped: false)
+        let largeViewports = presenterRects(large, stage: landscape, swapped: false)
+        let largeScreens = placementScreenRects(large, stage: landscape, swapped: false)
+        expectRect(largeViewports.top, largeScreens.top, tolerance: 0.2,
+                   "Large unswapped presenter top")
+        expectRect(largeViewports.bottom, largeScreens.bottom, tolerance: 0.2,
+                   "Large unswapped presenter bottom")
+        tests.expectClose(Double(largeViewports.top.width / largeViewports.top.height), 5.0 / 3.0, 0.002)
+        tests.expectClose(Double(largeViewports.bottom.width / largeViewports.bottom.height), 4.0 / 3.0, 0.002)
+        let portrait = CGSize(width: 430, height: 932)
+        let defaultPlacement = AzaharScreenLayoutGeometry.portraitTopFullWidthPlacement(stage: portrait,
+                                                                                        swapped: false)
+        let defaultViewports = presenterRects(defaultPlacement, stage: portrait, swapped: false)
+        tests.expectClose(Double(defaultViewports.top.width / defaultViewports.top.height), 5.0 / 3.0, 0.002)
+        tests.expectClose(Double(defaultViewports.bottom.width / defaultViewports.bottom.height), 4.0 / 3.0, 0.002)
+
+        // User Custom: each screen is aspect-fitted inside its own rectangle.
+        let stage = CGSize(width: 400, height: 200)
+        let placement = CustomScreenPlacement(
+            top: ScreenRect(x: 0.05, y: 0.10, width: 0.5, height: 0.4),
+            bottom: ScreenRect(x: 0.60, y: 0.20, width: 0.3, height: 0.5),
+            showsTop: true,
+            showsBottom: true
+        )
+        let unswapped = presenterRects(placement, stage: stage, swapped: false)
+        expectRect(unswapped.top, CGRect(x: 53.33, y: 20, width: 133.33, height: 80),
+                   tolerance: 0.2, "Custom unswapped top fits upper 5:3")
+        expectRect(unswapped.bottom, CGRect(x: 240, y: 45, width: 120, height: 90),
+                   tolerance: 0.2, "Custom unswapped bottom fits lower 4:3")
+
+        // Custom + Swap: the two rectangles swap screen identities, so the upper
+        // rectangle fits the lower 4:3 screen and the lower rectangle the upper
+        // 5:3 screen (preserving the Custom fit semantics, not stretching).
+        let swapped = presenterRects(placement, stage: stage, swapped: true)
+        expectRect(swapped.top, CGRect(x: 66.67, y: 20, width: 106.67, height: 80),
+                   tolerance: 0.2, "Custom+swap top fits lower 4:3")
+        expectRect(swapped.bottom, CGRect(x: 240, y: 54, width: 120, height: 72),
+                   tolerance: 0.2, "Custom+swap bottom fits upper 5:3")
+        tests.expectClose(Double(swapped.top.width / swapped.top.height), 4.0 / 3.0, 0.002)
+        tests.expectClose(Double(swapped.bottom.width / swapped.bottom.height), 5.0 / 3.0, 0.002)
+
+        // Readback/preview integer snapping uses the shown screen's native
+        // multiple too (here the upper rectangle shows the lower 4:3 screen).
+        let snapped = CustomScreenGeometry.viewports(
+            available: stage,
+            placement: placement,
+            rotation: .upright,
+            displayScale: 3,
+            integerScale: true,
+            screenSwapped: true
+        )
+        expectRect(snapped.top ?? .zero, CGRect(x: 66.67, y: 20, width: 106.67, height: 80),
+                   tolerance: 0.2, "Custom+swap integer-snapped top uses lower 4:3 native")
+
+        // Skin presentation: outputFrame is the exact picture rectangle, so the
+        // viewports stretch to it and ignore the native fit even with Swap on.
+        let stretched = presenterRects(placement, stage: stage, swapped: true, stretches: true)
+        expectRect(stretched.top, CGRect(x: 20, y: 20, width: 200, height: 80),
+                   tolerance: 0.05, "skin top stretches to outputFrame")
+        expectRect(stretched.bottom, CGRect(x: 240, y: 40, width: 120, height: 100),
+                   tolerance: 0.05, "skin bottom stretches to outputFrame")
     }
 }
 

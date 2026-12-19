@@ -67,6 +67,10 @@ struct InGameControlEditOverlay: View {
             }
             .frame(width: canvas.width, height: canvas.height)
         }
+        // Keep the editable controls visible to accessibility/WDA (they are
+        // drag targets on the stationary canvas, so the layer disables hit
+        // testing but still exposes a labelled element per control).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("control-edit-overlay")
         .alert(L10n.tr("Reset virtual controls?"), isPresented: $isResetConfirmationPresented) {
             Button(L10n.tr("Reset"), role: .destructive) {
@@ -228,6 +232,8 @@ private struct EditableControlBox: View {
         .frame(width: frame.width, height: frame.height)
         .opacity(opacity)
         .position(displayCenter)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(element.accessibilityTitle))
         .accessibilityIdentifier("control-edit-\(element.rawValue)")
     }
 }
@@ -259,6 +265,8 @@ private struct EditableDpadCrossBox: View {
         .frame(width: span, height: span)
         .opacity(opacity)
         .position(center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(L10n.tr("D-pad")))
         .accessibilityIdentifier("control-edit-dpad")
     }
 

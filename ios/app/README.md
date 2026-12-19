@@ -635,10 +635,11 @@ wording; the current UI does not show them).
   screen 320×240 on the top row (centred) and upper screen 400×240 on the bottom
   row; the swapped form is a custom viewport layout.
 - **Custom layout**: the stored per-direction rectangles; each screen is
-  aspect-fitted inside its rectangle (except a skin's own outputFrame, which
-  stretches the picture; see Skins). With Swap screens on, the two custom
-  rectangles swap screen identities (upper screen drawn in the lower rectangle and
-  vice versa), matching Azahar's `CustomFrameLayout` swapped semantics.
+  aspect-fitted inside its rectangle at the shown screen's own shape (except a
+  skin's own outputFrame, which stretches the picture; see Skins). With Swap
+  screens on, the two custom rectangles swap screen identities (the lower 4:3
+  screen fits the upper rectangle and the upper 5:3 screen fits the lower
+  rectangle), matching Azahar's `CustomFrameLayout` swapped semantics.
 
 ### Portrait layouts
 
@@ -1145,6 +1146,13 @@ The app has one presentation path and one fallback:
   warning. Landscape arrangements are centred and portrait ones top-aligned in the
   game view (`alignment: .center` vs `.top`); the same placement drives readback
   and preview.
+- The ABI 8 custom viewports fit the screen that is actually shown in each slot:
+  with Swap screens on, the top slot shows the lower 4:3 screen and the bottom slot
+  the upper 5:3 screen. Azahar's swapped placements already have those exact slot
+  shapes, so their viewports fill the slots without a second native-shape fit; a
+  swapped **Custom** layout keeps its fit semantics (the lower screen fits the upper
+  rectangle and the upper screen the lower rectangle), and a skin's `outputFrame`
+  still stretches.
 - The stage the presenters and readback use is the same live stage as the game
   view: the safe-area content box for stock layouts, and the whole window while a
   skin owns the look (see Controls and skins). The Metal view's drawable is that
@@ -1401,11 +1409,11 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 112**,
+Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 114**,
 **ControlLayoutTests 20**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
-**ControllerSkinArtworkTests 28** (280 checks; SettingsModelTests gained 11 Azahar
-alignment tests and 2 Hybrid + global Swap tests; the Skin suite gained 1 filter
-encoding test). The runners compile the pure source files listed in each
+**ControllerSkinArtworkTests 28** (282 checks; SettingsModelTests gained 11 Azahar
+alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap tests;
+the Skin suite gained 1 filter encoding test). The runners compile the pure source files listed in each
 `run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
 update the relevant runner list (and any stubs) so the host suites stay buildable.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,

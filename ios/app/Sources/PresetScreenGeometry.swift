@@ -42,12 +42,15 @@ enum PresetScreenGeometry {
             stage: stage,
             swappedOverride: swappedOverride
         )
+        let swapped = settings.effectiveSlotSwap(isLandscape: isLandscape,
+                                                 swappedOverride: swappedOverride)
         let viewports = CustomScreenGeometry.viewports(
             available: stage,
             placement: placement,
             rotation: rotation,
             displayScale: displayScale,
-            integerScale: integerScale
+            integerScale: integerScale,
+            screenSwapped: swapped
         )
         return (top: viewports.top, bottom: viewports.bottom, topSmall: nil)
     }

@@ -521,22 +521,28 @@ enum CustomScreenGeometry {
     ///   the layout is defined in the upright orientation, then every rectangle
     ///   is turned and centred, exactly like `ScreenGeometry.layoutViewports`).
     /// - With `integerScale` each screen is snapped down to a whole multiple of
-    ///   its own console pixels (measured in device pixels), keeping its centre.
+    ///   the shown screen's own console pixels (measured in device pixels),
+    ///   keeping its centre; with `screenSwapped` the top slot shows the lower
+    ///   screen and the bottom slot the upper screen, so the snap uses their
+    ///   native sizes too.
     static func viewports(
         available: CGSize,
         placement: CustomScreenPlacement,
         rotation: ScreenRotation,
         displayScale: CGFloat,
-        integerScale: Bool
+        integerScale: Bool,
+        screenSwapped: Bool = false
     ) -> (top: CGRect?, bottom: CGRect?) {
         guard available.width >= 1, available.height >= 1 else { return (nil, nil) }
         let canvas = canvasSize(available: available, rotation: rotation)
 
-        func rect(_ source: ScreenRect, isUpper: Bool) -> CGRect {
+        func rect(_ source: ScreenRect, isTopSlot: Bool) -> CGRect {
             var placed = source.cgRect(in: canvas)
             guard placed.width > 0, placed.height > 0 else { return .zero }
             if integerScale, displayScale > 0 {
-                let native = isUpper ? topNativeSize : bottomNativeSize
+                let shownTopNative = screenSwapped ? bottomNativeSize : topNativeSize
+                let shownBottomNative = screenSwapped ? topNativeSize : bottomNativeSize
+                let native = isTopSlot ? shownTopNative : shownBottomNative
                 let pixelWidth = placed.width * displayScale
                 let pixelHeight = placed.height * displayScale
                 let multiple = floor(min(pixelWidth / native.width,
@@ -553,8 +559,8 @@ enum CustomScreenGeometry {
             return placed
         }
 
-        var top = placement.showsTop ? rect(placement.top, isUpper: true) : nil
-        var bottom = placement.showsBottom ? rect(placement.bottom, isUpper: false) : nil
+        var top = placement.showsTop ? rect(placement.top, isTopSlot: true) : nil
+        var bottom = placement.showsBottom ? rect(placement.bottom, isTopSlot: false) : nil
 
         let turnedCanvas = rotation == .clockwise || rotation == .counterClockwise
             ? CGSize(width: canvas.height, height: canvas.width)
@@ -596,10 +602,18 @@ enum CustomScreenGeometry {
     ///   outputFrame is the exact picture rectangle (DeltaSkin semantics), so
     ///   the console picture is stretched into it. false keeps the user custom
     ///   layout behaviour (native shape fitted inside the rectangle).
+    /// - Parameter screenSwapped: when Swap screens is on, the picture shown in
+    ///   the top slot is the lower (4:3) screen and the bottom slot shows the
+    ///   upper (5:3) screen. Fitting with the slot's unswapped screen shape would
+    ///   scale a swapped preset placement a second time (Large/Portrait/Side/
+    ///   Original swapped slots already have the shown screen's exact aspect) and
+    ///   would break a swapped Custom rectangle's fit; choose the shown screen's
+    ///   native size instead.
     static func presenterNormalisedViewports(
         available: CGSize,
         placement: CustomScreenPlacement,
-        stretchesToPlacement: Bool = false
+        stretchesToPlacement: Bool = false,
+        screenSwapped: Bool = false
     ) -> (top: CGRect, bottom: CGRect) {
         guard available.width >= 1, available.height >= 1 else { return (.zero, .zero) }
         func fitted(_ source: ScreenRect, native: CGSize) -> CGRect {
@@ -619,8 +633,10 @@ enum CustomScreenGeometry {
                    width: rect.width / available.width,
                    height: rect.height / available.height)
         }
-        return (normalised(fitted(placement.top, native: topNativeSize)),
-                normalised(fitted(placement.bottom, native: bottomNativeSize)))
+        let shownTopNative = screenSwapped ? bottomNativeSize : topNativeSize
+        let shownBottomNative = screenSwapped ? topNativeSize : bottomNativeSize
+        return (normalised(fitted(placement.top, native: shownTopNative)),
+                normalised(fitted(placement.bottom, native: shownBottomNative)))
     }
 }
 

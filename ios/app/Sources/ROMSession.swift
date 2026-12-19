@@ -1242,7 +1242,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         return CustomScreenGeometry.presenterNormalisedViewports(
             available: size,
             placement: placement,
-            stretchesToPlacement: customScreenStretches
+            stretchesToPlacement: customScreenStretches,
+            screenSwapped: screenSwapped
         )
     }
 

@@ -1497,7 +1497,8 @@ struct GameView: View {
                 placement: placement,
                 rotation: rotation,
                 displayScale: displayScale,
-                integerScale: presentedIntegerScale(isLandscape)
+                integerScale: presentedIntegerScale(isLandscape),
+                screenSwapped: rawSwap
             )
             let skinLayout = activeSkinArtworkLayout(isLandscape)
             readbackScreens((top: viewports.top, bottom: viewports.bottom, topSmall: nil),
