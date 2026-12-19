@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.2**（2026-12-19，tag **v0.6.2** → main **3f694de**；GitHub Release/三资产服务端 digest/Pages 已核；证据 verification-0.6.2/release-0.6.2/RELEASE-VERIFIED.md）。上一个发布：0.6.1（2026-12-17，v0.6.1）。**0.6.3-beta1 内部构建 build2 已完成并全门通过（内部 beta；不 tag/Release/Pages/upload）；A 侧真机 PASS 并收尾；B 项 pending（B 被用户拔走）；是否发布 0.6.3 需用户明确授权。**
+> 当前已发布：**0.6.2**（2026-12-19，tag **v0.6.2** → main **3f694de**；GitHub Release/三资产服务端 digest/Pages 已核；证据 verification-0.6.2/release-0.6.2/RELEASE-VERIFIED.md）。上一个发布：0.6.1（2026-12-17，v0.6.1）。**0.6.3-beta1 内部构建 build2 已完成并全门通过（内部 beta；不 tag/Release/Pages/upload）；A+B 双机真机全部 PASS 并收尾（B 短窗口 2026-12-19 23:28–12-20 00:45，task-12 complete，全部 22 task 完成）；B 已归还用户；是否发布 0.6.3 需用户明确授权。**
 
 ## 0.6.2 已发布（2026-12-19 归档）
 
@@ -17,7 +17,7 @@
 
 > 用户 2026-12-19 决定：内部 beta 迭代；Azahar 预设对齐（大屏幕、单屏幕等细致对比）；GPU 滤镜 0.6.3 实装；B 一会接回；Dependabot #25/#26 合并。版本 app/launcher 0.6.3、包标签 0.6.3-beta1。
 
-- [x] **early 0x88B6 C1**：0012 7627 行 20f8a3f2…；T1_12 2d659b8c…；T1_13 随 0013 更新 1b8c8718…；UDS 40/40、Azahar 28/28、golden 5/5、room 2/2、full 252+1；strict 13/0/0；markers 32/16/73/1。A-only G1 PASS（61.567s；无 early sync/0x88B6；extdata 未变）。**B W1a/W1b/W2 pending**（B 短窗口；失败回退 4fc4e012 documented sync）。
+- [x] **early 0x88B6 C1**：0012 7627 行 20f8a3f2…；T1_12 2d659b8c…；T1_13 随 0013 更新 1b8c8718…；UDS 40/40、Azahar 28/28、golden 5/5、room 2/2、full 252+1；strict 13/0/0；markers 32/16/73/1。A-only G1 PASS（61.567s；无 early sync/0x88B6；extdata 未变）。**B W1a 13/13 + W1b 13/13 + W2 S2 PASS**（qa-063b1-b；0.6.3 新判据：early291/272/synced/host_early_sync=0、guest writeback=1/before_c2=true、Logoff 691=1/bcast=0、beacon 429、order、hall 40s+；B 2MiB 截断用 join 窗 0.7/1.5/2.3s 快照+重叠合并覆盖，key host 日志无缺失）。
 - [x] **皮肤/全屏/预览/Edit 修复**：task-5（旋转 auto-hide、整皮肤全窗、Built-in 预览、Edit Quick 锚点/Done 一致）+ **task-21**（Azahar swapped custom viewport 二次 fit 修复：screenSwapped 按显示屏幕 native；readback/preview/integer/触摸同源；Edit a11y 暴露 15 个 control-edit-*）。A 侧 A2 核心 PASS；build2 三场景 a11y PASS。
 - [x] **Azahar 预设布局对齐**：Large 比例 1–5/默认 2.25、8 位置/居中、Single/Side/Original/Portrait 换屏几何、Built-in 预览/编辑器；A build1 非 swap 全 PASS（≤1.2pt）；**build2 swapped 全 PASS**（Large 0.7/Side 0.5/Original 1.0/Portrait Default 0.6/Portrait Original 0.3/Single 0.7/Custom+swap 1.2/Custom 1.5/非 swap Large 0.8/Hybrid global 1.2）。
 - [x] **GPU skin filters + Hybrid+global**：0013 2664 行 3d24e4c6…；8 个颜色 CI 滤镜 GPU Vulkan pipeline + JSON FFI + unsupported 精确告警 + readback CoreImage 全链；Hybrid+global 497.78×240 三槽/仅左大 320×240 可触/sidebar 正交；gpu backend 37/37、overlay 23/23、全 gpu lib 243+4 ignored；A 真机 filters PASS（basic/unsupported/恢复）+ Hybrid 几何/触摸 PASS；限制：skin swap override 关闭、Hybrid 3 槽+滤镜/readback/portrait 滤镜未覆盖。
@@ -27,10 +27,10 @@
 - [x] **Dependabot #25/#26**：Avalonia 12.2.2 三项已合（f5a0dca + fafa2fb；CI success）。
 - [x] **构建 build1 + build2**：build1（base 46c0c0b；三资产 af5e5abf…/9a153b33…/1c362c9a…；shell bb03655d…；diag e2a20205…）归档；**build2（base e863bea；三资产 Win bd8df86b…/155,649,180、macOS a59c0dff…/6,683,883、Linux b3f9e428…/206,364,135；shell 04f621b3…/8,465,508 B；diag 3491d1c5…/190,513,742 B；profile 2026-12-26 08:55:24Z）**：verify-release **40/0/0**、WinVM **47 PASS**（20261219-205435）、macOS 287/287+18 图、Linux self-test OK、Windows host clean self-test PASS、纯测 282+102、product/diag PASS。
 - [x] **A 侧真机与收尾（task-12 A 部分）**：build1+ A2/A3/A4/A5 + build2 swapped/a11y/触摸全 PASS；A 收尾：prefs 逐字节 baseline ee71b4cf…、extdata da9b84c1… 未变、4 皮肤（ModernFS filters 空）、Home 解锁、WDA/forward 停、power assertion 停。证据 qa-063b1/、qa-063b1-build2/。
-- [ ] **B 短窗口（pending）**：C1 W1a/W1b（w1_trace --mode 0012-063 13/13）+ W2 S1/S2 + B 原始 01–03（430×932/932×430）+ B Azahar/Hybrid/filters/回归 + B 收尾；需用户插回 B（WDA 12-26 前）。
-- [ ] **是否发布 0.6.3（需用户明确授权）**：tag/Release/三资产/Pages/公开 README/notes/kit 未动；先完成 B 窗口再请示。
+- [x] **B 短窗口（2026-12-19 23:28–2026-12-20 00:45，qa-b）全部 PASS**：B 覆盖装 build2 diag（0.6.2 build1→0.6.3 build1，46.5s；保 Documents/Games 2→2）；C1 W1a/W1b 13/13 + W2 S2；B 原始 01–03（横屏 AtomicPurple auto-hide+整窗 932×430；竖屏 ModernFS 整窗+auto-hide；Built-in 预览；Edit a11y stock 15/15 visible+enabled、skin 15 ID；观察 O-B-EDIT-VIS=visible=false、O-B-CUSTOM-QUICK）；B Azahar 7/7 PASS ≤1.8pt（Large 1.5/Large+swap 1.5/Portrait Default+swap 1.0/Portrait Original+swap 1.0/Hybrid normal 1.8/Hybrid global 1.0/Hybrid global+sidebar 1.0）；B Hybrid 触摸（仅左大 320×240 可触；右栏重复 0.89/顶屏 0.81 无响应）；B filters basic 3 supported/unsupported 仅 2 项/恢复 baseline；Quick save/load、Reset virtual controls PASS。B 收尾：prefs 逐字节 baseline d58dcf08…、extdata 611d810b… 未变、2 皮肤（ModernFS filters 空）、Home 解锁、WDA/forward 停；**B 已归还用户**。证据 qa-063b1-b/（669MB）。未覆盖：B 物理旋转 live、B 软键盘/隐私盖/Gamepad/sheet/长稳/Edit 拖拽重进、readback filters、Hybrid 3 槽+滤镜、portrait filters。
+- [ ] **是否发布 0.6.3（需用户明确授权）**：tag/Release/三资产/Pages/公开 README/notes/kit 未动；待用户决定（发布正式版或继续内部迭代/先处理 O-B-EDIT-VIS 等观察项）。
 - [ ] **其余 backlog（未纳入本轮）**：实体手柄真机（deferred）、iPad、PR #16 parked、iBuilder 0.7+、Windows Deploy/完整 settings 截图、0.6.1 技术债；已知 expected/cosmetic 同前（Hybrid/Large 叠层、a11y gear 残留、Edit 无独立 Cancel、custom+skin 旧行为、A 大厅静态帧差、WDA↔dvt、W1b AppLog 2MiB 截断）。
-- [ ] **收尾/清理**：0.6.3-beta1 证据（~2GB）保留；out/launchers 已删、/mnt/data/tmp 已清空、无 worktree；发布/清理前以 .internal/PROJECT-FILES.md 为准。
+- [x] **收尾/清理**：0.6.3-beta1 证据（约 1.8G，含 qa-063b1-b 669MB）保留；out/launchers 已删、/mnt/data/tmp 已清空、无 worktree；A/B 在线 Home、WDA/forward 停、8100/8101 无监听；VM shutdown；main=origin=f3f2270；发布/清理前以 .internal/PROJECT-FILES.md 为准。
 
 ## 历史归档（摘要；详见 GitHub Releases/tags 与 verification-0.6.1/）
 
