@@ -30,7 +30,7 @@
 - [x] **B 短窗口（2026-12-19 23:28–2026-12-20 00:45，qa-b）全部 PASS**：B 覆盖装 build2 diag（0.6.2 build1→0.6.3 build1，46.5s；保 Documents/Games 2→2）；C1 W1a/W1b 13/13 + W2 S2；B 原始 01–03（横屏 AtomicPurple auto-hide+整窗 932×430；竖屏 ModernFS 整窗+auto-hide；Built-in 预览；Edit a11y stock 15/15 visible+enabled、skin 15 ID；观察 O-B-EDIT-VIS=visible=false、O-B-CUSTOM-QUICK）；B Azahar 7/7 PASS ≤1.8pt（Large 1.5/Large+swap 1.5/Portrait Default+swap 1.0/Portrait Original+swap 1.0/Hybrid normal 1.8/Hybrid global 1.0/Hybrid global+sidebar 1.0）；B Hybrid 触摸（仅左大 320×240 可触；右栏重复 0.89/顶屏 0.81 无响应）；B filters basic 3 supported/unsupported 仅 2 项/恢复 baseline；Quick save/load、Reset virtual controls PASS。B 收尾：prefs 逐字节 baseline d58dcf08…、extdata 611d810b… 未变、2 皮肤（ModernFS filters 空）、Home 解锁、WDA/forward 停；**B 已归还用户**。证据 qa-063b1-b/（669MB）。未覆盖：B 物理旋转 live、B 软键盘/隐私盖/Gamepad/sheet/长稳/Edit 拖拽重进、readback filters、Hybrid 3 槽+滤镜、portrait filters。
 - [ ] **是否发布 0.6.3（需用户明确授权）**：tag/Release/三资产/Pages/公开 README/notes/kit 未动；待用户决定（发布正式版或继续内部迭代/先处理 O-B-EDIT-VIS 等观察项）。
 - [ ] **其余 backlog（未纳入本轮）**：实体手柄真机（deferred）、iPad、PR #16 parked、iBuilder 0.7+、Windows Deploy/完整 settings 截图、0.6.1 技术债；已知 expected/cosmetic 同前（Hybrid/Large 叠层、a11y gear 残留、Edit 无独立 Cancel、custom+skin 旧行为、A 大厅静态帧差、WDA↔dvt、W1b AppLog 2MiB 截断）。
-- [x] **收尾/清理**：0.6.3-beta1 证据（约 1.8G，含 qa-063b1-b 669MB）保留；out/launchers 已删、/mnt/data/tmp 已清空、无 worktree；A/B 在线 Home、WDA/forward 停、8100/8101 无监听；VM shutdown；main=origin=f3f2270；发布/清理前以 .internal/PROJECT-FILES.md 为准。
+- [x] **收尾/清理**：0.6.3-beta1 证据（约 1.8G，含 qa-063b1-b 669MB）保留；out/launchers 已删、/mnt/data/tmp 已清空、无 worktree；A/B 在线 Home、WDA/forward 停、8100/8101 无监听；VM shutdown；main=origin=3783866；发布/清理前以 .internal/PROJECT-FILES.md 为准。
 
 ## 历史归档（摘要；详见 GitHub Releases/tags 与 verification-0.6.1/）
 
