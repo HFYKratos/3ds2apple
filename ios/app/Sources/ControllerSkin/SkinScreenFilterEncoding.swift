@@ -79,7 +79,9 @@ extension SkinFilterValue: Encodable {
 }
 
 extension SkinScreenFilter: Encodable {
-    private enum CodingKeys: String, CodingKey {
+    // Internal (not private): a private CodingKeys nested in a cross-file
+    // extension crashes swiftc 6.3.3 -Onone -g during IRGen/verification.
+    enum CodingKeys: String, CodingKey {
         case name
         case parameters
     }
