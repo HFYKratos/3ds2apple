@@ -4,6 +4,8 @@ All screenshots, marketing artwork and logos on this site, in the press kit and 
 
 For 0.6.3 (released 2026-12-21) the media set was refreshed: 0.6.3 iOS captures replace the 0.6.2 iOS set; the Windows 0.6.2 empty-library and Settings safe-crop captures and macOS 0.6.2 empty-library frames are retained with explicit 0.6.2 labels, and the Linux 0.6.1 safe captures are retained with an explicit 0.6.1 label. The old 0.6.2 iOS images were retired and removed. The hero, OG and social-preview composites were rebuilt on 2026-12-21 from the 0.6.3 iPhone captures and the retained launcher captures. The full published screenshot set is **24 images** (12 iOS 0.6.3, 4 Windows 0.6.2, 2 macOS 0.6.2, 6 Linux 0.6.1).
 
+For 0.6.4 (released 2026-12-21) the media set is **retained unchanged from the 0.6.3 refresh**: the full published screenshot set remains **24 images** (12 iOS 0.6.3, 4 Windows 0.6.2, 2 macOS 0.6.2, 6 Linux 0.6.1), and the hero, OG and social-preview composites and logos remain the 0.6.3 images (no 0.6.4 captures or composites). The 0.6.4 UI changes — the Edit layout Cancel button and 16 accessibility elements, the skin Quick controls and the Amiibo page — are described in the docs, press kit and release notes rather than new captures; every label below keeps its capture version (0.6.3 / 0.6.2 / 0.6.1).
+
 ## Current files → source
 
 | Committed file(s) | Source / provenance |
@@ -16,7 +18,7 @@ For 0.6.3 (released 2026-12-21) the media set was refreshed: 0.6.3 iOS captures 
 | `docs/assets/screenshots/launcher-linux-library-demo-en-0.6.1.png`, `launcher-linux-library-demo-zh-0.6.1.png` | **0.6.1** Linux launcher `--ui-smoke` capture of the synthetic fixture library (Example Game / Second Example / Third Example; synthetic IDs and fixture paths only); retained and labelled 0.6.1. |
 | `docs/assets/screenshots/launcher-linux-settings-updates-language-en-0.6.1.png`, `launcher-linux-settings-updates-language-zh-0.6.1.png` | **0.6.1** safe crops of the Linux launcher settings showing only **Launcher updates** and **Language**; no device/account/log-path details; retained and labelled 0.6.1. |
 | `docs/assets/screenshots/launcher-linux-library-empty-en-0.6.1.png`, `launcher-linux-library-empty-zh-0.6.1.png` | **0.6.1** Linux launcher empty-library `--ui-smoke` captures (0 entries, no paths/IDs); retained and labelled 0.6.1. |
-| `docs/assets/hero.png` (1600×900), `og.png` (1200×630), `social-preview.png` (1280×640) | Rebuilt 2026-12-21 from the safe captures: 0.6.3 iPhone Settings root and Layout device captures, the Windows 0.6.2 empty-library capture and the macOS 0.6.2 empty-library light capture; dark grid, project-owned wordmark. Captions state “no game data”. |
+| `docs/assets/hero.png` (1600×900), `og.png` (1200×630), `social-preview.png` (1280×640) | Rebuilt 2026-12-21 for 0.6.3 from the safe captures: 0.6.3 iPhone Settings root and Layout device captures, the Windows 0.6.2 empty-library capture and the macOS 0.6.2 empty-library light capture; dark grid, project-owned wordmark. Captions state “no game data”. Retained unchanged for 0.6.4 (no 0.6.4 rebuild). |
 | `docs/assets/readme-icon.png`, `icon.png`, `logo-512.png`, `logo-256.png`, `logo-128.png`, `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | project-owned app icon variants |
 
 ## Retired or not published in the 0.6.3 refresh
