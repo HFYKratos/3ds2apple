@@ -336,7 +336,7 @@ func runSkinScreenFilterApplyTests() {
         guard let primary = makeRowImage([(255, 0, 0)]),
               let gray = makeRowImage([(128, 128, 128)]),
               let white = makeRowImage([(255, 255, 255)]),
-              let extremes = makeRowImage([(64, 64, 64), (192, 192, 192)]) else {
+              let extremes = makeRowImage([(64, 64, 64), (230, 230, 230)]) else {
             return tests.fail("could not build the input images")
         }
         // saturation 0 turns pure red into a neutral gray.
@@ -356,8 +356,9 @@ func runSkinScreenFilterApplyTests() {
         ])
         let b = rgb(readRow(brighter), 0)
         tests.expect(b.r > 190 && abs(b.r - b.g) <= 2 && abs(b.g - b.b) <= 2, "brightness should lift gray: \(b)")
-        // High contrast pushes a dark gray darker and a bright gray brighter
-        // (true whether contrast is applied around 0.5 in linear or encoded space).
+        // High contrast pushes a dark gray darker and a near-white gray to white
+        // (Core Image applies contrast around 0.5 in its linear working space: a
+        // 230 gray becomes ~240+, a 192 gray only 196).
         let contrast = SkinScreenFilters.applied(extremes, filters: [
             filter("CIColorControls", ["inputSaturation": .number(1),
                                        "inputBrightness": .number(0),
@@ -367,7 +368,7 @@ func runSkinScreenFilterApplyTests() {
         let darkGray = rgb(contrastRow, 0).r
         let brightGray = rgb(contrastRow, 1).r
         tests.expect(darkGray < 64 - 15, "high contrast should darken the dark gray: \(darkGray)")
-        tests.expect(brightGray > 192 + 15, "high contrast should brighten the bright gray: \(brightGray)")
+        tests.expect(brightGray > 240, "high contrast should lift the near-white gray: \(brightGray)")
         let whiteOut = SkinScreenFilters.applied(white, filters: [
             filter("CIColorControls", ["inputSaturation": .number(1),
                                        "inputBrightness": .number(0),
