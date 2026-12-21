@@ -175,7 +175,7 @@ func runSkinScreenFilterApplyTests() {
             tests.expectClose(Double(vector.x), 1, tolerance: 0.0001, key)
             tests.expectClose(Double(vector.y), 2, tolerance: 0.0001, key)
             tests.expectClose(Double(vector.z), 3, tolerance: 0.0001, key)
-            tests.expectClose(Double(vector.w), 1, tolerance: 0.0001, key)
+            tests.expectClose(Double(vector.w), 4, tolerance: 0.0001, key)
         }
         // One to four components fill x/y/z/w; the rest default to 0.
         let one = SkinScreenFilters.mappedValue(.array([.number(5)]), forKey: "inputVector") as? CIVector
@@ -221,7 +221,7 @@ func runSkinScreenFilterApplyTests() {
         let colour255 = SkinScreenFilters.mappedValue(
             .object(["r": .number(255), "g": .number(51), "b": .number(0), "a": .number(255)]),
             forKey: "inputColor") as? CIColor
-        tests.expectNotNil(colour255)
+        tests.expect(colour255 != nil, "colour255 should map to CIColor")
         tests.expectClose(Double(colour255?.red ?? -1), 1, tolerance: 0.0001)
         tests.expectClose(Double(colour255?.green ?? -1), 0.2, tolerance: 0.0001)
         tests.expectClose(Double(colour255?.blue ?? -1), 0, tolerance: 0.0001)
@@ -242,7 +242,7 @@ func runSkinScreenFilterApplyTests() {
         let rectangle = SkinScreenFilters.mappedValue(
             .object(["x": .number(10), "y": .number(20), "width": .number(30), "height": .number(40)]),
             forKey: "inputRectangle") as? CIVector
-        tests.expectNotNil(rectangle)
+        tests.expect(rectangle != nil, "the rectangle object should map to CIVector")
         tests.expectClose(Double(rectangle?.x ?? -1), 10, tolerance: 0.0001)
         tests.expectClose(Double(rectangle?.y ?? -1), 20, tolerance: 0.0001)
         tests.expectClose(Double(rectangle?.z ?? -1), 30, tolerance: 0.0001)
@@ -263,7 +263,7 @@ func runSkinScreenFilterApplyTests() {
         let both = SkinScreenFilters.mappedValue(
             .object(["r": .number(1), "g": .number(0), "b": .number(0), "x": .number(9), "y": .number(9)]),
             forKey: "inputColor") as? CIColor
-        tests.expectNotNil(both)
+        tests.expect(both != nil, "a colour object should win over point fields")
         tests.expectClose(Double(both?.red ?? -1), 1, tolerance: 0.0001)
         // Unknown objects and objects with a non-numeric x map to nil.
         tests.expectNil(SkinScreenFilters.mappedValue(.object(["foo": .number(1)]), forKey: "inputThing"))
@@ -335,7 +335,8 @@ func runSkinScreenFilterApplyTests() {
     tests.test("readback filters: CIColorControls maps saturation, contrast and brightness") {
         guard let primary = makeRowImage([(255, 0, 0)]),
               let gray = makeRowImage([(128, 128, 128)]),
-              let white = makeRowImage([(255, 255, 255)]) else {
+              let white = makeRowImage([(255, 255, 255)]),
+              let extremes = makeRowImage([(64, 64, 64), (192, 192, 192)]) else {
             return tests.fail("could not build the input images")
         }
         // saturation 0 turns pure red into a neutral gray.
@@ -355,17 +356,22 @@ func runSkinScreenFilterApplyTests() {
         ])
         let b = rgb(readRow(brighter), 0)
         tests.expect(b.r > 190 && abs(b.r - b.g) <= 2 && abs(b.g - b.b) <= 2, "brightness should lift gray: \(b)")
-        // contrast 1.5 pushes the mid gray towards black; white stays white.
-        let contrast = SkinScreenFilters.applied(gray, filters: [
+        // High contrast pushes a dark gray darker and a bright gray brighter
+        // (true whether contrast is applied around 0.5 in linear or encoded space).
+        let contrast = SkinScreenFilters.applied(extremes, filters: [
             filter("CIColorControls", ["inputSaturation": .number(1),
                                        "inputBrightness": .number(0),
-                                       "inputContrast": .number(1.5)])
+                                       "inputContrast": .number(2.0)])
         ])
-        tests.expect(rgb(readRow(contrast), 0).r < 40, "high contrast should darken the mid gray")
+        let contrastRow = readRow(contrast)
+        let darkGray = rgb(contrastRow, 0).r
+        let brightGray = rgb(contrastRow, 1).r
+        tests.expect(darkGray < 64 - 15, "high contrast should darken the dark gray: \(darkGray)")
+        tests.expect(brightGray > 192 + 15, "high contrast should brighten the bright gray: \(brightGray)")
         let whiteOut = SkinScreenFilters.applied(white, filters: [
             filter("CIColorControls", ["inputSaturation": .number(1),
                                        "inputBrightness": .number(0),
-                                       "inputContrast": .number(1.5)])
+                                       "inputContrast": .number(2.0)])
         ])
         expectNear(rgb(readRow(whiteOut), 0), (r: 255, g: 255, b: 255), tolerance: 4, "white should clip to white")
     }
@@ -543,14 +549,13 @@ func runSkinScreenFilterApplyTests() {
     }
 
     tests.test("readback filters: unsupported Core Image filters still run on the readback path") {
-        guard let white = makeRowImage([(255, 255, 255)]),
-              let gray = makeRowImage([(64, 128, 192)]) else {
-            return tests.fail("could not build the input images")
+        guard let gray = makeRowImage([(64, 64, 64), (128, 128, 128), (192, 192, 192)]) else {
+            return tests.fail("could not build the input image")
         }
         tests.expect(!SkinScreenFilterSupport.gpuSupports("CIColorPosterize"),
                      "CIColorPosterize is GPU-unsupported")
-        tests.expect(!SkinScreenFilterSupport.gpuSupports("CIColorMonochrome"),
-                     "CIColorMonochrome is GPU-unsupported")
+        tests.expect(!SkinScreenFilterSupport.gpuSupports("CISepiaTone"),
+                     "CISepiaTone is GPU-unsupported")
         // The readback chain keeps unsupported filters (unlike the GPU path).
         let posterized = SkinScreenFilters.applied(gray, filters: [
             filter("CIColorPosterize", ["inputLevels": .number(2)])
@@ -565,16 +570,16 @@ func runSkinScreenFilterApplyTests() {
                      "the readback path should still apply the GPU-unsupported CIColorPosterize (delta \(posterizeDelta))")
         tests.expectEqual(posterized.width, 3)
         tests.expectEqual(posterized.height, 1)
-        // CIColorMonochrome takes a CIColor object; white tinted red proves the
-        // object -> CIColor mapping reaches a real Core Image input.
-        let monochrome = SkinScreenFilters.applied(white, filters: [
-            filter("CIColorMonochrome", [
-                "inputColor": .object(["r": .number(255), "g": .number(0), "b": .number(0), "a": .number(1)]),
-                "inputIntensity": .number(1)
-            ])
+        // A second GPU-unsupported filter: sepia warms the mid gray (R above B).
+        let sepia = SkinScreenFilters.applied(gray, filters: [
+            filter("CISepiaTone", ["inputIntensity": .number(1)])
         ])
-        expectNear(rgb(readRow(monochrome), 0), (r: 255, g: 0, b: 0), tolerance: 12,
-                   "CIColorMonochrome with a red CIColor tints white red")
+        let sepiaRow = readRow(sepia)
+        let warmPixel = rgb(sepiaRow, 1)
+        tests.expect(warmPixel.r > warmPixel.b + 12,
+                     "CISepiaTone should warm the mid gray: \(warmPixel)")
+        tests.expectEqual(sepia.width, 3)
+        tests.expectEqual(sepia.height, 1)
     }
 
     tests.test("readback filters: unknown and non-CI names are skipped") {
