@@ -378,7 +378,7 @@ func runSkinScreenFilterApplyTests() {
         }
         let neutral = filter("CIExposureAdjust", ["inputEV": .number(0)])
         expectUnchanged(readRow(SkinScreenFilters.applied(white, filters: [neutral])), readRow(white),
-                        message: "EV 0 is the identity")
+                        "EV 0 is the identity")
         expectUnchanged(readRow(SkinScreenFilters.applied(gray, filters: [neutral])), readRow(gray),
                         tolerance: 5, "EV 0 is the identity")
         let minusOne = SkinScreenFilters.applied(white, filters: [
