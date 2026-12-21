@@ -309,16 +309,18 @@ the swapped custom-viewport native-aspect fix and the build/test fixes) are the 
 own code. Corresponding source: this repository at tag `v0.6.3` plus the GitHub source
 archive; build instructions in section 3 remain unchanged.
 
-Real-device verification of the 0.6.3 changes (2026-12-19/20, two test devices, plus
-further one-device regressions on 2026-12-21): the two-device join/hall and reconnect
-checks in section 2.5.1; the screen-layout alignment geometry (non-swapped and swapped
-Large / Single / Side / Original / Hybrid / Portrait Default / Portrait Original, eight
-positions, proportion, centring, preview and touch; measured within about 2 pt); GPU
-skin-screen filters (a filtered skin, an unsupported-filter skin with skip warnings,
-recovery to unfiltered/full-chain readback, and the filter chain following the shown
-screen under swap/Hybrid); and the Hybrid + global Swap geometry and touch (three-slot
-mirror in the presenter/readback/preview; only the left large viewport touchable under
-global Swap; sidebar swap orthogonal).
+Real-device verification of the 0.6.3 changes (2026-12-19/20, two test devices; plus
+further one-device regressions on 2026-12-21 for the remaining UI changes): the
+two-device join/hall and reconnect checks in section 2.5.1; the screen-layout alignment
+geometry (non-swapped and swapped Large / Single / Side / Original / Hybrid / Portrait
+Default / Portrait Original, eight small-screen positions, proportion, centring and
+touch; measured within about 2 pt); GPU skin-screen filters (a filtered skin, an
+unsupported-filter skin with skip warnings, and recovery to the unfiltered baseline);
+and the Hybrid + global Swap geometry and touch (the 497.78 × 240 three-slot presenter
+geometry with the shown-screen slot identities; only the left large viewport touchable
+under global Swap; sidebar swap orthogonal). The three-slot readback/preview mirror,
+readback filter application and filters combined with the swapped/Hybrid three-slot
+layout are covered by unit tests rather than device pixel comparisons.
 
 ## 3. Corresponding source and build instructions (GPLv3)
 
@@ -393,20 +395,20 @@ to this repository; their licence texts and source links are kept in `licenses/`
 
 ## 6. GPLv3 compliance checklist
 
-- **Licence text and notices (GPLv3 `4/`5)**: root `LICENSE` is the full GPLv3 text; source files
+- **Licence text and notices (GPLv3 §4/§5)**: root `LICENSE` is the full GPLv3 text; source files
   carry SPDX identifiers and copyright/modification notices; packages include `LICENSE`, `NOTICE`,
   `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`.
-- **Conveying source (`6)**: releasing binaries from a tag of this public repository provides the
+- **Conveying source (§6)**: releasing binaries from a tag of this public repository provides the
   corresponding source (repository + tag + GitHub source archive); build instructions are listed
   in section 3; no private components are needed.
-- **Modification notices (`5a)**: each ported file states the upstream file, copyright, the fact
+- **Modification notices (§5a)**: each ported file states the upstream file, copyright, the fact
   that it was modified and the date; each layer (including the former 0078/0079/0080 and the
   0015–0018, temporary 0019, L4-4 and 12-group consolidation L4-1/L4-2a/L4-2b/L4-2c/L4-3/L4-4 steps) records its upstream references and modifications in the patch
   source comments and in section 2 of this file (2026-12-16); the 0.6.3 group 0012
   local-writeback update, the Azahar screen-layout alignment and the group 0013 presenter/filter
   work are recorded in the patch comments, the Swift layout header and section 2.5
   (2026-12-19/21); this file records the modification classes.
-- **No added restrictions (`7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
+- **No added restrictions (§7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
 - **Trademarks**: 3ds2apple is not affiliated with, endorsed by or sponsored by Nintendo; no
   Nintendo ROMs, keys, BIOS, system files, fonts or game assets are distributed.
 - **Third-party licences preserved**: all existing third-party licence texts and source links
