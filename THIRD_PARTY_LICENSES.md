@@ -138,7 +138,8 @@ derives the D-pad arms from Azahar's 0.22 cross, maps our app-only controls
 (Settings to Azahar's HOME slot, Fast-forward to Turbo, Swap to Swap, and Quick
 save/load to our own safe-area margin anchors) and keeps our 0.85 opacity. No
 Azahar/Citra icons, PNG drawables, fonts, layouts or other UI assets are copied,
-and no Azahar Kotlin/Java code is translated. Modifications for 3ds2apple
+and no Azahar Kotlin/Java code is copied; the implementations are independent and
+behaviour-aligned. Modifications for 3ds2apple
 (2026-12-18): normalisation, the app-only mapping, quick margin anchors and the
 one-time migration from the previous Delta-skin default.
 
@@ -241,8 +242,9 @@ together with `AppSettings.swift`, `GameView.swift`, `ContentView.swift`,
 `place_hybrid_swapped`, `place_with_swaps`), with the overlay ABI in
 `ios/ZakuroBridge.h` and `ios/zakuro-ios/src/presenter.rs` (`zk_present_layout_size_swaps`;
 `touch_map_impl` uses the swapped lower-screen main viewport). No Azahar/Citra Kotlin,
-Java or C++ source is copied or translated, and no Azahar/Citra icons, images, fonts,
-layouts or other assets are copied. Modifications for 3ds2apple (2026-12-19; main
+Java or C++ source is copied — the implementations are independent and behaviour-aligned
+— and no Azahar/Citra icons, images, fonts, layouts or other assets are copied.
+Modifications for 3ds2apple (2026-12-19; main
 `2c085c8`, localisation `1b0c043`/`c413d20`; presenter `5fe0f4b`; Swift wiring `36a1c2e`;
 swapped custom-viewport native-aspect fix `e863bea`): original Swift/Rust implementation
 of the layout rules, the iOS stage/content-box mapping, the three-slot readback/preview
@@ -339,9 +341,11 @@ with the repository or release packages):
 
 | Upstream file | Copyright notice | Licence |
 |---|---|---|
-| `src/core/hle/service/nfc/nfc.cpp`, `nfc.h`, `nfc_u.cpp`, `nfc_u.h` | Copyright 2016 Citra Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc.cpp` | Copyright 2016–2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc.h`, `nfc_u.cpp`, `nfc_u.h` | Copyright 2016 Citra Emulator Project | GPLv2-or-later |
 | `src/core/hle/service/nfc/nfc_device.cpp`, `nfc_device.h`, `nfc_types.h` | Copyright 2022 yuzu Emulator Project | GPLv2-or-later |
-| `src/core/hle/service/nfc/nfc_m.cpp`, `nfc_m.h` | Copyright 2016–2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc_m.cpp` | Copyright 2016–2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc_m.h` | Copyright 2016 Citra Emulator Project | GPLv2-or-later |
 | `src/core/hle/service/nfc/nfc_results.h` | Copyright 2023 Citra Emulator Project | GPLv2-or-later |
 
 `src/core/hle/service/nfc/amiibo_crypto.{cpp,h}` (Copyright 2022 yuzu Emulator Project,
@@ -362,12 +366,16 @@ read-only generic presentation of encrypted retail dumps (clear-field validation
 `64123b753f5756cb6001f3123b8e94d4e252582fb075d20a43342eb9daadaffc` (the 0.6.0–0.6.3 patch was
 883 lines, sha256 `d4694f31cc95c537c651d062cbcbf94f2f698c4f58f8a2f438b71cfc1283c762`).
 `crates/zakuro-core/src/amiibo.rs` and `crates/zakuro-core/src/services/nfc.rs` are an independent
-Rust rewrite; no Azahar/Citra C++ source is copied or translated. The overlay
+Rust rewrite; no Azahar/Citra C++ source is copied — the implementation is independent and
+behaviour-aligned. The overlay
 `ios/zakuro-ios/src/settings.rs`, `ios/ZakuroBridge.h` and `ios/zakuro-ios/README.md` expose the
 write-back/read-only/status/format/restore FFI; the app-side `ios/app/Sources/Amiibo*.swift`,
 `ROMSession.swift`, `DiagnosticsReport.swift`, L10n and tests are the project's own code.
-`Cargo.toml`/`lib.rs` keep the `sha2` dependency (used for generated UIDs and CRC/name helpers, not
-for key derivation).
+`Cargo.toml`/`lib.rs` keep the `sha2` dependency unchanged to keep group 0007/T1 frozen; the
+dependency comment (`the amiibo tag's SHA256-HMAC signing`) is a historical remnant, and the crate
+uses `sha2` only for the generated UID of wumiibo identity-only bins — not for any HMAC, key
+derivation or decryption. CRC-32 is the crate's own IEEE CRC-32 implementation and names are
+copied as UTF-16BE, both without `sha2`.
 
 **Modification record.** The rewrite implements the full nfc:u and nfc:m command set and the
 NFC/NFP device state machine; corrects the TagInfo/TagInfo2 wire layouts and the structure/name/CRC
@@ -388,7 +396,7 @@ full read/write of encrypted retail dumps are not implemented in 0.6.4.
 GPL-3.0-or-later; GPLv2-or-later works are compatible with GPLv3 and may be combined and
 distributed under GPLv3. Even though the 0.6.4 rewrite is independent and no source was copied, the
 Azahar NFC/NFP behaviour reference and upstream copyrights are recorded here, in `NOTICE` and in
-`THIRD_PARTY.md`. No third-party code is added by 0.6.4; no NFC keys, certificates, tag dumps or
+`THIRD_PARTY.md`. No third-party code is added by 0.6.4; no NFC keys, tag dumps, key material or
 `amiibo_crypto`/amiitool code are used.
 
 **Historical attribution correction (amiitool, MIT).** The earlier `0031-amiibo-nfc-live-tag.patch`

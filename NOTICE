@@ -207,9 +207,9 @@ upstream reference and modification note in its header), together with the
 readback/preview/editor and settings paths, and the corresponding presenter geometry in
 crates/zakuro-gpu/src/backend/mod.rs and the overlay ios/ZakuroBridge.h /
 ios/zakuro-ios/src/presenter.rs, are original implementations of those layout rules; no
-Azahar/Citra Kotlin, Java or C++ source is copied or translated, and no Azahar/Citra
-icons, images, fonts, layouts or other UI assets are copied. The GPL-3.0-or-later
-licence and upstream attribution apply; the upstream file list, reference values,
+Azahar/Citra Kotlin, Java or C++ source is copied — the implementations are independent
+and behaviour-aligned — and no Azahar/Citra icons, images, fonts, layouts or other UI
+assets are copied. The GPL-3.0-or-later licence and upstream attribution apply; the upstream file list, reference values,
 modification record, corresponding source and build instructions are in
 THIRD_PARTY_LICENSES.md section 2.5.
 
@@ -224,8 +224,9 @@ src/core/hle/service/nfc/ carry Copyright 2016 Citra Emulator Project, Copyright
 yuzu Emulator Project, Copyright 2023 Citra Emulator Project and Copyright 2016–2025
 Citra Emulator Project / Azahar Emulator Project, GPLv2-or-later; the same Azahar
 revision as the 0.6.2 Android touch-overlay and 0.6.3 screen-layout references above).
-No Azahar/Citra C++ source is copied or translated; no NFC keys or certificates are
-shipped, read or derived; the runtime implements no AES/HMAC key derivation or
+No Azahar/Citra C++ source is copied — the Rust implementation is independent and
+behaviour-aligned; no NFC keys, tag dumps or key material are shipped, read or
+derived; the runtime implements no AES/HMAC key derivation or
 decryption and never reads keys.bin. No code from Azahar's amiibo_crypto or amiitool
 is used. The nfc:u/nfc:m commands, device state machine, error codes, tag/register/
 admin structures, application-area and Format flows, atomic write-back of a decrypted
