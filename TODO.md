@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.3**（2026-12-21，tag **v0.6.3** → main **5645663**；GitHub Release/三资产服务端 digest/Pages 已核；证据 `verification-0.6.3/release-0.6.3/RELEASE-VERIFIED.md`）。**本地只保留 0.6.3**（2026-12-21 清理）：旧版本 `v0.6.0–v0.6.2` 归档/notes、`verification-0.6.1/0.6.2` 旧证据与残留本地分支已清理；旧版本历史只在 GitHub Releases/tags。**无进行中发布任务；0.6.3 发布清理、只保留最新版本清理与文档收口完成。**
+> 当前已发布：**0.6.3**（2026-12-21，tag **v0.6.3** → main **5645663**；GitHub Release/三资产服务端 digest/Pages 已核；证据 `verification-0.6.3/release-0.6.3/RELEASE-VERIFIED.md`）。**本地只保留 0.6.3**（2026-12-21 清理）：旧版本 `v0.6.0–v0.6.2` 归档/notes、`verification-0.6.1/0.6.2` 旧证据与残留本地分支已清理；旧版本历史只在 GitHub Releases/tags。tracked 文档清理提交 `74fb8ca`；**无进行中发布任务；0.6.3 发布清理、只保留最新版本清理与文档收口完成。**
 
 ## 0.6.3 已发布（2026-12-21 归档）
 
@@ -21,7 +21,8 @@
 
 - [ ] 实体手柄更广物理项（0.6.3 已测有线+BT 自动 + 用户手动批 M1–M5）；iPad（无设备）；PR #16（Duo/折叠 parked）；iBuilder 0.7+ 评估；Windows Deploy/完整 settings 公开截图（需真实 Windows 主机在环）；旧无引用 L10n 键清理。
 - [ ] 0.6.3 未覆盖项（若补测需在 2026-12-26 WDA/签名到期前续签）：portrait filters、3DS 游戏内软键盘（M5 可选）、readback filters/Hybrid 3 槽+滤镜（unit-test/设计口径）、B 物理旋转 live。
-- [ ] 清理后小项（工具/公开文档）：`launcher/tools/azahar` 的默认 `EVIDENCE_ROOT`/参考目录仍含旧 `verification-0.6.1/...` 路径（`azahar-round.sh`/`selftest.sh`/`verify_uds_ipa.py`）；重建 round 时用 `--evidence-root`（当前 trace 在 `verification-0.6.3-beta1/local-play/real-game/uds-trace`）或由 owner 更新默认；公开 `docs/assets/CREDITS.md` 中 0.6.1/0.6.2 截图证据路径属历史记录（旧证据已删；公开截图与 `docs/**` 未改，改公开站需另行授权/审计）。
+- [ ] 清理后小项（工具默认值；doc-only 未改脚本）：`launcher/tools/azahar/{azahar-round.sh,selftest.sh,verify_uds_ipa.py}` 默认 `EVIDENCE_ROOT`/参考目录仍含旧 `verification-0.6.1/...`（重建 round 用 `--evidence-root` + `--t1-ref-dir`；当前 trace 在 `verification-0.6.3-beta1/local-play/real-game/uds-trace`、refs 在 `toolchain/mac/t1-refs/`）；`tools/qa-mhxx` 的 `qa_mhxx.py`/`g1_bhost.py`/`w1_capacity.py` 默认值仍指旧证据根（运行需显式 `--ev-root`/`--room-fill`）；`verification-0.6.3-beta1/wda-renew/README.md` 仍提旧 12-13 备份路径；`ios/zakuro-ios/patches/0012-azahar-localplay.patch` 注释含旧证据路径（改 patch 会影响 T1，暂不动）。
+- [ ] 公开文档待修（**未改**；改 `docs/**`/公开站需用户明确授权 + validator/site-checks + 重建 kit/回填 + QA 复核，会触发 Pages）：① `docs/zh/index.html` L465 控制段末尾残留旧皮肤句（与同段“铺满整窗”矛盾；EN 正常）；② `docs/index.html` L398 / `docs/zh/index.html` L397 eyebrow 仍写 `Local Play · 0.6.2` / `本地联机 · 0.6.2`；③ `docs/assets/CREDITS.md`（及 `media-kit.zip` 内副本）仍指向已删 `verification-0.6.2/...` 证据并写“The 0.6.2 release snapshot is kept in the internal evidence.”；④ `THIRD_PARTY_LICENSES.md` 历史证据指针指向已删 `verification-0.6.1/...`（0.6.3 不可变法律文本、三包逐字节一致；留待下一版本法律更新时改指 GitHub tag）。
 - [ ] 既有 expected/cosmetic：Hybrid/Large 叠层；a11y gear 残留；Edit 无独立 Cancel；custom+skin 既有行为；A 大厅静态帧差；WDA↔dvt 互斥。
 - 已随旧版本清理：0.6.1 技术债（原 `verification-0.6.1/` 证据已删；历史只在 GitHub Releases/tags）。
 - 后续任何发布/公开物更新：必须用户明确授权；清理以 `.internal/PROJECT-FILES.md` 为准。
