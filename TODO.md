@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.6.3**（2026-12-21，tag **v0.6.3** → `5645663`；GitHub Release/三资产服务端 digest/Pages 已核；证据 `verification-0.6.3/release-0.6.3/RELEASE-VERIFIED.md`）。**本地只保留 0.6.3**（2026-12-21 清理）：旧版本 `v0.6.0–v0.6.2` 归档/notes、`verification-0.6.1/0.6.2` 旧证据与残留本地分支已清理；旧版本历史只在 GitHub Releases/tags。**2026-12-21 下午**：规则/backlog/公开物刷新（macOS 启动器说明统一 + 公开文档审计修复 + A 设备补测 + 工具默认值 + L10n 清理）完成，详见下节；**无进行中发布任务**。
+> 当前已发布：**0.6.3**（2026-12-21，tag **v0.6.3** → `5645663`；GitHub Release/三资产服务端 digest/Pages 已核；证据 `verification-0.6.3/release-0.6.3/RELEASE-VERIFIED.md`）。**本地只保留 0.6.3**（2026-12-21 清理）：旧版本 `v0.6.0–v0.6.2` 归档/notes、`verification-0.6.1/0.6.2` 旧证据与残留本地分支已清理；旧版本历史只在 GitHub Releases/tags。**2026-12-21 下午**：规则/backlog/公开物刷新（macOS 启动器说明统一 + 公开文档审计修复 + A 设备补测 + 工具默认值 + L10n 清理）完成并通过 QA 预审 + 线上复核（42/0），详见下节；**无进行中发布任务**。
 
 ## 2026-12-21 下午 · 规则 / backlog / 公开物刷新（post-release）
 
@@ -14,7 +14,7 @@
 - [x] **旧无引用 L10n 键清理**（ios-ui task-14；commit `e189030`）：删除 **199** 个 ZERO-ANY 旧键（en/zh-Hans 对称 **1361→1162**；保留 7 个保护项 + 25 个待确认项；剩余键顺序/值/占位符不变；移除 1 个变空段注释）；`ios/app/README.md` 同步 1162/保护/待确认说明；`validate-l10n.py` **69/69**；selfchecks library 121/0、perf 526/0、aot 50/0、game-catalog 66/0；未改 Swift/测试/脚本；未跑 VM 纯测（host 无 swiftc；表项-only）；证据 `post-release-l10n/`。
 - [x] **backlog 评估/归类**：ios-controls task-15 + gpu task-16（证据 `post-release-controls/README.md`、`.internal/agents/gpu.md §5.5`）：① readback filters 仅代码路径（`SkinScreenFilters.applied`/`readbackScreen`），无自动单测、常规构建无强制入口（`usesReadbackPresentation` 恒 false）；可选 `-previewGameView` 预览分支可测 CoreImage 链，本轮未执行；不写 readback 设备 PASS；② Hybrid 3 槽+滤镜/皮肤+Swap **设计不可达**（滤镜仅来自皮肤→固定 2 槽 custom + upright/fit/no-swap；无皮肤无滤镜；组合链由 Rust 单测覆盖）；③ 其余 5 个滤镜（Gamma/Hue/Matrix/Clamp/Polynomial）仅 CPU golden/SPIR-V，未设备颜色对照；④ cosmetic 5 项（a11y gear 残留、Edit 无独立 Cancel、custom+skin、Hybrid/Large 叠层+O-ATOMIC-QUICK、A 大厅静态帧差）评估：**非真缺陷/非 0.6.3 回归**；其中 A 大厅静态帧差为 QA 方法学观察（非产品缺陷）；均建议留待下一版本；⑤ 0012 注释关闭（见上）。
 - [x] **本轮合并/门**：分支 `docs-macos-063`（`7b5b17a`+`9bf9522`）、`launcher-azahar-063`（`14290c9`）、`ios-ui-l10n-063`（`e189030`）合并 main；host selfchecks **perf 526/0、library 121/0、aot 50/0（+aot-common 29/0）、game-catalog 66/0、release 77/77**；`git diff --check` OK；desktop-aot 本机 5 项因未装 `zip` 失败（环境项，CI ubuntu 通过）；三资产/notes/法律/24 图未变。
-- [ ] **发布后门（进行中）**：tracked 文档提交并 push main → CI + Deploy GitHub Pages → QA 预审 PASS + 线上复核 PASS（结果回填本节）。
+- [x] **发布后门（2026-12-21 下午，PASS）**：tracked 提交 push main（`77d9fbe`）→ **CI `50733165447` success + Deploy GitHub Pages `50733165454` success**；**QA 预审 PASS**（独立隔离重跑 validator 231/231、scan 0、site-checks 88/88、TBD=0 与交付逐字节同；kit 独立重建 `bc2a2ee3…`/3,738,544 B 两次一致；独立审计 121/121；launcher selftest、ios-ui validate-l10n 合并后复验；旧物/法律/资产/24 图未变）；**QA 线上复核 PASS（42/0）**（Pages `/`、`/zh/`、`/press/` 逐字节；kit 下载 3,738,544 B/`bc2a2ee3…`；24 图/hero/og/social 逐字节；raw README×4 + launcher README + CREDITS 同 main；`macos-acceptance.yml` 404、issue 模板仅 compatibility-report+config；Release/tag/旧版本资产未变）；证据 `post-release-docs/{qa-audit.md,qa-online.md,qa-evidence/}`。worktree/branch 已清理（仅 main）。后续 TODO 记录提交（仅 `TODO.md`，CI only，不触发 Pages）。
 
 ## 未完成 / backlog（需条件 / 用户决定）
 
