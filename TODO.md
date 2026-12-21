@@ -31,6 +31,13 @@
 - [ ] **task-27 Lead**：计划/任务板/版本文件（0.6.4）/审查合并/构建门/汇报；待用户决定：0.6.4 是否发布及时间、amiibo 用户 key、陀螺仪/iBuilder 路线。
 - **进展（2026-12-21 15:10）**：main 合并 gpu/ios-ui/docs（`61856c1`/`4d7d386`/`6fc78c3`）+ TODO 计划 `276cc7c` + 版本 bump `28bf627`（0.6.4）；host selfchecks @28bf627 **library 121/0、perf 526/0、aot 50/0（+common 29/0）、game-catalog 66/0、release 77/77**；launcher 装 `uds-0013-064-ref`（T1_13 `3cee12af…`）；gpu task-19/ios-ui task-21/ios-controls task-22 completed；task-23 iBuilder 评估 v1 + 构建 checklist v2 已交；task-24 5 滤镜 de-risk + 归因（无 shader bug、不改 0013；严格门=均匀中亮区+±1 floor、边缘/暗部方向性观察；hue ref 对齐/声明）；task-25 A/C 已合并、B 起草（0.6.3 legal amiitool crypto 残留归属待 gpu LEGAL REVIEW）；task-20 陀螺仪评估进行中；**待 docs B 合并 → PRODUCT_BASE → launcher 构建 diag（离线签名）→ QA A 真机 → shell/pin/三平台资产/verify-release → docs 回填 → 用户请示发布**。
 
+### 用户决策（2026-12-21 16:32）
+- [x] **发布日期**：保持 **2026-12-21**（0.6.4；若跨日需同步法律文本日期并重编）。
+- [x] **用户发布授权（2026-12-21 16:36）**：用户回复「授权发布」→ QA 全部 PASS + 预审通过后执行 0.6.4 正式发布（push main → tag v0.6.4 → GitHub Release + 三资产 → Pages → QA 线上复核）；随后清理本地 0.6.3 归档/notes/旧证据。
+- [ ] **发布后清理**：按“只保留最新版”清理本地 **0.6.3** 归档/notes/旧证据（`out/release/v0.6.3/`、`out/release/release-notes-0.6.3.md`、`verification-0.6.3/` 旧发布/刷新证据等；GitHub Release/tag 保留；清理前记录完整 SHA/体积到 `verification-0.6.4/post-release-cleanup/`；0.6.4 证据/资产不动；待 0.6.4 正式发布后执行）。
+- [ ] **amiibo 用户自备 NFC keys 的完整读写 → 0.6.5 实现**（0.6.4 仅无 key 只读回退 + decrypted/wumiibo 可写；0.6.5 支持用户自备 key 的加密零售 dump 完整读写：需设计 key 输入/存储（用户自备、不入库/不内置/不下载）、AES/HMAC 派生（参考 Azahar `amiibo_crypto`/amiitool 语义，独立实现+许可审查）、写回、app UX/备份/错误、法律更新）。
+- [ ] **陀螺仪/运动 → 0.6.5 实现仅 2 轴 tilt（无 yaw）**：按 `gyro-motion-evaluation.md` 最小路径（additive `zk_set_tilt` + Swift tilt 源 + CoreMotion/触控 tilt 等；不改 Zakuro HID 或仅 additive overlay；设置/开关/校准/方向映射/测试；评估选择 CoreMotion 与触控 tilt 组合；无 yaw/无体感瞄准；A 真机可测标题/诊断验证）。
+- [ ] **完整真 3 轴体感/gyro（含 yaw）→ 0.6.6 实现**：需改 Zakuro HID 契约（raw gyro/accel 或 quaternion + motion() 消费 + 校准/raw/事件/测试）→ upstream/fork patch + T1/round/壳/法律/回归；评估/设计先行。
 ## 未完成 / backlog（需条件 / 用户决定）
 
 > **测试策略（2026-12-21 用户明确）**：默认只用 **A** 测试并视作回归；B 仅在本地联机（Local Play 双机）或明确需要测试其他版本 iPhone 时配合；TODO 不再保留 B 补测项；“实体手柄更广物理项”待办已移除。
