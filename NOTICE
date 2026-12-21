@@ -37,8 +37,10 @@ translated from Azahar's frd.cpp/frd_u.cpp, "Copyright 2014 Citra Emulator Proje
 "Copyright 2015-2024 Citra Emulator Project / Azahar Emulator Project", whose upstream
 files are GPLv2-or-later and are used here under GPL-3.0-or-later). The port lives in
 the Rust module crates/zakuro-core/src/services/uds_azahar/ and the related service
-code, maintained in the ordered 12-group Zakuro patch stack
-ios/zakuro-ios/patches/0001-…-0012 (see ios/zakuro-ios/patches/GROUPS.md).
+code, maintained in the ordered 13-patch Zakuro patch stack
+ios/zakuro-ios/patches/0001-…-0013: the 12-group local-wireless stack 0001–0012 plus
+0013-hybrid-sidebar-swap.patch for presenter features (see
+ios/zakuro-ios/patches/GROUPS.md).
 0001–0009 are the original functional groups; 0010-uds-protocol.patch (the former
 0010–0017) and 0011-uds-auth-identity-services.patch (the former 0018–0024) are the
 project's own UDS protocol/authentication/identity code; 0012-azahar-localplay.patch
@@ -90,6 +92,31 @@ project's own code (main commits f407cb9, 144429c, 50b4a17, 68281eb, a353dad,
 front-end code are used. See THIRD_PARTY_LICENSES.md for the upstream file list,
 modification record and corresponding-source/build information.
 
+For 0.6.3 (2026-12-21) the stack is at 13 patches on the same pinned Azahar commit
+73a6ea19a970cba077a99fe9deedaef07f264089. 0001–0011 are unchanged;
+0012-azahar-localplay.patch is now 7,627 lines, sha256
+20f8a3f25c71768fcaf201c99b1ed4516482ed7793a8c38f1d9753feef66bd49, tree T1_12
+2d659b8cdddcc3c7fadc979b9113bbb8d6c72b3d, and adds C1 local guest writeback: after the
+EAPoL handshake the guest writes the post-EAPoL network data (host MAC, member limit,
+application data and attributes) back into the saved ConnectNetwork2 buffer locally,
+for clients only, replacing the removed host-pushed early 0x88B6 sync; the host early
+0x88B6 sync, host_network_sync_frame, last_host_appdata and the guest 0x88B6 handler
+are removed, so the earlier minimal early-0x88B6 documented deviation no longer
+applies. 0013-hybrid-sidebar-swap.patch is now 2,664 lines, sha256
+3d24e4c62669ee4945ebadf90cc67f588e342e88195fc89e5017a1f875ce930c, tree T1_13
+1b8c8718965ede617534e6876d7e86a3252f9155 (including two SPIR-V shader binaries), and
+adds GPU skin screen filters and Azahar's swapped Hybrid/global-Swap screen-layout
+geometry (see the layout-alignment paragraph below) to the Hybrid sidebar swap. The
+stack applies strictly as 13 applied / 0 failed from clean base
+5ed9e349619744f5a3e1495273089427dd0b0d9a; offline validation passes (strict 13/0/0,
+roundtrip, UDS 40/40, Azahar 28/28, golden 5/5, room 2/2, GPU backend 37/37, presenter
+overlay 23/23), and the UDS trace-marker audit is 32 new / 16 retained / 73 gone /
+1 literal. The GPU skin screen filters (eight Core Image colour filters evaluated in
+Zakuro's Vulkan presenter, with original GLSL shaders, SPIR-V binaries and a CPU golden
+reference; the readback path keeps the full Core Image chain) are the project's own
+implementation of Apple's documented Core Image filter semantics, not Azahar/Citra
+code.
+
 Azahar Android touch-overlay defaults (GPL-3.0-or-later, since 0.6.2). The
 default on-screen control set and geometry (which buttons are enabled by default,
 and their per-mille positions and sizes) are taken from the Azahar Emulator's
@@ -124,6 +151,32 @@ GPL-3.0-or-later licence and upstream attribution apply; see
 THIRD_PARTY_LICENSES.md for the measurement record and modifications
 (2026-12-18: vector geometry/behaviour reimplemented and integrated with this
 project's layout, hit testing and accessibility).
+
+Azahar screen-layout alignment and Hybrid/global-Swap geometry (GPL-3.0-or-later, since
+0.6.3). The screen-layout presets and geometry are aligned with the Azahar Emulator at
+commit 9103e90217ea1ca7252dd03e2cc73d366fe0c91f (2026-12-17): the rules and defaults
+come from src/core/frontend/framebuffer_layout.cpp (LargeFrameLayout,
+SingleFrameLayout, PortraitTopFullFrameLayout, PortraitOriginalFrameLayout and
+HybridScreenLayout), src/android/app/src/main/java/org/citra/citra_emu/display/
+ScreenLayout.kt (SmallScreenPosition and PortraitScreenLayout), and
+src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/
+IntSetting.kt and FloatSetting.kt (default small-screen position TopRight=0; Large
+Screen Proportion default 2.25, range 1–5), with src/common/settings.h and
+src/common/default_ini.h as reference data. Our Swift implementation in
+ios/app/Sources/AzaharScreenLayoutGeometry.swift and the readback/preview paths is a
+new conversion of those public layout rules into this project's normalised placement
+model: landscape centre alignment, portrait top alignment, the eight small-screen
+positions, the Large Screen Proportion, the swapped forms of Large, Single, Side by
+Side, Original, Portrait Default and Portrait Original, and the Hybrid sidebar swap.
+The GPU presenter path in 0013 implements Azahar's swapped Hybrid/global-Swap geometry
+(497.78×240 box, drawable 498×240, at proportion 2.25: the left large 320×240 shows the
+lower screen, the right column 177.78 wide holds 106.667/133.333 slots and repeats the
+lower screen in a display-only slot; touch follows the left large screen only). The
+header of AzaharScreenLayoutGeometry.swift records the upstream files and revision; no
+Azahar/Citra source code, icons, images, fonts or UI assets are copied or translated
+in these files. The GPL-3.0-or-later licence and upstream attribution apply; see
+THIRD_PARTY_LICENSES.md for the reference list, values and modification record
+(2026-12-21).
 
 The Windows launcher bundles the official Impactor v2.7.3 and plumesign release
 files (unmodified) so the user can sign the base shell IPA with their own Apple ID;
@@ -196,11 +249,12 @@ GitHub-generated source archive of that tag. Build instructions are in
 CONTRIBUTING.md, scripts/README.md, ios/app/README.md and the launcher READMEs; no
 signing credentials or private components are required to build (the iOS app is
 signed by the user with their own Apple ID). The Azahar/Citra-derived local-wireless
-and related service code (group 0012 of the 12-group patch stack; the former
-0025–0080 layers plus L4-2a/b/c, L4-3 and L4-4) is tracked in this repository like the
-rest of the source, and the
-exact upstream commit, ported/modified files, patch/fixture hashes and
-modifications are recorded in THIRD_PARTY_LICENSES.md.
+and related service code (group 0012 of the 12-group local-wireless stack, updated
+with the 0.6.3 C1 local guest writeback; the former 0025–0080 layers plus L4-2a/b/c,
+L4-3 and L4-4) and the Azahar-derived screen-layout alignment and Hybrid/global-Swap
+geometry (the 0.6.3 Swift layout module and 0013) are tracked in this repository like
+the rest of the source, and the exact upstream commit, ported/modified files,
+patch/fixture hashes and modifications are recorded in THIRD_PARTY_LICENSES.md.
 
 The amiibo tag cryptography in crates/zakuro-core/src/amiibo.rs (Zakuro patch group
 0007-amiibo-nfc.patch, the former patch 0031, iOS runtime) is a Rust port of the
