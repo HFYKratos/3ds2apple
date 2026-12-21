@@ -1409,13 +1409,18 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.3 tree: **SettingsModelTests 114**,
+Expected counts for the current 0.6.4 development tree: **SettingsModelTests 114**,
 **ControlLayoutTests 20**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
-**ControllerSkinArtworkTests 28** (282 checks; SettingsModelTests gained 11 Azahar
-alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap tests;
-the Skin suite gained 1 filter encoding test). The runners compile the pure source files listed in each
+**ControllerSkinArtworkTests 45** (299 checks; the Skin suite gained 17 CoreImage
+readback-filter tests for `SkinScreenFilters.applied`/`mappedValue` on top of the
+0.6.3 support-list/JSON test; SettingsModelTests carries the 11 Azahar alignment
+tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap tests). The
+runners compile the pure source files listed in each
 `run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
 update the relevant runner list (and any stubs) so the host suites stay buildable.
+`ControllerSkinArtworkTests` now also compiles `ios/app/Sources/SkinScreenFilters.swift`
+(CoreImage/CoreGraphics only) and runs the readback-filter tests in
+`SkinScreenFilterApplyTests.swift` on the macOS build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
 `FreeRunPacerTests` and `BundledGameDataTests` (each with its own `run.sh`).
 `SettingsModelTests` covers the screen/preview/control geometry
