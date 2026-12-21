@@ -61,7 +61,10 @@ consolidated from the 18-group interim form into 12 groups (main 4844ade; round
 964dfb1d97a8c15062a6e39036d4e7fd111512bb in main 7d8825e, with round 0012-l4-4
 expect in main 372a74a); the former 0013–0018 patch files were removed and remain
 only in git history (main b04c6aa and earlier), and the former 80-group sequence
-remains only in git history (main c1fbe44) and the old round evidence. The 0018
+remains only in git history (main c1fbe44) and the old local round-evidence archive (not
+distributed; tracked pre-consolidation round configs:
+https://github.com/HFYKratos/3ds2apple/tree/v0.6.1/launcher/tools/azahar/rounds/archive/pre-consolidation ;
+0.6.1 release/tag: https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.1 ). The 0018
 early-sync fix and the 0018-ui Nearby capacity refresh are merged in main
 caadc02/a353dad, the auto-start probe fix in main 4c978c3, L4-4 in main
 7d8825e/372a74a, and the consolidation in main 4844ade; 0015 (FRD/L4-1, including
