@@ -1196,32 +1196,42 @@ int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width,
 int32_t zk_clear_camera_frame(int32_t camera);
 
 /**
- * Loads the user's own amiibo, live, from a 540-byte **already decrypted** dump.
- * The runtime has no amiibo keys and no decryption path: encrypted retail dumps
- * are refused. Two decrypted layouts are accepted:
+ * Loads the user's own amiibo, live, from a 540-byte dump. The runtime has no
+ * amiibo keys and no decryption path. Three layouts are accepted:
  * - a full amiitool -d plaintext: the 520-byte internal plaintext followed by
  *   the tag's last configuration pages (wumiibo-compatible full decrypted files
- *   have the same layout), or
+ *   have the same layout);
  * - a wumiibo identity-only ("generic") 540-byte dump: almost everything zero,
  *   the 0x0FE0 marker at 0x02 and the identity block (format version 2) at
  *   0x1DC, no page-4 magic, UID or appdata. It carries just the amiibo's
  *   identity, so the runtime generates the random UID wumiibo would and leaves
- *   appdata/settings zero for a title to set up.
+ *   appdata/settings zero for a title to set up;
+ * - a valid retail encrypted NTAG215 amiibo dump (UUID CRC bytes, static lock
+ *   0xE00F, compatibility container 0xEEFF10F1, model-info tag type 2, dynamic
+ *   lock 0x0F0001, CFG0 0x04000000, CFG1 0x5F): without keys it is presented
+ *   **read-only**, with the character identity from the clear model-info block
+ *   and generic settings (anonymous name "amiibo", current dates, no
+ *   application area). Nothing is decrypted: the encrypted bytes are never read
+ *   as plaintext, no keys are built in or read, and writes a title makes stay
+ *   in memory for the session only (never written to the file).
  *
- * Get the decrypted bin on a PC with amiitool -d (or from wumiibo's
- * identity-only files); the App never reads or stores Nintendo keys. Anything
- * that is not one of the two decrypted layouts is refused with a message asking
- * for a decrypted amiibo bin.
+ * Get a full decrypted bin on a PC with amiitool -d, or from wumiibo's
+ * identity-only files; the App never reads or stores Nintendo keys. Anything
+ * outside these three layouts is refused with a message in zk_last_error().
  *
  * The tag is live: a title already running sees it on its next scan (the NFC
- * service finds the tag when it scans); clearing it takes the tag away. Writes
- * a title makes through the amiibo API are kept on the in-memory tag for the
- * session (the App's dump file is not modified). A refused load keeps the
- * previous tag; with no tag loaded the NFC service scans but never finds one,
- * which is how a title shows "no amiibo". @param path NUL-terminated UTF-8 path
- * to the 540-byte decrypted dump.
+ * service finds the tag when it scans); clearing or swapping it is seen too.
+ * A title's writes are kept on the in-memory tag; the NFC service's Flush
+ * (0x0009) and the nfc:m write commands (Set/DeleteRegisterInfo,
+ * Create/DeleteApplicationArea, Format) write the updated 540-byte plaintext
+ * back to the file this call was given, atomically (a temp file in the same
+ * directory then a rename). A read-only retail tag skips the file write and
+ * reports last_write "skipped". A refused load keeps the previous tag, and with
+ * no tag loaded the NFC service scans but never finds one, which is how a title
+ * shows "no amiibo".
+ * @param path NUL-terminated UTF-8 path to the 540-byte dump.
  * @return 0, or -1 (reason in zk_last_error(): unreadable dump, wrong size, or
- *         a file that is not one of the two decrypted layouts).
+ *         a file that is none of the three layouts). Nothing is written on -1.
  */
 int32_t zk_set_amiibo_path(const char *path);
 
@@ -1231,6 +1241,54 @@ int32_t zk_set_amiibo_path(const char *path);
  * The App's files are untouched. @return 0.
  */
 int32_t zk_clear_amiibo(void);
+
+/**
+ * Whether the loaded amiibo is read-only: 1 for a retail encrypted dump
+ * presented without keys (its writes stay in memory for the session and are
+ * never written to the file), 0 for a writable decrypted tag or no tag. The
+ * same flag is in zk_amiibo_status()'s JSON ("read_only").
+ */
+int32_t zk_amiibo_read_only(void);
+
+/**
+ * A one-line JSON status of the loaded amiibo for the App's diagnostics/UI:
+ * {"loaded":true,"source":"/path/tag.bin","mode":"plain"|"identity-only"|"retail-read-only",
+ *  "read_only":false,"uid":"01020304050607","name":"...",
+ *  "amiibo_initialized":true,"appdata_initialized":true,
+ *  "app_area_id":0,"application_id":0,"write_counter":0,"application_write_counter":0,
+ *  "write_date":"YYYY-MM-DD","persisted":true,"writes":0,
+ *  "last_write":"none"|"ok"|"failed"|"skipped","last_write_error":null|"..."}
+ * With no tag loaded it returns "{}".
+ *
+ * read_only: true for a retail encrypted dump without keys.
+ * persisted: a source file exists, no in-memory change is waiting to be written
+ *   and the last write-back did not fail.
+ * writes: successful write-backs to the source file.
+ * last_write: "skipped" when a read-only tag's Flush kept the change in memory
+ *   only; "failed" (with last_write_error) when the file write failed — the
+ *   game then gets OperationFailed from Flush and the change stays in memory.
+ * The pointer is owned by the library and valid until the next
+ * zk_amiibo_status() call on the same thread.
+ */
+const char *zk_amiibo_status(void);
+
+/**
+ * "Format amiibo": clears the loaded tag's application area and register info
+ * (the same two things the NFC Format command clears) and writes the result
+ * back to the App's file atomically. @return 0, or -1 with the reason in
+ * zk_last_error() when no tag is loaded, the tag is read-only (a retail dump
+ * without keys cannot be persisted), or the file write failed.
+ */
+int32_t zk_amiibo_format(void);
+
+/**
+ * Restores the loaded tag to the state it was loaded in and writes that back to
+ * the App's file atomically. The App's own backup file + zk_set_amiibo_path is
+ * the durable restore across runs; this restores the runtime's in-memory load
+ * snapshot. @return 0, or -1 with the reason in zk_last_error() when no tag is
+ * loaded, the tag is read-only, or the file write failed.
+ */
+int32_t zk_amiibo_restore(void);
 
 /* ------------------------------------------------------ frame diagnostics -- */
 

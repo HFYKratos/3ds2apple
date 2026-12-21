@@ -13,17 +13,37 @@ index 36dd150..f3de9d4 100644
  recomp-abi.workspace = true
 diff --git a/crates/zakuro-core/src/amiibo.rs b/crates/zakuro-core/src/amiibo.rs
 new file mode 100644
-index 0000000..6005d28
+index 0000000..d8ff795
 --- /dev/null
 +++ b/crates/zakuro-core/src/amiibo.rs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,1293 @@
 +//! the amiibo tag a title reads through the NFC service
 +//!
-+//! The runtime only ever sees an already decrypted tag: the App hands over a
-+//! 540-byte dump that is either a full amiitool -d plaintext or wumiibo's
-+//! identity-only bin. There is no key handling and no decryption here: an
-+//! encrypted retail dump is refused by the layer above, with a message asking
-+//! for a decrypted bin.
++//! Three inputs are accepted, none of which needs amiibo keys:
++//!
++//! - a full decrypted 540-byte dump (amiitool -d output: the first 520 bytes
++//!   are the internal plaintext, the last 20 the tag's configuration pages);
++//! - wumiibo's identity-only decrypted bin (the 0x0FE0 marker at 0x02 and the
++//!   identity block, everything else zero): a random UID is generated for it
++//!   like wumiibo does, its appdata/settings start zero;
++//! - a retail encrypted dump (a valid NTAG215 amiibo layout: UUID checks,
++//!   static lock, compatibility container, model info tag type, dynamic lock,
++//!   CFG0/CFG1): without keys the tag is presented read-only, with the
++//!   character identity from the clear model-info block and generic settings,
++//!   the same user-visible behaviour as Azahar's key-less path. Nothing is
++//!   decrypted and no keys exist in the runtime.
++//!
++//! The tag the App loaded is the one the nfc service finds; writes from a
++//! title stay on this in-memory tag and only change the internal plaintext.
++//! For a writable decrypted tag the nfc service's Flush (0x0009) writes the
++//! updated 540-byte plaintext back to the file it was loaded from (atomic
++//! replace); a read-only retail tag skips the write and keeps the change for
++//! the session only.
++
++use std::fs;
++use std::io::Write as _;
++use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicU64, Ordering};
 +
 +/// the whole decrypted file the App hands over: 520 bytes of internal plaintext
 +/// followed by the tag's last configuration pages
@@ -38,6 +58,23 @@ index 0000000..6005d28
 +pub const APP_DATA_LEN: usize = 0xD8;
 +pub const SETTINGS_AT: usize = 0x02C;
 +pub const SETTINGS_LEN: usize = 0xB0;
++
++/// the internal plaintext's hardware/accounting fields (the 0x28 constant,
++/// write counter, version, amiibo settings, Mii, application area and identity)
++pub(crate) const CONSTANT_AT: usize = 0x28;
++pub(crate) const WRITE_COUNTER_AT: usize = 0x29;
++pub(crate) const AMIIBO_VERSION_AT: usize = 0x2B;
++pub(crate) const OWNER_MII_AT: usize = 0x4C;
++pub(crate) const APPLICATION_ID_AT: usize = 0xAC;
++pub(crate) const APPLICATION_WRITE_COUNTER_AT: usize = 0xB4;
++pub(crate) const APPLICATION_AREA_ID_AT: usize = 0xB6;
++pub(crate) const APPLICATION_ID_BYTE_AT: usize = 0xBA;
++pub(crate) const UNKNOWN_AT: usize = 0xBB;
++pub(crate) const MII_EXTENSION_AT: usize = 0xBC;
++pub(crate) const UNKNOWN2_AT: usize = 0xC4;
++pub(crate) const REGISTER_INFO_CRC_AT: usize = 0xD8;
++pub(crate) const MODEL_INFO_AT: usize = 0x1DC;
++pub(crate) const MODEL_TAG_TYPE_AT: usize = 0x1E3;
 +
 +/// the errors reading a tag can fail with; a decrypted tag always has its
 +/// plaintext, the variants are kept so the callers' error paths stay simple
@@ -58,16 +95,83 @@ index 0000000..6005d28
 +    }
 +}
 +
-+/// an amiibo tag, already decrypted: the internal plaintext is all the NFC
-+/// service needs to answer a title, and writes only change it in memory
++/// How the loaded tag was recognised: a full decrypted dump, a wumiibo
++/// identity-only decrypted bin, or a retail encrypted dump shown read-only.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum TagMode {
++    Plain,
++    WumiiboIdentityOnly,
++    RetailReadOnly,
++}
++
++impl TagMode {
++    pub fn as_str(self) -> &'static str {
++        match self {
++            TagMode::Plain => "plain",
++            TagMode::WumiiboIdentityOnly => "identity-only",
++            TagMode::RetailReadOnly => "retail-read-only",
++        }
++    }
++}
++
++/// Result of the last write-back attempt.
++#[derive(Debug, Clone, PartialEq, Eq, Default)]
++pub enum LastWrite {
++    #[default]
++    None,
++    Ok,
++    Skipped,
++    Failed(String),
++}
++
++impl LastWrite {
++    pub fn as_str(&self) -> &'static str {
++        match self {
++            LastWrite::None => "none",
++            LastWrite::Ok => "ok",
++            LastWrite::Skipped => "skipped",
++            LastWrite::Failed(_) => "failed",
++        }
++    }
++
++    pub fn error(&self) -> Option<&str> {
++        match self {
++            LastWrite::Failed(error) => Some(error),
++            _ => None,
++        }
++    }
++}
++
++/// an amiibo tag, already decrypted or presented read-only from a retail dump:
++/// the internal plaintext is all the NFC service needs to answer a title
 +#[derive(Clone)]
 +pub struct Tag {
++    /// the internal plaintext a title reads and writes
 +    plain: Box<[u8; INTERNAL_SIZE]>,
++    /// the internal plaintext as loaded: Restore returns to it
++    original_plain: Box<[u8; INTERNAL_SIZE]>,
++    /// the 540-byte file as loaded: its last 20 configuration-page bytes are
++    /// kept when the plaintext is written back
++    original_file: Box<[u8; TAG_SIZE]>,
++    /// the App's file the tag was loaded from, the write-back target
++    source: Option<PathBuf>,
++    mode: TagMode,
++    read_only: bool,
++    /// the in-memory plaintext has changes not yet written to the file
++    dirty: bool,
++    /// successful write-backs to the source file
++    writes: u32,
++    last_write: LastWrite,
 +}
 +
 +impl std::fmt::Debug for Tag {
 +    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-+        f.debug_struct("Tag").field("uid", &self.uid()).finish_non_exhaustive()
++        f.debug_struct("Tag")
++            .field("uid", &self.uid())
++            .field("mode", &self.mode)
++            .field("read_only", &self.read_only)
++            .field("source", &self.source)
++            .finish_non_exhaustive()
 +    }
 +}
 +
@@ -103,15 +207,144 @@ index 0000000..6005d28
 +    })
 +}
 +
++/// A valid NTAG215 amiibo layout, checked on the clear fields that are never
++/// encrypted in a retail dump (or that survive in a decrypted plaintext). The
++/// checks mirror Azahar's AmiiboCrypto::IsAmiiboValid: the ISO14443A UUID CRC
++/// bytes, static lock 0xE00F, compatibility container 0xEEFF10F1, model info
++/// tag type 2 (Type2), dynamic lock 0x0F0001, CFG0 0x04000000 and CFG1 0x5F.
++fn ntag_layout_valid(
++    uuid: &[u8],
++    nintendo_id: u8,
++    lock_bytes: &[u8],
++    static_lock: &[u8],
++    compatibility: &[u8],
++    tag_type: u8,
++    dynamic_lock: &[u8],
++    cfg0: &[u8],
++    cfg1: &[u8],
++) -> bool {
++    if uuid.len() < 7
++        || lock_bytes.len() < 2
++        || static_lock.len() < 2
++        || compatibility.len() < 4
++        || dynamic_lock.len() < 4
++        || cfg0.len() < 4
++        || cfg1.len() < 4
++    {
++        return false;
++    }
++    let uid3 = 0x88u8 ^ uuid[0] ^ uuid[1] ^ uuid[2];
++    if uuid[3] != uid3 {
++        return false;
++    }
++    let lock0 = uuid[4] ^ uuid[5] ^ uuid[6] ^ nintendo_id;
++    if lock_bytes[0] != lock0 {
++        return false;
++    }
++    if u16::from_le_bytes([static_lock[0], static_lock[1]]) != 0xE00F {
++        return false;
++    }
++    if u32::from_le_bytes([compatibility[0], compatibility[1], compatibility[2], compatibility[3]])
++        != 0xEEFF_10F1
++    {
++        return false;
++    }
++    if tag_type != 2 {
++        return false;
++    }
++    let dynamic = u32::from_le_bytes([
++        dynamic_lock[0],
++        dynamic_lock[1],
++        dynamic_lock[2],
++        dynamic_lock[3],
++    ]);
++    if dynamic & 0x00FF_FFFF != 0x000F_0001 {
++        return false;
++    }
++    if u32::from_le_bytes([cfg0[0], cfg0[1], cfg0[2], cfg0[3]]) != 0x0400_0000 {
++        return false;
++    }
++    if u32::from_le_bytes([cfg1[0], cfg1[1], cfg1[2], cfg1[3]]) != 0x5F {
++        return false;
++    }
++    true
++}
++
++/// Is this dump a decrypted full plaintext with a valid NTAG215 hardware layout?
++fn ntag_layout_valid_plain(dump: &[u8; TAG_SIZE]) -> bool {
++    ntag_layout_valid(
++        &dump[UID_AT..UID_AT + 7],
++        dump[UID_AT + 7],
++        &dump[0x00..0x02],
++        &dump[0x02..0x04],
++        &dump[0x04..0x08],
++        dump[MODEL_TAG_TYPE_AT],
++        &dump[0x208..0x20C],
++        &dump[0x20C..0x210],
++        &dump[0x210..0x214],
++    )
++}
++
++/// Is this dump a valid encrypted retail NTAG215 amiibo? Only the clear
++/// hardware/identity fields are checked: no keys, no decryption.
++fn ntag_layout_valid_retail(dump: &[u8; TAG_SIZE]) -> bool {
++    ntag_layout_valid(
++        &dump[0..7],
++        dump[7],
++        &dump[8..10],
++        &dump[0x0A..0x0C],
++        &dump[0x0C..0x10],
++        dump[0x5B],
++        &dump[0x208..0x20C],
++        &dump[0x20C..0x210],
++        &dump[0x210..0x214],
++    )
++}
++
 +/// Does a 540-byte file look like a decrypted tag rather than an encrypted
 +/// retail dump? Two forms are accepted: a full amiitool -d plaintext, which has
 +/// the page-4 magic (0xA5, set when a console sets the amiibo up) at 0x28 and
 +/// the identification block's format version (0x02) at 0x1E3, and wumiibo's
 +/// identity-only bin (see wumiibo_identity_only). An encrypted retail dump's
-+/// same bytes are ciphertext, not those, and is refused.
++/// same bytes are ciphertext, not those, and is refused here.
 +pub fn looks_decrypted(dump: &[u8; TAG_SIZE]) -> bool {
-+    let full = dump[0x28] == 0xA5 && dump[0x1E3] == 0x02;
++    let full = dump[0x28] == 0xA5 && dump[ID_BLOCK_AT + 7] == 0x02;
 +    full || wumiibo_identity_only(dump)
++}
++
++/// Is this a retail encrypted NTAG215 amiibo that can be shown read-only
++/// without keys? A valid hardware layout; it is not one of the decrypted forms
++/// (or, when the plaintext magic coincidentally matches ciphertext, it must at
++/// least not be a valid decrypted plaintext layout).
++pub fn looks_encrypted_retail(dump: &[u8; TAG_SIZE]) -> bool {
++    if wumiibo_identity_only(dump) {
++        return false;
++    }
++    if !ntag_layout_valid_retail(dump) {
++        return false;
++    }
++    // a real decrypted plaintext has a valid plaintext hardware layout instead
++    !(looks_decrypted(dump) && ntag_layout_valid_plain(dump))
++}
++
++/// Classify a 540-byte dump: a decrypted tag, or a retail encrypted tag that can
++/// be presented read-only, or neither.
++pub fn classify(dump: &[u8; TAG_SIZE]) -> Option<TagMode> {
++    if wumiibo_identity_only(dump) {
++        return Some(TagMode::WumiiboIdentityOnly);
++    }
++    if looks_decrypted(dump) && (!looks_encrypted_retail(dump) || ntag_layout_valid_plain(dump)) {
++        return Some(TagMode::Plain);
++    }
++    if looks_encrypted_retail(dump) {
++        return Some(TagMode::RetailReadOnly);
++    }
++    if looks_decrypted(dump) {
++        // a handcrafted full plaintext without the hardware fields: still the
++        // full decrypted form when it is not a valid retail layout
++        return Some(TagMode::Plain);
++    }
++    None
 +}
 +
 +/// wumiibo gives an identity-only decrypted tag a random UID instead of the
@@ -119,7 +352,6 @@ index 0000000..6005d28
 +/// loads never share a UID.
 +fn generated_uid(dump: &[u8; TAG_SIZE]) -> [u8; 8] {
 +    use sha2::{Digest, Sha256};
-+    use std::sync::atomic::{AtomicU64, Ordering};
 +    static COUNTER: AtomicU64 = AtomicU64::new(0);
 +    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
 +    let nanos = std::time::SystemTime::now()
@@ -139,18 +371,254 @@ index 0000000..6005d28
 +    uid
 +}
 +
++/// The plaintext a retail encrypted dump is presented as without keys: the
++/// clear identity/hardware fields are kept and put in the plaintext layout, the
++/// settings get the generic defaults (generic name, current dates, amiibo set
++/// up, no application area), and the owner Mii is blank. The encrypted bytes
++/// are never read as plaintext and nothing is decrypted.
++fn read_only_plain(dump: &[u8; TAG_SIZE]) -> [u8; INTERNAL_SIZE] {
++    let mut plain = [0u8; INTERNAL_SIZE];
++    plain[0x00..0x02].copy_from_slice(&dump[0x08..0x0A]); // lock bytes
++    plain[0x02..0x04].copy_from_slice(&dump[0x0A..0x0C]); // static lock
++    plain[0x04..0x08].copy_from_slice(&dump[0x0C..0x10]); // compatibility container
++    plain[0x08..0x28].copy_from_slice(&dump[0x80..0xA0]); // data HMAC (kept as-is)
++    plain[CONSTANT_AT] = 0xA5;
++    plain[WRITE_COUNTER_AT..WRITE_COUNTER_AT + 2].copy_from_slice(&0u16.to_be_bytes());
++    plain[AMIIBO_VERSION_AT] = 0;
++    let now = packed_date_now();
++    {
++        let settings = &mut plain[SETTINGS_AT..SETTINGS_AT + 0x20];
++        settings[0] = 0x10; // amiibo_initialized, no application area, font region 0
++        settings[1] = 0; // country code
++        settings[4..6].copy_from_slice(&now.to_be_bytes()); // initialised
++        settings[6..8].copy_from_slice(&now.to_be_bytes()); // last written
++        let crc = crc32(&[0u8; 8]);
++        settings[8..0x0C].copy_from_slice(&crc.to_be_bytes());
++        settings[0x0C..0x20].copy_from_slice(&encode_name("amiibo"));
++    }
++    plain[APPLICATION_ID_AT..APPLICATION_ID_AT + 8].copy_from_slice(&dump[0x100..0x108]);
++    plain[APPLICATION_WRITE_COUNTER_AT..APPLICATION_WRITE_COUNTER_AT + 2]
++        .copy_from_slice(&dump[0x108..0x10A]);
++    plain[APPLICATION_AREA_ID_AT..APPLICATION_AREA_ID_AT + 4].copy_from_slice(&dump[0x10A..0x10E]);
++    plain[APPLICATION_ID_BYTE_AT] = dump[0x10E];
++    plain[UNKNOWN_AT] = 0;
++    plain[MII_EXTENSION_AT..MII_EXTENSION_AT + 8].copy_from_slice(&dump[0x110..0x118]);
++    plain[UNKNOWN2_AT..UNKNOWN2_AT + 20].copy_from_slice(&dump[0x118..0x12C]);
++    update_register_info_crc(&mut plain);
++    plain[0x1B4..0x1D4].copy_from_slice(&dump[0x34..0x54]); // tag HMAC (kept as-is)
++    plain[UID_AT..UID_AT + 7].copy_from_slice(&dump[0..7]);
++    plain[UID_AT + 7] = dump[7]; // nintendo id
++    plain[MODEL_INFO_AT..MODEL_INFO_AT + 8].copy_from_slice(&dump[0x54..0x5C]);
++    plain[ID_HASH_AT..ID_HASH_AT + 0x20].copy_from_slice(&dump[0x60..0x80]); // keygen salt
++    plain
++}
++
++// MARK: - endian / date / name / CRC helpers
++
++pub(crate) fn be_u16(bytes: &[u8]) -> u16 {
++    u16::from_be_bytes([bytes[0], bytes[1]])
++}
++
++pub(crate) fn be_u32(bytes: &[u8]) -> u32 {
++    u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
++}
++
++/// the console's packed amiibo date: day 0-4, month 5-8, year 9-15 from 2000
++pub(crate) fn packed_date_now() -> u16 {
++    use chrono::Datelike;
++    let now = chrono::Utc::now();
++    (((now.year() - 2000).clamp(0, 0x7F) as u16) << 9)
++        | (((now.month() as u16) & 0x0F) << 5)
++        | ((now.day() as u16) & 0x1F)
++}
++
++/// year, month, day of a packed amiibo date
++pub(crate) fn packed_date_parts(packed: u16) -> (u16, u8, u8) {
++    let day = (packed & 0x1F) as u8;
++    let month = ((packed >> 5) & 0x0F) as u8;
++    let year = ((packed >> 9) & 0x7F) + 2000;
++    (year, month, day)
++}
++
++/// a packed amiibo date as the console's WriteDate words: year u16 LE, month, day
++pub(crate) fn write_date_words(packed: u16) -> [u8; 4] {
++    let (year, month, day) = packed_date_parts(packed);
++    [year as u8, (year >> 8) as u8, month, day]
++}
++
++/// a packed amiibo date as YYYY-MM-DD; an invalid stored date reads as
++/// 2000-01-01 (Azahar's GetWriteDate fallback)
++pub fn date_text(packed: u16) -> String {
++    let (year, month, day) = packed_date_parts(packed);
++    if year < 2000 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
++        return "2000-01-01".to_owned();
++    }
++    format!("{year:04}-{month:02}-{day:02}")
++}
++
++/// an AmiiboName (10 UTF-16 code units, big-endian in the tag) as text
++pub fn decode_name(raw: &[u8]) -> String {
++    let units: Vec<u16> = raw
++        .chunks_exact(2)
++        .take(10)
++        .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
++        .take_while(|&unit| unit != 0)
++        .collect();
++    char::decode_utf16(units)
++        .map(|unit| unit.unwrap_or('\u{FFFD}'))
++        .collect()
++}
++
++/// encode up to 10 UTF-16 code units into an AmiiboName (big-endian units)
++fn encode_name(text: &str) -> [u8; 0x14] {
++    let mut out = [0u8; 0x14];
++    let units: Vec<u16> = text.encode_utf16().take(10).collect();
++    for (i, unit) in units.iter().enumerate() {
++        out[i * 2..i * 2 + 2].copy_from_slice(&unit.to_be_bytes());
++    }
++    out
++}
++
++/// the standard CRC-32 (IEEE) the NFC settings/register-info checks use
++fn crc32(bytes: &[u8]) -> u32 {
++    let mut crc = 0xFFFF_FFFFu32;
++    for &byte in bytes {
++        crc ^= byte as u32;
++        for _ in 0..8 {
++            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
++        }
++    }
++    !crc
++}
++
++/// bumps the settings CRC counter and stores the settings CRC, like Azahar's
++/// UpdateSettingsCrc (counter capped at 0xFFFF; the CRC input is the console's
++/// eight zero bytes, matching the Azahar implementation)
++pub(crate) fn update_settings_crc(plain: &mut [u8; INTERNAL_SIZE]) {
++    let counter_at = SETTINGS_AT + 2;
++    let counter = be_u16(&plain[counter_at..counter_at + 2]);
++    let next = if counter != 0xFFFF { counter + 1 } else { counter };
++    plain[counter_at..counter_at + 2].copy_from_slice(&next.to_be_bytes());
++    let crc = crc32(&[0u8; 8]);
++    plain[SETTINGS_AT + 8..SETTINGS_AT + 0x0C].copy_from_slice(&crc.to_be_bytes());
++}
++
++/// the register-info CRC: CRC-32 over the Mii data, application id byte,
++/// unknown byte, Mii extension and unknown2 (the 0x7E bytes Azahar's
++/// UpdateRegisterInfoCrc covers), stored big-endian
++pub(crate) fn update_register_info_crc(plain: &mut [u8; INTERNAL_SIZE]) {
++    let mut data = Vec::with_capacity(0x7E);
++    data.extend_from_slice(&plain[OWNER_MII_AT..OWNER_MII_AT + 0x60]);
++    data.push(plain[APPLICATION_ID_BYTE_AT]);
++    data.push(plain[UNKNOWN_AT]);
++    data.extend_from_slice(&plain[MII_EXTENSION_AT..MII_EXTENSION_AT + 8]);
++    data.extend_from_slice(&plain[UNKNOWN2_AT..UNKNOWN2_AT + 20]);
++    let crc = crc32(&data);
++    plain[REGISTER_INFO_CRC_AT..REGISTER_INFO_CRC_AT + 4].copy_from_slice(&crc.to_be_bytes());
++}
++
++/// writes bytes to path atomically: a temp file in the same directory, synced,
++/// then renamed over the target (the original file stays intact on failure)
++fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
++    static NEXT: AtomicU64 = AtomicU64::new(0);
++    let parent = path
++        .parent()
++        .filter(|p| !p.as_os_str().is_empty())
++        .unwrap_or_else(|| Path::new("."));
++    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("amiibo.bin");
++    let temp = parent.join(format!(
++        ".{name}.tmp-{}-{}",
++        std::process::id(),
++        NEXT.fetch_add(1, Ordering::Relaxed)
++    ));
++    let result = (|| -> std::io::Result<()> {
++        let mut file = fs::File::create(&temp)?;
++        file.write_all(bytes)?;
++        file.sync_all()?;
++        drop(file);
++        if let Ok(metadata) = fs::metadata(path) {
++            let _ = fs::set_permissions(&temp, metadata.permissions());
++        }
++        fs::rename(&temp, path)
++    })();
++    if result.is_err() {
++        let _ = fs::remove_file(&temp);
++    }
++    result
++}
++
++fn json_escape(text: &str) -> String {
++    let mut out = String::with_capacity(text.len() + 8);
++    for character in text.chars() {
++        match character {
++            '"' => out.push_str("\\\""),
++            '\\' => out.push_str("\\\\"),
++            '\n' => out.push_str("\\n"),
++            '\r' => out.push_str("\\r"),
++            '\t' => out.push_str("\\t"),
++            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
++            c => out.push(c),
++        }
++    }
++    out
++}
++
 +impl Tag {
 +    /// makes a tag from a decrypted 540-byte dump: the first 520 bytes are the
 +    /// internal plaintext, as amiitool's -d output and wumiibo's decrypted files
 +    /// carry it. wumiibo's identity-only bins have no UID, so one is generated
 +    /// for them (wumiibo does the same) and the appdata/settings stay zero for a
-+    /// title to set up.
++    /// title to set up. No source file: nothing is written back.
 +    pub fn new_decrypted(dump: [u8; TAG_SIZE]) -> Tag {
++        Self::new_decrypted_at(dump, None)
++    }
++
++    /// like Tag::new_decrypted, remembering the App's file for write-back.
++    pub fn new_decrypted_at(dump: [u8; TAG_SIZE], source: Option<PathBuf>) -> Tag {
++        let identity_only = wumiibo_identity_only(&dump);
 +        let mut plain = plaintext_dump(&dump);
-+        if wumiibo_identity_only(&dump) {
++        if identity_only {
 +            plain[UID_AT..UID_AT + 8].copy_from_slice(&generated_uid(&dump));
 +        }
-+        Tag { plain: Box::new(plain) }
++        // a decrypted plaintext always carries the page-4 constant, also when a
++        // wumiibo bin is written back after a title's writes
++        plain[CONSTANT_AT] = 0xA5;
++        let mode = if identity_only { TagMode::WumiiboIdentityOnly } else { TagMode::Plain };
++        Tag {
++            plain: Box::new(plain),
++            original_plain: Box::new(plain),
++            original_file: Box::new(dump),
++            source,
++            mode,
++            read_only: false,
++            dirty: false,
++            writes: 0,
++            last_write: LastWrite::None,
++        }
++    }
++
++    /// presents a valid retail encrypted dump read-only without keys: the
++    /// character identity comes from the clear model-info block, settings are
++    /// generic, and nothing is decrypted or written to the file.
++    pub fn new_retail_read_only(dump: [u8; TAG_SIZE]) -> Tag {
++        Self::new_retail_read_only_at(dump, None)
++    }
++
++    /// like Tag::new_retail_read_only, remembering the App's file (writes are
++    /// still skipped; the path is kept for status/diagnostics only).
++    pub fn new_retail_read_only_at(dump: [u8; TAG_SIZE], source: Option<PathBuf>) -> Tag {
++        let plain = read_only_plain(&dump);
++        Tag {
++            plain: Box::new(plain),
++            original_plain: Box::new(plain),
++            original_file: Box::new(dump),
++            source,
++            mode: TagMode::RetailReadOnly,
++            read_only: true,
++            dirty: false,
++            writes: 0,
++            last_write: LastWrite::None,
++        }
 +    }
 +
 +    /// the 7-byte NFC UID from the internal UID block
@@ -166,10 +634,680 @@ index 0000000..6005d28
 +    }
 +
 +    /// writes appdata back into the plaintext; a decrypted tag keeps the change
-+    /// in memory for the session (there is no encrypted dump to put it back
-+    /// into). The write counters are left to the caller.
++    /// on the in-memory tag (Flush writes it back to the App's file)
 +    pub fn store_plaintext(&mut self, plain: &[u8; INTERNAL_SIZE]) {
 +        self.plain = Box::new(*plain);
++    }
++
++    pub fn mode(&self) -> TagMode {
++        self.mode
++    }
++
++    /// true when the tag was loaded read-only from a retail encrypted dump
++    pub fn read_only(&self) -> bool {
++        self.read_only
++    }
++
++    /// the App's file the tag was loaded from, if any
++    pub fn source_path(&self) -> Option<&Path> {
++        self.source.as_deref()
++    }
++
++    /// the AmiiboName decoded as text (empty for a blank/generic name)
++    pub fn name(&self) -> String {
++        decode_name(&self.plain[SETTINGS_AT + 0x0C..SETTINGS_AT + 0x20])
++    }
++
++    pub fn amiibo_initialized(&self) -> bool {
++        self.plain[SETTINGS_AT] & 0x10 != 0
++    }
++
++    pub fn appdata_initialized(&self) -> bool {
++        self.plain[SETTINGS_AT] & 0x20 != 0
++    }
++
++    pub fn application_area_id(&self) -> u32 {
++        be_u32(&self.plain[APPLICATION_AREA_ID_AT..APPLICATION_AREA_ID_AT + 4])
++    }
++
++    pub fn application_id(&self) -> u64 {
++        u64::from_be_bytes(
++            self.plain[APPLICATION_ID_AT..APPLICATION_ID_AT + 8].try_into().unwrap(),
++        )
++    }
++
++    pub fn write_counter(&self) -> u16 {
++        be_u16(&self.plain[WRITE_COUNTER_AT..WRITE_COUNTER_AT + 2])
++    }
++
++    pub fn application_write_counter(&self) -> u16 {
++        be_u16(&self.plain[APPLICATION_WRITE_COUNTER_AT..APPLICATION_WRITE_COUNTER_AT + 2])
++    }
++
++    /// the packed initialisation date (settings[4..6]); 0 when never set up
++    pub fn init_date_packed(&self) -> u16 {
++        be_u16(&self.plain[SETTINGS_AT + 4..SETTINGS_AT + 6])
++    }
++
++    /// the packed last-write date (settings[6..8])
++    pub fn write_date_packed(&self) -> u16 {
++        be_u16(&self.plain[SETTINGS_AT + 6..SETTINGS_AT + 8])
++    }
++
++    /// the AmiiboName raw bytes (10 UTF-16BE units) for the NFC register info
++    pub fn name_raw(&self) -> [u8; 0x14] {
++        let mut out = [0u8; 0x14];
++        out.copy_from_slice(&self.plain[SETTINGS_AT + 0x0C..SETTINGS_AT + 0x20]);
++        out
++    }
++
++    pub fn last_write(&self) -> &LastWrite {
++        &self.last_write
++    }
++
++    /// successful write-backs to the App's file
++    pub fn writes(&self) -> u32 {
++        self.writes
++    }
++
++    /// in-memory changes not yet written to the App's file
++    pub fn dirty(&self) -> bool {
++        self.dirty
++    }
++
++    /// whether the loaded plaintext currently matches (or has been saved to)
++    /// the App's file: a read-only tag never persists writes
++    pub fn persisted(&self) -> bool {
++        !self.read_only
++            && self.source.is_some()
++            && !self.dirty
++            && !matches!(self.last_write, LastWrite::Failed(_))
++    }
++
++    /// read access to the internal plaintext for the NFC service
++    pub(crate) fn plain_ref(&self) -> &[u8; INTERNAL_SIZE] {
++        &self.plain
++    }
++
++    /// mutable access to the internal plaintext for the NFC service
++    pub(crate) fn plain_mut(&mut self) -> &mut [u8; INTERNAL_SIZE] {
++        &mut self.plain
++    }
++
++    /// marks in-memory changes as not yet written back
++    pub(crate) fn touch(&mut self) {
++        self.dirty = true;
++    }
++
++    /// the 540-byte file a write-back stores: the current internal plaintext
++    /// plus the configuration-page bytes the file was loaded with
++    fn file_bytes(&self) -> [u8; TAG_SIZE] {
++        let mut bytes = [0u8; TAG_SIZE];
++        bytes[..INTERNAL_SIZE].copy_from_slice(&self.plain[..]);
++        bytes[INTERNAL_SIZE..].copy_from_slice(&self.original_file[INTERNAL_SIZE..]);
++        bytes
++    }
++
++    pub(crate) fn bump_write_counter(&mut self) {
++        let at = WRITE_COUNTER_AT;
++        let counter = be_u16(&self.plain[at..at + 2]);
++        self.plain[at..at + 2].copy_from_slice(&counter.wrapping_add(1).to_be_bytes());
++    }
++
++    /// Azahar's Flush (NFC 0x0009, UpdateStoredAmiiboData): updates the write
++    /// date/settings CRC when the date changed, bumps the write counter, and
++    /// for a writable tag writes the 540-byte plaintext back to the App's file
++    /// atomically. A read-only retail tag keeps the change in memory and skips
++    /// the file (LastWrite::Skipped). Returns the write error on failure.
++    pub(crate) fn flush(&mut self) -> Result<(), String> {
++        let now = packed_date_now();
++        if self.plain[SETTINGS_AT + 6..SETTINGS_AT + 8] != now.to_be_bytes()[..] {
++            self.plain[SETTINGS_AT + 6..SETTINGS_AT + 8].copy_from_slice(&now.to_be_bytes());
++            update_settings_crc(&mut self.plain);
++        }
++        self.bump_write_counter();
++        if self.read_only {
++            self.dirty = false;
++            self.last_write = LastWrite::Skipped;
++            return Ok(());
++        }
++        let Some(path) = self.source.clone() else {
++            let message = "no source file to write the amiibo back to".to_owned();
++            self.last_write = LastWrite::Failed(message.clone());
++            return Err(message);
++        };
++        let bytes = self.file_bytes();
++        match write_atomic(&path, &bytes) {
++            Ok(()) => {
++                self.writes += 1;
++                self.dirty = false;
++                self.last_write = LastWrite::Ok;
++                Ok(())
++            }
++            Err(error) => {
++                let message = format!("cannot write {}: {error}", path.display());
++                self.last_write = LastWrite::Failed(message.clone());
++                Err(message)
++            }
++        }
++    }
++
++    /// Restores the loaded state: the internal plaintext goes back to the
++    /// snapshot taken when the tag was loaded, and the App's file is rewritten
++    /// atomically (read-only retail tags have nothing to restore and fail).
++    pub fn restore(&mut self) -> Result<(), String> {
++        if self.read_only {
++            return Err(
++                "the loaded amiibo is read-only (retail dump without keys); its file was not changed"
++                    .to_owned(),
++            );
++        }
++        let Some(path) = self.source.clone() else {
++            return Err("no source file to restore the amiibo into".to_owned());
++        };
++        let mut bytes = [0u8; TAG_SIZE];
++        bytes[..INTERNAL_SIZE].copy_from_slice(&self.original_plain[..]);
++        bytes[INTERNAL_SIZE..].copy_from_slice(&self.original_file[INTERNAL_SIZE..]);
++        match write_atomic(&path, &bytes) {
++            Ok(()) => {
++                self.plain = self.original_plain.clone();
++                self.dirty = false;
++                self.writes += 1;
++                self.last_write = LastWrite::Ok;
++                Ok(())
++            }
++            Err(error) => {
++                let message = format!("cannot write {}: {error}", path.display());
++                self.last_write = LastWrite::Failed(message.clone());
++                Err(message)
++            }
++        }
++    }
++
++    /// The App-level "Format amiibo": clears the application area and the
++    /// register info (the same two things the NFC Format command clears) and
++    /// writes the result back to the App's file. A read-only tag cannot be
++    /// formatted (returns an error).
++    pub fn format(&mut self) -> Result<(), String> {
++        if self.read_only {
++            return Err(
++                "the loaded amiibo is read-only (retail dump without keys); it cannot be formatted"
++                    .to_owned(),
++            );
++        }
++        {
++            let plain = &mut *self.plain;
++            // application area cleared (DeleteApplicationArea)
++            plain[APP_DATA_AT..APP_DATA_AT + APP_DATA_LEN].fill(0);
++            plain[APPLICATION_ID_AT..APPLICATION_ID_AT + 8].fill(0);
++            plain[APPLICATION_AREA_ID_AT..APPLICATION_AREA_ID_AT + 4].fill(0);
++            plain[APPLICATION_ID_BYTE_AT] = 0;
++            let counter_at = APPLICATION_WRITE_COUNTER_AT;
++            let counter = be_u16(&plain[counter_at..counter_at + 2]);
++            if counter != 0xFFFF {
++                plain[counter_at..counter_at + 2].copy_from_slice(&(counter + 1).to_be_bytes());
++            }
++            plain[SETTINGS_AT] &= !0x20; // appdata_initialized off
++            // register info cleared (DeleteRegisterInfo)
++            plain[OWNER_MII_AT..OWNER_MII_AT + 0x60].fill(0);
++            plain[SETTINGS_AT + 0x0C..SETTINGS_AT + 0x20].fill(0); // name
++            plain[SETTINGS_AT + 4..SETTINGS_AT + 6].fill(0); // initialised date
++            plain[SETTINGS_AT] = 0; // font region 0, amiibo_initialized/appdata_initialized off
++            plain[SETTINGS_AT + 1] = 0; // country code
++            plain[UNKNOWN_AT] = 0;
++            plain[UNKNOWN2_AT..UNKNOWN2_AT + 20].fill(0);
++            update_register_info_crc(plain);
++        }
++        // the NFC Format flushes twice (application area, then register info)
++        self.bump_write_counter();
++        self.flush()
++    }
++
++    /// A one-line JSON status for the App's diagnostics/UI.
++    pub fn status_json(&self) -> String {
++        let source = match &self.source {
++            Some(path) => format!("\"{}\"", json_escape(&path.to_string_lossy())),
++            None => "null".to_owned(),
++        };
++        let last_write_error = match &self.last_write {
++            LastWrite::Failed(error) => format!("\"{}\"", json_escape(error)),
++            _ => "null".to_owned(),
++        };
++        let uid: String = self.uid().iter().map(|byte| format!("{byte:02X}")).collect();
++        format!(
++            "{{\"loaded\":true,\"source\":{source},\"mode\":\"{}\",\"read_only\":{},\"uid\":\"{uid}\",\"name\":\"{}\",\"amiibo_initialized\":{},\"appdata_initialized\":{},\"app_area_id\":{},\"application_id\":{},\"write_counter\":{},\"application_write_counter\":{},\"write_date\":\"{}\",\"persisted\":{},\"writes\":{},\"last_write\":\"{}\",\"last_write_error\":{last_write_error}}}",
++            self.mode.as_str(),
++            self.read_only,
++            json_escape(&self.name()),
++            self.amiibo_initialized(),
++            self.appdata_initialized(),
++            self.application_area_id(),
++            self.application_id(),
++            self.write_counter(),
++            self.application_write_counter(),
++            date_text(self.write_date_packed()),
++            self.persisted(),
++            self.writes,
++            self.last_write.as_str(),
++        )
++    }
++}
++
++#[cfg(test)]
++pub(crate) mod test_support {
++    use super::*;
++
++    pub(crate) const TEST_IDENTITY: [u8; 8] = [0x12, 0x34, 0x05, 0x06, 0x00, 0x07, 0x08, 0x02];
++    /// uid[3] = 0x88 ^ uid[0] ^ uid[1] ^ uid[2] (the ISO14443A UUID CRC byte)
++    pub(crate) const TEST_UID: [u8; 7] = [0x01, 0x02, 0x03, 0x88, 0x04, 0x05, 0x06];
++
++    fn pack_date(year: u16, month: u8, day: u8) -> u16 {
++        (((year - 2000).min(0x7F)) << 9) | ((month as u16 & 0x0F) << 5) | (day as u16 & 0x1F)
++    }
++
++    fn fill_hardware(dump: &mut [u8; TAG_SIZE], plain_layout: bool) {
++        let (uid_at, nintendo_at, lock_at, static_at, compat_at, tag_type_at) = if plain_layout {
++            (UID_AT, UID_AT + 7, 0x00, 0x02, 0x04, MODEL_TAG_TYPE_AT)
++        } else {
++            (0x00, 0x07, 0x08, 0x0A, 0x0C, 0x5B)
++        };
++        dump[uid_at..uid_at + 7].copy_from_slice(&TEST_UID);
++        dump[nintendo_at] = 0x07;
++        dump[lock_at] = TEST_UID[4] ^ TEST_UID[5] ^ TEST_UID[6] ^ 0x07;
++        dump[lock_at + 1] = 0;
++        dump[static_at..static_at + 2].copy_from_slice(&0xE00Fu16.to_le_bytes());
++        dump[compat_at..compat_at + 4].copy_from_slice(&0xEEFF_10F1u32.to_le_bytes());
++        dump[tag_type_at] = 2;
++        dump[0x208..0x20C].copy_from_slice(&0x000F_0001u32.to_le_bytes());
++        dump[0x20C..0x210].copy_from_slice(&0x0400_0000u32.to_le_bytes());
++        dump[0x210..0x214].copy_from_slice(&0x5Fu32.to_le_bytes());
++    }
++
++    /// a valid decrypted 540-byte plaintext: realistic NTAG hardware fields,
++    /// page-4 constant, identity, settings with a name, app area data and a
++    /// configuration-page tail
++    pub(crate) fn synthetic_plain() -> [u8; TAG_SIZE] {
++        let mut dump = [0u8; TAG_SIZE];
++        for (i, byte) in dump[..INTERNAL_SIZE].iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(13).wrapping_add(5);
++        }
++        for (i, byte) in dump[INTERNAL_SIZE..].iter_mut().enumerate() {
++            *byte = 0xA0u8.wrapping_add(i as u8);
++        }
++        fill_hardware(&mut dump, true);
++        dump[CONSTANT_AT] = 0xA5;
++        dump[WRITE_COUNTER_AT..WRITE_COUNTER_AT + 2].copy_from_slice(&1u16.to_be_bytes());
++        dump[AMIIBO_VERSION_AT] = 3;
++        dump[MODEL_INFO_AT..MODEL_INFO_AT + 8].copy_from_slice(&TEST_IDENTITY);
++        dump[SETTINGS_AT] = 0x30;
++        dump[SETTINGS_AT + 1] = 0;
++        dump[SETTINGS_AT + 2..SETTINGS_AT + 4].copy_from_slice(&7u16.to_be_bytes());
++        dump[SETTINGS_AT + 4..SETTINGS_AT + 6].copy_from_slice(&pack_date(2024, 5, 6).to_be_bytes());
++        dump[SETTINGS_AT + 6..SETTINGS_AT + 8].copy_from_slice(&pack_date(2025, 7, 8).to_be_bytes());
++        dump[SETTINGS_AT + 0x0C..SETTINGS_AT + 0x20].copy_from_slice(&encode_name("Test"));
++        for (i, byte) in dump[OWNER_MII_AT..OWNER_MII_AT + 0x60].iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_add(0x40);
++        }
++        dump[APPLICATION_ID_AT..APPLICATION_ID_AT + 8]
++            .copy_from_slice(&0x0004_0000_0012_3400u64.to_be_bytes());
++        dump[APPLICATION_WRITE_COUNTER_AT..APPLICATION_WRITE_COUNTER_AT + 2]
++            .copy_from_slice(&9u16.to_be_bytes());
++        dump[APPLICATION_AREA_ID_AT..APPLICATION_AREA_ID_AT + 4]
++            .copy_from_slice(&0x1011_0E00u32.to_be_bytes());
++        dump[APPLICATION_ID_BYTE_AT] = 0x0A;
++        for (i, byte) in dump[APP_DATA_AT..APP_DATA_AT + APP_DATA_LEN].iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(3).wrapping_add(1);
++        }
++        let mut plain = plaintext_dump(&dump);
++        update_register_info_crc(&mut plain);
++        dump[..INTERNAL_SIZE].copy_from_slice(&plain);
++        dump
++    }
++
++    /// a valid retail encrypted NTAG215 amiibo: clear hardware fields and
++    /// model info, ciphertext everywhere else (fits the layout; no keys needed)
++    pub(crate) fn synthetic_retail() -> [u8; TAG_SIZE] {
++        let mut dump = [0u8; TAG_SIZE];
++        for (i, byte) in dump[..INTERNAL_SIZE].iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(29).wrapping_add(11);
++        }
++        for (i, byte) in dump[INTERNAL_SIZE..].iter_mut().enumerate() {
++            *byte = 0x60u8.wrapping_add(i as u8);
++        }
++        fill_hardware(&mut dump, false);
++        dump[0x10] = 0xA5; // constant_value, clear in the retail dump
++        dump[0x54..0x5C].copy_from_slice(&TEST_IDENTITY); // model_info, clear
++        dump[0x5B] = 2;
++        // make sure the ciphertext does not carry the plaintext magic bytes
++        dump[0x28] = 0x11;
++        dump[MODEL_TAG_TYPE_AT] = 0x22;
++        dump
++    }
++
++    /// one of wumiibo's identity-only bins: 540 zero bytes with the 0x0FE0
++    /// marker at 0x02 and the identity block filled in
++    pub(crate) fn wumiibo_bin(identity: [u8; 8]) -> [u8; TAG_SIZE] {
++        let mut dump = [0u8; TAG_SIZE];
++        dump[0x02] = 0x0F;
++        dump[0x03] = 0xE0;
++        dump[ID_BLOCK_AT..ID_BLOCK_AT + 8].copy_from_slice(&identity);
++        dump
++    }
++
++    pub(crate) fn wumiibo_identities() -> [([u8; 8], &'static str); 3] {
++        [
++            ([0x21, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x02], "Marth 000000000b00"),
++            ([0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02], "Link 000000000400"),
++            ([0x01, 0x00, 0x01, 0x00, 0x00, 0x16, 0x00, 0x02], "Toon Link 000100001600"),
++        ]
++    }
++
++    /// writes dump to a fresh temp directory and returns (dir, file path)
++    pub(crate) fn temp_dump(name: &str, dump: &[u8]) -> (PathBuf, PathBuf) {
++        static NEXT: AtomicU64 = AtomicU64::new(0);
++        let dir = std::env::temp_dir().join(format!(
++            "zk-amiibo-{name}-{}-{}",
++            std::process::id(),
++            NEXT.fetch_add(1, Ordering::Relaxed)
++        ));
++        let _ = fs::remove_dir_all(&dir);
++        fs::create_dir_all(&dir).expect("temp dir");
++        let path = dir.join("tag.bin");
++        fs::write(&path, dump).expect("write dump");
++        (dir, path)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::test_support::*;
++    use super::*;
++
++    fn memory_tag(dump: [u8; TAG_SIZE]) -> Tag {
++        Tag::new_decrypted(dump)
++    }
++
++    fn name_bytes(name: &str) -> [u8; 0x14] {
++        encode_name(name)
++    }
++
++    #[test]
++    fn classify_accepts_the_three_forms_and_refuses_the_rest() {
++        let plain = synthetic_plain();
++        assert_eq!(classify(&plain), Some(TagMode::Plain));
++        assert!(looks_decrypted(&plain));
++        assert!(!looks_encrypted_retail(&plain));
++
++        let wumiibo = wumiibo_bin(wumiibo_identities()[0].0);
++        assert_eq!(classify(&wumiibo), Some(TagMode::WumiiboIdentityOnly));
++        assert!(looks_decrypted(&wumiibo));
++        assert!(!looks_encrypted_retail(&wumiibo));
++
++        let retail = synthetic_retail();
++        assert_eq!(classify(&retail), Some(TagMode::RetailReadOnly));
++        assert!(!looks_decrypted(&retail));
++        assert!(looks_encrypted_retail(&retail));
++
++        // a random 540-byte file is neither
++        let mut random = [0u8; TAG_SIZE];
++        for (i, byte) in random.iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
++        }
++        assert_eq!(classify(&random), None);
++
++        // every clear hardware invariant is required for the retail form
++        for (label, mutate) in [
++            ("uuid crc", (|d: &mut [u8; TAG_SIZE]| d[3] ^= 0x01) as fn(&mut [u8; TAG_SIZE])),
++            ("lock byte", |d: &mut [u8; TAG_SIZE]| d[8] ^= 0x01),
++            ("static lock", |d: &mut [u8; TAG_SIZE]| d[0x0A] = 0),
++            ("compatibility", |d: &mut [u8; TAG_SIZE]| d[0x0F] ^= 0x01),
++            ("tag type", |d: &mut [u8; TAG_SIZE]| d[0x5B] = 1),
++            ("dynamic lock", |d: &mut [u8; TAG_SIZE]| d[0x208] = 0),
++            ("cfg0", |d: &mut [u8; TAG_SIZE]| d[0x20F] = 0),
++            ("cfg1", |d: &mut [u8; TAG_SIZE]| d[0x210] = 0),
++        ] {
++            let mut dump = retail;
++            mutate(&mut dump);
++            assert_eq!(classify(&dump), None, "{label} must be refused");
++        }
++    }
++
++    #[test]
++    fn full_plaintext_keeps_uid_identity_and_settings() {
++        let dump = synthetic_plain();
++        let mut tag = memory_tag(dump);
++        assert_eq!(tag.mode(), TagMode::Plain);
++        assert!(!tag.read_only());
++        assert_eq!(tag.uid(), TEST_UID, "the UID comes from the plaintext UID block");
++        assert_eq!(tag.name(), "Test");
++        assert_eq!(tag.name_raw(), name_bytes("Test"));
++        assert!(tag.amiibo_initialized());
++        assert!(tag.appdata_initialized());
++        assert_eq!(tag.write_counter(), 1);
++        assert_eq!(tag.application_write_counter(), 9);
++        assert_eq!(tag.application_area_id(), 0x1011_0E00);
++        assert_eq!(tag.application_id(), 0x0004_0000_0012_3400);
++        assert_eq!(tag.init_date_packed(), super::tests::pack(2024, 5, 6));
++        assert_eq!(tag.write_date_packed(), pack(2025, 7, 8));
++        let plain = tag.plaintext().expect("plaintext");
++        assert_eq!(plain[MODEL_INFO_AT..MODEL_INFO_AT + 8], TEST_IDENTITY);
++        assert_eq!(plain[CONSTANT_AT], 0xA5);
++        assert!(!tag.dirty());
++        assert!(!tag.persisted(), "a memory-only tag has no file to be persisted to");
++        assert!(tag.writes() == 0);
++    }
++
++    fn pack(year: u16, month: u8, day: u8) -> u16 {
++        (((year - 2000) & 0x7F) << 9) | ((month as u16 & 0x0F) << 5) | (day as u16 & 0x1F)
++    }
++
++    #[test]
++    fn wumiibo_identity_only_bins_are_decrypted_tags() {
++        for (identity, name) in wumiibo_identities() {
++            let dump = wumiibo_bin(identity);
++            assert!(looks_decrypted(&dump), "{name} is recognised as a decrypted bin");
++            let mut tag = Tag::new_decrypted(dump);
++            assert_eq!(tag.mode(), TagMode::WumiiboIdentityOnly);
++            assert!(!tag.read_only());
++            let uid = tag.uid();
++            assert!(uid.iter().any(|&byte| byte != 0), "{name} gets a random UID");
++            let plain = *tag.plaintext().expect("a wumiibo bin has its plaintext");
++            assert_eq!(&plain[ID_BLOCK_AT..ID_BLOCK_AT + 8], &identity, "{name} identity");
++            assert_eq!(plain[APP_DATA_AT], 0, "{name} appdata starts zero");
++            assert_eq!(plain[SETTINGS_AT], 0, "{name} settings start zero");
++            assert_eq!(plain[CONSTANT_AT], 0xA5, "{name} gets the page-4 constant for write-back");
++            assert!(plain[UID_AT..UID_AT + 8].iter().any(|&byte| byte != 0));
++
++            let other = Tag::new_decrypted(wumiibo_bin(identity));
++            assert_ne!(other.uid(), uid, "{name} loads get different random UIDs");
++        }
++    }
++
++    #[test]
++    fn retail_dump_presents_generic_identity_read_only() {
++        let dump = synthetic_retail();
++        let tag = Tag::new_retail_read_only(dump);
++        assert_eq!(tag.mode(), TagMode::RetailReadOnly);
++        assert!(tag.read_only());
++        assert!(!tag.persisted(), "a read-only tag never persists");
++        assert_eq!(tag.uid(), TEST_UID, "the clear UID block reaches the plaintext");
++        let mut tag = tag;
++        let plain = *tag.plaintext().expect("plaintext");
++        assert_eq!(&plain[MODEL_INFO_AT..MODEL_INFO_AT + 8], &TEST_IDENTITY);
++        assert_eq!(plain[CONSTANT_AT], 0xA5);
++        assert_eq!(plain[APP_DATA_AT..APP_DATA_AT + APP_DATA_LEN], [0u8; APP_DATA_LEN]);
++        assert!(tag.amiibo_initialized(), "the generic tag is set up");
++        assert!(!tag.appdata_initialized());
++        assert_eq!(tag.name(), "amiibo");
++        assert_eq!(tag.writes(), 0);
++        // the clear application id / app area id bytes survive into the status
++        assert_eq!(tag.application_area_id(), u32::from_be_bytes(dump[0x10A..0x10E].try_into().unwrap()));
++        assert_eq!(tag.application_id(), u64::from_be_bytes(dump[0x100..0x108].try_into().unwrap()));
++        let json = tag.status_json();
++        assert!(json.contains("\"mode\":\"retail-read-only\""), "{json}");
++        assert!(json.contains("\"read_only\":true"), "{json}");
++        assert!(json.contains("\"persisted\":false"), "{json}");
++    }
++
++    #[test]
++    fn write_back_is_atomic_persistent_and_restorable() {
++        let original = synthetic_plain();
++        let (dir, path) = temp_dump("writeback", &original);
++        let mut tag = Tag::new_decrypted_at(original, Some(path.clone()));
++        assert!(tag.persisted(), "a writable tag loaded from a file is in sync");
++        assert_eq!(tag.writes(), 0);
++
++        // a title writes app data, then Flush writes the 540-byte plaintext back
++        tag.plain_mut()[APP_DATA_AT] = 0xEE;
++        tag.touch();
++        assert!(tag.dirty());
++        assert!(!tag.persisted());
++        tag.flush().expect("flush writes the file");
++        assert_eq!(tag.last_write(), &LastWrite::Ok);
++        assert_eq!(tag.writes(), 1);
++        assert!(!tag.dirty());
++        assert!(tag.persisted());
++        assert_eq!(tag.write_counter(), 2, "Flush bumps the write counter once");
++
++        let on_disk = fs::read(&path).expect("read back");
++        assert_eq!(on_disk.len(), TAG_SIZE);
++        assert_eq!(&on_disk[..INTERNAL_SIZE], &tag.plain_ref()[..]);
++        assert_eq!(&on_disk[INTERNAL_SIZE..], &original[INTERNAL_SIZE..], "the config-page tail is preserved");
++        // a fresh load sees the written app data
++        let mut reloaded = [0u8; TAG_SIZE];
++        reloaded.copy_from_slice(&on_disk);
++        let mut again = Tag::new_decrypted_at(reloaded, Some(path.clone()));
++        assert_eq!(again.plaintext().unwrap()[APP_DATA_AT], 0xEE);
++
++        // Restore puts both the plaintext and the file back to the load snapshot
++        tag.restore().expect("restore");
++        assert_eq!(tag.plaintext().unwrap()[APP_DATA_AT], original[APP_DATA_AT]);
++        assert_eq!(fs::read(&path).unwrap(), original.to_vec());
++        assert_eq!(tag.last_write(), &LastWrite::Ok);
++
++        // Format clears the app area and the register info and writes them back
++        tag.format().expect("format");
++        let plain = *tag.plaintext().unwrap();
++        assert_eq!(plain[APP_DATA_AT..APP_DATA_AT + APP_DATA_LEN], [0u8; APP_DATA_LEN]);
++        assert!(!tag.appdata_initialized());
++        assert!(!tag.amiibo_initialized());
++        assert_eq!(tag.name(), "");
++        assert_eq!(plain[OWNER_MII_AT..OWNER_MII_AT + 0x60], [0u8; 0x60]);
++        let on_disk = fs::read(&path).unwrap();
++        assert_eq!(&on_disk[..INTERNAL_SIZE], &plain[..]);
++        assert_eq!(tag.write_counter(), 3, "restore reset the counter; format's two flushes bring it to 3");
++        let _ = fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn read_only_retail_tag_never_writes_the_file() {
++        let original = synthetic_retail();
++        let (dir, path) = temp_dump("readonly", &original);
++        let mut tag = Tag::new_retail_read_only_at(original, Some(path.clone()));
++        tag.plain_mut()[APP_DATA_AT] = 0x77;
++        tag.touch();
++        tag.flush().expect("a read-only flush still succeeds for the title");
++        assert_eq!(tag.last_write(), &LastWrite::Skipped);
++        assert_eq!(tag.writes(), 0);
++        assert!(!tag.persisted());
++        assert_eq!(fs::read(&path).unwrap(), original.to_vec(), "the retail file is untouched");
++        assert_eq!(tag.plaintext().unwrap()[APP_DATA_AT], 0x77, "the session change stays in memory");
++        assert!(tag.restore().is_err());
++        assert!(tag.format().is_err());
++        assert_eq!(fs::read(&path).unwrap(), original.to_vec());
++        let _ = fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn a_failed_write_back_is_reported_and_keeps_the_memory_change() {
++        let original = synthetic_plain();
++        // the source path's directory does not exist, so the atomic write fails
++        let dir = std::env::temp_dir().join(format!("zk-amiibo-missing-{}", std::process::id()));
++        let _ = fs::remove_dir_all(&dir);
++        let path = dir.join("tag.bin");
++        let mut tag = Tag::new_decrypted_at(original, Some(path.clone()));
++        tag.plain_mut()[APP_DATA_AT] = 0x55;
++        tag.touch();
++        let error = tag.flush().expect_err("writing into a missing directory fails");
++        assert!(error.contains("cannot write"), "{error}");
++        assert!(matches!(tag.last_write(), LastWrite::Failed(_)));
++        assert!(!tag.persisted());
++        assert_eq!(tag.plaintext().unwrap()[APP_DATA_AT], 0x55);
++        let json = tag.status_json();
++        assert!(json.contains("\"last_write\":\"failed\""), "{json}");
++        assert!(json.contains("\"last_write_error\":\""), "{json}");
++        assert!(json.contains("\"persisted\":false"), "{json}");
++    }
++
++    #[test]
++    fn status_json_escapes_strings_and_reports_the_fields() {
++        let original = synthetic_plain();
++        let mut tag = memory_tag(original);
++        let json = tag.status_json();
++        assert!(json.starts_with("{\"loaded\":true"), "{json}");
++        for field in [
++            "\"source\":null",
++            "\"mode\":\"plain\"",
++            "\"read_only\":false",
++            "\"uid\":\"01020388040506\"",
++            "\"name\":\"Test\"",
++            "\"amiibo_initialized\":true",
++            "\"appdata_initialized\":true",
++            "\"app_area_id\":269553152",
++            "\"application_id\":1125899908035584",
++            "\"write_counter\":1",
++            "\"application_write_counter\":9",
++            "\"write_date\":\"2025-07-08\"",
++            "\"persisted\":false",
++            "\"writes\":0",
++            "\"last_write\":\"none\"",
++            "\"last_write_error\":null",
++        ] {
++            assert!(json.contains(field), "missing {field} in {json}");
++        }
++        assert_eq!(json_escape("a\"b\\c\nd"), "a\\\"b\\\\c\\nd");
++        // a file-backed tag reports its path and write state
++        let (dir, path) = temp_dump("status", &synthetic_plain());
++        tag = Tag::new_decrypted_at(synthetic_plain(), Some(path.clone()));
++        let json = tag.status_json();
++        assert!(json.contains(&format!("\"source\":\"{}\"", path.display().to_string().replace('\\', "\\\\"))), "{json}");
++        assert!(json.contains("\"persisted\":true"), "{json}");
++        let _ = fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn names_dates_and_crc_helpers_follow_the_layout() {
++        // names are 10 big-endian UTF-16 code units; shorter names zero-pad
++        assert_eq!(name_bytes("Test"), {
++            let mut bytes = [0u8; 0x14];
++            bytes[0..8].copy_from_slice(&[0x00, 0x54, 0x00, 0x65, 0x00, 0x73, 0x00, 0x74]);
++            bytes
++        });
++        assert_eq!(decode_name(&name_bytes("Amiibo")), "Amiibo");
++        assert_eq!(decode_name(&encode_name("1234567890ABC")), "1234567890", "at most 10 units");
++        assert_eq!(decode_name(&[0u8; 0x14]), "");
++        // a non-BMP character takes a surrogate pair and round-trips
++        assert_eq!(decode_name(&encode_name("a\u{1F600}")), "a\u{1F600}");
++
++        // standard CRC-32 (IEEE) check value
++        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
++        // dates: year from 2000 in bits 9-15, month 5-8, day 0-4
++        assert_eq!(pack(2025, 12, 21), (25 << 9) | (12 << 5) | 21);
++        let (year, month, day) = packed_date_parts(pack(2025, 12, 21));
++        assert_eq!((year, month, day), (2025, 12, 21));
++        assert_eq!(write_date_words(pack(2025, 12, 21)), [0xE9, 0x07, 12, 21]);
++        assert_eq!(date_text(pack(2025, 12, 21)), "2025-12-21");
++        assert_eq!(date_text(0), "2000-01-01");
++        let now = packed_date_now();
++        let (year, month, day) = packed_date_parts(now);
++        assert!((2025..=2030).contains(&year));
++        assert!((1..=12).contains(&month));
++        assert!((1..=31).contains(&day));
++        assert_eq!(tag_shape_offsets(), (0x02C, 0x0DC, 0xD8, 520));
++    }
++
++    fn tag_shape_offsets() -> (usize, usize, usize, usize) {
++        (SETTINGS_AT, APP_DATA_AT, APP_DATA_LEN, INTERNAL_SIZE)
 +    }
 +}
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
@@ -178,7 +1316,7 @@ index 02161cc..6961aa7 100644
 +++ b/crates/zakuro-core/src/lib.rs
 @@ -1,5 +1,6 @@
  //! the emulated console, cpu, memory, HLE kernel and services, GPU, and the loop driving them all
-
+ 
 +pub mod amiibo;
  pub mod camera;
  pub mod cheats;
@@ -202,73 +1340,129 @@ index 02161cc..6961aa7 100644
              region_override: None,
              country: 0,
 diff --git a/crates/zakuro-core/src/services/nfc.rs b/crates/zakuro-core/src/services/nfc.rs
-index bdd18ec..07d9120 100644
+index bdd18ec..4e893ec 100644
 --- a/crates/zakuro-core/src/services/nfc.rs
 +++ b/crates/zakuro-core/src/services/nfc.rs
-@@ -1,50 +1,217 @@
+@@ -1,87 +1,1747 @@
 -//! nfc:u, the reader amiibo get read w/
 -//! the reader's there and scans, but no tag ever comes into range (no amiibo for u)
-+//! nfc:u, the NFC reader the NFP (amiibo) API talks to. The tag the App loaded
-+//! (its own dump and keys, see `crate::amiibo`) is the one the reader finds and
-+//! reads/writes; with none loaded the reader works but no tag ever comes into
-+//! range, like before. All tag crypto happens here, in the console's NFC module;
-+//! the title only ever sees decrypted tag info and app data.
-
-+use crate::amiibo;
++//! nfc:u / nfc:m, the NFC reader the NFP (amiibo) API talks to. The tag the
++//! App loaded (its own decrypted dump, a wumiibo identity-only bin, or a retail
++//! encrypted dump shown read-only, see crate::amiibo) is the one the reader
++//! finds and reads/writes; with none loaded the reader works but no tag ever
++//! comes into range, like before. The command set, device states, error codes,
++//! application-area / register-info / admin-info / format semantics and the
++//! Flush write-back follow Azahar's NFC HLE implementation (src/core/hle/service
++//! /nfc/nfc.cpp, nfc_u.cpp, nfc_m.cpp, nfc_device.cpp, nfc_types.h,
++//! nfc_results.h); no amiibo key/crypto code is involved: an encrypted retail
++//! tag is decoded only in the clear identity fields and never decrypted.
+ 
++use std::sync::{Arc, Mutex, MutexGuard};
++
++use crate::amiibo::{self, Tag};
  use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
  use crate::kernel::object::{KObject, ObjectId};
  use crate::kernel::sync::ResetType;
++use crate::memory::Memory;
  use crate::System;
-
+ 
 -/// the reader's states as GetTagState reports them
-+/// tag states as GetTagState reports them (3dbrew NFC:GetTagState)
- const NOT_INITIALIZED: u32 = 0;
- const NOT_SCANNING: u32 = 1;
- const SCANNING: u32 = 2;
-+const TAG_IN_RANGE: u32 = 3;
-+const TAG_OUT_OF_RANGE: u32 = 4;
-+const LOADED: u32 = 5;
-+const LOAD_FAILED: u32 = 6;
-
- /// what CommunicationGetStatus reports once the reader is up
- const COMMUNICATION_READY: u32 = 2;
-
-+/// the NFC module errors (3dbrew NFC services error codes)
-+const ERR_INVALID_STATE: u32 = 0xC8A17600;
-+const ERR_NO_AMIIBO_SETUP: u32 = 0xC8A17628;
-+const ERR_APP_ID: u32 = 0xC8A17638;
-+/// our own: the tag's HMACs did not check out (wrong keys or a damaged dump)
-+const ERR_BAD_TAG: u32 = 0xC8A1763A;
+-const NOT_INITIALIZED: u32 = 0;
+-const NOT_SCANNING: u32 = 1;
+-const SCANNING: u32 = 2;
++/// the CommunicationMode values Initialize/Finalize take (1 Ntag, 2 Amiibo,
++/// 3 TrainTag; the NFP/amiibo API uses Amiibo)
++const MODE_NOT_INITIALIZED: u8 = 0;
++const MODE_NTAG: u8 = 1;
++const MODE_AMIIBO: u8 = 2;
++const MODE_TRAIN_TAG: u8 = 3;
 +
-+/// the app data area the settings promise
-+const APP_DATA_LEN: usize = 0xD8;
++/// the tag/device states GetTagState reports (3dbrew DeviceState values)
++const DEVICE_NOT_INITIALIZED: u32 = 0;
++const DEVICE_INITIALIZED: u32 = 1;
++const DEVICE_SEARCHING: u32 = 2;
++const DEVICE_TAG_FOUND: u32 = 3;
++const DEVICE_TAG_REMOVED: u32 = 4;
++const DEVICE_TAG_MOUNTED: u32 = 5;
++const DEVICE_TAG_PARTIALLY_MOUNTED: u32 = 6;
 +
++/// the communication status GetTargetConnectionStatus reports
++const COMM_IDLE: u32 = 0;
++const COMM_INITIALIZED: u32 = 2;
++
++/// NFC module (93), Status level, InvalidState summary, plus the 3dbrew/HLE
++/// ErrCodes descriptions. The base is 0xC8A17400: 0xC8A17600 InvalidOperation,
++/// 0xC8A17618 NeedFormat, 0xC8A17620 NeedCreate, 0xC8A17628 NeedRegister,
++/// 0xC8A17630 AlreadyCreated, 0xC8A17638 AccessIdMisMatch, 0xC8A17548
++/// OperationFailed.
++const ERR_INVALID_OPERATION: u32 = 0xC8A1_7600;
++const ERR_NEED_CREATE: u32 = 0xC8A1_7620;
++const ERR_NEED_REGISTER: u32 = 0xC8A1_7628;
++const ERR_ALREADY_CREATED: u32 = 0xC8A1_7630;
++const ERR_ACCESS_ID_MISMATCH: u32 = 0xC8A1_7638;
++const ERR_OPERATION_FAILED: u32 = 0xC8A1_7548;
++/// NFC module, InvalidArgument summary
++const ERR_INVALID_ARGUMENT: u32 = 0xC8E1_7451;
++const ERR_INVALID_ARGUMENT_VALUE: u32 = 0xC8E1_7450;
+ 
+-/// what CommunicationGetStatus reports once the reader is up
+-const COMMUNICATION_READY: u32 = 2;
++/// the application area size (0xD8)
++const APP_DATA_LEN: usize = amiibo::APP_DATA_LEN;
+ 
  #[derive(Default, serde::Serialize, serde::Deserialize)]
++#[serde(default)]
  pub struct NfcState {
++    /// the DeviceState value (GetTagState / GetStatus)
      tag_state: u32,
-+    /// the Initialize type (1/2/3), 0 when not initialized
-+    initialized: u8,
-+    /// has StartCommunication been called
-+    communicating: bool,
-+    /// is the app data open for ReadAppData/WriteAppData
++    /// the CommunicationMode Initialize set (0 none, 1 Ntag, 2 Amiibo, 3 TrainTag)
++    mode: u8,
++    /// the CommunicationState (0 idle, 1 searching for adapter, 2 initialized)
++    communication: u32,
++    /// is the application area open for Read/WriteApplicationArea
 +    app_data_open: bool,
-+    /// the verified plaintext of the tag in range, when loaded
-+    plain: Option<Vec<u8>>,
-+    /// the UID of the tag in range, when known
++    /// the UID of the tag in range, when one is loaded
 +    uid: [u8; 7],
      /// the tag in range and out of range events
      events: Option<[ObjectId; 2]>,
  }
-
-+/// the App's live amiibo tag, if it loaded one
-+fn tag(system: &mut System) -> Option<amiibo::Tag> {
-+    let store = system.config.amiibo.clone()?;
-+    let locked = match store.lock() {
+ 
++// MARK: - shared tag store helpers
++
++fn lock_store(store: &Arc<Mutex<Option<Tag>>>) -> MutexGuard<'_, Option<Tag>> {
++    match store.lock() {
 +        Ok(guard) => guard,
 +        Err(poisoned) => poisoned.into_inner(),
-+    };
-+    locked.clone()
++    }
 +}
++
++/// the App's live amiibo store, when one was configured
++fn tag_store(system: &System) -> Option<Arc<Mutex<Option<Tag>>>> {
++    system.config.amiibo.clone()
++}
++
++fn tag_present(system: &System) -> bool {
++    let Some(store) = tag_store(system) else {
++        return false;
++    };
++    let present = lock_store(&store).is_some();
++    present
++}
++
++fn tag_uid(system: &System) -> Option<[u8; 7]> {
++    let store = tag_store(system)?;
++    let guard = lock_store(&store);
++    guard.as_ref().map(|tag| tag.uid())
++}
++
++/// runs f on the loaded tag, if any
++fn with_tag_mut<R>(system: &System, f: impl FnOnce(&mut Tag) -> R) -> Option<R> {
++    let store = tag_store(system)?;
++    let mut guard = lock_store(&store);
++    guard.as_mut().map(f)
++}
++
++// MARK: - events and state transitions
 +
 +/// sends a tag detection/removal on to the title's events and state
 +fn set_state(system: &mut System, state: u32) {
@@ -279,605 +1473,1672 @@ index bdd18ec..07d9120 100644
 +    }
 +    let [in_range, out_of_range] = events(system);
 +    match state {
-+        TAG_IN_RANGE => system.kernel.signal_event(in_range),
-+        TAG_OUT_OF_RANGE => system.kernel.signal_event(out_of_range),
++        DEVICE_TAG_FOUND => system.kernel.signal_event(in_range),
++        DEVICE_TAG_REMOVED => system.kernel.signal_event(out_of_range),
 +        _ => {}
 +    }
 +}
 +
 +/// moves the reader through the automatic transitions: a tag appears while
-+/// scanning, or disappears while in range/loaded
++/// scanning, a loaded tag changes (the App loaded another dump) or disappears
 +fn poll(system: &mut System) {
-+    let present = tag(system).is_some();
++    let present = tag_present(system);
 +    let state = system.services.nfc.tag_state;
-+    if state == SCANNING && present {
-+        system.services.nfc.uid = tag(system).map(|tag| tag.uid()).unwrap_or([0; 7]);
-+        set_state(system, TAG_IN_RANGE);
-+    } else if present && matches!(state, TAG_OUT_OF_RANGE) && system.services.nfc.communicating {
-+        // a fresh scan cycle sees the tag again
-+    } else if !present && matches!(state, TAG_IN_RANGE | LOADED | LOAD_FAILED) {
-+        set_state(system, TAG_OUT_OF_RANGE);
++    match state {
++        DEVICE_SEARCHING if present => {
++            system.services.nfc.uid = tag_uid(system).unwrap_or([0; 7]);
++            set_state(system, DEVICE_TAG_FOUND);
++        }
++        DEVICE_TAG_FOUND | DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED if !present => {
++            system.services.nfc.uid = [0; 7];
++            system.services.nfc.app_data_open = false;
++            set_state(system, DEVICE_TAG_REMOVED);
++        }
++        DEVICE_TAG_FOUND | DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED if present => {
++            let uid = tag_uid(system).unwrap_or([0; 7]);
++            if uid != system.services.nfc.uid {
++                // the App swapped the loaded dump while the old one was in range:
++                // the new tag is found again, unmounted
++                system.services.nfc.uid = uid;
++                system.services.nfc.app_data_open = false;
++                set_state(system, DEVICE_TAG_FOUND);
++            }
++        }
++        _ => {}
 +    }
 +}
 +
-+/// the plaintext loaded by LoadAmiiboData, when it is still valid
-+fn plain(system: &System) -> Option<&[u8]> {
-+    if system.services.nfc.tag_state != LOADED {
-+        return None;
++/// the events, made the first time a title asks for one
++fn events(system: &mut System) -> [ObjectId; 2] {
++    if let Some(events) = system.services.nfc.events {
++        return events;
 +    }
-+    system.services.nfc.plain.as_deref()
++    let events = ["nfc:u:TagInRange", "nfc:u:TagOutOfRange"].map(|name| {
++        let object = system.kernel.objects.insert(KObject::Event(
++            crate::kernel::sync::Event::new(ResetType::OneShot, name),
++        ));
++        // the service keeps them, a title closing its handles must not take
++        // them away
++        system.kernel.objects.add_ref(object);
++        object
++    });
++    system.services.nfc.events = Some(events);
++    events
 +}
++
++/// the current device state's tag identity: a tag is known while it is found,
++/// mounted or partially mounted (Azahar keeps the encrypted file loaded then)
++fn current_uid(system: &System) -> [u8; 7] {
++    if matches!(
++        system.services.nfc.tag_state,
++        DEVICE_TAG_FOUND | DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED
++    ) {
++        tag_uid(system).unwrap_or([0; 7])
++    } else {
++        [0; 7]
++    }
++}
++
++/// mounts a found tag (the hack Azahar's DeleteRegisterInfo /
++/// DeleteApplicationArea / Format use to get from TagFound to TagMounted)
++fn ensure_mounted(system: &mut System) -> bool {
++    match system.services.nfc.tag_state {
++        DEVICE_TAG_MOUNTED => true,
++        DEVICE_TAG_FOUND => {
++            if tag_present(system) {
++                system.services.nfc.uid = tag_uid(system).unwrap_or([0; 7]);
++                system.services.nfc.app_data_open = false;
++                system.services.nfc.tag_state = DEVICE_TAG_MOUNTED;
++                true
++            } else {
++                false
++            }
++        }
++        _ => false,
++    }
++}
++
++// MARK: - reply helpers
++
++fn reply(buffer: &CommandBuffer, memory: &mut Memory, command: u16, values: &[u32], code: u32) {
++    buffer.reply(memory, command, values);
++    if code != 0 {
++        buffer.set(memory, 1, code);
++    }
++}
++
++fn reply_error(buffer: &CommandBuffer, memory: &mut Memory, command: u16, code: u32) {
++    buffer.reply_error(memory, command, code);
++}
++
++/// a zero-filled parameter block plus a result code (the console replies with
++/// the full struct even when the command failed)
++fn reply_zeroed(
++    buffer: &CommandBuffer,
++    memory: &mut Memory,
++    command: u16,
++    bytes: usize,
++    code: u32,
++) {
++    reply(buffer, memory, command, &vec![0u32; bytes / 4], code);
++}
++
++/// writes bytes into the title's static buffer 0 and replies with the static
++/// buffer descriptor (the shape an output static-buffer command uses)
++fn reply_static(
++    buffer: &CommandBuffer,
++    memory: &mut Memory,
++    tls: u32,
++    command: u16,
++    data: &[u8],
++    code: u32,
++) {
++    let (destination, capacity) = buffer.static_buffer(memory, tls, 0);
++    let length = data.len().min(capacity as usize);
++    if length > 0 && destination != 0 {
++        memory.write_bytes(destination, &data[..length]);
++    }
++    buffer.set(memory, 0, Header::new(command, 1, 2).0);
++    buffer.set(memory, 1, code);
++    buffer.set(memory, 2, Descriptor::static_buffer(length as u32, 0));
++    buffer.set(memory, 3, destination);
++}
++
++fn reply_event(system: &mut System, buffer: &CommandBuffer, command: u16, which: usize) {
++    let object = events(system)[which];
++    let handle = system
++        .kernel
++        .handles
++        .create(&mut system.kernel.objects, object, "nfc:u event");
++    buffer.set(&mut system.memory, 0, Header::new(command, 1, 2).0);
++    buffer.set(&mut system.memory, 1, 0);
++    buffer.set(&mut system.memory, 2, Descriptor::handles(1));
++    buffer.set(&mut system.memory, 3, handle);
++}
++
++// MARK: - NFC struct builders (Azahar nfc_types.h layouts)
++
++fn words(bytes: &[u8]) -> Vec<u32> {
++    bytes
++        .chunks_exact(4)
++        .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
++        .collect()
++}
++
++/// TagInfo (0x2C): uuid_length u16, PackedTagProtocol protocol u8,
++/// PackedTagType tag_type u8 (2 = Type2), UUID[7], extra data 0x21
++fn tag_info_words(uid: [u8; 7]) -> Vec<u32> {
++    let mut out = [0u8; 0x2C];
++    out[0..2].copy_from_slice(&7u16.to_le_bytes());
++    out[2] = 0; // PackedTagProtocol::None
++    out[3] = 2; // PackedTagType::Type2
++    out[4..11].copy_from_slice(&uid);
++    words(&out)
++}
++
++/// TagInfo2 (0x60): uuid_length u16, padding 1, PackedTagType tag_type (2),
++/// UUID[7], extra_data[0x21], TagProtocol protocol u32 (None = 0),
++/// extra_data2[0x30]
++fn tag_info2_words(uid: [u8; 7]) -> Vec<u32> {
++    let mut out = [0u8; 0x60];
++    out[0..2].copy_from_slice(&7u16.to_le_bytes());
++    out[2] = 0;
++    out[3] = 2; // PackedTagType::Type2
++    out[4..11].copy_from_slice(&uid);
++    // extra_data (0x0B..0x2C), protocol (0x2C..0x30) and extra_data2 stay zero
++    words(&out)
++}
++
++/// ModelInfo / GetIdentificationBlock (0x36 bytes, padded to 0x38 words):
++/// character_id u16 (LE), character_variant u8, series u8, model_number u16
++/// (LE), amiibo_type u8, padding
++fn model_info_words(identity: &[u8; 8]) -> Vec<u32> {
++    let mut out = [0u8; 0x38];
++    out[0..2].copy_from_slice(&identity[0..2]); // character_id (already LE in the tag)
++    out[2] = identity[2]; // character_variant
++    out[3] = identity[6]; // AmiiboSeries
++    out[4..6].copy_from_slice(&amiibo::be_u16(&identity[4..6]).to_le_bytes()); // model_number
++    out[6] = identity[3]; // AmiiboType
++    words(&out)
++}
++
++/// CommonInfo (0x40): last_write_date (year u16 LE, month, day),
++/// application_write_counter u16, character_id u16, character_variant u8,
++/// series u8, model_number u16, amiibo_type u8, version u8,
++/// application_area_size u16, padding 0x30
++fn common_info_words(plain: &[u8; amiibo::INTERNAL_SIZE]) -> Vec<u32> {
++    let identity = &plain[amiibo::MODEL_INFO_AT..amiibo::MODEL_INFO_AT + 8];
++    let mut out = [0u8; 0x40];
++    let date = amiibo::be_u16(&plain[amiibo::SETTINGS_AT + 6..amiibo::SETTINGS_AT + 8]);
++    out[0..4].copy_from_slice(&amiibo::write_date_words(date));
++    out[4..6].copy_from_slice(
++        &amiibo::be_u16(&plain[amiibo::APPLICATION_WRITE_COUNTER_AT..amiibo::APPLICATION_WRITE_COUNTER_AT + 2])
++            .to_le_bytes(),
++    );
++    out[6..8].copy_from_slice(&identity[0..2]);
++    out[8] = identity[2];
++    out[9] = identity[6];
++    out[10..12].copy_from_slice(&amiibo::be_u16(&identity[4..6]).to_le_bytes());
++    out[12] = identity[3];
++    out[13] = plain[amiibo::AMIIBO_VERSION_AT];
++    out[14..16].copy_from_slice(&(APP_DATA_LEN as u16).to_le_bytes());
++    words(&out)
++}
++
++/// RegisterInfo (0xA8): owner Mii 0x60, amiibo name 10 u16 (big-endian units)
++/// 0x14, zero terminator 2, flags u8 (font region, low nibble), font_region u8
++/// (country code), creation date (year u16 LE, month, day), padding 0x2C
++fn register_info_words(plain: &[u8; amiibo::INTERNAL_SIZE]) -> Vec<u32> {
++    let mut out = [0u8; 0xA8];
++    out[0..0x60].copy_from_slice(&plain[amiibo::OWNER_MII_AT..amiibo::OWNER_MII_AT + 0x60]);
++    out[0x60..0x74].copy_from_slice(&plain[amiibo::SETTINGS_AT + 0x0C..amiibo::SETTINGS_AT + 0x20]);
++    out[0x76] = plain[amiibo::SETTINGS_AT] & 0x0F;
++    out[0x77] = plain[amiibo::SETTINGS_AT + 1];
++    let date = amiibo::be_u16(&plain[amiibo::SETTINGS_AT + 4..amiibo::SETTINGS_AT + 6]);
++    out[0x78..0x7C].copy_from_slice(&amiibo::write_date_words(date));
++    words(&out)
++}
++
++/// AdminInfo (0x40): application_id u64_be, application_area_id u32_be,
++/// crc_counter u16 (LE), flags u8, tag_type u8 (2), app_area_version u8
++/// (0 Nintendo3DS / 1 WiiU / 0xFF NotSet), padding
++fn admin_info_words(plain: &[u8; amiibo::INTERNAL_SIZE]) -> Vec<u32> {
++    let settings = plain[amiibo::SETTINGS_AT];
++    let mut flags = settings >> 4;
++    if settings & 0x10 == 0 {
++        flags &= 0xFE;
++    }
++    let mut application_id = 0u64;
++    let mut application_area_id = 0u32;
++    let mut app_area_version = 0xFFu8; // AppAreaVersion::NotSet
++    if settings & 0x20 != 0 {
++        let mut id = u64::from_be_bytes(
++            plain[amiibo::APPLICATION_ID_AT..amiibo::APPLICATION_ID_AT + 8]
++                .try_into()
++                .unwrap(),
++        );
++        let version = (id >> 0x1C) & 0xF;
++        app_area_version = match version {
++            0 | 2 => 0, // Nintendo3DS / Nintendo3DSv2
++            1 => 1,     // NintendoWiiU
++            _ => 0xFF,
++        };
++        if id >> 0x38 != 0 {
++            let byte = (plain[amiibo::APPLICATION_ID_BYTE_AT] & 0x0F) as u64;
++            id = (id & !(0xFu64 << 0x1C)) | (byte << 0x1C);
++        }
++        application_id = id;
++        application_area_id = u32::from_be_bytes(
++            plain[amiibo::APPLICATION_AREA_ID_AT..amiibo::APPLICATION_AREA_ID_AT + 4]
++                .try_into()
++                .unwrap(),
++        );
++    }
++    let crc_counter = amiibo::be_u16(&plain[amiibo::SETTINGS_AT + 2..amiibo::SETTINGS_AT + 4]);
++    let mut out = [0u8; 0x40];
++    out[0..8].copy_from_slice(&application_id.to_be_bytes());
++    out[8..12].copy_from_slice(&application_area_id.to_be_bytes());
++    out[12..14].copy_from_slice(&crc_counter.to_le_bytes());
++    out[14] = flags;
++    out[15] = 2; // PackedTagType::Type2
++    out[16] = app_area_version;
++    words(&out)
++}
++
++/// the title's program id, for the application id the NFC service records
++/// with an application area (Azahar asks its loader for it)
++fn program_id(system: &System) -> Option<u64> {
++    system.title.as_ref().map(|title| title.program_id())
++}
++
++/// fills the application id pair a created application area carries: the
++/// title's program id with its version nibble replaced by Nintendo3DSv2 (2),
++/// and the old version byte kept in application_id_byte
++fn set_application_id(plain: &mut [u8; amiibo::INTERNAL_SIZE], program_id: u64) {
++    plain[amiibo::APPLICATION_ID_BYTE_AT] = ((program_id >> 0x1C) & 0xF) as u8;
++    let id = (program_id & !(0xFu64 << 0x1C)) | (2u64 << 0x1C);
++    plain[amiibo::APPLICATION_ID_AT..amiibo::APPLICATION_ID_AT + 8].copy_from_slice(&id.to_be_bytes());
++}
++
++/// DeleteApplicationArea on the loaded tag, including its Flush (so a
++/// write failure is OperationFailed and a read-only skip is still success)
++fn delete_application_area(system: &System) -> Result<(), u32> {
++    let result = with_tag_mut(system, |tag| -> Result<(), u32> {
++        if !tag.appdata_initialized() {
++            return Err(ERR_NEED_CREATE);
++        }
++        {
++            let plain = tag.plain_mut();
++            plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN].fill(0);
++            plain[amiibo::APPLICATION_ID_AT..amiibo::APPLICATION_ID_AT + 8].fill(0);
++            plain[amiibo::APPLICATION_AREA_ID_AT..amiibo::APPLICATION_AREA_ID_AT + 4].fill(0);
++            plain[amiibo::APPLICATION_ID_BYTE_AT] = 0;
++            let counter_at = amiibo::APPLICATION_WRITE_COUNTER_AT;
++            let counter = amiibo::be_u16(&plain[counter_at..counter_at + 2]);
++            if counter != 0xFFFF {
++                plain[counter_at..counter_at + 2].copy_from_slice(&(counter + 1).to_be_bytes());
++            }
++            plain[amiibo::SETTINGS_AT] &= !0x20; // appdata_initialized off
++            plain[amiibo::UNKNOWN_AT] = 0;
++            plain[amiibo::UNKNOWN2_AT..amiibo::UNKNOWN2_AT + 20].fill(0);
++            amiibo::update_register_info_crc(plain);
++        }
++        tag.touch();
++        tag.flush().map_err(|_| ERR_OPERATION_FAILED)
++    });
++    result.unwrap_or(Err(ERR_INVALID_OPERATION))
++}
++
++/// DeleteRegisterInfo on the loaded tag, including its Flush
++fn delete_register_info(system: &System) -> Result<(), u32> {
++    let result = with_tag_mut(system, |tag| -> Result<(), u32> {
++        if !tag.amiibo_initialized() {
++            return Err(ERR_NEED_REGISTER);
++        }
++        {
++            let plain = tag.plain_mut();
++            plain[amiibo::OWNER_MII_AT..amiibo::OWNER_MII_AT + 0x60].fill(0);
++            plain[amiibo::SETTINGS_AT + 0x0C..amiibo::SETTINGS_AT + 0x20].fill(0); // name
++            plain[amiibo::SETTINGS_AT + 4..amiibo::SETTINGS_AT + 6].fill(0); // init date
++            plain[amiibo::SETTINGS_AT] &= 0x20; // font region 0, amiibo_initialized off, keep appdata
++            plain[amiibo::SETTINGS_AT + 1] = 0; // country code
++            plain[amiibo::UNKNOWN_AT] = 0;
++            plain[amiibo::UNKNOWN2_AT..amiibo::UNKNOWN2_AT + 20].fill(0);
++            amiibo::update_register_info_crc(plain);
++        }
++        tag.touch();
++        tag.flush().map_err(|_| ERR_OPERATION_FAILED)
++    });
++    result.unwrap_or(Err(ERR_INVALID_OPERATION))
++}
++
++/// OpenApplicationArea's check: needs the application area created and the
++/// app id to match the application area id
++fn check_open_application_area(system: &System, access_id: u32) -> Result<(), u32> {
++    let result = with_tag_mut(system, |tag| -> Result<bool, u32> {
++        if !tag.appdata_initialized() {
++            return Err(ERR_NEED_CREATE);
++        }
++        if tag.application_area_id() != access_id {
++            return Err(ERR_ACCESS_ID_MISMATCH);
++        }
++        Ok(true)
++    });
++    result.unwrap_or(Err(ERR_INVALID_OPERATION)).map(|_| ())
++}
++
++// MARK: - command handler
 +
  pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
      let command = header.command_id();
-     let reply = |system: &mut System, values: &[u32]| buffer.reply(&mut system.memory, command, values);
+-    let reply = |system: &mut System, values: &[u32]| buffer.reply(&mut system.memory, command, values);
 +    poll(system);
++    let mode = system.services.nfc.mode;
++    let state = system.services.nfc.tag_state;
++    let tls = system.kernel.current().map_or(0, |thread| thread.tls);
      match command {
 -        // Initialize
-+        // Initialize(type u8)
++        // Initialize(mode): 1 Ntag, 2 Amiibo, 3 TrainTag (not implemented)
          0x0001 => {
+-            system.services.nfc.tag_state = NOT_SCANNING;
+-            reply(system, &[]);
 +            let kind = buffer.get(&mut system.memory, 1) as u8;
-+            system.services.nfc.initialized = kind;
-             system.services.nfc.tag_state = NOT_SCANNING;
-+            system.services.nfc.plain = None;
-+            system.services.nfc.app_data_open = false;
-             reply(system, &[]);
++            if mode != MODE_NOT_INITIALIZED {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            match kind {
++                MODE_NTAG | MODE_AMIIBO => {
++                    system.services.nfc.mode = kind;
++                    system.services.nfc.tag_state = DEVICE_INITIALIZED;
++                    system.services.nfc.communication = COMM_IDLE;
++                    system.services.nfc.app_data_open = false;
++                    system.services.nfc.uid = [0; 7];
++                    reply(buffer, &mut system.memory, command, &[], 0);
++                }
++                MODE_TRAIN_TAG => {
++                    log::warn!("nfc: Initialize mode 3 (TrainTag) is not implemented");
++                    system.services.nfc.mode = kind;
++                    system.services.nfc.tag_state = DEVICE_NOT_INITIALIZED;
++                    system.services.nfc.communication = COMM_IDLE;
++                    system.services.nfc.app_data_open = false;
++                    system.services.nfc.uid = [0; 7];
++                    reply(buffer, &mut system.memory, command, &[], 0);
++                }
++                _ => reply_error(buffer, &mut system.memory, command, ERR_INVALID_ARGUMENT_VALUE),
++            }
++            true
          }
-         // Shutdown
+-        // Shutdown
++        // Finalize(mode)
          0x0002 => {
-+            system.services.nfc.initialized = 0;
-             system.services.nfc.tag_state = NOT_INITIALIZED;
-+            system.services.nfc.plain = None;
-+            system.services.nfc.app_data_open = false;
-+            system.services.nfc.communicating = false;
-+            reply(system, &[]);
+-            system.services.nfc.tag_state = NOT_INITIALIZED;
+-            reply(system, &[]);
++            let kind = buffer.get(&mut system.memory, 1) as u8;
++            if mode != kind {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            match kind {
++                MODE_NTAG | MODE_AMIIBO | MODE_TRAIN_TAG => {
++                    system.services.nfc.mode = MODE_NOT_INITIALIZED;
++                    system.services.nfc.tag_state = DEVICE_NOT_INITIALIZED;
++                    system.services.nfc.communication = COMM_IDLE;
++                    system.services.nfc.app_data_open = false;
++                    system.services.nfc.uid = [0; 7];
++                    reply(buffer, &mut system.memory, command, &[], 0);
++                }
++                _ => reply_error(buffer, &mut system.memory, command, ERR_INVALID_ARGUMENT_VALUE),
++            }
++            true
 +        }
-+        // StartCommunication
++        // Connect: StartCommunication
 +        0x0003 => {
-+            system.services.nfc.communicating = true;
-             reply(system, &[]);
++            if mode == MODE_TRAIN_TAG {
++                reply(buffer, &mut system.memory, command, &[], 0);
++                return true;
++            }
++            if state != DEVICE_INITIALIZED || system.services.nfc.communication != COMM_IDLE {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            system.services.nfc.communication = COMM_INITIALIZED;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
++        }
++        // Disconnect: StopCommunication
++        0x0004 => {
++            if mode == MODE_TRAIN_TAG {
++                reply(buffer, &mut system.memory, command, &[], 0);
++                return true;
++            }
++            if system.services.nfc.communication == COMM_IDLE {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            system.services.nfc.communication = COMM_IDLE;
++            system.services.nfc.tag_state = DEVICE_INITIALIZED;
++            system.services.nfc.app_data_open = false;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
          }
 -        // StartCommunication, StopCommunication and ResetTagScanState
 -        0x0003 | 0x0004 | 0x0008 => reply(system, &[]),
 -        // StartTagScanning
-+        // StopCommunication
-+        0x0004 => {
-+            system.services.nfc.communicating = false;
-+            reply(system, &[]);
-+        }
-+        // StartTagScanning(u16)
++        // StartDetection(protocol): StartTagScanning
          0x0005 => {
-             system.services.nfc.tag_state = SCANNING;
-             reply(system, &[]);
+-            system.services.nfc.tag_state = SCANNING;
+-            reply(system, &[]);
++            if mode != MODE_NTAG && mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_ARGUMENT_VALUE);
++                return true;
++            }
++            if state != DEVICE_INITIALIZED
++                && state != DEVICE_TAG_REMOVED
++                && system.services.nfc.communication != COMM_INITIALIZED
++            {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if system.services.nfc.communication == COMM_IDLE && state == DEVICE_INITIALIZED {
++                system.services.nfc.communication = COMM_INITIALIZED;
++            }
++            system.services.nfc.tag_state = DEVICE_SEARCHING;
++            system.services.nfc.app_data_open = false;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
          }
-         // StopTagScanning
+-        // StopTagScanning
++        // StopDetection: StopTagScanning
          0x0006 => {
 -            system.services.nfc.tag_state = NOT_SCANNING;
-+            let state = system.services.nfc.tag_state;
-+            if matches!(state, LOADED | LOAD_FAILED) {
-+                // the console resets the scan state first, which lands back on
-+                // the tag if it is still in range
-+                system.services.nfc.plain = None;
-+                system.services.nfc.app_data_open = false;
-+                let present = tag(system).is_some();
-+                set_state(system, if present { TAG_IN_RANGE } else { NOT_SCANNING });
-+            } else {
-+                set_state(system, NOT_SCANNING);
-+            }
-+            reply(system, &[]);
-+        }
-+        // LoadAmiiboData: the actual page read, parse, crypto and HMAC checks
-+        0x0007 => {
-+            let Some(mut in_range) = tag(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            if system.services.nfc.tag_state != TAG_IN_RANGE {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
+-            reply(system, &[]);
++            if mode != MODE_NTAG && mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
-+            let uid = in_range.uid();
-+            match in_range.plaintext() {
-+                Ok(plain) => {
-+                    system.services.nfc.uid = uid;
-+                    system.services.nfc.plain = Some(plain.to_vec());
-+                    set_state(system, LOADED);
-+                    reply(system, &[]);
-+                }
-+                Err(error) => {
-+                    log::warn!("nfc: LoadAmiiboData failed: {error}");
-+                    system.services.nfc.plain = None;
-+                    set_state(system, LOAD_FAILED);
-+                    buffer.reply_error(&mut system.memory, command, ERR_BAD_TAG);
-+                }
-+            }
-+        }
-+        // ResetTagScanState
-+        0x0008 => {
-+            let state = system.services.nfc.tag_state;
-+            if !matches!(state, LOADED | LOAD_FAILED) {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            let mounted = matches!(state, DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED);
++            let searching = matches!(state, DEVICE_TAG_FOUND | DEVICE_SEARCHING);
++            if !(mounted || searching || state == DEVICE_TAG_REMOVED) {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
-+            system.services.nfc.plain = None;
 +            system.services.nfc.app_data_open = false;
-+            let present = tag(system).is_some();
-+            set_state(system, if present { TAG_IN_RANGE } else { NOT_SCANNING });
-+            reply(system, &[]);
++            if mounted || searching {
++                // CloseAmiibo: the tag leaves range and is forgotten until a
++                // new detection finds it again
++                system.services.nfc.uid = [0; 7];
++                set_state(system, DEVICE_TAG_REMOVED);
++            }
++            system.services.nfc.tag_state = DEVICE_INITIALIZED;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
 +        }
-+        // UpdateStoredAmiiboData: re-sign/encrypt the stored tag with the writes
++        // Mount: LoadAmiiboData
++        0x0007 => {
++            if mode != MODE_NTAG && mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if state != DEVICE_TAG_FOUND {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let Some(uid) = tag_uid(system) else {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            };
++            system.services.nfc.uid = uid;
++            system.services.nfc.app_data_open = false;
++            system.services.nfc.tag_state = DEVICE_TAG_MOUNTED;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
++        }
++        // Unmount: ResetTagScanState
++        0x0008 => {
++            if mode != MODE_NTAG && mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if !matches!(state, DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED) {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            system.services.nfc.app_data_open = false;
++            system.services.nfc.tag_state = DEVICE_TAG_FOUND;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
++        }
++        // Flush: UpdateStoredAmiiboData; writes the plaintext back to the file
 +        0x0009 => {
-+            let Some(mut plain) = system.services.nfc.plain.take() else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            let Some(mut store) = tag(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            bump_write_counters(&mut plain);
-+            if plain.len() == amiibo::INTERNAL_SIZE {
-+                let mut internal = [0u8; amiibo::INTERNAL_SIZE];
-+                internal.copy_from_slice(&plain);
-+                store.store_plaintext(&internal);
-+                if let Some(store_slot) = system.config.amiibo.as_ref() {
-+                    match store_slot.lock() {
-+                        Ok(mut guard) => *guard = Some(store),
-+                        Err(poisoned) => *poisoned.into_inner() = Some(store),
++            match mode {
++                MODE_NTAG => {
++                    log::warn!("nfc: Flush is not implemented for Ntag mode");
++                    reply(buffer, &mut system.memory, command, &[], 0);
++                }
++                MODE_AMIIBO => {
++                    if state != DEVICE_TAG_MOUNTED {
++                        reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                        return true;
++                    }
++                    let result = with_tag_mut(system, |tag| tag.flush());
++                    match result {
++                        Some(Ok(())) => reply(buffer, &mut system.memory, command, &[], 0),
++                        Some(Err(error)) => {
++                            log::warn!("nfc: Flush could not write the amiibo back: {error}");
++                            reply_error(buffer, &mut system.memory, command, ERR_OPERATION_FAILED);
++                        }
++                        None => reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION),
 +                    }
 +                }
++                _ => reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION),
 +            }
-+            system.services.nfc.plain = Some(plain);
-             reply(system, &[]);
++            true
          }
-         // GetTagInRangeEvent and GetTagOutOfRangeEvent
-@@ -62,14 +229,285 @@ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bo
-             reply(system, &[state]);
+-        // GetTagInRangeEvent and GetTagOutOfRangeEvent
++        // Restore: Azahar's RestoreAmiibo is a TODO success and nfc:u does not
++        // wire the command; kept as a no-op success like before
++        0x000A => {
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
++        }
++        // GetTagInRangeEvent / GetTagOutOfRangeEvent
+         0x000B | 0x000C => {
+-            let object = events(system)[command as usize - 0x000B];
+-            let handle = system.kernel.handles.create(&mut system.kernel.objects, object, "nfc:u event");
+-            buffer.set(&mut system.memory, 0, Header::new(command, 1, 2).0);
+-            buffer.set(&mut system.memory, 1, 0);
+-            buffer.set(&mut system.memory, 2, Descriptor::handles(1));
+-            buffer.set(&mut system.memory, 3, handle);
++            if mode == MODE_TRAIN_TAG {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            reply_event(system, buffer, command, command as usize - 0x000B);
++            true
          }
-         // CommunicationGetStatus
--        0x000F => reply(system, &[COMMUNICATION_READY]),
+         // GetTagState
+         0x000D => {
+-            let state = system.services.nfc.tag_state;
+-            reply(system, &[state]);
++            let current = if mode == MODE_TRAIN_TAG { DEVICE_NOT_INITIALIZED } else { state };
++            reply(buffer, &mut system.memory, command, &[current], 0);
++            true
++        }
++        // CommunicationGetStatus: GetTargetConnectionStatus
 +        0x000F => {
-+            let status = if system.services.nfc.communicating { COMMUNICATION_READY } else { 0 };
-+            reply(system, &[status]);
++            if mode == MODE_TRAIN_TAG {
++                reply(buffer, &mut system.memory, command, &[COMM_IDLE], 0);
++                return true;
++            }
++            let communication = system.services.nfc.communication;
++            let status = if communication == COMM_INITIALIZED { COMM_INITIALIZED } else { communication };
++            reply(buffer, &mut system.memory, command, &[status], 0);
++            true
 +        }
-+        // GetTagInfo2
++        // GetTagInfo2: always succeeds, zero UUID when no tag is in range
 +        0x0010 => {
-+            if !matches!(system.services.nfc.tag_state, TAG_IN_RANGE | LOADED) {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            }
-+            let uid = system.services.nfc.uid;
-+            let mut words = tag_info_words(uid);
-+            words.push(0); // the u32 after the ID data
-+            words.extend(std::iter::repeat_n(0, 0x30 / 4)); // the trailing zeros
-+            reply(system, &words);
++            let uid = if mode == MODE_TRAIN_TAG { [0; 7] } else { current_uid(system) };
++            reply(buffer, &mut system.memory, command, &tag_info2_words(uid), 0);
++            true
 +        }
-+        // GetTagInfo
++        // GetTagInfo: needs a tag found/mounted/partially mounted
 +        0x0011 => {
-+            if !matches!(system.services.nfc.tag_state, TAG_IN_RANGE | LOADED) {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if mode == MODE_TRAIN_TAG {
++                reply(buffer, &mut system.memory, command, &tag_info_words([0; 7]), 0);
 +                return true;
 +            }
-+            let words = tag_info_words(system.services.nfc.uid);
-+            reply(system, &words);
++            if !matches!(
++                state,
++                DEVICE_TAG_FOUND | DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED
++            ) {
++                reply_zeroed(buffer, &mut system.memory, command, 0x2C, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let words = tag_info_words(current_uid(system));
++            reply(buffer, &mut system.memory, command, &words, 0);
++            true
 +        }
-         // CommunicationGetResult, how the last try to talk to the reader went
-         0x0012 => reply(system, &[0]),
-+        // OpenAppData(u32 appID)
++        // GetConnectResult / CommunicationGetResult
++        0x0012 => {
++            reply(buffer, &mut system.memory, command, &[0], 0);
++            true
++        }
++        // OpenApplicationArea(access id)
 +        0x0013 => {
-+            let app_id = buffer.get(&mut system.memory, 1);
-+            let Some(data) = plain(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            let flags = data[amiibo::SETTINGS_AT];
-+            let stored = be_u32(&data[amiibo::SETTINGS_AT + 0x8A..amiibo::SETTINGS_AT + 0x8E]);
-+            if flags & 0x20 == 0 || stored != app_id {
-+                buffer.reply_error(&mut system.memory, command, ERR_APP_ID);
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
-+            system.services.nfc.app_data_open = true;
-+            reply(system, &[]);
++            if state != DEVICE_TAG_MOUNTED {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let access_id = buffer.get(&mut system.memory, 1);
++            match check_open_application_area(system, access_id) {
++                Ok(()) => {
++                    system.services.nfc.app_data_open = true;
++                    reply(buffer, &mut system.memory, command, &[], 0);
++                }
++                Err(code) => reply_error(buffer, &mut system.memory, command, code),
++            }
++            true
 +        }
-+        // InitializeWriteAppData(appID, size, struct, <mapped buffer>)
++        // CreateApplicationArea(access id, size, <mapped data buffer>)
 +        0x0014 => {
-+            let app_id = buffer.get(&mut system.memory, 1);
++            let access_id = buffer.get(&mut system.memory, 1);
 +            let size = buffer.get(&mut system.memory, 2) as usize;
 +            let pointer = buffer.get(&mut system.memory, 18);
-+            let mut incoming = vec![0u8; size.min(APP_DATA_LEN)];
-+            if !incoming.is_empty() {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if state != DEVICE_TAG_MOUNTED {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if system.services.nfc.app_data_open {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            // Azahar's CreateApplicationArea: AlreadyCreated first, then the
++            // RecreateApplicationArea checks (size, open area)
++            let already = with_tag_mut(system, |tag| tag.appdata_initialized()).unwrap_or(false);
++            if already {
++                reply_error(buffer, &mut system.memory, command, ERR_ALREADY_CREATED);
++                return true;
++            }
++            if size > APP_DATA_LEN {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_ARGUMENT_VALUE);
++                return true;
++            }
++            let mut incoming = vec![0u8; size];
++            if size > 0 {
 +                system.memory.read_bytes(pointer, &mut incoming);
 +            }
-+            let Some(mut data) = system.services.nfc.plain.take() else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            if data.len() != amiibo::INTERNAL_SIZE {
-+                system.services.nfc.plain = Some(data);
-+                buffer.reply_error(&mut system.memory, command, ERR_BAD_TAG);
-+                return true;
++            let pid = program_id(system).unwrap_or(access_id as u64);
++            let result = with_tag_mut(system, |tag| -> Result<(), u32> {
++                {
++                    let plain = tag.plain_mut();
++                    plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN].fill(0);
++                    plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + incoming.len()]
++                        .copy_from_slice(&incoming);
++                    let counter_at = amiibo::APPLICATION_WRITE_COUNTER_AT;
++                    let counter = amiibo::be_u16(&plain[counter_at..counter_at + 2]);
++                    if counter != 0xFFFF {
++                        plain[counter_at..counter_at + 2].copy_from_slice(&(counter + 1).to_be_bytes());
++                    }
++                    set_application_id(plain, pid);
++                    plain[amiibo::SETTINGS_AT] |= 0x20; // appdata_initialized
++                    plain[amiibo::APPLICATION_AREA_ID_AT..amiibo::APPLICATION_AREA_ID_AT + 4]
++                        .copy_from_slice(&access_id.to_be_bytes());
++                    plain[amiibo::UNKNOWN_AT] = 0;
++                    plain[amiibo::UNKNOWN2_AT..amiibo::UNKNOWN2_AT + 20].fill(0);
++                    amiibo::update_register_info_crc(plain);
++                }
++                tag.touch();
++                tag.flush().map_err(|_| ERR_OPERATION_FAILED)
++            });
++            match result {
++                Some(Ok(())) => reply(buffer, &mut system.memory, command, &[], 0),
++                Some(Err(code)) => reply_error(buffer, &mut system.memory, command, code),
++                None => reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION),
 +            }
-+            // the settings flag says the app data is set up, the app id marks whose it is
-+            data[amiibo::SETTINGS_AT] |= 0x20;
-+            data[amiibo::SETTINGS_AT + 0x8A..amiibo::SETTINGS_AT + 0x8E].copy_from_slice(&app_id.to_be_bytes());
-+            let area = &mut data[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN];
-+            area.fill(0);
-+            area[..incoming.len()].copy_from_slice(&incoming);
-+            system.services.nfc.plain = Some(data);
-+            system.services.nfc.app_data_open = true;
-+            reply(system, &[]);
-+        }
-+        // ReadAppData(size, <mapped buffer>)
++            true
+         }
+-        // CommunicationGetStatus
+-        0x000F => reply(system, &[COMMUNICATION_READY]),
+-        // CommunicationGetResult, how the last try to talk to the reader went
+-        0x0012 => reply(system, &[0]),
+-        _ => return false,
++        // ReadApplicationArea(size), into the title's static buffer 0
 +        0x0015 => {
 +            let size = buffer.get(&mut system.memory, 1) as usize;
-+            if size < APP_DATA_LEN || !system.services.nfc.app_data_open {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
-+            let Some(data) = plain(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
++            let length = size.min(APP_DATA_LEN);
++            let result = if state != DEVICE_TAG_MOUNTED || !system.services.nfc.app_data_open {
++                Err(ERR_INVALID_OPERATION)
++            } else {
++                with_tag_mut(system, |tag| -> Result<Vec<u8>, u32> {
++                    if !tag.appdata_initialized() {
++                        return Err(ERR_NEED_CREATE);
++                    }
++                    Ok(tag.plain_ref()[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + length].to_vec())
++                })
++                .unwrap_or(Err(ERR_INVALID_OPERATION))
 +            };
-+            let app_data = data[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN].to_vec();
-+            let pointer = buffer.get(&mut system.memory, 0x41);
-+            system.memory.write_bytes(pointer, &app_data);
-+            reply(system, &[]);
++            match result {
++                Ok(bytes) => reply_static(buffer, &mut system.memory, tls, command, &bytes, 0),
++                Err(code) => {
++                    reply_static(buffer, &mut system.memory, tls, command, &vec![0u8; length], code);
++                }
++            }
++            true
 +        }
-+        // WriteAppData(size, uid struct, <mapped buffer>)
++        // WriteApplicationArea(size, uid struct, <mapped data buffer>)
 +        0x0016 => {
 +            let size = buffer.get(&mut system.memory, 1) as usize;
-+            if !system.services.nfc.app_data_open {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
-+            let mut uid = [0u8; 7];
-+            for (i, byte) in uid.iter_mut().enumerate() {
-+                let word = buffer.get(&mut system.memory, if i < 4 { 2 } else { 3 });
-+                *byte = (word >> ((i % 4) * 8)) as u8;
++            if state != DEVICE_TAG_MOUNTED {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
 +            }
-+            if uid != system.services.nfc.uid {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if size == 0 {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_ARGUMENT);
++                return true;
++            }
++            if size > APP_DATA_LEN {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_ARGUMENT_VALUE);
++                return true;
++            }
++            if !system.services.nfc.app_data_open {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
 +            let pointer = buffer.get(&mut system.memory, 11);
-+            let mut incoming = vec![0u8; size.min(APP_DATA_LEN)];
-+            if !incoming.is_empty() {
-+                system.memory.read_bytes(pointer, &mut incoming);
++            let mut incoming = vec![0u8; size];
++            system.memory.read_bytes(pointer, &mut incoming);
++            let result = with_tag_mut(system, |tag| -> Result<(), u32> {
++                if !tag.appdata_initialized() {
++                    return Err(ERR_NEED_CREATE);
++                }
++                {
++                    let plain = tag.plain_mut();
++                    let area = &mut plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN];
++                    area.fill(0);
++                    area[..incoming.len()].copy_from_slice(&incoming);
++                    let counter_at = amiibo::APPLICATION_WRITE_COUNTER_AT;
++                    let counter = amiibo::be_u16(&plain[counter_at..counter_at + 2]);
++                    if counter != 0xFFFF {
++                        plain[counter_at..counter_at + 2].copy_from_slice(&(counter + 1).to_be_bytes());
++                    }
++                }
++                // SetApplicationArea only marks the tag modified; the title's
++                // Flush (0x0009) writes it back to the file
++                tag.touch();
++                Ok(())
++            });
++            match result {
++                Some(Ok(())) => reply(buffer, &mut system.memory, command, &[], 0),
++                Some(Err(code)) => reply_error(buffer, &mut system.memory, command, code),
++                None => reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION),
 +            }
-+            let Some(mut data) = system.services.nfc.plain.take() else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            if data.len() != amiibo::INTERNAL_SIZE {
-+                system.services.nfc.plain = Some(data);
-+                buffer.reply_error(&mut system.memory, command, ERR_BAD_TAG);
-+                return true;
-+            }
-+            let area = &mut data[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN];
-+            area[..incoming.len()].copy_from_slice(&incoming);
-+            system.services.nfc.plain = Some(data);
-+            reply(system, &[]);
++            true
 +        }
-+        // GetRegisterInfo
++        // GetNfpRegisterInfo
 +        0x0017 => {
-+            let Some(data) = plain(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
-+            };
-+            let words = register_info_words(data);
-+            if data[amiibo::SETTINGS_AT] & 0x10 == 0 {
-+                buffer.reply(&mut system.memory, command, &words);
-+                buffer.set(&mut system.memory, 1, ERR_NO_AMIIBO_SETUP);
-+            } else {
-+                reply(system, &words);
 +            }
++            if state != DEVICE_TAG_MOUNTED {
++                reply_zeroed(buffer, &mut system.memory, command, 0xA8, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let result = with_tag_mut(system, |tag| {
++                if !tag.amiibo_initialized() {
++                    return Err(ERR_NEED_REGISTER);
++                }
++                Ok(register_info_words(tag.plain_ref()))
++            });
++            match result {
++                Some(Ok(words)) => reply(buffer, &mut system.memory, command, &words, 0),
++                Some(Err(code)) => reply_zeroed(buffer, &mut system.memory, command, 0xA8, code),
++                None => reply_zeroed(buffer, &mut system.memory, command, 0xA8, ERR_INVALID_OPERATION),
++            }
++            true
 +        }
-+        // GetCommonInfo
++        // GetNfpCommonInfo
 +        0x0018 => {
-+            let Some(data) = plain(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
-+                return true;
-+            };
-+            let words = common_info_words(data);
-+            reply(system, &words);
-+        }
-+        // GetAppDataInitStruct, only with Initialize type 2
-+        0x0019 => {
-+            if system.services.nfc.initialized != 2 {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
 +                return true;
 +            }
-+            reply(system, &vec![0; 0x3C / 4]);
-+        }
-+        // Replay/other commands the console accepts but the NFP API does not need
-+        0x000A | 0x001A => reply(system, &[]),
-+        // GetModelInfo
-+        0x001B => {
-+            let Some(data) = plain(system) else {
-+                buffer.reply_error(&mut system.memory, command, ERR_INVALID_STATE);
++            if state != DEVICE_TAG_MOUNTED {
++                reply_zeroed(buffer, &mut system.memory, command, 0x40, ERR_INVALID_OPERATION);
 +                return true;
++            }
++            let words = with_tag_mut(system, |tag| common_info_words(tag.plain_ref()))
++                .unwrap_or_else(|| vec![0; 0x40 / 4]);
++            reply(buffer, &mut system.memory, command, &words, 0);
++            true
++        }
++        // InitializeCreateInfo (GetAppDataInitStruct): Amiibo mode only
++        0x0019 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            reply(buffer, &mut system.memory, command, &vec![0u32; 0x3C / 4], 0);
++            true
++        }
++        // MountRom: PartiallyMount
++        0x001A => {
++            if mode != MODE_NTAG && mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if state != DEVICE_TAG_FOUND || !tag_present(system) {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            system.services.nfc.uid = tag_uid(system).unwrap_or([0; 7]);
++            system.services.nfc.app_data_open = false;
++            system.services.nfc.tag_state = DEVICE_TAG_PARTIALLY_MOUNTED;
++            reply(buffer, &mut system.memory, command, &[], 0);
++            true
++        }
++        // GetIdentificationBlock: ModelInfo
++        0x001B => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if !matches!(state, DEVICE_TAG_MOUNTED | DEVICE_TAG_PARTIALLY_MOUNTED) {
++                reply_zeroed(buffer, &mut system.memory, command, 0x38, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let words = with_tag_mut(system, |tag| {
++                let plain = tag.plain_ref();
++                let identity: [u8; 8] = plain[amiibo::MODEL_INFO_AT..amiibo::MODEL_INFO_AT + 8]
++                    .try_into()
++                    .unwrap();
++                model_info_words(&identity)
++            })
++            .unwrap_or_else(|| vec![0; 0x38 / 4]);
++            reply(buffer, &mut system.memory, command, &words, 0);
++            true
++        }
++        // Format: DeleteApplicationArea + DeleteRegisterInfo (nfc:m)
++        0x0401 => {
++            if !ensure_mounted(system) {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            system.services.nfc.app_data_open = false;
++            let app_area = delete_application_area(system);
++            let register = delete_register_info(system);
++            let code = match (app_area, register) {
++                (Err(code), _) => code,
++                (Ok(()), Err(code)) => code,
++                (Ok(()), Ok(())) => 0,
 +            };
-+            let words = model_info_words(data);
-+            reply(system, &words);
++            reply(buffer, &mut system.memory, command, &[], code);
++            true
 +        }
-         _ => return false,
++        // GetAdminInfo (nfc:m)
++        0x0402 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if state != DEVICE_TAG_MOUNTED {
++                reply_zeroed(buffer, &mut system.memory, command, 0x40, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let words = with_tag_mut(system, |tag| admin_info_words(tag.plain_ref()))
++                .unwrap_or_else(|| vec![0; 0x40 / 4]);
++            reply(buffer, &mut system.memory, command, &words, 0);
++            true
++        }
++        // GetEmptyRegisterInfo (nfc:m)
++        0x0403 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            reply_zeroed(buffer, &mut system.memory, command, 0xA8, 0);
++            true
++        }
++        // SetRegisterInfo (nfc:m): RegisterInfoPrivate 0xA4 in the normal params
++        0x0404 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if state != DEVICE_TAG_MOUNTED {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            let mut input = [0u8; 0xA4];
++            for (i, chunk) in input.chunks_exact_mut(4).enumerate() {
++                let word = buffer.get(&mut system.memory, 1 + i as u32);
++                chunk.copy_from_slice(&word.to_le_bytes());
++            }
++            let result = with_tag_mut(system, |tag| -> Result<(), u32> {
++                let now = amiibo::packed_date_now();
++                {
++                    let plain = tag.plain_mut();
++                    let was_initialized = plain[amiibo::SETTINGS_AT] & 0x10 != 0;
++                    if !was_initialized {
++                        plain[amiibo::SETTINGS_AT + 4..amiibo::SETTINGS_AT + 6]
++                            .copy_from_slice(&now.to_be_bytes());
++                        plain[amiibo::SETTINGS_AT + 6..amiibo::SETTINGS_AT + 8]
++                            .copy_from_slice(&now.to_be_bytes());
++                    }
++                    // the AmiiboName is 10 big-endian UTF-16 units, copied raw
++                    plain[amiibo::SETTINGS_AT + 0x0C..amiibo::SETTINGS_AT + 0x20]
++                        .copy_from_slice(&input[0x60..0x74]);
++                    plain[amiibo::OWNER_MII_AT..amiibo::OWNER_MII_AT + 0x60]
++                        .copy_from_slice(&input[0x00..0x60]);
++                    plain[amiibo::MII_EXTENSION_AT..amiibo::MII_EXTENSION_AT + 8].fill(0);
++                    plain[amiibo::UNKNOWN_AT] = 0;
++                    plain[amiibo::UNKNOWN2_AT..amiibo::UNKNOWN2_AT + 20].fill(0);
++                    plain[amiibo::SETTINGS_AT + 1] = 0; // country code
++                    plain[amiibo::SETTINGS_AT] &= !0x0F; // font region 0
++                    plain[amiibo::SETTINGS_AT] |= 0x10; // amiibo_initialized
++                    amiibo::update_register_info_crc(plain);
++                }
++                tag.touch();
++                tag.flush().map_err(|_| ERR_OPERATION_FAILED)
++            });
++            match result {
++                Some(Ok(())) => reply(buffer, &mut system.memory, command, &[], 0),
++                Some(Err(code)) => reply_error(buffer, &mut system.memory, command, code),
++                None => reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION),
++            }
++            true
++        }
++        // DeleteRegisterInfo (nfc:m)
++        0x0405 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if !ensure_mounted(system) {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            match delete_register_info(system) {
++                Ok(()) => reply(buffer, &mut system.memory, command, &[], 0),
++                Err(code) => reply_error(buffer, &mut system.memory, command, code),
++            }
++            true
++        }
++        // DeleteApplicationArea (nfc:m)
++        0x0406 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if !ensure_mounted(system) {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            system.services.nfc.app_data_open = false;
++            match delete_application_area(system) {
++                Ok(()) => reply(buffer, &mut system.memory, command, &[], 0),
++                Err(code) => reply_error(buffer, &mut system.memory, command, code),
++            }
++            true
++        }
++        // ExistsApplicationArea (nfc:m)
++        0x0407 => {
++            if mode != MODE_AMIIBO {
++                reply_error(buffer, &mut system.memory, command, ERR_INVALID_OPERATION);
++                return true;
++            }
++            if state != DEVICE_TAG_MOUNTED {
++                reply(buffer, &mut system.memory, command, &[0], ERR_INVALID_OPERATION);
++                return true;
++            }
++            let exists = with_tag_mut(system, |tag| tag.appdata_initialized()).unwrap_or(false);
++            reply(buffer, &mut system.memory, command, &[u32::from(exists)], 0);
++            true
++        }
++        _ => false,
      }
-     true
+-    true
  }
-
-+/// the GetTagInfo/GetTagInfo2 ID part: size, uninitialized byte, 2, the UID
-+fn tag_info_words(uid: [u8; 7]) -> Vec<u32> {
-+    let mut words = vec![7, 0x0002_0000];
-+    let mut id = [0u8; 0x28];
-+    id[..7].copy_from_slice(&uid);
-+    words.extend(id.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())));
-+    words
-+}
-+
-+/// the identification block of the plaintext: character/model ids
-+fn identification(data: &[u8]) -> [u8; 8] {
-+    let mut id = [0u8; 8];
-+    id.copy_from_slice(&data[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8]);
-+    id
-+}
-+
-+fn be_u16(bytes: &[u8]) -> u16 {
-+    u16::from_be_bytes([bytes[0], bytes[1]])
-+}
-+
-+fn be_u32(bytes: &[u8]) -> u32 {
-+    u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-+}
-+
-+/// a big-endian date u16 (day 0-4, month 5-8, year 9-15 from 2000) as the
-+/// console's Date struct words: year (u16), month (u8), day (u8)
-+fn date_word(date: u16) -> u32 {
-+    let day = (date & 0x1F) as u32;
-+    let month = ((date >> 5) & 0x0F) as u32;
-+    let year = ((date >> 9) & 0x7F) as u32 + 2000;
-+    year | (month << 16) | (day << 24)
-+}
-+
-+fn register_info_words(data: &[u8]) -> Vec<u32> {
-+    let settings = &data[amiibo::SETTINGS_AT..amiibo::SETTINGS_AT + amiibo::SETTINGS_LEN];
-+    let mut out = [0u8; 0xA8];
-+    out[0x00..0x60].copy_from_slice(&settings[0x20..0x80]); // owner mii
-+    let mut name = [0u8; 0x16];
-+    for (i, chunk) in settings[0x0C..0x20].chunks_exact(2).enumerate().take(10) {
-+        let unit = u16::from_be_bytes([chunk[0], chunk[1]]);
-+        if unit == 0 {
-+            break;
-+        }
-+        // the console hands the title UTF-8, up to the name's 0x16 bytes
-+        let encoded = char::from_u32(unit as u32).unwrap_or('?');
-+        let mut buf = [0u8; 4];
-+        let text = encoded.encode_utf8(&mut buf);
-+        let at = name.iter().position(|byte| *byte == 0).unwrap_or(0);
-+        let room = 0x16 - 1 - at;
-+        if at + text.len() > 0x16 - 1 {
-+            break;
-+        }
-+        let _ = i;
-+        name[at..at + text.len().min(room)].copy_from_slice(&text.as_bytes()[..text.len().min(room)]);
-+    }
-+    out[0x60..0x76].copy_from_slice(&name);
-+    out[0x76] = settings[0];
-+    out[0x77] = settings[1]; // font region, the country the amiibo was set up in
-+    out[0x78..0x7C].copy_from_slice(&date_word(be_u16(&settings[0x04..0x06])).to_le_bytes());
-+    out.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect()
-+}
-+
-+fn common_info_words(data: &[u8]) -> Vec<u32> {
-+    let settings = &data[amiibo::SETTINGS_AT..amiibo::SETTINGS_AT + amiibo::SETTINGS_LEN];
-+    let id = identification(data);
-+    let mut out = [0u8; 0x40];
-+    out[0x00..0x04].copy_from_slice(&date_word(be_u16(&settings[0x06..0x08])).to_le_bytes());
-+    out[0x04..0x06].copy_from_slice(&be_u16(&settings[0x88..0x8A]).to_le_bytes());
-+    out[0x06..0x08].copy_from_slice(&id[0..2]);
-+    out[0x08] = id[2];
-+    out[0x09] = id[6];
-+    out[0x0A..0x0C].copy_from_slice(&id[4..6]);
-+    out[0x0C] = id[3];
-+    out[0x0D] = id[7];
-+    out[0x0E..0x10].copy_from_slice(&(APP_DATA_LEN as u16).to_le_bytes());
-+    out.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect()
-+}
-+
-+fn model_info_words(data: &[u8]) -> Vec<u32> {
-+    let id = identification(data);
-+    let mut out = [0u8; 0x38];
-+    out[0..2].copy_from_slice(&id[0..2]);
-+    out[2] = id[2];
-+    out[3] = id[6];
-+    out[4..6].copy_from_slice(&id[4..6]);
-+    out[6] = id[3];
-+    out[7] = id[7];
-+    out.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect()
-+}
-+
-+/// the two write counters UpdateStoredAmiiboData bumps, big endian
-+fn bump_write_counters(plain: &mut [u8]) {
-+    if plain.len() != amiibo::INTERNAL_SIZE {
-+        return;
-+    }
-+    for at in [0x29usize, amiibo::SETTINGS_AT + 0x88] {
-+        let value = be_u16(&plain[at..at + 2]);
-+        if value != 0xFFFF {
-+            plain[at..at + 2].copy_from_slice(&value.wrapping_add(1).to_be_bytes());
-+        }
-+    }
-+    // the last write date: the current host date, in the console's packed form
-+    let now = chrono::Utc::now();
-+    use chrono::Datelike;
-+    let date = (((now.year() - 2000).clamp(0, 0x7F) as u16) << 9)
-+        | ((now.month() as u16 & 0x0F) << 5)
-+        | (now.day() as u16 & 0x1F);
-+    plain[amiibo::SETTINGS_AT + 0x06..amiibo::SETTINGS_AT + 0x08].copy_from_slice(&date.to_be_bytes());
-+}
-+
- /// the events, made the first time a title asks for one
- fn events(system: &mut System) -> [ObjectId; 2] {
-     if let Some(events) = system.services.nfc.events {
-@@ -85,3 +523,162 @@ fn events(system: &mut System) -> [ObjectId; 2] {
-     system.services.nfc.events = Some(events);
-     events
- }
-+
+ 
+-/// the events, made the first time a title asks for one
+-fn events(system: &mut System) -> [ObjectId; 2] {
+-    if let Some(events) = system.services.nfc.events {
+-        return events;
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
-+    use crate::amiibo::Tag;
++    use crate::amiibo::test_support::*;
++    use crate::amiibo::TagMode;
++    use crate::kernel::ipc::Descriptor;
++    use std::path::PathBuf;
++    use zakuro_common::memory_map::TLS_IPC_STATIC_BUFFERS;
 +
-+    fn synthetic_plain() -> [u8; amiibo::INTERNAL_SIZE] {
-+        let mut plain = [0u8; amiibo::INTERNAL_SIZE];
-+        // a plausible decrypted tag: uid, identification block, counts, app data
-+        for (i, byte) in plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter_mut().enumerate() {
-+            *byte = (i as u8) + 1;
-+        }
-+        plain[0x29] = 0x00;
-+        plain[0x2A] = 0x01;
-+        plain[0x28] = 0xA5;
-+        plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].copy_from_slice(&[0x12, 0x34, 0x05, 0x06, 0x00, 0x07, 0x08, 0x02]);
-+        for (i, byte) in plain[amiibo::ID_HASH_AT..amiibo::ID_HASH_AT + 0x20].iter_mut().enumerate() {
-+            *byte = (i as u8).wrapping_mul(7);
-+        }
-+        plain[amiibo::SETTINGS_AT] = 0x30;
-+        plain[amiibo::SETTINGS_AT + 0x8A..amiibo::SETTINGS_AT + 0x8E].copy_from_slice(&0x10110E00u32.to_be_bytes());
-+        for (i, byte) in plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN].iter_mut().enumerate() {
-+            *byte = (i as u8).wrapping_mul(3);
-+        }
-+        plain
++    fn setup(tag: Option<Tag>) -> (System, CommandBuffer) {
++        let (mut system, buffer) = crate::services::tests::system_with_thread();
++        system.config.amiibo = Some(Arc::new(Mutex::new(tag)));
++        (system, buffer)
 +    }
 +
-+    /// a full amiitool -d plaintext is all the runtime needs: no keys exist in
-+    /// this path, the UID comes from the file and a title's write stays in memory
-+    #[test]
-+    fn a_decrypted_amiibo_loads_without_keys() {
-+        let plain = synthetic_plain();
-+        let mut file = [0u8; amiibo::TAG_SIZE];
-+        file[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
-+        assert!(amiibo::looks_decrypted(&file), "the synthetic plaintext layout is recognised");
++    fn file_tag(name: &str) -> (PathBuf, PathBuf, Tag) {
++        let dump = synthetic_plain();
++        let (dir, path) = temp_dump(name, &dump);
++        let tag = Tag::new_decrypted_at(dump, Some(path.clone()));
++        (dir, path, tag)
++    }
 +
-+        let mut tag = Tag::new_decrypted(file);
-+        assert_eq!(tag.uid(), [1, 2, 3, 4, 5, 6, 7], "the UID comes from the plaintext's internal UID block");
-+        let read = tag.plaintext().expect("a decrypted tag has its plaintext");
-+        assert_eq!(read[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8]);
-+        assert_eq!(read[amiibo::APP_DATA_AT], plain[amiibo::APP_DATA_AT]);
++    /// a decrypted tag whose application area is not set up yet (appdata flag
++    /// and id clear); the register/settings and the write counter stay
++    fn file_tag_without_appdata(name: &str) -> (PathBuf, PathBuf, Tag) {
++        let mut dump = synthetic_plain();
++        let mut plain = amiibo::plaintext_dump(&dump);
++        plain[amiibo::SETTINGS_AT] &= !0x20;
++        plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + amiibo::APP_DATA_LEN].fill(0);
++        plain[amiibo::APPLICATION_ID_AT..amiibo::APPLICATION_ID_AT + 8].fill(0);
++        plain[amiibo::APPLICATION_AREA_ID_AT..amiibo::APPLICATION_AREA_ID_AT + 4].fill(0);
++        plain[amiibo::APPLICATION_ID_BYTE_AT] = 0;
++        amiibo::update_register_info_crc(&mut plain);
++        dump[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
++        let (dir, path) = temp_dump(name, &dump);
++        let tag = Tag::new_decrypted_at(dump, Some(path.clone()));
++        (dir, path, tag)
++    }
 +
-+        let mut changed = *read;
-+        changed[amiibo::APP_DATA_AT] = 0xEE;
-+        tag.store_plaintext(&changed);
-+        assert_eq!(tag.plaintext().unwrap()[amiibo::APP_DATA_AT], 0xEE);
-+
-+        let mut random = [0u8; amiibo::TAG_SIZE];
-+        for (i, byte) in random.iter_mut().enumerate() {
-+            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
++    fn send(
++        system: &mut System,
++        buffer: &CommandBuffer,
++        command: u16,
++        normal: u32,
++        translate: u32,
++        words: &[u32],
++    ) -> u32 {
++        let header = Header::new(command, normal, translate);
++        buffer.set(&mut system.memory, 0, header.0);
++        for (i, &word) in words.iter().enumerate() {
++            buffer.set(&mut system.memory, 1 + i as u32, word);
 +        }
-+        assert!(!amiibo::looks_decrypted(&random), "arbitrary bytes do not look decrypted");
++        assert!(handle(system, buffer, header), "command 0x{command:04X} not handled");
++        buffer.get(&mut system.memory, 1)
 +    }
 +
-+    /// one of wumiibo's identity-only bins: 540 zero bytes with the 0x0FE0 marker
-+    /// at 0x02 and the identity block filled in
-+    fn wumiibo_bin(identity: [u8; 8]) -> [u8; amiibo::TAG_SIZE] {
-+        let mut dump = [0u8; amiibo::TAG_SIZE];
-+        dump[0x02] = 0x0F;
-+        dump[0x03] = 0xE0;
-+        dump[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].copy_from_slice(&identity);
-+        dump
++    fn cmd(system: &mut System, buffer: &CommandBuffer, command: u16, words: &[u32]) -> u32 {
++        send(system, buffer, command, words.len() as u32, 0, words)
 +    }
 +
-+    /// Marth / Link / Toon Link identities from the user's wumiibo bin names
-+    fn wumiibo_identities() -> [([u8; 8], &'static str); 3] {
-+        [
-+            ([0x21, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x02], "Marth 000000000b00"),
-+            ([0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02], "Link 000000000400"),
-+            ([0x01, 0x00, 0x01, 0x00, 0x00, 0x16, 0x00, 0x02], "Toon Link 000100001600"),
-+        ]
++    fn data(system: &mut System, buffer: &CommandBuffer, index: u32) -> u32 {
++        buffer.get(&mut system.memory, index)
 +    }
 +
-+    /// wumiibo's identity-only bins are accepted as decrypted tags: their identity
-+    /// reaches the plaintext, appdata/settings stay zero and a random UID is made
-+    #[test]
-+    fn wumiibo_identity_only_bins_are_decrypted_tags() {
-+        for (identity, name) in wumiibo_identities() {
-+            let dump = wumiibo_bin(identity);
-+            assert!(amiibo::looks_decrypted(&dump), "{name} is recognised as a decrypted bin");
-+
-+            let mut tag = Tag::new_decrypted(dump);
-+            let uid = tag.uid();
-+            assert!(uid.iter().any(|&byte| byte != 0), "{name} gets a random UID");
-+            let plain = tag.plaintext().expect("a wumiibo bin has its plaintext");
-+            assert_eq!(&plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], &identity, "{name} identity");
-+            assert_eq!(plain[amiibo::APP_DATA_AT], 0, "{name} appdata starts zero");
-+            assert_eq!(plain[amiibo::SETTINGS_AT], 0, "{name} settings start zero");
-+            assert!(plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter().any(|&byte| byte != 0));
-+
-+            // two loads do not share a UID (wumiibo makes a new one each time)
-+            let mut other = Tag::new_decrypted(wumiibo_bin(identity));
-+            assert_ne!(other.uid(), uid, "{name} loads get different random UIDs");
-+
-+            // a title's appdata write stays on the in-memory tag
-+            let mut changed = *plain;
-+            changed[amiibo::APP_DATA_AT] = 0xEE;
-+            tag.store_plaintext(&changed);
-+            assert_eq!(tag.plaintext().unwrap()[amiibo::APP_DATA_AT], 0xEE);
-+            assert_eq!(tag.uid(), uid, "the random UID survives the write");
-+        }
++    fn static_out(system: &mut System, size: u32) -> u32 {
++        let tls = system.kernel.current().unwrap().tls;
++        let page = tls & !0xFFF;
++        let pointer = page + 0xC00;
++        system.memory.write_bytes(
++            tls + TLS_IPC_STATIC_BUFFERS,
++            &Descriptor::static_buffer(size, 0).to_le_bytes(),
++        );
++        system.memory.write_bytes(tls + TLS_IPC_STATIC_BUFFERS + 4, &pointer.to_le_bytes());
++        system.memory.write_bytes(pointer, &vec![0xEE; size as usize]);
++        pointer
 +    }
 +
-+    /// the strict rule refuses random bytes and look-alikes with a bad identity
-+    /// or extra data; there is no encrypted input path at all
-+    #[test]
-+    fn decrypted_detection_refuses_random_and_bad_identity() {
-+        let plain = synthetic_plain();
-+        let mut full = [0u8; amiibo::TAG_SIZE];
-+        full[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
-+        assert!(amiibo::looks_decrypted(&full), "the full 0xA5 plaintext is accepted");
++    fn read_bytes(system: &mut System, pointer: u32, len: usize) -> Vec<u8> {
++        let mut out = vec![0u8; len];
++        system.memory.read_bytes(pointer, &mut out);
++        out
++    }
 +
-+        let mut random = [0u8; amiibo::TAG_SIZE];
-+        for (i, byte) in random.iter_mut().enumerate() {
-+            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
-+        }
-+        assert!(!amiibo::looks_decrypted(&random), "random bytes are refused");
++    /// Initialize(Amiibo) + Connect + StartDetection; returns the state word
++    fn scan(system: &mut System, buffer: &CommandBuffer) -> u32 {
++        assert_eq!(cmd(system, buffer, 0x0001, &[2]), 0, "Initialize");
++        assert_eq!(cmd(system, buffer, 0x0003, &[]), 0, "Connect");
++        assert_eq!(cmd(system, buffer, 0x0005, &[0]), 0, "StartDetection");
++        assert_eq!(cmd(system, buffer, 0x000D, &[]), 0, "GetTagState");
++        data(system, buffer, 2)
++    }
 +
-+        let good = wumiibo_bin(wumiibo_identities()[0].0);
-+        let mut no_marker = good;
-+        no_marker[0x02] = 0;
-+        no_marker[0x03] = 0;
-+        assert!(!amiibo::looks_decrypted(&no_marker), "the 0x0FE0 marker is required");
++    fn mount(system: &mut System, buffer: &CommandBuffer) {
++        assert_eq!(cmd(system, buffer, 0x0007, &[]), 0, "Mount");
++        assert_eq!(cmd(system, buffer, 0x000D, &[]), 0);
++        assert_eq!(data(system, buffer, 2), DEVICE_TAG_MOUNTED);
++    }
 +
-+        let mut bad_version = good;
-+        bad_version[amiibo::ID_BLOCK_AT + 7] = 1;
-+        assert!(!amiibo::looks_decrypted(&bad_version), "the identity format version must be 2");
-+
-+        let mut no_identity = good;
-+        no_identity[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].fill(0);
-+        assert!(!amiibo::looks_decrypted(&no_identity), "a zeroed identity is refused");
-+
-+        let mut extra_data = good;
-+        extra_data[amiibo::APP_DATA_AT] = 0x11;
-+        assert!(!amiibo::looks_decrypted(&extra_data), "a wumiibo look-alike with appdata is refused");
-+
-+        let mut nonzero_uid = good;
-+        nonzero_uid[amiibo::UID_AT] = 1;
-+        assert!(!amiibo::looks_decrypted(&nonzero_uid), "a wumiibo look-alike with a UID is refused");
++    fn tag_plain(system: &System) -> [u8; amiibo::INTERNAL_SIZE] {
++        with_tag_mut(system, |tag| *tag.plaintext().unwrap()).unwrap()
 +    }
 +
 +    #[test]
-+    fn the_identification_fields_are_read_big_endian() {
-+        let plain = synthetic_plain();
-+        let id = identification(&plain);
-+        assert_eq!(be_u16(&id[0..2]), 0x1234);
-+        assert_eq!(id[2], 0x05);
-+        assert_eq!(id[6], 0x08);
-+        assert_eq!(be_u16(&id[4..6]), 0x0007);
++    fn tag_info_wire_layouts_match_the_console_structs() {
++        // TagInfo (0x2C = 11 words): uuid_length u16 LE, protocol u8, tag_type u8,
++        // UUID at byte 4, extra data zero
++        let info = tag_info_words(TEST_UID);
++        assert_eq!(info.len(), 11);
++        let bytes = info.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
++        assert_eq!(&bytes[0..4], &[7, 0, 0, 2]);
++        assert_eq!(&bytes[4..11], &TEST_UID);
++        assert!(bytes[11..].iter().all(|&byte| byte == 0));
++
++        // TagInfo2 (0x60 = 24 words): uuid_length, padding, tag_type at 3, UUID
++        // at 4, extra data, protocol u32 at 0x2C, extra2 0x30
++        let info2 = tag_info2_words(TEST_UID);
++        assert_eq!(info2.len(), 24);
++        let bytes = info2.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
++        assert_eq!(&bytes[0..4], &[7, 0, 0, 2]);
++        assert_eq!(&bytes[4..11], &TEST_UID);
++        assert!(bytes[11..0x2C].iter().all(|&byte| byte == 0));
++        assert_eq!(&bytes[0x2C..0x30], &[0, 0, 0, 0], "protocol None");
++        assert!(bytes[0x30..].iter().all(|&byte| byte == 0));
++
++        // ModelInfo: character_id LE, variant, series, model_number LE, type
++        let identity = TEST_IDENTITY;
++        let model = model_info_words(&identity);
++        assert_eq!(model.len(), 14);
++        let bytes = model.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
++        assert_eq!(&bytes[0..2], &identity[0..2]);
++        assert_eq!(bytes[2], identity[2]);
++        assert_eq!(bytes[3], identity[6]);
++        assert_eq!(&bytes[4..6], &0x0007u16.to_le_bytes());
++        assert_eq!(bytes[6], identity[3]);
 +    }
 +
 +    #[test]
-+    fn the_tag_shape_helpers_use_the_documented_offsets() {
-+        assert_eq!(amiibo::SETTINGS_AT, 0x02C);
-+        assert_eq!(amiibo::APP_DATA_AT, 0x0DC);
-+        assert_eq!(amiibo::APP_DATA_LEN, 0xD8);
-+        assert_eq!(amiibo::INTERNAL_SIZE, 520);
++    fn initialize_finalize_modes_and_error_codes() {
++        let (mut system, buffer) = setup(None);
++        // not initialized: scanning/connection commands are InvalidOperation
++        assert_eq!(cmd(&mut system, &buffer, 0x0003, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(cmd(&mut system, &buffer, 0x0005, &[0]), ERR_INVALID_ARGUMENT_VALUE);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_NOT_INITIALIZED);
++        // an invalid mode is refused with InvalidArgumentValue (0xC8E17450)
++        assert_eq!(cmd(&mut system, &buffer, 0x0001, &[9]), 0xC8E1_7450);
++        assert_eq!(cmd(&mut system, &buffer, 0x0001, &[0]), 0xC8E1_7450);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_NOT_INITIALIZED);
++        // finalize before initialize with mode 0 hits InvalidArgumentValue
++        assert_eq!(cmd(&mut system, &buffer, 0x0002, &[0]), 0xC8E1_7450);
++        // Initialize(Amiibo) then a second Initialize is InvalidOperation
++        assert_eq!(cmd(&mut system, &buffer, 0x0001, &[2]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_INITIALIZED);
++        assert_eq!(cmd(&mut system, &buffer, 0x0001, &[2]), ERR_INVALID_OPERATION);
++        // Finalize with the wrong mode is InvalidOperation; the right one works
++        assert_eq!(cmd(&mut system, &buffer, 0x0002, &[1]), ERR_INVALID_OPERATION);
++        assert_eq!(cmd(&mut system, &buffer, 0x0002, &[2]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_NOT_INITIALIZED);
++
++        // TrainTag mode: Initialize succeeds, state stays NotInitialized,
++        // GetTagState reports 0 (Azahar logs it as not implemented)
++        assert_eq!(cmd(&mut system, &buffer, 0x0001, &[3]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_NOT_INITIALIZED);
++        // Reachable commands reject TrainTag (its subscribe events etc.)
++        assert_eq!(cmd(&mut system, &buffer, 0x000B, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(cmd(&mut system, &buffer, 0x0003, &[]), 0, "Connect is a stub for TrainTag");
++        assert_eq!(cmd(&mut system, &buffer, 0x0002, &[3]), 0);
 +    }
-+}
++
++    #[test]
++    fn scanning_finds_the_loaded_tag_and_mounts_it() {
++        let (_dir, _path, tag) = file_tag("scan");
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++
++        // connection status is Initialized (2) after Connect
++        assert_eq!(cmd(&mut system, &buffer, 0x000F, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), COMM_INITIALIZED);
++
++        // GetTagInfo2 always succeeds; 24 data words with the UUID at byte 4
++        assert_eq!(cmd(&mut system, &buffer, 0x0010, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 25);
++        let mut info2 = [0u8; 0x60];
++        for (i, chunk) in info2.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&info2[4..11], &TEST_UID);
++        assert_eq!(info2[3], 2);
++
++        // GetTagInfo: 11 data words; UUID at 4, tag_type 2 at 3
++        assert_eq!(cmd(&mut system, &buffer, 0x0011, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 12);
++        let mut info = [0u8; 0x2C];
++        for (i, chunk) in info.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&info[4..11], &TEST_UID);
++        assert_eq!(&info[0..4], &[7, 0, 0, 2]);
++
++        // app-area commands need the mounted state (TagFound is not enough)
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x1011_0E00]), ERR_INVALID_OPERATION);
++        assert_eq!(
++            cmd(&mut system, &buffer, 0x0017, &[]),
++            ERR_INVALID_OPERATION,
++            "GetNfpRegisterInfo at TagFound returns the zero struct + error"
++        );
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 43);
++        for i in 0..42 {
++            assert_eq!(data(&mut system, &buffer, 2 + i), 0, "zeroed RegisterInfo at TagFound");
++        }
++        mount(&mut system, &buffer);
++        // TagInfo remains available when mounted, and GetRegisterInfo now answers
++        assert_eq!(cmd(&mut system, &buffer, 0x0017, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 43);
++        let mut reg = [0u8; 0xA8];
++        for (i, chunk) in reg.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&reg[0x00..0x60], &synthetic_plain()[amiibo::OWNER_MII_AT..amiibo::OWNER_MII_AT + 0x60]);
++        assert_eq!(&reg[0x60..0x74], &{
++            let mut out = [0u8; 0x14];
++            out[0..8].copy_from_slice(&[0x00, 0x54, 0x00, 0x65, 0x00, 0x73, 0x00, 0x74]);
++            out
++        }, "the amiibo name is 10 big-endian UTF-16 units");
++        assert_eq!(reg[0x76], 0, "flags: font region low nibble (0 here)");
++        assert_eq!(reg[0x77], 0, "font_region field is the country code");
++        assert_eq!(&reg[0x78..0x7C], &[0xE8, 0x07, 5, 6], "creation date 2024-05-06");
++
++        // GetCommonInfo: version is the tag's amiibo_version (3), not model tag type
++        assert_eq!(cmd(&mut system, &buffer, 0x0018, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 17);
++        let mut common = [0u8; 0x40];
++        for (i, chunk) in common.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&common[0..4], &[0xE9, 0x07, 7, 8], "last write 2025-07-08");
++        assert_eq!(&common[4..6], &9u16.to_le_bytes(), "application write counter");
++        assert_eq!(&common[6..8], &TEST_IDENTITY[0..2]);
++        assert_eq!(common[8], TEST_IDENTITY[2]);
++        assert_eq!(common[9], TEST_IDENTITY[6]);
++        assert_eq!(&common[10..12], &0x0007u16.to_le_bytes());
++        assert_eq!(common[12], TEST_IDENTITY[3]);
++        assert_eq!(common[13], 3, "amiibo version");
++        assert_eq!(&common[14..16], &(0xD8u16).to_le_bytes());
++
++        // GetIdentificationBlock (nfc:u 0x001B) works when mounted: 14 data words
++        assert_eq!(cmd(&mut system, &buffer, 0x001B, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 15);
++
++        // StopDetection closes the tag and returns to Initialized; GetTagState 1
++        assert_eq!(cmd(&mut system, &buffer, 0x0006, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_INITIALIZED);
++
++        // Disconnect returns the connection to Idle; GetTargetConnectionStatus 0
++        assert_eq!(cmd(&mut system, &buffer, 0x0004, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000F, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), COMM_IDLE);
++        let _ = std::fs::remove_dir_all(_dir);
++    }
++
++    #[test]
++    fn application_area_create_write_read_and_delete_round_trip() {
++        let (dir, path, tag) = file_tag_without_appdata("apparea");
++        let initial = std::fs::read(&path).unwrap();
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        mount(&mut system, &buffer);
++
++        // no application area yet: OpenAppData is NeedCreate (0xC8A17620)
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x1011_0E00]), ERR_NEED_CREATE);
++        assert_eq!(cmd(&mut system, &buffer, 0x0015, &[0xD8, 0]), ERR_INVALID_OPERATION);
++
++        // CreateApplicationArea with 4 bytes of data (mapped buffer at word 18)
++        let page = system.kernel.current().unwrap().tls & !0xFFF;
++        let input_ptr = page + 0x800;
++        system.memory.write_bytes(input_ptr, &[0x11, 0x22, 0x33, 0x44]);
++        // words 1..18 of the command: access id, size, 0x30 zeroed struct and
++        // the four translate words; word 18 is the mapped data pointer
++        let mut create = vec![0u32; 18];
++        create[0] = 0x1011_0E00;
++        create[1] = 4;
++        create[17] = input_ptr;
++        assert_eq!(cmd(&mut system, &buffer, 0x0014, &create), 0);
++        let after_create = std::fs::read(&path).unwrap();
++        assert_ne!(after_create, initial, "CreateApplicationArea flushes the tag");
++        // a second create is AlreadyCreated (0xC8A17630)
++        let mut create2 = vec![0u32; 18];
++        create2[0] = 0x2222_3333;
++        create2[17] = input_ptr;
++        assert_eq!(cmd(&mut system, &buffer, 0x0014, &create2), ERR_ALREADY_CREATED);
++        // open with the wrong app id is AccessIdMisMatch (0xC8A17638)
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x2222_3333]), ERR_ACCESS_ID_MISMATCH);
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x1011_0E00]), 0);
++
++        // ReadApplicationArea into static buffer 0: the created bytes, rest zero
++        let out = static_out(&mut system, 0xD8);
++        assert_eq!(send(&mut system, &buffer, 0x0015, 2, 2, &[0xD8, 0]), 0);
++        assert_eq!(buffer.header(&mut system.memory), Header::new(0x0015, 1, 2));
++        assert_eq!(data(&mut system, &buffer, 2), Descriptor::static_buffer(0xD8, 0));
++        assert_eq!(data(&mut system, &buffer, 3), out);
++        let content = read_bytes(&mut system, out, 0xD8);
++        assert_eq!(&content[..4], &[0x11, 0x22, 0x33, 0x44]);
++        assert!(content[4..].iter().all(|&byte| byte == 0));
++
++        // WriteApplicationArea(4 bytes, uid struct words 2-4, pointer word 11)
++        let write_ptr = page + 0x900;
++        system.memory.write_bytes(write_ptr, &[0xAA, 0xBB, 0xCC, 0xDD]);
++        let uid = TEST_UID;
++        let word2 = u32::from_le_bytes([uid[0], uid[1], uid[2], uid[3]]);
++        let word3 = u32::from_le_bytes([uid[4], uid[5], uid[6], 0]);
++        assert_eq!(
++            cmd(&mut system, &buffer, 0x0016, &[4, word2, word3, 0, 0, 0, 0, 0, 0, 0, write_ptr]),
++            0
++        );
++        // Read back the written bytes; the application write counter bumped to 10
++        let out = static_out(&mut system, 0xD8);
++        assert_eq!(send(&mut system, &buffer, 0x0015, 2, 2, &[0xD8, 0]), 0);
++        assert_eq!(&read_bytes(&mut system, out, 4), &[0xAA, 0xBB, 0xCC, 0xDD]);
++        let plain = tag_plain(&system);
++        assert_eq!(amiibo::be_u16(&plain[amiibo::APPLICATION_WRITE_COUNTER_AT..amiibo::APPLICATION_WRITE_COUNTER_AT + 2]), 11, "create + write each bump the application write counter");
++        // SetApplicationArea does not flush by itself: the file still matches
++        // the state CreateApplicationArea's Flush left
++        assert_eq!(std::fs::read(&path).unwrap(), after_create);
++
++        // Flush writes the 540-byte plaintext back to the file
++        assert_eq!(cmd(&mut system, &buffer, 0x0009, &[]), 0);
++        let on_disk = std::fs::read(&path).unwrap();
++        assert_eq!(on_disk.len(), 540);
++        assert_eq!(&on_disk[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + 4], &[0xAA, 0xBB, 0xCC, 0xDD]);
++        assert_eq!(&on_disk[520..], &initial[520..], "the tail is preserved");
++
++        // ExistsApplicationArea = 1, DeleteApplicationArea = 0, then Exists = 0
++        assert_eq!(cmd(&mut system, &buffer, 0x0407, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), 1);
++        assert_eq!(cmd(&mut system, &buffer, 0x0406, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x0407, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), 0);
++        // deleting again is NeedCreate; read/write need the open area
++        assert_eq!(cmd(&mut system, &buffer, 0x0406, &[]), ERR_NEED_CREATE);
++        assert_eq!(send(&mut system, &buffer, 0x0015, 2, 2, &[0xD8, 0]), ERR_INVALID_OPERATION);
++        let _ = std::fs::remove_dir_all(dir);
++    }
++
++    #[test]
++    fn register_name_admin_and_format_commands() {
++        let (dir, path, tag) = file_tag("register");
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        mount(&mut system, &buffer);
++
++        // AdminInfo before any app area: appdata is set up in the fixture, so
++        // the application id/area id show, version nibble 0 (Nintendo3DS)
++        assert_eq!(cmd(&mut system, &buffer, 0x0402, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 17);
++        let mut admin = [0u8; 0x40];
++        for (i, chunk) in admin.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&admin[0..8], &0x0004_0000_0012_3400u64.to_be_bytes());
++        assert_eq!(&admin[8..12], &0x1011_0E00u32.to_be_bytes());
++        assert_eq!(&admin[12..14], &7u16.to_le_bytes(), "crc_counter");
++        assert_eq!(admin[14], 0x3, "flags: amiibo initialized + appdata initialized");
++        assert_eq!(admin[15], 2);
++        assert_eq!(admin[16], 0, "app area version Nintendo3DS");
++
++        // GetEmptyRegisterInfo: 42 zero words
++        assert_eq!(cmd(&mut system, &buffer, 0x0403, &[]), 0);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 43);
++        for i in 0..42 {
++            assert_eq!(data(&mut system, &buffer, 2 + i), 0);
++        }
++
++        // SetRegisterInfo (0x0404): 0xA4-byte RegisterInfoPrivate inline in words 1..41
++        let mut input = [0u8; 0xA4];
++        for (i, byte) in input[0..0x60].iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_add(0x80);
++        }
++        let name = "Amiibo";
++        for (i, unit) in name.encode_utf16().enumerate() {
++            input[0x60 + i * 2..0x60 + i * 2 + 2].copy_from_slice(&unit.to_be_bytes());
++        }
++        let mut words = [0u32; 41];
++        for (i, chunk) in input.chunks_exact(4).enumerate() {
++            words[i] = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
++        }
++        assert_eq!(send(&mut system, &buffer, 0x0404, 41, 0, &words), 0);
++
++        // GetRegisterInfo now shows the new Mii (raw copy), the UTF-16BE name,
++        // and the low-nibble flags / country code
++        assert_eq!(cmd(&mut system, &buffer, 0x0017, &[]), 0);
++        let mut reg = [0u8; 0xA8];
++        for (i, chunk) in reg.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&reg[0..0x60], &input[0..0x60]);
++        assert_eq!(&reg[0x60..0x74], &input[0x60..0x74]);
++        assert_eq!(reg[0x76], 0, "font region low nibble");
++        assert_eq!(reg[0x77], 0, "country code");
++        // the tag's stored name is the same UTF-16BE units
++        assert_eq!(with_tag_mut(&system, |tag| tag.name()).unwrap(), "Amiibo");
++        assert_eq!(with_tag_mut(&system, |tag| tag.name_raw()).unwrap(), {
++            let mut raw = [0u8; 0x14];
++            raw[0..12].copy_from_slice(&input[0x60..0x6C]);
++            raw
++        });
++        // the set register info was persisted (Flush): the file has the new bytes
++        assert_eq!(&std::fs::read(&path).unwrap()[amiibo::OWNER_MII_AT..amiibo::OWNER_MII_AT + 0x60], &input[0..0x60]);
++
++        // DeleteRegisterInfo: 0; then GetNfpRegisterInfo is NeedRegister with a
++        // zeroed struct (0xC8A17628)
++        assert_eq!(cmd(&mut system, &buffer, 0x0405, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x0017, &[]), ERR_NEED_REGISTER);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 43);
++        for i in 0..42 {
++            assert_eq!(data(&mut system, &buffer, 2 + i), 0, "zeroed RegisterInfo on NeedRegister");
++        }
++        // the tag is no longer set up; GetTagInfo/GetCommonInfo still work when mounted
++        assert_eq!(with_tag_mut(&system, |tag| tag.amiibo_initialized()), Some(false));
++        assert_eq!(cmd(&mut system, &buffer, 0x0018, &[]), 0);
++
++        // Format: clears both the app area (NeedCreate when absent) and the
++        // register info; returns the app-area error but still clears register info
++        assert_eq!(with_tag_mut(&system, |tag| tag.appdata_initialized()), Some(true));
++        // the register info was just deleted, so Format still clears the app
++        // area and reports the register deletion's NeedRegister (0xC8A17628)
++        assert_eq!(cmd(&mut system, &buffer, 0x0401, &[]), ERR_NEED_REGISTER);
++        assert_eq!(with_tag_mut(&system, |tag| tag.appdata_initialized()), Some(false));
++        assert_eq!(with_tag_mut(&system, |tag| tag.amiibo_initialized()), Some(false));
++        // Format again reports NeedCreate (the app area was already gone)
++        assert_eq!(cmd(&mut system, &buffer, 0x0401, &[]), ERR_NEED_CREATE);
++        let _ = std::fs::remove_dir_all(dir);
++    }
++
++    #[test]
++    fn partially_mounted_and_state_transitions() {
++        let (_dir, _path, tag) = file_tag("partial");
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        // MountRom (0x001A) enters TagPartiallyMounted (6)
++        assert_eq!(cmd(&mut system, &buffer, 0x001A, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_PARTIALLY_MOUNTED);
++        // ModelInfo works partially mounted; CommonInfo/Flush/RegisterInfo do not
++        assert_eq!(cmd(&mut system, &buffer, 0x001B, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x0018, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(cmd(&mut system, &buffer, 0x0009, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(cmd(&mut system, &buffer, 0x0017, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 43, "zeroed RegisterInfo on state error");
++        // Unmount from partially mounted returns to TagFound
++        assert_eq!(cmd(&mut system, &buffer, 0x0008, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_FOUND);
++        // Unmount in TagFound is InvalidOperation
++        assert_eq!(cmd(&mut system, &buffer, 0x0008, &[]), ERR_INVALID_OPERATION);
++        // DeleteRegisterInfo from TagFound auto-mounts (Azahar's hack)
++        assert_eq!(cmd(&mut system, &buffer, 0x0405, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_MOUNTED);
++        // StopDetection from mounted goes back to Initialized
++        assert_eq!(cmd(&mut system, &buffer, 0x0006, &[]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_INITIALIZED);
++        // starting detection again finds the tag again
++        assert_eq!(cmd(&mut system, &buffer, 0x0005, &[0]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_FOUND);
++        let _ = std::fs::remove_dir_all(_dir);
++    }
++
++    #[test]
++    fn clearing_or_swapping_the_tag_is_live() {
++        let (_dir1, _path1, tag1) = file_tag("live1");
++        let (_dir2, _path2, tag2) = file_tag("live2");
++        let (mut system, buffer) = setup(Some(tag1));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        mount(&mut system, &buffer);
++
++        // a GetTagInRangeEvent / GetTagOutOfRangeEvent returns a handle
++        for command in [0x000B, 0x000C] {
++            assert_eq!(cmd(&mut system, &buffer, command, &[]), 0);
++            assert_eq!(buffer.header(&mut system.memory), Header::new(command, 1, 2));
++            assert_eq!(data(&mut system, &buffer, 2), Descriptor::handles(1));
++            assert_ne!(data(&mut system, &buffer, 3), 0, "an event handle");
++        }
++
++        // clearing the App's store makes the mounted tag leave range
++        let store = tag_store(&system).unwrap();
++        *lock_store(&store) = None;
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_REMOVED);
++        // GetTagInfo2 still succeeds; UUID is zero now
++        assert_eq!(cmd(&mut system, &buffer, 0x0010, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 3), 0);
++        // GetTagInfo fails with error + zeroed struct
++        assert_eq!(cmd(&mut system, &buffer, 0x0011, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(buffer.header(&mut system.memory).normal_params(), 12);
++
++        // loading another dump while TagRemoved: a new StartDetection finds it
++        let store = tag_store(&system).unwrap();
++        *lock_store(&store) = Some(tag2);
++        assert_eq!(cmd(&mut system, &buffer, 0x0005, &[0]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_FOUND);
++
++        // swapping the dump while mounted resets to TagFound (unmounted); a
++        // different identity changes the UID the poll sees
++        mount(&mut system, &buffer);
++        let dump3 = wumiibo_bin(wumiibo_identities()[1].0);
++        let (dir3, path3) = temp_dump("live3", &dump3);
++        let store = tag_store(&system).unwrap();
++        *lock_store(&store) = Some(Tag::new_decrypted_at(dump3, Some(path3)));
++        assert_eq!(cmd(&mut system, &buffer, 0x000D, &[]), 0);
++        assert_eq!(data(&mut system, &buffer, 2), DEVICE_TAG_FOUND);
++        let _ = std::fs::remove_dir_all(_dir1);
++        let _ = std::fs::remove_dir_all(_dir2);
++        let _ = std::fs::remove_dir_all(dir3);
++    }
++
++    #[test]
++    fn flush_failure_reports_operation_failed_and_keeps_the_change() {
++        let dump = synthetic_plain();
++        let missing_dir = std::env::temp_dir().join(format!("zk-nfc-missing-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&missing_dir);
++        let path = missing_dir.join("tag.bin");
++        let tag = Tag::new_decrypted_at(dump, Some(path));
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        mount(&mut system, &buffer);
++        // WriteApplicationArea works in memory (open the area first)
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x1011_0E00]), 0);
++        let page = system.kernel.current().unwrap().tls & !0xFFF;
++        let ptr = page + 0x900;
++        system.memory.write_bytes(ptr, &[0x55, 0x66]);
++        let word2 = u32::from_le_bytes([TEST_UID[0], TEST_UID[1], TEST_UID[2], TEST_UID[3]]);
++        let word3 = u32::from_le_bytes([TEST_UID[4], TEST_UID[5], TEST_UID[6], 0]);
++        assert_eq!(
++            cmd(&mut system, &buffer, 0x0016, &[2, word2, word3, 0, 0, 0, 0, 0, 0, 0, ptr]),
++            0
++        );
++        // Flush cannot write the file -> OperationFailed (0xC8A17548)
++        assert_eq!(cmd(&mut system, &buffer, 0x0009, &[]), ERR_OPERATION_FAILED);
++        // the in-memory change is kept
++        let plain = tag_plain(&system);
++        assert_eq!(&plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + 2], &[0x55, 0x66]);
++        let tag_ref = with_tag_mut(&system, |tag| (tag.last_write().clone(), tag.persisted())).unwrap();
++        assert!(matches!(tag_ref.0, amiibo::LastWrite::Failed(_)), "{:?}", tag_ref.0);
++        assert!(!tag_ref.1);
++    }
++
++    #[test]
++    fn retail_dump_is_read_only_and_writes_are_skipped() {
++        let retail = synthetic_retail();
++        let (dir, path) = temp_dump("retail-flow", &retail);
++        let tag = Tag::new_retail_read_only_at(retail, Some(path.clone()));
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        mount(&mut system, &buffer);
++        // the clear identity is visible through the NFC structs
++        assert_eq!(cmd(&mut system, &buffer, 0x0011, &[]), 0);
++        let mut info = [0u8; 0x2C];
++        for (i, chunk) in info.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(&info[4..11], &TEST_UID);
++        assert_eq!(cmd(&mut system, &buffer, 0x001B, &[]), 0);
++        // generic register info: set up, anonymous name
++        assert_eq!(cmd(&mut system, &buffer, 0x0017, &[]), 0);
++        let mut reg = [0u8; 0xA8];
++        for (i, chunk) in reg.chunks_exact_mut(4).enumerate() {
++            chunk.copy_from_slice(&data(&mut system, &buffer, 2 + i as u32).to_le_bytes());
++        }
++        assert_eq!(reg[0x76], 0);
++        // app area starts unset; creating one works in memory
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x1011_0E00]), ERR_NEED_CREATE);
++        let page = system.kernel.current().unwrap().tls & !0xFFF;
++        let ptr = page + 0x800;
++        system.memory.write_bytes(ptr, &[0x01, 0x02, 0x03, 0x04]);
++        let mut create = vec![0u32; 18];
++        create[0] = 0x1011_0E00;
++        create[1] = 4;
++        create[17] = ptr;
++        assert_eq!(cmd(&mut system, &buffer, 0x0014, &create), 0);
++        // Flush succeeds for the title, but the retail file is not touched
++        assert_eq!(cmd(&mut system, &buffer, 0x0009, &[]), 0);
++        assert_eq!(std::fs::read(&path).unwrap(), retail.to_vec(), "the retail dump file is untouched");
++        assert_eq!(
++            with_tag_mut(&system, |tag| tag.last_write().clone()).unwrap(),
++            amiibo::LastWrite::Skipped
++        );
++        // the session app area is visible in memory
++        let out = static_out(&mut system, 0xD8);
++        assert_eq!(cmd(&mut system, &buffer, 0x0013, &[0x1011_0E00]), 0);
++        assert_eq!(send(&mut system, &buffer, 0x0015, 2, 2, &[0xD8, 0]), 0);
++        assert_eq!(&read_bytes(&mut system, out, 4), &[0x01, 0x02, 0x03, 0x04]);
++        let _ = std::fs::remove_dir_all(dir);
++    }
++
++    #[test]
++    fn wumiibo_identity_only_tag_writes_back_a_full_plaintext() {
++        let dump = wumiibo_bin(wumiibo_identities()[0].0);
++        let (dir, path) = temp_dump("wumiibo-flow", &dump);
++        let tag = Tag::new_decrypted_at(dump, Some(path.clone()));
++        let (mut system, buffer) = setup(Some(tag));
++        assert_eq!(scan(&mut system, &buffer), DEVICE_TAG_FOUND);
++        mount(&mut system, &buffer);
++        assert_eq!(cmd(&mut system, &buffer, 0x0017, &[]), ERR_NEED_REGISTER, "an identity-only tag is not set up");
++        assert_eq!(cmd(&mut system, &buffer, 0x0009, &[]), 0, "Flush writes it back");
++        let on_disk = std::fs::read(&path).unwrap();
++        assert_eq!(on_disk.len(), 540);
++        assert_eq!(on_disk[0x28], 0xA5, "the page-4 constant is set for the next load");
++        assert_eq!(on_disk[amiibo::ID_BLOCK_AT + 7], 2);
++        let mut reload = [0u8; 540];
++        reload.copy_from_slice(&on_disk);
++        assert_eq!(amiibo::classify(&reload), Some(TagMode::Plain), "the written-back file loads as a full plaintext");
++        let reloaded = Tag::new_decrypted_at(reload, Some(path.clone()));
++        assert_eq!(reloaded.uid(), with_tag_mut(&system, |tag| tag.uid()).unwrap(), "the generated UID is kept");
++        let _ = std::fs::remove_dir_all(dir);
++    }
++
++    #[test]
++    fn train_tag_mode_is_isolated_from_the_amiibo_path() {
++        let (mut system, buffer) = setup(None);
++        assert_eq!(cmd(&mut system, &buffer, 0x0001, &[3]), 0);
++        assert_eq!(cmd(&mut system, &buffer, 0x000B, &[]), ERR_INVALID_OPERATION);
++        assert_eq!(cmd(&mut system, &buffer, 0x000A, &[]), 0, "Restore stays a no-op success");
++        assert_eq!(cmd(&mut system, &buffer, 0x0002, &[3]), 0);
+     }
+-    let events = ["nfc:u:TagInRange", "nfc:u:TagOutOfRange"].map(|name| {
+-        let object = system.kernel.objects.insert(KObject::Event(crate::kernel::sync::Event::new(ResetType::OneShot, name)));
+-        // the service keeps them, a title closing its handles must not take
+-        // them away
+-        system.kernel.objects.add_ref(object);
+-        object
+-    });
+-    system.services.nfc.events = Some(events);
+-    events
+ }
