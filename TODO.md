@@ -29,6 +29,8 @@
 - [ ] **task-25 docs · TL 旧证据指针 + 0.6.4 法律/文档/notes**：A 完成（`d8a716d`）：NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md 旧本地证据指针→GitHub tag/Release/真实 tracked 入口+本地归档说明（对照表 `verification-0.6.4/docs/tl-evidence-pointer-map.md`；旧 token 0 命中）；C 草案（`0.6.4-public-docs-update-map.md`、`release-notes-0.6.4-draft.md`、`0.6.4-legal-update-skeleton.md`）；**决策**：沿用 0.6.3 24 图（无 Edit/Quick 画面，不影响）；Local Play eyebrow 保留 0.6.3；notes What's new=amiibo、Fixes=cosmetic/amiibo 修正，内部项不进 notes；已定 cosmetic 公开文案现在 docs-064 落盘；B 等 gpu legal-input。
 - [ ] **task-26 launcher · 0.6.4 构建**（blocked_by 19/21/22）：待代码合并后按 build-prep 执行：T1 refs 重建、round `0013-064b1`、diag（离线签名，A 安装）、shell/product tree、三平台资产、WinVM 47 PASS、verify-release 40/0/0；**不 tag/Release/上传**；证据 `verification-0.6.4/`。
 - [ ] **task-27 Lead**：计划/任务板/版本文件（0.6.4）/审查合并/构建门/汇报；待用户决定：0.6.4 是否发布及时间、amiibo 用户 key、陀螺仪/iBuilder 路线。
+- **进展（2026-12-21 15:10）**：main 合并 gpu/ios-ui/docs（`61856c1`/`4d7d386`/`6fc78c3`）+ TODO 计划 `276cc7c` + 版本 bump `28bf627`（0.6.4）；host selfchecks @28bf627 **library 121/0、perf 526/0、aot 50/0（+common 29/0）、game-catalog 66/0、release 77/77**；launcher 装 `uds-0013-064-ref`（T1_13 `3cee12af…`）；gpu task-19/ios-ui task-21/ios-controls task-22 completed；task-23 iBuilder 评估 v1 + 构建 checklist v2 已交；task-24 5 滤镜 de-risk + 归因（无 shader bug、不改 0013；严格门=均匀中亮区+±1 floor、边缘/暗部方向性观察；hue ref 对齐/声明）；task-25 A/C 已合并、B 起草（0.6.3 legal amiitool crypto 残留归属待 gpu LEGAL REVIEW）；task-20 陀螺仪评估进行中；**待 docs B 合并 → PRODUCT_BASE → launcher 构建 diag（离线签名）→ QA A 真机 → shell/pin/三平台资产/verify-release → docs 回填 → 用户请示发布**。
+
 ## 未完成 / backlog（需条件 / 用户决定）
 
 > **测试策略（2026-12-21 用户明确）**：默认只用 **A** 测试并视作回归；B 仅在本地联机（Local Play 双机）或明确需要测试其他版本 iPhone 时配合；TODO 不再保留 B 补测项；“实体手柄更广物理项”待办已移除。
