@@ -18,6 +18,8 @@
 //! reads (cfg blocks, the shared page) or the renderer samples with, and the
 //! camera is a picture the app gave; no interpreter or JIT path is involved.
 
+use std::cell::RefCell;
+use std::ffi::CString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -636,11 +638,18 @@ pub extern "C" fn zk_clear_camera_frame(camera: i32) -> i32 {
     0
 }
 
-/// The App's live amiibo tag: the decrypted dump, read into memory when
-/// zk_set_amiibo_path runs. A loaded system shares this store, so loading or
-/// clearing a tag takes effect the next time the NFC service looks (a new scan
-/// or a tag already in range). The runtime only accepts already decrypted bins;
-/// it has no key handling or built-in decryption.
+/// The App's live amiibo tag: the dump read into memory when
+/// zk_set_amiibo_path runs. A loaded system shares this store, so loading,
+/// swapping or clearing a tag takes effect the next time the NFC service looks
+/// (a new scan or a tag already in range). Three inputs are accepted: a full
+/// decrypted 540-byte dump (amiitool -d plaintext), wumiibo's identity-only
+/// decrypted bin (random UID, zero appdata/settings), or a retail encrypted
+/// NTAG215 dump shown read-only without keys (the character identity comes from
+/// the clear model-info block, generic settings; nothing is decrypted and no
+/// keys exist in the runtime). For a writable decrypted tag the NFC service's
+/// Flush writes the updated 540-byte plaintext back to the App's file
+/// atomically; a read-only retail tag skips the write and keeps the change in
+/// memory for the session only.
 static AMIIBO: OnceLock<Arc<Mutex<Option<amiibo::Tag>>>> = OnceLock::new();
 
 /// The shared amiibo store every load gets.
@@ -657,16 +666,18 @@ fn with_amiibo<T>(f: impl FnOnce(&mut Option<amiibo::Tag>) -> T) -> T {
     }
 }
 
-/// Sets the amiibo the NFC service reads: a 540-byte already decrypted dump.
-/// Two decrypted forms are accepted: a full amiitool -d plaintext (the internal
-/// plaintext plus the tag's config pages) or wumiibo's identity-only bin. The
-/// runtime never handles amiibo keys and never decrypts anything: an encrypted
-/// retail dump (or any other file) is refused with a message asking for a
-/// decrypted amiibo bin. Loading or clearing takes effect while a title runs
-/// (the next scan, or the tag already in range). Writes a title makes are kept
-/// on the in-memory tag for the session, the App's file is not modified.
-/// Returns 0, or -1 (the previous tag stays) for a missing/unreadable/short
-/// dump or a file that is not in either decrypted layout, with the reason in
+/// Sets the amiibo the NFC service reads: a 540-byte dump.
+/// Accepted: a full amiitool -d decrypted plaintext (the internal plaintext plus
+/// the tag's config pages), wumiibo's identity-only decrypted bin, or a valid
+/// retail encrypted NTAG215 amiibo dump (loaded read-only without keys). The
+/// runtime never handles amiibo keys and never decrypts anything. Loading,
+/// swapping or clearing takes effect while a title runs (the next scan, or the
+/// tag already in range). A decrypted tag's writes (the NFC service's Flush and
+/// the nfc:m settings/format commands) are written back to this file
+/// atomically; a read-only retail tag keeps writes in memory for the session
+/// only (zk_amiibo_read_only / zk_amiibo_status report it). Returns 0, or -1
+/// (the previous tag stays, nothing is written) for a missing/unreadable/wrong
+/// size dump or a file that is none of the three layouts, with the reason in
 /// zk_last_error.
 ///
 /// # Safety
@@ -701,7 +712,7 @@ pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
     };
     if dump_bytes.len() != amiibo::TAG_SIZE {
         let message = format!(
-            "zk_set_amiibo_path: {} is {} bytes, not a 540-byte decrypted amiibo bin",
+            "zk_set_amiibo_path: {} is {} bytes, not a 540-byte amiibo dump (decrypted or retail)",
             path.display(),
             dump_bytes.len()
         );
@@ -711,43 +722,53 @@ pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
     }
     let mut dump = [0u8; amiibo::TAG_SIZE];
     dump.copy_from_slice(&dump_bytes);
-    if !amiibo::looks_decrypted(&dump) {
+    let Some(mode) = amiibo::classify(&dump) else {
         let message = format!(
-            "zk_set_amiibo_path: {} is not a decrypted amiibo bin; \
-             this build only accepts the 540-byte decrypted forms (amiitool -d plaintext or wumiibo identity-only), \
-             please provide a decrypted amiibo bin",
+            "zk_set_amiibo_path: {} is not a decrypted amiibo bin or a valid retail NTAG215 amiibo dump; \
+             accepted are a 540-byte decrypted dump (amiitool -d plaintext or wumiibo identity-only) or a \
+             retail encrypted dump shown read-only without keys",
             path.display()
         );
         eprintln!("{message}");
         crate::set_last_error(message);
         return -1;
-    }
-    if amiibo::wumiibo_identity_only(&dump) {
-        eprintln!(
-            "zk_set_amiibo_path: {} is a wumiibo identity-only decrypted amiibo; it gets a random UID and zero appdata/settings",
-            path.display()
-        );
-    } else {
-        eprintln!("zk_set_amiibo_path: {} is a decrypted amiibo bin, loaded as the live tag", path.display());
-    }
-    let mut tag = amiibo::Tag::new_decrypted(dump);
-    let uid = tag.uid();
-    match tag.plaintext() {
-        Ok(plain) => {
+    };
+    let mut tag = match mode {
+        amiibo::TagMode::RetailReadOnly => {
             eprintln!(
-                "zk_set_amiibo_path: loaded an amiibo (UID {:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}, setup flag {:#04X}) from {}; it is live for running titles",
-                uid[0], uid[1], uid[2], uid[3], uid[4], uid[5], uid[6], plain[amiibo::SETTINGS_AT], path.display()
+                "zk_set_amiibo_path: {} is a retail encrypted amiibo dump; loaded read-only without keys (identity from the clear model info, generic settings; writes stay in this session and are not saved)",
+                path.display()
             );
-            with_amiibo(|store| *store = Some(tag));
-            0
+            amiibo::Tag::new_retail_read_only_at(dump, Some(path.clone()))
         }
-        Err(error) => {
-            let message = format!("zk_set_amiibo_path: the dump is not usable: {error}");
-            eprintln!("{message}");
-            crate::set_last_error(message);
-            -1
+        amiibo::TagMode::WumiiboIdentityOnly => {
+            eprintln!(
+                "zk_set_amiibo_path: {} is a wumiibo identity-only decrypted amiibo; it gets a random UID and zero appdata/settings",
+                path.display()
+            );
+            amiibo::Tag::new_decrypted_at(dump, Some(path.clone()))
         }
-    }
+        amiibo::TagMode::Plain => {
+            eprintln!(
+                "zk_set_amiibo_path: {} is a decrypted amiibo bin, loaded as the live tag; writes are written back to it on Flush",
+                path.display()
+            );
+            amiibo::Tag::new_decrypted_at(dump, Some(path.clone()))
+        }
+    };
+    let uid = tag.uid();
+    let read_only = tag.read_only();
+    let mode_name = tag.mode().as_str();
+    let setup = tag
+        .plaintext()
+        .map(|plain| plain[amiibo::SETTINGS_AT])
+        .unwrap_or(0);
+    eprintln!(
+        "zk_set_amiibo_path: loaded an amiibo (UID {:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}, setup flag {:#04X}, mode {mode_name}, read-only {read_only}) from {}; it is live for running titles",
+        uid[0], uid[1], uid[2], uid[3], uid[4], uid[5], uid[6], setup, path.display()
+    );
+    with_amiibo(|store| *store = Some(tag));
+    0
 }
 
 /// Clears the App's amiibo: the NFC service stops finding a tag (a title that
@@ -757,6 +778,114 @@ pub extern "C" fn zk_clear_amiibo() -> i32 {
     with_amiibo(|store| *store = None);
     eprintln!("zk_clear_amiibo: no amiibo tag; the NFC service finds none until one is loaded again");
     0
+}
+
+thread_local! {
+    /// The JSON zk_amiibo_status returns: owned by the library, valid until the
+    /// next zk_amiibo_status call on the same thread.
+    static AMIIBO_STATUS: RefCell<CString> = RefCell::new(CString::default());
+}
+
+/// Whether the loaded amiibo is read-only: 1 for a retail encrypted dump
+/// presented without keys (its writes stay in memory for the session and are
+/// never written to the file), 0 for a writable decrypted tag or no tag.
+/// The same read-only flag is in zk_amiibo_status's JSON.
+#[no_mangle]
+pub extern "C" fn zk_amiibo_read_only() -> i32 {
+    with_amiibo(|store| store.as_ref().map_or(0, |tag| i32::from(tag.read_only())))
+}
+
+/// A one-line JSON status of the loaded amiibo for the App's diagnostics/UI:
+/// {"loaded":true,"source":"...","mode":"plain"|"identity-only"|"retail-read-only",
+///  "read_only":false,"uid":"01020304050607","name":"...",
+///  "amiibo_initialized":true,"appdata_initialized":true,
+///  "app_area_id":0,"application_id":0,
+///  "write_counter":0,"application_write_counter":0,
+///  "write_date":"YYYY-MM-DD","persisted":true,"writes":0,
+///  "last_write":"none"|"ok"|"failed"|"skipped","last_write_error":null|"..."}
+///
+/// With no tag loaded it returns "{}". The pointer is owned by the library and
+/// valid until the next zk_amiibo_status call on the same thread.
+/// read_only is true for a retail encrypted dump without keys; persisted is
+/// true when there is a source file, no unsaved in-memory change and the last
+/// write-back did not fail; writes counts successful file write-backs;
+/// last_write is "skipped" when a read-only tag's Flush kept the change in
+/// memory only, and "failed" (with last_write_error) when the file write
+/// failed (the game then gets OperationFailed from Flush and keeps the change
+/// in memory).
+#[no_mangle]
+pub extern "C" fn zk_amiibo_status() -> *const std::os::raw::c_char {
+    let json = with_amiibo(|store| {
+        store
+            .as_ref()
+            .map_or_else(|| "{}".to_owned(), |tag| tag.status_json())
+    });
+    // a NUL inside the JSON cannot come from a tag field, but never panic on
+    // the FFI path
+    let text = CString::new(json.replace('\0', "\\u0000")).unwrap_or_default();
+    AMIIBO_STATUS
+        .try_with(|slot| {
+            *slot.borrow_mut() = text;
+            let pointer = slot.borrow().as_ptr();
+            pointer
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+/// "Format amiibo": clears the loaded tag's application area and register info
+/// (the same two things the NFC Format command clears) and writes the result
+/// back to the App's file atomically. Returns 0, or -1 with the reason in
+/// zk_last_error when no tag is loaded, the tag is read-only (retail dump
+/// without keys: it cannot be persisted) or the file write failed.
+#[no_mangle]
+pub extern "C" fn zk_amiibo_format() -> i32 {
+    let result = with_amiibo(|store| store.as_mut().map(|tag| tag.format()));
+    match result {
+        Some(Ok(())) => {
+            eprintln!("zk_amiibo_format: cleared the amiibo's application area and register info and wrote it back");
+            0
+        }
+        Some(Err(error)) => {
+            let message = format!("zk_amiibo_format: {error}");
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            -1
+        }
+        None => {
+            let message = "zk_amiibo_format: no amiibo is loaded".to_owned();
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            -1
+        }
+    }
+}
+
+/// Restores the loaded tag to the state it was loaded in and writes that back
+/// to the App's file atomically (the App's own backup + zk_set_amiibo_path is
+/// the durable restore across runs; this is the in-memory snapshot restore).
+/// Returns 0, or -1 with the reason in zk_last_error when no tag is loaded, the
+/// tag is read-only, or the file write failed.
+#[no_mangle]
+pub extern "C" fn zk_amiibo_restore() -> i32 {
+    let result = with_amiibo(|store| store.as_mut().map(|tag| tag.restore()));
+    match result {
+        Some(Ok(())) => {
+            eprintln!("zk_amiibo_restore: restored the loaded amiibo and wrote it back to its file");
+            0
+        }
+        Some(Err(error)) => {
+            let message = format!("zk_amiibo_restore: {error}");
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            -1
+        }
+        None => {
+            let message = "zk_amiibo_restore: no amiibo is loaded".to_owned();
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            -1
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1112,6 +1241,69 @@ mod tests {
         std::ffi::CString::new(path.to_str().unwrap()).unwrap()
     }
 
+    /// the JSON zk_amiibo_status returns, copied as a String
+    fn status_text() -> String {
+        let pointer = zk_amiibo_status();
+        if pointer.is_null() {
+            return String::new();
+        }
+        // SAFETY: the library owns the pointer until the next status call
+        unsafe { std::ffi::CStr::from_ptr(pointer) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// the synthetic plaintext the tests load: a full decrypted layout with
+    /// the page-4 magic 0xA5, a UID, the identity block and a setup flag
+    /// (write counter 1, settings flag 0x30, appdata bytes A0..)
+    fn synthetic_plain_dump() -> [u8; amiibo::TAG_SIZE] {
+        let mut plain = [0u8; amiibo::INTERNAL_SIZE];
+        plain[0x28] = 0xA5;
+        plain[0x29] = 0x00;
+        plain[0x2A] = 0x01;
+        for (i, byte) in plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter_mut().enumerate() {
+            *byte = (i as u8) + 1;
+        }
+        plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8]
+            .copy_from_slice(&[0x12, 0x34, 0x05, 0x06, 0x00, 0x07, 0x08, 0x02]);
+        plain[amiibo::SETTINGS_AT] = 0x30;
+        plain[amiibo::SETTINGS_AT + 0x8A..amiibo::SETTINGS_AT + 0x8E]
+            .copy_from_slice(&0x10110E00u32.to_be_bytes());
+        for (i, byte) in plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + 0x10].iter_mut().enumerate() {
+            *byte = 0xA0 + i as u8;
+        }
+        let mut file = [0u8; amiibo::TAG_SIZE];
+        file[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
+        file
+    }
+
+    /// a valid retail encrypted NTAG215 amiibo dump: clear hardware fields and
+    /// model info; every other byte ciphertext-like (no keys needed to present
+    /// it read-only)
+    fn synthetic_retail_dump() -> [u8; amiibo::TAG_SIZE] {
+        let mut dump = [0u8; amiibo::TAG_SIZE];
+        for (i, byte) in dump[..amiibo::INTERNAL_SIZE].iter_mut().enumerate() {
+            *byte = (i as u8).wrapping_mul(29).wrapping_add(11);
+        }
+        for (i, byte) in dump[amiibo::INTERNAL_SIZE..].iter_mut().enumerate() {
+            *byte = 0x60u8.wrapping_add(i as u8);
+        }
+        let uid = [0x01u8, 0x02, 0x03, 0x88, 0x04, 0x05, 0x06];
+        dump[0..7].copy_from_slice(&uid);
+        dump[7] = 0x07;
+        dump[8] = uid[4] ^ uid[5] ^ uid[6] ^ 0x07;
+        dump[0x0A..0x0C].copy_from_slice(&0xE00Fu16.to_le_bytes());
+        dump[0x0C..0x10].copy_from_slice(&0xEEFF_10F1u32.to_le_bytes());
+        dump[0x10] = 0xA5;
+        dump[0x54..0x5C].copy_from_slice(&[0x12, 0x34, 0x05, 0x06, 0x00, 0x07, 0x08, 0x02]);
+        dump[0x208..0x20C].copy_from_slice(&0x000F_0001u32.to_le_bytes());
+        dump[0x20C..0x210].copy_from_slice(&0x0400_0000u32.to_le_bytes());
+        dump[0x210..0x214].copy_from_slice(&0x5Fu32.to_le_bytes());
+        dump[0x28] = 0x11; // ciphertext: not the plaintext magic
+        dump[0x1E3] = 0x22; // ciphertext: not the plaintext model tag type
+        dump
+    }
+
     /// a decrypted dump loads with no key handling at all and clearing removes it
     #[test]
     fn decrypted_amiibo_dumps_load_and_clear() {
@@ -1129,8 +1321,103 @@ mod tests {
             assert_eq!(&plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + 4], &[0xA0, 0xA1, 0xA2, 0xA3]);
         }
         assert!(with_amiibo(|store| store.is_some()), "the nfc service sees it live");
+        assert_eq!(zk_amiibo_read_only(), 0, "a decrypted dump is writable");
+        let status = status_text();
+        assert!(status.contains("\"loaded\":true"), "{status}");
+        assert!(status.contains("\"mode\":\"plain\""), "{status}");
+        assert!(status.contains("\"read_only\":false"), "{status}");
+        assert!(status.contains("\"persisted\":true"), "{status}");
+        assert!(status.contains("\"write_counter\":1"), "{status}");
+        assert!(status.contains(&format!("\"source\":\"{}\"", dump.display().to_string().replace('\\', "\\\\"))), "{status}");
         assert_eq!(zk_clear_amiibo(), 0);
         assert!(with_amiibo(|store| store.is_none()), "cleared live");
+        assert_eq!(zk_amiibo_read_only(), 0);
+        assert_eq!(status_text(), "{}", "no tag loaded is an empty JSON object");
+        let _ = std::fs::remove_dir_all(&dir);
+        reset();
+    }
+
+    /// a retail encrypted dump loads read-only without keys: generic identity
+    /// visible in the status, format/restore refuse, the file is untouched
+    #[test]
+    fn retail_encrypted_dumps_load_read_only() {
+        let _guard = test_lock();
+        reset();
+        let dir = std::env::temp_dir().join(format!("zk-amiibo-retail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dump = dir.join("retail.bin");
+        let original = synthetic_retail_dump();
+        std::fs::write(&dump, original).unwrap();
+        assert_eq!(zk_set_amiibo_path(c_path(&dump).as_ptr()), 0, "a retail dump loads read-only: {}", last_error().unwrap_or_default());
+        assert_eq!(zk_amiibo_read_only(), 1);
+        let status = status_text();
+        assert!(status.contains("\"loaded\":true"), "{status}");
+        assert!(status.contains("\"mode\":\"retail-read-only\""), "{status}");
+        assert!(status.contains("\"read_only\":true"), "{status}");
+        assert!(status.contains("\"persisted\":false"), "{status}");
+        assert!(status.contains("\"name\":\"amiibo\""), "{status}");
+        assert!(status.contains("\"uid\":\"01020388040506\""), "{status}");
+        assert!(status.contains("\"amiibo_initialized\":true"), "{status}");
+        assert!(status.contains("\"appdata_initialized\":false"), "{status}");
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_format(), -1, "a read-only tag cannot be formatted");
+        assert!(last_error().unwrap_or_default().contains("read-only"), "{}", last_error().unwrap_or_default());
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_restore(), -1, "a read-only tag has no file to restore");
+        assert!(last_error().unwrap_or_default().contains("read-only"), "{}", last_error().unwrap_or_default());
+        assert_eq!(std::fs::read(&dump).unwrap(), original.to_vec(), "the retail file is untouched");
+        assert_eq!(zk_clear_amiibo(), 0);
+        assert_eq!(zk_amiibo_read_only(), 0);
+        assert_eq!(status_text(), "{}");
+        let _ = std::fs::remove_dir_all(&dir);
+        reset();
+    }
+
+    /// zk_amiibo_format clears the application area + register info and writes
+    /// the 540-byte plaintext back; zk_amiibo_restore puts the loaded state (and
+    /// file) back; both report a missing tag
+    #[test]
+    fn format_and_restore_ffi_write_back() {
+        let _guard = test_lock();
+        reset();
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_format(), -1);
+        assert!(last_error().unwrap_or_default().contains("no amiibo is loaded"));
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_restore(), -1);
+        assert!(last_error().unwrap_or_default().contains("no amiibo is loaded"));
+
+        let dir = std::env::temp_dir().join(format!("zk-amiibo-format-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dump = dir.join("tag.bin");
+        let original = synthetic_plain_dump();
+        std::fs::write(&dump, original).unwrap();
+        assert_eq!(zk_set_amiibo_path(c_path(&dump).as_ptr()), 0, "{}", last_error().unwrap_or_default());
+
+        assert_eq!(zk_amiibo_format(), 0, "format: {}", last_error().unwrap_or_default());
+        let written = std::fs::read(&dump).unwrap();
+        assert_eq!(written.len(), amiibo::TAG_SIZE);
+        assert_eq!(written[amiibo::SETTINGS_AT], 0, "font/amiibo/appdata flags cleared");
+        assert!(written[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + amiibo::APP_DATA_LEN].iter().all(|&byte| byte == 0), "application area cleared");
+        assert!(written[0x4C..0x4C + 0x60].iter().all(|&byte| byte == 0), "register info cleared (owner Mii at 0x4C)");
+        assert_eq!(u16::from_be_bytes([written[0x29], written[0x2A]]), 3, "the format's two flushes bump the write counter twice");
+        let status = status_text();
+        assert!(status.contains("\"persisted\":true"), "{status}");
+        assert!(status.contains("\"writes\":1"), "{status}");
+        assert!(status.contains("\"last_write\":\"ok\""), "{status}");
+        assert!(status.contains("\"amiibo_initialized\":false"), "{status}");
+        assert!(status.contains("\"name\":\"\""), "{status}");
+
+        assert_eq!(zk_amiibo_restore(), 0, "restore: {}", last_error().unwrap_or_default());
+        assert_eq!(std::fs::read(&dump).unwrap(), original.to_vec(), "restore puts the loaded file back");
+        let status = status_text();
+        assert!(status.contains("\"write_counter\":1"), "{status}");
+        assert!(status.contains("\"writes\":2"), "{status}");
+        assert!(status.contains("\"amiibo_initialized\":true"), "{status}");
+        assert!(status.contains("\"persisted\":true"), "{status}");
+        assert_eq!(zk_clear_amiibo(), 0);
         let _ = std::fs::remove_dir_all(&dir);
         reset();
     }

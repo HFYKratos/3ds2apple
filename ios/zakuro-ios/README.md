@@ -250,8 +250,12 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_steps_per_hour(steps)` | Steps the next load's pedometer reports for every hour, `0`–`65535`: ptm:u `GetStepHistory` per hour and `GetTotalStepCount` 24 hours of it. `0`, or `-1` outside the range |
 | `zk_set_camera_frame(camera, rgba, width, height)` | One camera's picture, **live**: `0` inner, `1` outer left, `2` outer right (the console's own order is outer right/inner/outer left and the runtime maps the index). RGBA8, copied inside the call, fitted to each frame a title asks for (centre cropped); a running title reads the new frame on its next camera capture, no reload needed. Limits per camera: 1–4096 per side and at most 32 MiB RGBA. A camera never set gives black frames (no physical camera exists); NULL clears just that camera. `0`, or `-1` for a bad camera index/size (that camera's previous picture stays) |
 | `zk_clear_camera_frame(camera)` | Clears one camera's picture (`0` inner, `1` outer left, `2` outer right: that camera gets black frames, live), or all three with `-1`. Returns `0`, or `-1` for an index outside `-1..2` |
-| `zk_set_amiibo_path(path)` | Loads the user's own amiibo, **live**, from a 540-byte **already decrypted** bin: a full decrypted dump (amiitool `-d` / wumiibo-compatible; internal plaintext plus config pages, recognised by the page-4 magic) or a **wumiibo identity-only ("generic")** decrypted dump (540 bytes with the 0x0FE0 marker at 0x02 and just the identity block; the runtime gives it the random UID wumiibo would, appdata/settings zero). The runtime has **no keys and no decryption**: an encrypted retail dump, or any other file, is refused with a message asking for a decrypted amiibo bin and no fake tag appears. Writes a title makes stay on the in-memory tag for the session; the app's file is untouched. `0`, or `-1` (unreadable dump/wrong size/not a decrypted bin, reason in `zk_last_error`) |
-| `zk_clear_amiibo()` | Removes the loaded amiibo (the next NFC scan finds none; a title that already loaded it keeps it until it goes out of range). Returns `0` |
+| `zk_set_amiibo_path(path)` | Loads the user's own amiibo, **live**, from a 540-byte dump. Three layouts are accepted: a full decrypted dump (amiitool `-d` / wumiibo-compatible; internal plaintext plus config pages, recognised by the page-4 magic), a **wumiibo identity-only ("generic")** decrypted dump (540 bytes with the 0x0FE0 marker at 0x02 and just the identity block; the runtime gives it the random UID wumiibo would, appdata/settings zero), or a **valid retail encrypted NTAG215 amiibo dump** shown **read-only without keys** (character identity from the clear model-info block, generic settings, anonymous name "amiibo", no application area; the encrypted bytes are never read as plaintext and no keys exist in the runtime). For a writable decrypted tag the NFC service's Flush (0x0009) and the nfc:m write commands (Set/DeleteRegisterInfo, Create/DeleteApplicationArea, Format) write the updated 540-byte plaintext back to this file **atomically** (temp file in the same directory then rename; write failures leave the game with OperationFailed and the change in memory). A read-only retail tag keeps writes in memory for the session and never writes the file. Loading/swapping/clearing is live; a refused load keeps the previous tag. `0`, or `-1` (unreadable dump/wrong size/none of the three layouts, reason in `zk_last_error`; nothing written) |
+| `zk_clear_amiibo()` | Removes the loaded amiibo (the next NFC scan finds none; a title that already loaded it keeps it until it goes out of range). The app's files are untouched. Returns `0` |
+| `zk_amiibo_read_only()` | `1` when the loaded tag is read-only (a retail encrypted dump without keys: writes stay in memory for the session only), `0` for a writable decrypted tag or no tag |
+| `zk_amiibo_status()` | One-line JSON status of the loaded tag for the app's UI/diagnostics (library-owned pointer valid until the next call; `{}` when none): `loaded`, `source`, `mode` (`plain`/`identity-only`/`retail-read-only`), `read_only`, `uid`, `name` (decoded, empty when unset), `amiibo_initialized`, `appdata_initialized`, `app_area_id`, `application_id`, `write_counter`, `application_write_counter`, `write_date` (`YYYY-MM-DD`), `persisted`, `writes`, `last_write` (`none`/`ok`/`failed`/`skipped`), `last_write_error` (string or null). `last_write=skipped` for a read-only tag's Flush; `failed` (with `last_write_error`) when the file write failed (the game keeps the memory change and gets OperationFailed) |
+| `zk_amiibo_format()` | The app's "Format amiibo": clears the loaded tag's application area and register info (the same two things the nfc:m Format command clears) and writes the result back to the app's file atomically. `0`, or `-1` (no tag / read-only retail tag / write failed, reason in `zk_last_error`) |
+| `zk_amiibo_restore()` | Restores the loaded tag to the state it was loaded in and writes that back to the app's file atomically (the app's own backup file plus `zk_set_amiibo_path` is the durable restore across runs; this restores the runtime's load snapshot). `0`, or `-1` (no tag / read-only tag / write failed, reason in `zk_last_error`) |
 | `zk_set_texture_packs(enabled)` | Texture packs for the next `zk_create`/`zk_create_presented` (default on; `0` turns them off). Process-wide; a loaded system keeps what it started with. The pack lives in `data_dir/mods/<title id>/textures` (Citra/Azahar layout); the loader reads nothing when the folder is absent. Returns `0` |
 | `zk_set_dlc_paths(paths, count)` | The decrypted DLC CIAs the next `zk_create`/`zk_create_presented` loads with; `NULL`/`0` clears them. Process-wide, read while a system loads; a loaded system keeps the DLC it started with. Every file is checked before the loader reads it: a decrypted DLC CIA whose title id **low half** equals the base game's, holding readable RomFS contents. Encrypted files, a base game or update CIA (executable code), another game's DLC and incomplete files are refused and logged, never attached (the base game still loads). `0`, or `-1` for a NULL array with a count, a NULL/non-UTF-8/empty path, or more than 64 files (setting unchanged, reason in `zk_last_error`). DLC is data-only and never executed; `docs/dlc.md` has the contract |
 | `zk_dlc_status(system)` | One line on what that handle's load attached (title id, version, path, content indexes) and every file it left out with the reason (encrypted, another game's, incomplete); a NULL handle gets a readable line. Library-owned thread-local pointer like `zk_recompiled_status`. `docs/dlc.md` has the schema |
@@ -866,8 +870,10 @@ texture sampling and the right eye reaching `Config`, the New 3DS switch,
 username/MAC/device id and play coins/steps reaching `Config` (and their
 invalid-value errors), the camera frame mapping/copy/replace/clear/limits life cycle plus the live-frame
 test (frames sent after a load reach the running camera source), the amiibo
-decrypted-dump and wumiibo-identity-only load and live clear with synthetic
-dumps only, and the decrypted-bin error reporting; keys.bin is never read), plus the patched core/GPU's tests for the
+three-layout load (full decrypted, wumiibo identity-only, retail encrypted
+read-only), the read-only/status/format/restore FFI with synthetic dumps only,
+atomic write-back and live clear, and the refused-dump error reporting;
+keys.bin is never read), plus the patched core/GPU's tests for the
 region override order (`loader::tests::app_settings_beat_the_title_and_force_3d_off`),
 the cfg country/birthday (`services::cfg::tests::the_birthday_and_country_follow_the_config`),
 the right-eye framebuffer drop (`tests::keeping_the_right_eye_out_drops_its_framebuffer`)
@@ -880,8 +886,11 @@ cd third_party/zakuro
 cargo test -p zakuro-ios --lib settings
 ```
 
-The patched core's decrypted-only amiibo module and nfc:u service have their own
-tests (synthetic decrypted dumps only; there is no crypto/keys code left):
+The patched core's amiibo module (three layouts, atomic write-back, restore,
+format, status JSON) and the NFC service (nfc:u and nfc:m command set, state
+machine, error codes, struct layouts, application area, register/admin info,
+format, partially-mounted state) have their own tests (synthetic dumps only;
+there is no crypto/keys code left):
 
 ```bash
 cd third_party/zakuro
@@ -952,9 +961,16 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
   invalid file logs a warning and falls back to the generated font. The user's
   block is never bundled with the App or the shell and never committed: only
   its path is set before the first load.
-- Amiibo needs a user-provided, already decrypted 540-byte bin (a full
-  amiitool `-d` plaintext or a wumiibo identity-only generic bin). The runtime
-  has no Nintendo keys, no keys.bin handling and no decryption path: an encrypted
-  retail dump is refused with a "please provide a decrypted amiibo bin" message.
-  An identity-only bin gets a random UID and zero appdata/settings, exactly as
-  wumiibo presents it.
+- Amiibo takes a user-provided 540-byte dump in three forms: a full decrypted
+  bin (amiitool `-d` plaintext), a wumiibo identity-only generic bin (random
+  UID, zero appdata/settings, exactly as wumiibo presents it), or a **valid
+  retail encrypted NTAG215 amiibo dump**, which is presented **read-only
+  without keys** (identity from the clear model-info block, generic settings,
+  anonymous name "amiibo"; nothing is decrypted). The runtime has **no Nintendo
+  keys**, no `keys.bin` handling and no decryption path; user-supplied NFC keys
+  for full retail read/write are not implemented (a deferred decision). A
+  decrypted tag's writes are written back to its file atomically by the NFC
+  Flush / nfc:m write commands; a read-only retail tag keeps writes in memory
+  for the session only (`zk_amiibo_read_only` / `zk_amiibo_status` report it).
+  `zk_amiibo_format` clears the application area and register info and writes
+  it back; `zk_amiibo_restore` returns to the load snapshot.
