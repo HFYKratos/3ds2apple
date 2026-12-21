@@ -3,27 +3,30 @@
 #
 # Checks:
 #   1. bash/python syntax
-#   2. verifier regression on existing round-0012 evidence (if present)
-#   3. plan (preflight/T1) for the current round expect (default 0012), no VM touched
+#   2. verifier regression on existing round evidence (if present; skipped with --skip-evidence)
+#   3. plan (preflight/T1) for the current round expect (default 0013-063b1), no VM touched
 #   4. PLUMESIGN resolution from a temporary git worktree (main-repo fallback,
 #      explicit AZAHAR_PLUMESIGN override, invalid override rejected)
 #   5. optional synthetic MHXX-only fixture (--mhxx-fixture DIR --ref-ipa FILE):
 #      pre-sign + full verify + negative marker test
 #
-# 12-group online consolidation (2026-12-17): round number == patch group number
-# (round 0012 is the consolidated UI+L4-3 baseline; new features start at 0013).
-# L4-2 expects 0015-0018-ui and pre-consolidation 0073-0080 are archived under
-# rounds/archive/ and are not used by default.
+# 13-group online consolidation (0.6.3): round number == current patch group number
+# (current expect 0013-063b1; new features start at 0014). L4-2 expects 0015-0018-ui
+# and pre-consolidation 0073-0080 are archived under rounds/archive/ and are not
+# used by default. Defaults after the 2026-12-21 cleanup: evidence root is the
+# current 0.6.3 trace (AZAHAR_EVIDENCE_ROOT override), T1 refs auto-match under
+# /mnt/data/3ds2apple/toolchain/mac/t1-refs (AZAHAR_T1_REFS_ROOT override).
 #
 # Note: the worktree check runs the tools from a detached worktree at HEAD, so
 # commit your changes before running selftest. No VM/device/signing is touched.
 #
-# Usage: selftest.sh [--round NNNN] [--skip-plan] [--skip-evidence] \
+# Usage: selftest.sh [--round NNNN[-variant]] [--skip-plan] [--skip-evidence] \
 #          [--mhxx-fixture DIR --ref-ipa FILE]
+#   --round defaults to AZAHAR_SELFTEST_ROUND or 0013-063b1.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace}"
-ROUND="${AZAHAR_SELFTEST_ROUND:-0012}"
+EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace}"
+ROUND="${AZAHAR_SELFTEST_ROUND:-0013-063b1}"
 SKIP_PLAN=0; SKIP_EVIDENCE=0; MHXX_DIR=""; REF_IPA=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -32,7 +35,7 @@ while [[ $# -gt 0 ]]; do
     --skip-evidence) SKIP_EVIDENCE=1; shift ;;
     --mhxx-fixture) MHXX_DIR="$2"; shift 2 ;;
     --ref-ipa) REF_IPA="$2"; shift 2 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "selftest: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -52,7 +55,7 @@ if [[ "$SKIP_EVIDENCE" == 0 ]]; then
   for d in "$EVIDENCE_ROOT/build-mhxx-azahar-$ROUND" "$EVIDENCE_ROOT/build-5game-azahar-$ROUND"; do
     if [[ -d "$d" ]]; then
       found=1
-      out=$(python3 "$DIR/verify_uds_ipa.py" --round "$ROUND" --no-write 2>&1) || { echo "$out" | tail -20 >&2; fail "$ROUND verify"; }
+      out=$(python3 "$DIR/verify_uds_ipa.py" --round "$ROUND" --evidence-root "$EVIDENCE_ROOT" --no-write 2>&1) || { echo "$out" | tail -20 >&2; fail "$ROUND verify"; }
       echo "$out" | grep -q 'VERIFY_OK True' || fail "$ROUND VERIFY_OK missing"
       echo "$ROUND VERIFY_OK True"
     fi
@@ -64,7 +67,11 @@ if [[ "$SKIP_PLAN" == 0 ]]; then
   echo '== plan (preflight/T1, no VM)'
   out=$("$DIR/azahar-round.sh" plan --expect "$EXPECT" --task-dir /tmp/azahar-selftest-plan 2>&1) || { echo "$out" >&2; fail "plan $ROUND"; }
   echo "$out" | grep -q 'PLAN_OK' || fail 'PLAN_OK missing'
-  echo 'plan PLAN_OK (no VM touched)'
+  if echo "$out" | grep -q 'T1 reference verified'; then
+    echo 'plan PLAN_OK + T1 reference verified (durable default; no VM touched)'
+  else
+    echo 'plan PLAN_OK (T1 reference unavailable; pass --t1-ref-dir for independent T1 check; no VM touched)'
+  fi
 fi
 if [[ "$SKIP_PLAN" == 0 ]] && git -C "$DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
   REPO_ROOT=$(git -C "$DIR" rev-parse --show-toplevel)

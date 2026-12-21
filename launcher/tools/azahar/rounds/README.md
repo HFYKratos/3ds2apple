@@ -21,7 +21,7 @@
   * `uds-0012-063-ref`：clean-base + 13 patches；**T1_12 `2d659b8c…`**（当前）。
   * `uds-0013-063-c1-ref`：C1-only 回退树（旧 0013 212 行 `6393364e…`；旧 T1_13 `2d0de70c…`）。
   * `uds-0012-ref`、`uds-0013-062b3-ref`：0.6.2 时代旧 refs（T1_12 `4fc4e012…` / T1_13 `3249d99b…`）；只读。
-  * **默认坑**：工具默认只找 `/mnt/data/tmp/uds-<round>-ref` / `uds-<group>-ref` / `-work`（已清且会被清）→ 构建/预检**显式 `--t1-ref-dir`**；不传只 warn、不独立物化 T1。重建：`verification-maintenance/t1-ref/rebuild-t1-ref.sh LABEL EXPECTED_T1 [PATCH_DIR]`。
+  * **默认搜索（durable）**：`T1_REFS_ROOT` 默认 `/mnt/data/3ds2apple/toolchain/mac/t1-refs`（`AZAHAR_T1_REFS_ROOT` 覆盖），不再搜索已清空的 `/mnt/data/tmp/uds-*`；先匹配 `uds-<round>-ref`/`uds-<group>-ref`，再在 `uds-<group>-*-ref` 中按期望 T1 自动匹配（当前 `0013-063b1` → `uds-0013-063-ref`；`uds-0013-063-c1-ref` 因 T1 不同不会被误选）；`--t1-ref-dir` 显式覆盖并严格校验（显式失配直接失败）；无匹配时只 warn、不独立物化 T1。重建：`verification-maintenance/t1-ref/rebuild-t1-ref.sh LABEL EXPECTED_T1 [PATCH_DIR]`。
 - **归档**：`rounds/archive/l4-2/`（`0015`、`0015-ui2`、`0016`、`0017`、`0018`、`0018-ui`；旧 15/18-group 方案；旧 base `906d211…a353dad`；旧 patch 仅在 git 历史）；`rounds/archive/pre-consolidation/`（`0073–0080`；旧 80-group 方案；`c1fbe44`）。归档 expect 只读保留供字段参考/显式 `--expect`；旧证据/旧构建（0.6.1/0.6.2，含 0015–0018-ui、0074、0080 等）已随“只保留 0.6.3”清理删除，历史只在 GitHub Releases/tags 与 git 历史；复跑需相应 evidence/IPA 存在。
 
 ## 最小字段（完整示例见 `0013-063b1.json`）
@@ -57,17 +57,21 @@
 
 - `base_commit` 必须写**完整 40 位 SHA**（短 SHA 在 `plan` 能过，但 `vm-round-stage.sh` 会 `HEAD != BASE` 失败）；`round` 与文件名一致；`version` 与包/资产版本一致（当前 0.6.3）；`round` 的 group 号与 `GROUPS.md` row/patch 文件名一致。
 - `catalog_sha256`、`source_5game_catalog_sha256` 由 `azahar-round.sh` 构建时写入并覆盖；手写 expect 可省略。`date_utc`/`c1`/`gpu_final`/`rollback`/`marker_notes`/`comment` 是 0.6.3 溯源记录，不参与校验（当前 expect 带这些块）。
-- `ref_rounds`：full verify 从 evidence 根（或 `--ref-root`）找 `build-{mhxx,5game}-azahar-<rnd>/*-signed.ipa` 作参考（profile 设备集/已签 pack 大小）；留空或列出的目录都找不到时，自动找 evidence 根下最近至多 4 个参考轮（仅 4 位 round 目录名；变体参考轮须显式列入 `ref_rounds` 或用 `--ref-ipa`）。**当前 0.6.3 保留证据无 IPA、旧参考 IPA 已随清理删除** → 不能直接 full verify；新 round 构建前要准备参考 signed IPA（放 evidence 根下 `build-mhxx-azahar-<ref_round>/`），或仅离线 `--allow-no-ref`（不用于交付门）。
+- `ref_rounds`：full verify 从 evidence 根（`REF_ROOT` 默认 = evidence root，可用 `--ref-root` 指其它根）找 `build-{mhxx,5game}-azahar-<rnd>/*-signed.ipa` 作参考（profile 设备集/已签 pack 大小）；留空或列出的目录都找不到时，自动找 evidence 根下最近至多 4 个参考轮（仅 4 位 round 目录名；变体参考轮须显式列入 `ref_rounds` 或用 `--ref-ipa`）。**当前 0.6.3 保留证据无 IPA、旧参考 IPA 已随清理删除** → 不能直接 full verify；新 round 构建前要准备参考 signed IPA（放 evidence 根下 `build-mhxx-azahar-<ref_round>/`），或仅离线 `--allow-no-ref`（不用于交付门）。
 - `markers` spec：整数 = 精确次数；字符串 `>=N`/`<=N`/`>N`/`<N`/`N`；`new` 默认 `>=1`、`retained` 默认 1、`gone`/`literals` 默认 0（以显式写出的值为准）。当前 0.6.3：new 32 / retained 16 / gone 73 / literals 1；`[uds-trace] pull reply bind=` **精确 4**（4 个静态分支）；`[uds-trace] eject spectators network_msg=` 实际出现 3 次（expect `>=1`）；其余 new 默认 `>=1`、retained 精确 1（以 expect 与实核为准）。差异先报 gpu+Lead 实核，不擅自放宽。
 - `licenses` 可省略（默认 11 个许可/第三方文本；与 build base 逐字节校验）；`require_ref` 默认 true（full verify 无参考 IPA 会直接 error，除非 `--allow-no-ref` 或给 `--ref-ipa`/`--ref-root`）。
 - `qa_focus` 渲染到证据 README §6；`marker_notes` 渲染到 §4 下方；`profile.require_same_devices_as_ref` 默认 true（`device_count=2`；只写指纹前 12 位，不写 UDID）。
-- **evidence-root 默认坑**：`verify_uds_ipa.py`/`azahar-round.sh`/`selftest.sh` 默认 evidence root 仍是已删的旧 0.6.1 路径；`azahar-round.sh` 未传 `--evidence-root` 且 `version != 0.6.1` 时会默认改指 `verification-<version>/...`（0.6.3 指向 `verification-0.6.3/` 正式证据目录，勿用默认值落盘）→ 一律显式 `--evidence-root` / `AZAHAR_EVIDENCE_ROOT`。
+- **evidence-root 默认（版本化；可覆盖）**：默认按 `version` 解析——0.6.3 → `/mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace`（0.6.3-beta1 build 2 即 0.6.3 定稿证据；不会默认写进正式 `verification-0.6.3/`）；其它版本 → `/mnt/data/3ds2apple/verification-<version>/local-play/real-game/uds-trace`。覆盖优先级：`--evidence-root` > `AZAHAR_EVIDENCE_ROOT` > 默认；`verify_uds_ipa.py` 同样按版本解析并支持 `AZAHAR_EVIDENCE_ROOT`/`--evidence-root`。`azahar-round.sh`/`selftest.sh` 默认已指向当前 0.6.3 trace，不再指向已删的旧 0.6.1 路径。
 
 ## 复跑/校验命令
 
 ```bash
-# 当前 0013-063b1：只预检（零 VM；显式 T1 ref + evidence root；已有 evidence 目录时 dry-run warn 后继续）
-launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds/0013-063b1.json --t1-ref-dir /mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0013-063-ref --evidence-root /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace
+# 当前 0013-063b1：只预检（零 VM；默认自动用 0.6.3 trace + durable T1 ref；已有 evidence 目录时 dry-run warn 后继续）
+launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds/0013-063b1.json
+# 显式覆盖示例（等价；--evidence-root / --t1-ref-dir 仍保留）
+launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds/0013-063b1.json \
+  --t1-ref-dir /mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0013-063-ref \
+  --evidence-root /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace
 # 模板：新构建 evidence 复验（需 unsigned/signed IPA + 参考 IPA 在 evidence 根/--ref-root；从仓库根运行，勿用 evidence 内脚本副本）
 python3 launcher/tools/azahar/verify_uds_ipa.py --round 0013-063b1 --expect launcher/tools/azahar/rounds/0013-063b1.json --evidence-dir /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace/build-mhxx-azahar-0013-063b1-build2 --no-write
 ```
@@ -83,9 +87,9 @@ python3 launcher/tools/azahar/verify_uds_ipa.py --round 0013-063b1 --expect laun
    - `round`=`0014-<variant>`、`base_commit`=合并后 main **完整 40 位 SHA**、`version`/`build`/`date_utc` 按本轮、`patch.{file,sha256,lines,bytes,total_groups,t1}` 换成 0014、`total_groups=14`；
    - `markers` 按 gpu 增删清单实核（0.6.3 当前 32/16/73/1；差异先报不改）；
    - `ref_rounds` 列参考轮（如 `0013-063b1`、`0012`、…；对应 signed 参考 IPA 需可用——当前 0.6.3 diag IPA 已清，需先重出/提供）、`qa_focus` 按 gpu 验收观察点、`marker_notes` 说明变化；清掉旧 `c1`/`gpu_final` 等历史块或改写。
-3. 本地 commit → `plan --expect rounds/0014-<variant>.json --t1-ref-dir <t1-ref>`（不启 VM）→ `build --expect ... --t1-ref-dir <t1-ref> --evidence-root <evidence-root>`（VM clean reset、strict 14/14、T1_14、full verify、VM shutdown）→ 证据 `build-mhxx-azahar-0014-<variant>/`；构建后删 `ldn0014-<variant>-sync` 临时分支、清 `/mnt/data/tmp`。
+3. 本地 commit → `plan --expect rounds/0014-<variant>.json --t1-ref-dir <t1-ref>`（不启 VM；显式 T1 ref 更稳，也可由 durable 自动匹配）→ `build --expect ... --t1-ref-dir <t1-ref> --evidence-root <evidence-root>`（VM clean reset、strict 14/14、T1_14、full verify、VM shutdown）→ 证据 `build-mhxx-azahar-0014-<variant>/`；构建后删 `ldn0014-<variant>-sync` 临时分支、清 `/mnt/data/tmp`。
 4. `rounds/0014-<variant>.json` 交付 Lead 合并；证据/IPA 不入 git（`/mnt/data` 私有）；不 tag/Release/上传/改版本。
-5. 变体：同 group 加 `-<variant>`（如 `0013-063b1-<variant>`）；工具用**前 4 位 group 号**定位 patch/GROUPS/T1，用**完整 label**命名 task/证据/IPA；T1 ref 一律 `--t1-ref-dir` 显式给 durable 路径。
+5. 变体：同 group 加 `-<variant>`（如 `0013-063b1-<variant>`）；工具用**前 4 位 group 号**定位 patch/GROUPS/T1，用**完整 label**命名 task/证据/IPA；当前 `0013-063b1` 默认自动匹配 durable `uds-0013-063-ref`，新 round/变体建议显式 `--t1-ref-dir` 给 durable 路径（或提供 T1 匹配的 `uds-<group>-<variant>-ref`）。
 
 ## 归档 / 历史
 

@@ -1,17 +1,29 @@
 #!/usr/bin/env bash
-# azahar-round.sh — one-command build/sign/verify pipeline for 0.6.1 Azahar L3
+# azahar-round.sh — one-command build/sign/verify pipeline for 0.6.3 Azahar
 # diag shells (MHXX-only by default; --mode 5game for the regular 5-game shell).
 #
-#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0012.json
-#   azahar-round.sh build --round 0013 --new-markers "a|b" --gone-markers "c|d" --retain-from 0012
-#   azahar-round.sh verify --round 0012
-#   azahar-round.sh plan --round 0012 ...      # preflight only, no VM touched
+#   azahar-round.sh plan  --expect launcher/tools/azahar/rounds/0013-063b1.json
+#   azahar-round.sh build --expect launcher/tools/azahar/rounds/0013-063b1.json --evidence-root DIR
+#   azahar-round.sh build --round 0014 --new-markers "a|b" --gone-markers "c|d" --retain-from 0013-063b1
+#   azahar-round.sh verify --round 0013-063b1 --no-write
+#   azahar-round.sh plan  --round 0014 ...      # preflight only, no VM touched
 #
-# 12-group online consolidation (2026-12-17): round number == current patch group
-# number (0001-0012; 0010=uds-protocol, 0011=uds-auth-identity-services,
-# 0012=azahar-localplay incl. L4-3; new features start at 0013; variant labels
-# like 0012-ui use the leading 4 digits as group). L4-2 expects 0015-0018-ui and
-# pre-consolidation 0073-0080 are archived under launcher/tools/azahar/rounds/archive/.
+# 13-group online consolidation (0.6.3): round number == current patch group
+# number (0001-0013; 0010=uds-protocol, 0011=uds-auth-identity-services,
+# 0012=azahar-localplay, 0013=hybrid-sidebar-swap; new features start at 0014;
+# variant labels like 0013-063b1 use the leading 4 digits as group). L4-2 expects
+# 0015-0018-ui and pre-consolidation 0073-0080 are archived under
+# launcher/tools/azahar/rounds/archive/.
+#
+# Defaults target the current durable 0.6.3 tree (after the 2026-12-21
+# only-latest cleanup; the old verification-0.6.1 paths are gone):
+#   evidence root  versioned: 0.6.3 -> /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace
+#                  (future versions -> verification-<VERSION>/local-play/real-game/uds-trace)
+#                  overrides: --evidence-root > AZAHAR_EVIDENCE_ROOT > versioned default
+#   T1 ref root    /mnt/data/3ds2apple/toolchain/mac/t1-refs
+#                  overrides: --t1-ref-dir > AZAHAR_T1_REFS_ROOT > auto-match by expected T1
+#   ref root       evidence root for full-verify reference signed IPAs
+#                  overrides: --ref-root > evidence root
 #
 # Pipeline (host orchestrator):
 #   preflight -> boot/reuse macOS VM -> clean reset VM tree + strict static lib
@@ -29,8 +41,10 @@ REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 VERIFY_PY="$SCRIPT_DIR/verify_uds_ipa.py"
 VM_STAGE_SH="$SCRIPT_DIR/vm-round-stage.sh"
 ROUNDS_DIR="$SCRIPT_DIR/rounds"
-EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace}"
+# Evidence root is resolved after VERSION is known: --evidence-root > AZAHAR_EVIDENCE_ROOT > versioned default.
+EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-}"
 TMP_ROOT="${AZAHAR_TMP_ROOT:-/mnt/data/tmp}"
+T1_REFS_ROOT="${AZAHAR_T1_REFS_ROOT:-/mnt/data/3ds2apple/toolchain/mac/t1-refs}"
 SSH_KEY="${AZAHAR_SSH_KEY:-$HOME/.ssh/3ds2apple_macos}"
 VM_HOST="${AZAHAR_VM_HOST:-kratoshuakrat@127.0.0.1}"
 VM_PORT="${AZAHAR_VM_PORT:-2222}"
@@ -67,9 +81,20 @@ say()  { printf '[azahar] %s\n' "$*"; }
 warn() { printf '[azahar] WARN: %s\n' "$*" >&2; }
 die()  { printf '[azahar] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# Versioned evidence root: 0.6.3 diag evidence lives under verification-0.6.3-beta1
+# (the 0.6.3 release reuses the 0.6.3-beta1 build 2 product tree); other versions
+# use verification-<version>. Never default to the removed verification-0.6.1/
+# tree or the official verification-0.6.3/ release evidence.
+default_evidence_root_for_version() {
+  case "$1" in
+    0.6.3) printf '%s\n' "/mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace" ;;
+    *)     printf '%s\n' "/mnt/data/3ds2apple/verification-$1/local-play/real-game/uds-trace" ;;
+  esac
+}
+
 usage() {
   cat <<'EOF'
-azahar-round.sh — 0.6.1 Azahar L3 diag shell one-command pipeline (MHXX-only default)
+azahar-round.sh — 0.6.3 Azahar diag shell one-command pipeline (MHXX-only default)
 
 Usage:
   azahar-round.sh build  (--expect FILE | --round NNNN [markers...]) [options]
@@ -78,11 +103,14 @@ Usage:
   azahar-round.sh help
 
 Build inputs (either an expect JSON or CLI flags):
-  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0012.json).
-  --round NNNN[-variant] Round = patch group number (leading 4 digits), optional -ui/-ui2
-                         variant suffix, e.g. 0012 or 0012-ui (patch 0012-*.patch,
-                         GROUPS row 12, T1_12; full label used for task/evidence/IPA).
+  --expect FILE          Expect spec (see launcher/tools/azahar/rounds/0013-063b1.json).
+  --round NNNN[-variant] Round = patch group number (leading 4 digits), optional -variant
+                         suffix, e.g. 0013-063b1 or 0013-063b1-<variant> (patch
+                         0013-*.patch, GROUPS row 13, T1_13; full label used for
+                         task/evidence/IPA).
   --mode mhxx|5game      Default mhxx (MHXX-only); 5game for regular 5-game shell.
+  --version VER          Package/evidence version; expect.version wins in expect mode,
+                         CLI mode default: AZAHAR_VERSION or 0.6.3.
   --base-commit SHA      default: current git HEAD (must be in repo history).
   --patch FILE           default: auto-discover ios/zakuro-ios/patches/<round>-*.patch at base.
   --t1 SHA               default: parse T1_<row> from GROUPS.md at base.
@@ -99,26 +127,33 @@ Build inputs (either an expect JSON or CLI flags):
 
 Build options:
   --evidence-dir DIR     default: <evidence-root>/build-<mode>-azahar-<round>/
-  --evidence-root DIR    default: /mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace
+  --evidence-root DIR    default: AZAHAR_EVIDENCE_ROOT or versioned (0.6.3 -> /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace)
+  --ref-root DIR         reference signed IPA root for full verify (default: evidence root)
   --task-dir DIR         default: /mnt/data/tmp/task<round>
   --force                move an existing evidence dir to .bak-<timestamp> before building
   --keep-vm              leave VM running after finish/failure (debug)
   --skip-sign            stop after unsigned IPA + pre-sign check (no plumesign)
   --dry-run / --plan     preflight + plan only; never boots VM, never signs
-  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default uds-<round>-ref, uds-<group>-ref, -work)
+  --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default: auto-match under /mnt/data/3ds2apple/toolchain/mac/t1-refs)
   --no-t1-ref            skip T1 reference tree check
 
 Environment:
+  AZAHAR_EVIDENCE_ROOT  evidence root override (default: versioned; 0.6.3 -> verification-0.6.3-beta1/.../uds-trace)
+  AZAHAR_T1_REFS_ROOT   durable T1 reference root (default: /mnt/data/3ds2apple/toolchain/mac/t1-refs)
+  AZAHAR_VERSION        default version in CLI mode when --version is omitted (default: 0.6.3)
   AZAHAR_PLUMESIGN      explicit plumesign binary (checked when signing/planning)
   AZAHAR_MAIN_REPO      main checkout override (default: derived from the git common dir)
   When run from a git worktree, VM scripts and the gitignored vendor plumesign
   fall back to the main checkout automatically.
 
 Typical round (one command):
-  launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/0012.json
-  launcher/tools/azahar/azahar-round.sh build --round 0013 --t1 <sha> \
-      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0012 \
-      --qa-focus-file /mnt/data/tmp/task0013/qa-focus.txt
+  launcher/tools/azahar/azahar-round.sh plan --expect launcher/tools/azahar/rounds/0013-063b1.json
+  launcher/tools/azahar/azahar-round.sh build --expect launcher/tools/azahar/rounds/<new-expect>.json \
+      --evidence-root <new-evidence-root>/local-play/real-game/uds-trace \
+      --t1-ref-dir /mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-<group>-<variant>-ref
+  launcher/tools/azahar/azahar-round.sh build --round 0014 --t1 <sha> \
+      --new-markers "marker A|marker B" --gone-markers "removed marker C" --retain-from 0013-063b1 \
+      --qa-focus-file /mnt/data/tmp/task0014/qa-focus.txt
 
 After build: signed IPA, verify-uds.txt (VERIFY_OK True), README.md in evidence dir;
 final summary lines are printed and appended to <task-dir>/summary.txt.
@@ -315,7 +350,7 @@ if [[ -n "$EXPECT_FILE" ]]; then
   read -r EX_ROUND EX_MODE EX_BASE EX_TITLES EX_VERSION <<< "$(python3 - "$EXPECT_FILE" <<'PY'
 import json, sys
 e = json.load(open(sys.argv[1], encoding='utf-8'))
-print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []), e.get('version','0.6.1'))
+print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []), e.get('version','0.6.3'))
 PY
 )"
   [[ -n "$EX_ROUND" ]] || die "expect file has no round: $EXPECT_FILE"
@@ -338,12 +373,14 @@ else
 fi
 ROUND_NUM="${ROUND%%-*}"
 [[ "$ROUND_NUM" =~ ^[0-9]{4}$ ]] || die "--round must start with a 4-digit patch group (e.g. 0015 or 0018-ui)"
-if [[ -z "$VERSION" ]]; then VERSION="${AZAHAR_VERSION:-0.6.1}"; fi
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9]+)?$ ]] || die "invalid version: $VERSION (use --version 0.6.2 or expect.version)"
-# 0.6.2+ builds write evidence under verification-<version>; reference IPAs stay in 0.6.1.
-if [[ -z "$EVIDENCE_ROOT_OPT" && "$VERSION" != "0.6.1" ]]; then EVIDENCE_ROOT="/mnt/data/3ds2apple/verification-$VERSION/local-play/real-game/uds-trace"; fi
-REF_ROOT="$REF_ROOT_OPT"
-if [[ -z "$REF_ROOT" && "$VERSION" != "0.6.1" && -d "/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace" ]]; then REF_ROOT="/mnt/data/3ds2apple/verification-0.6.1/local-play/real-game/uds-trace"; fi
+if [[ -z "$VERSION" ]]; then VERSION="${AZAHAR_VERSION:-0.6.3}"; fi
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9]+)?$ ]] || die "invalid version: $VERSION (use --version 0.6.3 or expect.version)"
+# Evidence root precedence: --evidence-root (applied above) > AZAHAR_EVIDENCE_ROOT > versioned default.
+# 0.6.3 diag evidence lives under verification-0.6.3-beta1; future versions use verification-<VERSION>.
+if [[ -z "$EVIDENCE_ROOT" ]]; then EVIDENCE_ROOT="$(default_evidence_root_for_version "$VERSION")"; fi
+# Reference signed IPAs for full verify: --ref-root, else the evidence root itself (no cross-version
+# fallback: the old 0.6.1 evidence root and its reference IPAs were removed by the 2026-12-21 cleanup).
+REF_ROOT="${REF_ROOT_OPT:-$EVIDENCE_ROOT}"
 [[ "$ROUND" =~ ^[0-9]{4}(-[a-z0-9]+)*$ ]] || die "--round format: NNNN or NNNN-<variant> (e.g. 0018-ui)"
 
 if [[ -z "$BASE" ]]; then BASE="$(git_repo rev-parse HEAD)"; fi
@@ -528,21 +565,42 @@ PY
 fi
 if [[ "$EXPECT_FILE" != "$TASK_DIR/expect.json" ]]; then cp "$EXPECT_FILE" "$TASK_DIR/expect.json"; fi
 
-# ---- T1 reference check (gpu strict-apply work tree)
+# ---- T1 reference check (durable gpu strict-apply ref under $T1_REFS_ROOT)
 T1_REF_STATUS="unavailable"
 if [[ "$NO_T1_REF" != 1 ]]; then
   if [[ -z "$T1_REF_DIR" ]]; then
-    # Prefer a pinned clean reference tree (<round>-ref); gpu's working tree
-    # (<round>-work) may already carry the next round's patch once work starts
-    # on 0017 while 0016 is still being built.
-    # Prefer the full-label ref first (e.g. uds-0012-l4-4-ref for round 0012-l4-4),
-    # then the group ref (uds-0012-ref), then the -work fallbacks.
-    if [[ -d "/mnt/data/tmp/uds-$ROUND-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-ref"
-    elif [[ -d "/mnt/data/tmp/uds-$ROUND_NUM-ref/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-ref"
-    elif [[ -d "/mnt/data/tmp/uds-$ROUND-work/.git" ]]; then T1_REF_DIR="/mnt/data/tmp/uds-$ROUND-work"
-    else T1_REF_DIR="/mnt/data/tmp/uds-$ROUND_NUM-work"; fi
+    # Durable refs live under $T1_REFS_ROOT (default toolchain/mac/t1-refs); the old
+    # /mnt/data/tmp/uds-* scratch paths are gone. Prefer an exact label ref
+    # (uds-<round>-ref) or group ref (uds-<group>-ref); otherwise scan versioned
+    # group refs (uds-<group>-*-ref) and pick the tree matching the expected T1
+    # (e.g. round 0013-063b1 -> uds-0013-063-ref, not uds-0013-063-c1-ref). An
+    # explicit --t1-ref-dir always wins and is verified strictly below.
+    _T1_CANDS=()
+    for _c in "$T1_REFS_ROOT/uds-$ROUND-ref" "$T1_REFS_ROOT/uds-$ROUND_NUM-ref"; do
+      [[ -d "$_c/.git" ]] && _T1_CANDS+=("$_c")
+    done
+    for _c in "$T1_REFS_ROOT"/uds-"$ROUND_NUM"-*-ref; do
+      [[ -d "$_c/.git" ]] || continue
+      _dup=0
+      if [[ "${#_T1_CANDS[@]}" -gt 0 ]]; then
+        for _e in "${_T1_CANDS[@]}"; do [[ "$_e" == "$_c" ]] && _dup=1; done
+      fi
+      [[ "$_dup" == 1 ]] || _T1_CANDS+=("$_c")
+    done
+    if [[ "${#_T1_CANDS[@]}" -gt 0 ]]; then
+      if [[ -n "$T1" ]]; then
+        for _c in "${_T1_CANDS[@]}"; do
+          if [[ "$(compute_t1_ref "$_c" 2>/dev/null || true)" == "$T1" ]]; then T1_REF_DIR="$_c"; break; fi
+        done
+      else
+        T1_REF_DIR="${_T1_CANDS[0]}"
+      fi
+    fi
+    if [[ -z "$T1_REF_DIR" ]]; then
+      warn "T1 reference work tree not found for round $ROUND${T1:+ (T1=$T1)} under $T1_REFS_ROOT; pass --t1-ref-dir DIR; T1 not independently materialized (strict log + uds blob check still enforced)"
+    fi
   fi
-  if [[ -d "$T1_REF_DIR/.git" ]]; then
+  if [[ -n "$T1_REF_DIR" && -d "$T1_REF_DIR/.git" ]]; then
     REF_T1=$(compute_t1_ref "$T1_REF_DIR" 2>/dev/null || true)
     if [[ -z "$T1" && -n "$REF_T1" ]]; then
       warn "T1_$ROW missing in GROUPS.md/--t1; adopting reference tree T1=$REF_T1"
@@ -553,7 +611,7 @@ if [[ "$NO_T1_REF" != 1 ]]; then
     else
       die "T1 reference mismatch: $T1_REF_DIR tree=$REF_T1 expected=$T1"
     fi
-  else
+  elif [[ -n "$T1_REF_DIR" ]]; then
     warn "T1 reference work tree not found ($T1_REF_DIR); T1 not independently materialized (strict log + uds blob check still enforced)"
   fi
 fi
@@ -588,7 +646,7 @@ QEMU_NOW=$(vm_qemu_pids); [[ -n "$QEMU_NOW" ]] && QEMU_NOW="running" || QEMU_NOW
 SSH_NOW=$(vm_ssh_ok && echo ready || echo down)
 say "round=$ROUND mode=$MODE base=$BASE patch=$PATCH_REL"
 say "patch_sha=$PATCH_SHA total_groups=$TOTAL t1=${T1:-unknown} after_prefix=${AFTER_PREFIX:-none}"
-say "titles=$TITLES ($TITLE_COUNT pack(s)) evidence=$EVID_DIR task=$TASK_DIR"
+say "titles=$TITLES ($TITLE_COUNT pack(s)) evidence=$EVID_DIR ref_root=$REF_ROOT task=$TASK_DIR"
 say "T1 reference: $T1_REF_STATUS"
 say "vm_root=$VM_ROOT main_repo=$MAIN_REPO_ROOT"
 if [[ -x "$PLUMESIGN" ]]; then _ps_state="executable"; else _ps_state="missing"; fi
