@@ -87,14 +87,14 @@
 |---|---|---|
 | iOS 16+（iPhone/iPad） | 运行合成后的 App | 原生 ARM64 AOT，经 MoltenVK 使用 Metal；无 CPU JIT 或解释器；无单独 iOS 下载 |
 | Windows 10/11 x64 | 已验证路径 | C#/Avalonia 启动器；内置本地 AOT 工具链与官方 Impactor；感知设备的增量部署 |
-| macOS 13+（Intel + Apple 芯片） | 已验证路径 | SwiftUI 启动器；Apple clang、已登录你自己 Apple ID 的 Xcode 15+ 自动签名与 `devicectl`、`xcodegen`；未公证（右键 →「打开」）；需要仓库检出与已构建辅助工具——发行版 `.app` 不内置本地 AOT 工具链 |
+| macOS 13+（Intel + Apple 芯片） | 已验证路径 | SwiftUI 启动器；Apple clang、已登录你自己 Apple ID 的 Xcode 15+ 自动签名与 `devicectl`、`xcodegen`；未公证（macOS 13/14：右键 →「打开」；macOS 15+：系统设置 → 隐私与安全性 → 仍要打开）；需要仓库检出与已构建辅助工具——发行版 `.app` 不内置本地 AOT 工具链 |
 | Linux x86_64 | 已验证路径 | 共享 Avalonia 启动器；内置 3dsrecomp + LLVM/LLD 23.1.7、plumesign-linux 与 devpush；需 X11 或 Wayland 与 `usbmuxd` |
 
 ## 法律与限制
 
 3ds2apple 自 0.6.1 起以 **GPL-3.0-or-later** 许可发布。**0.6.0 及更早版本为 Apache-2.0**；原始许可保留在不可变的 tag 与发布资产中，Apache-2.0 文本保存于 [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)。启动器与 App **不包含任何 Nintendo ROM、解密密钥、BIOS、系统文件、游戏资源或游戏画面截图**，也不提供 ROM 下载或盗版支持。请仅使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 或 Apple 无关联、未获其赞助或背书。
 
-部分游戏可能无法启动或运行缓慢；本地联机为实验性功能，需要设备在同一网络中可互相访问；渲染器开关为实验性。macOS 启动器需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、`xcodegen` 以及带有已构建辅助工具的仓库检出；其发行版 `.app` 未公证（首次启动请右键 →「打开」），且不内置本地 AOT 工具链。Hybrid 与 Large 布局下，屏幕上的虚拟按键可能覆盖侧栏屏幕——可用 Edit layout 或改用 Single/Side/Original；手柄兼容性可能因控制器而异。选中的皮肤按整窗绘制；皮肤激活时由皮肤布局接管（预设、比例与「交换上下屏」不覆盖它）；不支持的皮肤滤镜在 GPU 路径跳过并告警，回读仍保留完整链。依赖某项功能前，请阅读完整的[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)与[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)。
+部分游戏可能无法启动或运行缓慢；本地联机为实验性功能，需要设备在同一网络中可互相访问；渲染器开关为实验性。macOS 启动器需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、`xcodegen` 以及带有已构建辅助工具的仓库检出；其发行版 `.app` 未公证（macOS 13/14：首次启动请右键 →「打开」；macOS 15+：系统设置 → 隐私与安全性 → 仍要打开），且不内置本地 AOT 工具链。构建辅助工具（`libzakuro_ios.a`、`3ds2apple-pack`、`devpush`；以 checkout 方式使用 3dsrecomp 时也包括它）需要 Rust/cargo（`libzakuro_ios.a` 还需 `aarch64-apple-ios` target）；若已有预编译二进制，Deploy 本身不需要 cargo（见 [`scripts/README.md`](scripts/README.md) 的 Requirements）。Hybrid 与 Large 布局下，屏幕上的虚拟按键可能覆盖侧栏屏幕——可用 Edit layout 或改用 Single/Side/Original；手柄兼容性可能因控制器而异。选中的皮肤按整窗绘制；皮肤激活时由皮肤布局接管（预设、比例与「交换上下屏」不覆盖它）；不支持的皮肤滤镜在 GPU 路径跳过并告警，回读仍保留完整链。依赖某项功能前，请阅读完整的[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)与[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)。
 
 iOS App 与各启动器的 About 页及版权字段均声明 0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0），并链接合规记录。
 

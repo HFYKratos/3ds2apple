@@ -12,10 +12,13 @@ real-device use and deployment on a real Mac + iPhone (2026-12-21 user
 confirmation). The 0.6.3 release asset is the published universal package
 `3ds2apple-0.6.3-macos-universal.zip`: 6,693,291 B, sha256
 `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5`, 21 entries —
-`3ds2apple-launcher.app` plus the five licence texts at the ZIP root. The 0.6.3
-build passed the Release build, **287/287** launcher self-checks (in-tree and
-freshly extracted from the ZIP) and rendered 18 non-game screenshots; see
-**Evidence / QA** below.
+`3ds2apple-launcher.app`, four licence texts at the ZIP root (`LICENSE`,
+`NOTICE`, `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`) and
+`licenses/Apache-2.0.txt` under `licenses/`. The 0.6.3 build passed the Release
+build and **287/287** launcher self-checks (in-tree and freshly extracted from
+the ZIP); it also rendered 18 mock non-game frames during the VM build (logged in
+`macos-build.log`, not archived as PNGs in the host evidence — see
+**Evidence / QA** below).
 
 Prerequisites (the release `.app` is the launcher only; it does **not** bundle
 the local AOT toolchain, `xcodegen` or the repository checkout):
@@ -31,10 +34,15 @@ the local AOT toolchain, `xcodegen` or the repository checkout):
   built helper tools**: `build/ios/libzakuro_ios.a` (`scripts/build-zakuro-ios.sh`),
   `builder/target/release/3ds2apple-pack` (`cd builder && cargo build --release`),
   `tools/devpush/target/release/devpush`, a 3dsrecomp binary or checkout, and the
-  build scripts in the checkout (see `scripts/README.md`). The release `.app`
-  does not contain these tools.
-- **Not notarised**: right-click → **Open** on first launch (or allow it under
-  System Settings → Privacy & Security).
+  build scripts in the checkout (see `scripts/README.md`). Building these helper
+  tools needs Rust/cargo — plus the `aarch64-apple-ios` target for
+  `libzakuro_ios.a`; 3dsrecomp from a checkout also builds with cargo — while
+  with prebuilt binaries in place Deploy itself needs no cargo (see
+  `scripts/README.md` Requirements). The release `.app` does not contain these
+  tools.
+- **Not notarised (Gatekeeper)**: macOS 13/14 — right-click → **Open** on first
+  launch; macOS 15+ (Sequoia/Tahoe) — allow it under System Settings → Privacy &
+  Security → **Open Anyway**.
 
 The product flow:
 
@@ -219,13 +227,15 @@ Release builds are universal (arm64 + x86_64). Headless modes used on the build 
 dark/light + English/Chinese screenshots (18) and the user-facing ZIP in one shot
 on a Mac; it needs no ROM, phone, Apple ID or network. The committed
 `screenshots/*.png` set is from the 0.2.x cycle and predates the one-dialog
-Export/Import flow and the Settings build-options card; each release run of
-`vm-build.sh` renders a fresh 18-frame non-game set for the release evidence. The
-ZIP is written to
+Export/Import flow and the Settings build-options card. Each release run of
+`vm-build.sh` renders 18 mock non-game frames during the VM build and logs their
+filenames and sizes in `macos-build.log`; those PNGs are not archived in the
+host evidence directory, and the public site uses the retained 0.6.2 macOS
+frames. The ZIP is written to
 **out/launchers/3ds2apple-launcher-<version>-macos-app.zip** (gitignored) and
-contains the `.app` plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
-`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt` at the ZIP root,
-byte-identical to the repository files (enforced by
+contains the `.app` plus four licence texts at the ZIP root (`LICENSE`, `NOTICE`,
+`THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`) and `licenses/Apache-2.0.txt`
+under `licenses/`, byte-identical to the repository files (enforced by
 `scripts/release/verify-release.sh`); the licence texts ship inside the package
 and are never separate Release assets. Regenerate the icon with
 `bash scripts/make-app-icon.sh`.
@@ -264,8 +274,22 @@ toolchain.
 
 The checkout is still auto-detected for the read-only tool inputs in this order:
 `THREEDS2APPLE_ROOT`, walking up from the executable, then `~/3ds2apple`,
-`~/Projects/3ds2apple`, `~/repos/3ds2apple`. Tool binaries (3ds2apple-pack,
-devpush, xcodegen) are auto-detected in the app bundle, the checkout and PATH.
+`~/Projects/3ds2apple`, `~/repos/3ds2apple` (a valid checkout contains
+`ios/app` and `scripts/` or `builder/`). Tool lookup is per tool:
+
+- `3ds2apple-pack`: `THREEDS2APPLE_PACK` (explicit override); the app bundle's
+  `Resources/tools/` (absent from the release ZIP); the developer path
+  `~/zk017/zakuro/builder/target/{release,debug}/3ds2apple-pack`; then
+  `<checkout>/builder/target/{release,debug}/3ds2apple-pack`; then `PATH`.
+- `devpush`: `DEVPUSH_EXE` (explicit override); the app bundle's
+  `Resources/tools/` (absent from the release ZIP); then
+  `<checkout>/tools/devpush/target/{release,debug}/devpush`; then `PATH`.
+- `xcodegen`: only `/usr/local/bin/xcodegen`, `/opt/homebrew/bin/xcodegen`
+  and `/usr/bin/xcodegen` (it does not search the bundle, the checkout or
+  `PATH`).
+- `xcodebuild`, `xcrun` (for `devicectl`), `codesign` and `security` are the
+  system tools under `/usr/bin` from a full Xcode install (not just the Command
+  Line Tools).
 
 ### Pack CLI version requirement (0.2.2-beta3)
 
@@ -285,7 +309,8 @@ it from a source tree).
 Library cards accept a Citra/Azahar PNG texture pack as a folder or .zip. The
 launcher validates `pack.json` / the `tex1_<w>x<h>_<hash>_<format>.png` naming,
 stores the pack per game in the portable data root (Windows/Linux
-`textures/<TITLEID>`, macOS `out/launcher-textures/<TITLEID>`) and
+`textures/<TITLEID>`, macOS `<dataRoot>/workspace/launcher-textures/<TITLEID>`;
+the legacy checkout `out/` tree is only read during the one-time migration) and
 pushes it with the game data to
 `Documents/data/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
 optional `texturePack` metadata block. Only colour PNGs are supported (DDS/KTX
@@ -297,7 +322,9 @@ directory so a removed pack does not linger on the phone.
 Library cards also accept a **decrypted** game-update CIA for an existing base
 game. The launcher inspects it (update title, base title, version, contents; an
 encrypted update is rejected with `encrypted update; decrypt it first`), stores
-the CIA per base title (macOS `out/launcher-updates/<BASE_TITLEID>`), extracts content 0 for the local AOT build.
+the CIA per base title (macOS `<dataRoot>/workspace/launcher-updates/<BASE_TITLEID>`;
+the legacy checkout `out/` tree is only read during the one-time migration),
+extracts content 0 for the local AOT build.
 The Windows/Linux launcher builds that GamePack with the **base title ID** for the
 shim/install name; the macOS launcher imports and pushes the decrypted update
 (the macOS local AOT update build remains a separate follow-up).
@@ -429,12 +456,14 @@ The 0.6.3 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
 - self-check: **287/287 checks passed** (exit 0), including the shell-runtime
   identity check and the update apply/rollback matrix; the packaged app, freshly
   extracted from the ZIP, also passed **287/287**.
-- screenshots: 18 non-game PNGs rendered (dark + light, English + Simplified
-  Chinese).
+- screenshots: 18 mock non-game frames rendered during the VM build (dark + light,
+  English + Simplified Chinese); filenames and sizes are logged in
+  `macos-build.log`; no PNG set is archived in the host evidence directory.
 - artifact: the 0.6.3 release asset `3ds2apple-0.6.3-macos-universal.zip`
   (6,693,291 bytes, sha256
   `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5`, 21 entries:
-  `.app` + the five licence texts, which match the repository byte-for-byte).
+  `.app` + four licence texts at the ZIP root + `licenses/Apache-2.0.txt`, all
+  matching the repository byte-for-byte).
 - real-device use and deployment: confirmed by the maintainers on 2026-12-21
   (see **Real-device deployment** below).
 - evidence: internal 0.6.3 release evidence
@@ -752,15 +781,20 @@ real-device use and deployment on a real Mac + iPhone (2026-12-21); the 0.6.3
 release asset is the verified package. The 0.1.x records above predate that
 confirmation and are kept as history only. The shared build VM has no attached
 iPhone or Apple ID signing assets, so the VM covers the Release build, the 287/287
-self-checks and the 18 mock screenshots rather than a device run.
+self-checks and the 18 mock frames rendered and logged during the VM build rather
+than a device run.
 
 The checklist below documents the deployment flow and triage notes; use it to
 verify a new build or diagnose a deployment on your own Mac + iPhone.
 Prerequisites: macOS 13+; Xcode 15+ signed in to your own Apple ID (automatic
 signing + `devicectl`); Apple clang; `xcodegen`; an iPhone/iPad on iOS 16+ with
 Developer Mode enabled; USB cable; the checkout with `build/ios/libzakuro_ios.a`
-built and the helper tools (`3ds2apple-pack`, `devpush`, 3dsrecomp); decrypted
-ROMs you own. The release `.app` does not bundle the local AOT toolchain.
+built and the helper tools (`3ds2apple-pack`, `devpush`, 3dsrecomp; building them
+needs Rust/cargo, and `libzakuro_ios.a` needs the `aarch64-apple-ios` target —
+prebuilt binaries need no cargo at Deploy; see `scripts/README.md`); decrypted
+ROMs you own. The release `.app` does not bundle the local AOT toolchain and is
+not notarised (macOS 13/14: right-click → Open; macOS 15+: System Settings →
+Privacy & Security → Open Anyway).
 
 1. Library -> Import a ROM: the card appears with the ROM's SMDH cover icon, the
    localized title for the app language and the publisher (remove is optional;

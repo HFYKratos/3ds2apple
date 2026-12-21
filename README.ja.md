@@ -90,14 +90,14 @@
 |---|---|---|
 | iOS 16+（iPhone/iPad） | 構成済みアプリを実行 | ネイティブ ARM64 AOT、MoltenVK 経由の Metal。CPU JIT・インタプリタなし。iOS 単体のダウンロードなし |
 | Windows 10/11 x64 | 検証済みの経路 | C#/Avalonia ランチャー。ローカル AOT ツールチェーンと公式 Impactor を同梱。端末を認識した増分デプロイ |
-| macOS 13+（Intel + Apple シリコン） | 検証済みの経路 | SwiftUI ランチャー。Apple clang、ご自身の Apple ID でサインインした Xcode 15+ の自動署名と `devicectl`、`xcodegen`。未公証（右クリック →「開く」）。リポジトリのチェックアウトとビルド済みの補助ツールが必要で、リリース版 `.app` にローカル AOT ツールチェーンは同梱されません |
+| macOS 13+（Intel + Apple シリコン） | 検証済みの経路 | SwiftUI ランチャー。Apple clang、ご自身の Apple ID でサインインした Xcode 15+ の自動署名と `devicectl`、`xcodegen`。未公証（macOS 13/14：右クリック →「開く」、macOS 15+：システム設定 → プライバシーとセキュリティ →「このまま開く」）。リポジトリのチェックアウトとビルド済みの補助ツールが必要で、リリース版 `.app` にローカル AOT ツールチェーンは同梱されません |
 | Linux x86_64 | 検証済みの経路 | 共通 Avalonia ランチャー。3dsrecomp + LLVM/LLD 23.1.7、plumesign-linux、devpush を同梱。X11 または Wayland と `usbmuxd` が必要 |
 
 ## 法務と制限
 
 3ds2apple は 0.6.1 以降 **GPL-3.0-or-later** でライセンスされます。**0.6.0 以前は Apache-2.0** で、元のライセンスは不変のタグとリリース資産に残り、Apache-2.0 のテキストは [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt) に保存されています。ランチャーとアプリは **Nintendo の ROM、復号キー、BIOS、システムファイル、ゲーム資産、ゲーム画面のスクリーンショットを一切同梱せず**、ROM のダウンロードや海賊行為を支援しません。自分で合法的に所有し吸い出したゲームのみを使用してください。3ds2apple は Nintendo や Apple と提携・後援・承認関係にありません。
 
-タイトルによっては起動しない、または動作が遅い場合があります。ローカルプレイは実験的で、同一ネットワーク上で相互到達できる端末が必要です。レンダラー スイッチは実験的です。macOS ランチャーには macOS 13+、ご自身の Apple ID でサインインした Xcode 15+、Apple clang、`xcodegen`、ビルド済みの補助ツールを含むリポジトリのチェックアウトが必要です。リリース版 `.app` は未公証（初回起動時は右クリック →「開く」）で、ローカル AOT ツールチェーンは同梱しません。Hybrid と Large のレイアウトでは、オンスクリーン ボタンがサイドバー画面に重なることがあります——Edit layout を使うか Single/Side/Original に切り替えてください。ゲームパッドの互換性はコントローラーによって異なる場合があります。スキンを選ぶとウィンドウ全体に描画され、スキン有効時はスキンのレイアウトが優先されます（プリセット・比率・Swap は上書きしません）。非対応のスキン フィルターは GPU パスで警告してスキップされ、読み戻しでは全チェーンが維持されます。機能に依存する前に、[制限](https://hfykratos.github.io/3ds2apple/#limits)と [FAQ](https://hfykratos.github.io/3ds2apple/#faq)の全文をお読みください。
+タイトルによっては起動しない、または動作が遅い場合があります。ローカルプレイは実験的で、同一ネットワーク上で相互到達できる端末が必要です。レンダラー スイッチは実験的です。macOS ランチャーには macOS 13+、ご自身の Apple ID でサインインした Xcode 15+、Apple clang、`xcodegen`、ビルド済みの補助ツールを含むリポジトリのチェックアウトが必要です。リリース版 `.app` は未公証（macOS 13/14：初回起動時は右クリック →「開く」、macOS 15+：システム設定 → プライバシーとセキュリティ →「このまま開く」）で、ローカル AOT ツールチェーンは同梱しません。補助ツール（`libzakuro_ios.a`、`3ds2apple-pack`、`devpush`、チェックアウト方式の 3dsrecomp）のビルドには Rust/cargo（`libzakuro_ios.a` には `aarch64-apple-ios` target も）が必要です。ビルド済みバイナリがあれば Deploy 自体に cargo は不要です（[`scripts/README.md`](scripts/README.md) の Requirements 参照）。Hybrid と Large のレイアウトでは、オンスクリーン ボタンがサイドバー画面に重なることがあります——Edit layout を使うか Single/Side/Original に切り替えてください。ゲームパッドの互換性はコントローラーによって異なる場合があります。スキンを選ぶとウィンドウ全体に描画され、スキン有効時はスキンのレイアウトが優先されます（プリセット・比率・Swap は上書きしません）。非対応のスキン フィルターは GPU パスで警告してスキップされ、読み戻しでは全チェーンが維持されます。機能に依存する前に、[制限](https://hfykratos.github.io/3ds2apple/#limits)と [FAQ](https://hfykratos.github.io/3ds2apple/#faq)の全文をお読みください。
 
 iOS アプリと各ランチャーの About ページおよび著作権表示は、0.6.1 以降 GPL-3.0-or-later（0.6.0 以前は Apache-2.0）と記載し、コンプライアンス記録にリンクしています。
 

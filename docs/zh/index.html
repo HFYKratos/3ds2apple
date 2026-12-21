@@ -123,7 +123,7 @@
       <div class="section-head">
         <p class="eyebrow">下载 · v0.6.3</p>
         <h2>三个平台包，发布在 GitHub Releases。</h2>
-        <p>Windows/macOS 的 zip 在根目录带 <code>LICENSE</code>（0.6.1 起为 GPL-3.0-or-later 文本）、<code>NOTICE</code>、<code>THIRD_PARTY.md</code>、<code>THIRD_PARTY_LICENSES.md</code> 与 <code>licenses/Apache-2.0.txt</code>（历史 Apache-2.0 文本），Linux 的 tar 把同样文本放在启动器目录内与 <code>licenses/</code> 下；0.6.0 及以前版本为 Apache-2.0。Release 从不附带游戏数据。</p>
+        <p>Windows/macOS 的 zip 在根目录带 <code>LICENSE</code>（0.6.1 起为 GPL-3.0-or-later 文本）、<code>NOTICE</code>、<code>THIRD_PARTY.md</code> 与 <code>THIRD_PARTY_LICENSES.md</code>，并带历史 Apache-2.0 文本 <code>licenses/Apache-2.0.txt</code>（位于 <code>licenses/</code> 下）；Linux 的 tar 把同样文本放在启动器目录内与 <code>licenses/</code> 下；0.6.0 及以前版本为 Apache-2.0。Release 从不附带游戏数据。</p>
       </div>
       <div class="dl-grid">
         <article class="dl-card">
@@ -149,7 +149,7 @@
           </div>
           <p class="dl-file">3ds2apple-0.6.3-macos-universal.zip</p>
           <p class="dl-meta"><span>版本 <b>0.6.3</b></span><span>大小 <b>6,693,291 B</b> (6.7 MB)</span><span>macOS 13+，Intel + Apple 芯片</span></p>
-          <p class="fine" style="margin:0">未公证：首次启动请右键 →「打开」。<code>.app</code> 只是启动器：需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出——发行版 <code>.app</code> 不内置本地 AOT 工具链。</p>
+          <p class="fine" style="margin:0">未公证：macOS 13/14 首次启动请右键 →「打开」；macOS 15+ 请到 系统设置 → 隐私与安全性 →「仍要打开」。<code>.app</code> 只是启动器：需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出——发行版 <code>.app</code> 不内置本地 AOT 工具链。</p>
           <details>
             <summary>SHA-256 摘要</summary>
             <code>38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5</code>
@@ -554,8 +554,8 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
             <span class="status">已验证路径</span>
           </div>
           <ol class="steps">
-            <li>下载 <code>3ds2apple-&lt;version&gt;-macos-universal.zip</code>：得到 <code>3ds2apple-launcher.app</code>（未公证——首次启动请右键 →「打开」）。</li>
-            <li><b>前置条件：</b>macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出。发行版 <code>.app</code> 只是启动器，<b>不</b>内置本地 AOT 工具链。</li>
+            <li>下载 <code>3ds2apple-&lt;version&gt;-macos-universal.zip</code>：得到 <code>3ds2apple-launcher.app</code>（未公证——macOS 13/14 首次启动请右键 →「打开」；macOS 15+ 请到 系统设置 → 隐私与安全性 →「仍要打开」）。</li>
+            <li><b>前置条件：</b>macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出。发行版 <code>.app</code> 只是启动器，<b>不</b>内置本地 AOT 工具链。构建这些辅助工具（<code>libzakuro_ios.a</code>、<code>3ds2apple-pack</code>、<code>devpush</code>；以 checkout 方式使用 3dsrecomp 时也包括它）需要 Rust/cargo（<code>libzakuro_ios.a</code> 还需 <code>aarch64-apple-ios</code> target）；若已有预编译二进制，Deploy 本身不需要 cargo（见 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/scripts/README.md" rel="noopener"><code>scripts/README.md</code></a> 的 Requirements）。</li>
             <li><b>Import → Deploy</b>：Apple clang 编译 GamePack，Xcode 自动签名 + <code>devicectl</code> 安装合成后的 IPA，启动器再推送游戏数据。</li>
           </ol>
           <p class="start-note">已验证路径：macOS 启动器已在真实 Mac + iPhone 上确认可正常使用与部署（2026-12-21）。</p>
@@ -643,7 +643,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>macOS 启动器可以正常使用和部署吗？</summary>
-          <div class="a"><p>可以。macOS 启动器是已验证路径：用 Apple clang 本地编译 GamePack，通过 Xcode 自动签名（你自己的 Apple ID）与 <code>devicectl</code> 安装合成后的 IPA，再推送游戏数据；真机使用与部署已于 2026-12-21 确认。需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出；发行版 <code>.app</code> 只是启动器，不内置本地 AOT 工具链。未公证，首次启动请右键 →「打开」。</p></div>
+          <div class="a"><p>可以。macOS 启动器是已验证路径：用 Apple clang 本地编译 GamePack，通过 Xcode 自动签名（你自己的 Apple ID）与 <code>devicectl</code> 安装合成后的 IPA，再推送游戏数据；真机使用与部署已于 2026-12-21 确认。需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出；发行版 <code>.app</code> 只是启动器，不内置本地 AOT 工具链。构建这些辅助工具（<code>libzakuro_ios.a</code>、<code>3ds2apple-pack</code>、<code>devpush</code>；以 checkout 方式使用 3dsrecomp 时也包括它）需要 Rust/cargo（<code>libzakuro_ios.a</code> 还需 <code>aarch64-apple-ios</code> target）；若已有预编译二进制，Deploy 本身不需要 cargo（见 <code>scripts/README.md</code> 的 Requirements）。未公证：macOS 13/14 首次启动请右键 →「打开」；macOS 15+ 请到 系统设置 → 隐私与安全性 →「仍要打开」。</p></div>
         </details>
         <details>
           <summary>有 Linux 启动器吗？</summary>
@@ -742,7 +742,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
         <p>这些都是已知问题并有跟踪记录。请把兼容性与性能视为因游戏而异。</p>
       </div>
       <div class="limits">
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS 启动器需要 Xcode 与仓库检出</h3><p>发行版 <code>.app</code> 只是启动器，不内置本地 AOT 工具链：本地构建 GamePack 需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出。未公证——首次启动请右键 →「打开」。真机使用与部署已于 2026-12-21 确认。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS 启动器需要 Xcode 与仓库检出</h3><p>发行版 <code>.app</code> 只是启动器，不内置本地 AOT 工具链：本地构建 GamePack 需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出（构建辅助工具需要 Rust/cargo，<code>libzakuro_ios.a</code> 还需 <code>aarch64-apple-ios</code> target；若已有预编译二进制，Deploy 本身不需要 cargo——见 <code>scripts/README.md</code> 的 Requirements）。未公证——macOS 13/14：首次启动请右键 →「打开」；macOS 15+：系统设置 → 隐私与安全性 →「仍要打开」。真机使用与部署已于 2026-12-21 确认。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.7 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「隐藏的按键」里开启。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。本页的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
