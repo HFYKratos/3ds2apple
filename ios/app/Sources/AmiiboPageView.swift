@@ -2,12 +2,18 @@
 //  AmiiboPageView.swift
 //  3ds2apple
 //
-//  The in-game menu's minimal Amiibo page. It shows one Load button and
-//  the list of .bin dumps in Documents/Amiibo. Load opens the Files picker and
-//  only copies the picked file into Documents/Amiibo; it does not apply it. A
-//  tap on a list row is what loads/applies that amiibo to the running runtime.
-//  Errors are shown only after a failed copy/load/remove. There is no
-//  explanatory header or footer text.
+//  The in-game menu's Amiibo page. It lists the dumps in Documents/Amiibo and
+//  offers the app-side file actions: Load (Files picker, copies a .bin in),
+//  Remove (unloads the active tag without deleting the dump), Restore backup
+//  (puts the pre-write backup back and reloads the tag) and Format (asks the
+//  runtime to clear the tag's app area/owner settings and write it back).
+//  Tapping a list row loads/applies that dump to the running runtime.
+//
+//  What the runtime does with the tag is its own side (see AmiiboBridge): an
+//  encrypted retail dump without keys is served read-only, so the page shows
+//  a read-only note and hides Format; a write-back failure reported by the
+//  runtime status is shown below. The runtime parses the dump; the info card
+//  (name, UID, write count) displays its status JSON.
 //
 //  The list removes the old dependency on the Files picker (automation could not
 //  reliably tap it) and the Files picker remains only for copying new dumps in.
@@ -29,23 +35,40 @@ struct AmiiboPageView: View {
     let onImport: (URL) -> String?
     /// Loads one of the dumps already in Documents/Amiibo (a tapped row).
     let onSelect: (URL) -> String?
-    /// Removes the loaded dump (other dumps stay).
+    /// Unloads the active tag only; the dump and its backup stay on disk.
     let onRemove: () -> String?
+    /// Puts the loaded dump's backup back and reloads it; nil when no backup exists.
+    var onRestore: (() -> String?)? = nil
+    /// Asks the runtime to format the loaded tag (clear app area/register info
+    /// and write the cleared tag back); nil hides the Format row.
+    var onFormat: (() -> String?)? = nil
+    /// Re-reads the runtime status/backup state (called when the page opens).
+    var onRefresh: () -> Void = {}
     /// The dump the runtime currently has loaded, shown with a checkmark.
     let loadedName: String?
+    /// The loaded tag is read-only (encrypted retail dump without keys).
+    var readOnly: Bool = false
+    /// A pre-write backup exists for the loaded dump.
+    var backupAvailable: Bool = false
+    /// Runtime `zk_amiibo_status()` snapshot (name/UID/writes/last write).
+    var status: AmiiboRuntimeStatus = .empty
 
     @State private var files: [AmiiboFile] = []
     @State private var isPickerPresented = false
     @State private var errorMessage: String? = nil
+    @State private var noticeMessage: String? = nil
+    @State private var confirmation: Confirmation? = nil
 
-    init(onImport: @escaping (URL) -> String?,
-         onSelect: @escaping (URL) -> String?,
-         onRemove: @escaping () -> String?,
-         loadedName: String?) {
-        self.onImport = onImport
-        self.onSelect = onSelect
-        self.onRemove = onRemove
-        self.loadedName = loadedName
+    private enum Confirmation: Identifiable {
+        case restore(name: String)
+        case format
+
+        var id: String {
+            switch self {
+            case .restore(let name): return "restore-" + name
+            case .format: return "format"
+            }
+        }
     }
 
     private let rowHorizontalPadding: CGFloat = 16
@@ -57,13 +80,30 @@ struct AmiiboPageView: View {
 
     private var tintBlue: Color { Color(.systemBlue) }
     private var tintGreen: Color { Color(.systemGreen) }
+    private var tintOrange: Color { Color(.systemOrange) }
     private var accentRed: Color { Color(.systemRed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             actionsCard
+            if loadedName != nil || status.loaded {
+                infoCard
+            }
             if !files.isEmpty {
                 filesCard
+            }
+            if readOnly {
+                noticeRow(icon: "lock.fill",
+                          text: L10n.tr("This encrypted amiibo dump is read-only without keys. The game sees its character, but writes are not saved."),
+                          color: tintOrange,
+                          identifier: "amiibo-read-only")
+            }
+            if status.lastWrite == "failed" {
+                noticeRow(icon: "exclamationmark.triangle.fill",
+                          text: L10n.format("The last write was not saved: %@",
+                                            status.lastWriteError ?? L10n.tr("unknown error")),
+                          color: accentRed,
+                          identifier: "amiibo-write-error")
             }
             if let errorMessage {
                 Text(errorMessage)
@@ -74,8 +114,20 @@ struct AmiiboPageView: View {
                     .padding(.horizontal, rowHorizontalPadding)
                     .accessibilityIdentifier("amiibo-error")
             }
+            if let noticeMessage {
+                Text(noticeMessage)
+                    .font(.footnote)
+                    .foregroundStyle(tintGreen)
+                    .lineLimit(SettingsStyle.explanationLineLimit)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, rowHorizontalPadding)
+                    .accessibilityIdentifier("amiibo-notice")
+            }
         }
-        .onAppear(perform: refreshFiles)
+        .onAppear {
+            refreshFiles()
+            onRefresh()
+        }
         .sheet(isPresented: $isPickerPresented) {
             AmiiboDocumentPicker(
                 onPick: { url in
@@ -85,6 +137,24 @@ struct AmiiboPageView: View {
                 onCancel: { isPickerPresented = false }
             )
             .ignoresSafeArea()
+        }
+        .alert(item: $confirmation) { item in
+            switch item {
+            case .restore(let name):
+                return Alert(
+                    title: Text(L10n.format("Restore the backup of “%@”?", name)),
+                    message: Text(L10n.tr("Replaces the current dump with its backup. Changes saved to the tag since the backup was created are lost.")),
+                    primaryButton: .destructive(Text(L10n.tr("Restore"))) { restoreBackup() },
+                    secondaryButton: .cancel(Text(L10n.tr("Cancel")))
+                )
+            case .format:
+                return Alert(
+                    title: Text(L10n.tr("Format this amiibo?")),
+                    message: Text(L10n.tr("Clears the tag's application area and owner/name settings, then writes the cleared tag back to its dump. Restore from the backup to undo this.")),
+                    primaryButton: .destructive(Text(L10n.tr("Format"))) { formatAmiibo() },
+                    secondaryButton: .cancel(Text(L10n.tr("Cancel")))
+                )
+            }
         }
         .accessibilityIdentifier("amiibo-page")
     }
@@ -98,6 +168,7 @@ struct AmiiboPageView: View {
                       tint: tintBlue,
                       identifier: "amiibo-load") {
                 errorMessage = nil
+                noticeMessage = nil
                 isPickerPresented = true
             }
             if loadedName != nil {
@@ -109,7 +180,44 @@ struct AmiiboPageView: View {
                           destructive: true) {
                     removeLoaded()
                 }
+                if backupAvailable, onRestore != nil {
+                    rowDivider
+                    actionRow(L10n.tr("Restore backup"),
+                              systemImage: "arrow.counterclockwise",
+                              tint: tintOrange,
+                              identifier: "amiibo-restore") {
+                        errorMessage = nil
+                        noticeMessage = nil
+                        if let loadedName { confirmation = .restore(name: loadedName) }
+                    }
+                }
+                if !readOnly, onFormat != nil {
+                    rowDivider
+                    actionRow(L10n.tr("Format amiibo"),
+                              systemImage: "eraser",
+                              tint: accentRed,
+                              identifier: "amiibo-format",
+                              destructive: true) {
+                        errorMessage = nil
+                        noticeMessage = nil
+                        confirmation = .format
+                    }
+                }
             }
+        }
+    }
+
+    /// Read-only runtime status for the loaded tag: what the runtime parsed from
+    /// the dump (name/UID/write count) — the app does not decode the 540 bytes.
+    private var infoCard: some View {
+        card {
+            infoRow(L10n.tr("Name"), value: status.name ?? "—", identifier: "amiibo-info-name")
+            rowDivider
+            infoRow(L10n.tr("UID"), value: status.uid ?? "—", identifier: "amiibo-info-uid")
+            rowDivider
+            infoRow(L10n.tr("Writes"),
+                    value: status.writeCounter.map { String($0) } ?? "—",
+                    identifier: "amiibo-info-writes")
         }
     }
 
@@ -150,6 +258,41 @@ struct AmiiboPageView: View {
         .accessibilityIdentifier("amiibo-file-" + file.name)
     }
 
+    private func infoRow(_ title: String, value: String, identifier: String) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(primaryText)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.horizontal, rowHorizontalPadding)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func noticeRow(icon: String, text: String, color: Color, identifier: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(color)
+                .lineLimit(SettingsStyle.explanationLineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, rowHorizontalPadding)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+
     // MARK: - Actions
 
     private func refreshFiles() {
@@ -165,27 +308,62 @@ struct AmiiboPageView: View {
         }
         if let error = onImport(url) {
             errorMessage = error
+            noticeMessage = nil
         } else {
             errorMessage = nil
+            noticeMessage = nil
         }
+        onRefresh()
         refreshFiles()
     }
 
     private func select(_ file: AmiiboFile) {
         if let error = onSelect(file.url) {
             errorMessage = error
+            noticeMessage = nil
         } else {
             errorMessage = nil
+            noticeMessage = nil
         }
+        onRefresh()
         refreshFiles()
     }
 
     private func removeLoaded() {
         if let error = onRemove() {
             errorMessage = error
+            noticeMessage = nil
             return
         }
         errorMessage = nil
+        noticeMessage = nil
+        onRefresh()
+        refreshFiles()
+    }
+
+    private func restoreBackup() {
+        guard let loadedName, let onRestore else { return }
+        if let error = onRestore() {
+            errorMessage = error
+            noticeMessage = nil
+        } else {
+            errorMessage = nil
+            noticeMessage = L10n.format("Restored the backup of “%@”.", loadedName)
+        }
+        onRefresh()
+        refreshFiles()
+    }
+
+    private func formatAmiibo() {
+        guard let onFormat else { return }
+        if let error = onFormat() {
+            errorMessage = error
+            noticeMessage = nil
+        } else {
+            errorMessage = nil
+            noticeMessage = L10n.tr("Amiibo formatted.")
+        }
+        onRefresh()
         refreshFiles()
     }
 

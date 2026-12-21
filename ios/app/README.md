@@ -1436,7 +1436,9 @@ update the relevant runner list (and any stubs) so the host suites stay buildabl
 (CoreImage/CoreGraphics only) and runs the readback-filter tests in
 `SkinScreenFilterApplyTests.swift` on the macOS build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
-`FreeRunPacerTests` and `BundledGameDataTests` (each with its own `run.sh`).
+`FreeRunPacerTests`, `BundledGameDataTests` and `AmiiboTests` (13 checks: file
+names/list/import, pre-write backups, restore, removal and the runtime status JSON
+parser; each with its own `run.sh`).
 `SettingsModelTests` covers the screen/preview/control geometry
 (`AzaharScreenLayoutGeometry` — Large proportion/clamp, eight positions, swapped
 forms, cycle order and preview alignment — plus `GameViewGeometry`,
@@ -1457,12 +1459,13 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1137 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1158 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
-tables 1361 -> 1162, and the 0.6.4 cleanup removed the 25 evaluated pending legacy
-keys 1162 -> 1137; the Azahar alignment adds three Large-screen-proportion keys,
-and the skin/preview/edit changes needed no new keys). `perf-selfcheck` and
-`library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
+tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
+1162 -> 1137, and the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158; the
+Azahar alignment adds three Large-screen-proportion keys, and the skin/preview/edit
+changes needed no new keys). `perf-selfcheck` and `library-selfcheck` are expected
+to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
 and shut down Simulators when done.
@@ -1501,12 +1504,13 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1137 keys each: the 0.6.3
-post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), and the
+removed is deleted from both. The current tables carry 1158 keys each: the 0.6.3
+post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
 0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
 app; old Save Manager labels and the old diagnostics labels were dropped from the
 tables and the README was aligned with the actual labels/fields) and removed them
-(1162 -> 1137). Seven legacy entries are kept on purpose because
+(1162 -> 1137), and the 0.6.4 Amiibo page added 21 symmetric keys (1137 -> 1158).
+Seven legacy entries are kept on purpose because
 `perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
 `Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
 Large-preset upper-right-corner line) or because SwiftUI string interpolation looks
@@ -1714,6 +1718,61 @@ launcher deliberately gives them the same namespace.
   refuses a state from another game or runtime version without touching the running
   console.
 
+## Amiibo
+
+The in-game menu's **Amiibo** page manages the tag the running title sees: the
+runtime's NFC service (the amiibo patch) does the tag work and the app owns the
+files.
+
+- **Folder and list.** `Documents/Amiibo` holds the dumps; the page lists every
+  top-level `.bin` sorted by name (the Files app shows the same folder under
+  On My iPhone → 3ds2apple → Documents/Amiibo). A dump is 540 bytes: a full
+  decrypted amiitool -d plaintext, a wumiibo identity-only dump, or an encrypted
+  retail dump. Tapping a row loads that dump into the running runtime; the loaded
+  row shows a checkmark. Several dumps can stay in the folder and be switched by
+  tapping; the runtime keeps one active tag.
+- **Load** opens the Files picker and copies a picked `.bin` into the folder
+  (sanitized name; an existing same-name file is replaced). It does not apply the
+  tag; the list row does.
+- **Remove amiibo** unloads the active tag from the runtime and forgets the
+  selection; the dump and its backup stay on disk (delete files from the Files app
+  or with the launcher). The next launch does not auto-apply the unloaded dump;
+  another dump can be loaded with a tap.
+- **Backups and Restore backup.** Before the runtime can write a tag back to its
+  dump (on the first load, including an auto-load at launch), the app copies the
+  working file to `Documents/Amiibo/Backups/<name>.bin`; an existing backup is
+  never overwritten. Re-importing a file with the same name refreshes its backup
+  to the new bytes. If the backup cannot be created the tag is not loaded (the
+  error is shown), so the original is never modified without a pre-write copy.
+  When the loaded dump has a backup the page shows **Restore backup**: it asks for
+  confirmation, replaces the working dump with the backup (atomic) and reloads it
+  with `zk_set_amiibo_path`; the backup stays for another restore.
+- **Format amiibo.** For a writable tag the page offers **Format** (confirmation
+  required): it asks the runtime to clear the tag's application area and
+  owner/name settings and write the cleared 540-byte dump back
+  (`zk_amiibo_format`). The row is hidden for a read-only tag.
+- **Info and write state.** The runtime parses the dump and exposes a status
+  snapshot (`zk_amiibo_status()`); the page shows **Name**, **UID** and **Writes**
+  from it. If the runtime reports that the last write-back failed, the page shows
+  `The last write was not saved: …` with the runtime's reason; the in-memory tag
+  change stays for the session and the game received the NFC failure code. The
+  diagnostics report records `amiibo=`, `amiibo_read_only=` and
+  `amiibo_status=`.
+- **Write-back and read-only encrypted dumps.** When a title flushes the tag
+  (UpdateStoredAmiiboData / nfc:m writes, including app-area, register info and
+  Format), the runtime writes the 540-byte plaintext atomically back to the loaded
+  `.bin` (plain stays plain). Encrypted retail dumps are served in a generic
+  read-only mode without keys: the title can see the character, game writes apply
+  in memory for the session only and are not saved; the page shows the read-only
+  note (`amiibo-read-only`). The app never reads or stores NFC keys and has no key
+  input; full read/write of encrypted retail dumps with user-supplied keys is a
+  future decision, not part of this version.
+- **Errors.** Unreadable or wrong-size files, invalid dumps, a missing or
+  wrong-size backup, backup/restore failures and runtime refusals are shown in
+  `amiibo-error` (the runtime's `zk_last_error()` text is passed through); they
+  never replace the previously loaded tag. `AmiiboTests` covers the
+  backup/restore/import/list/status parser on the host; the runtime's NFC/Flush
+  behaviour is covered by its own host tests and QA device runs.
 ## Known limitations
 
 - **Graphics and presentation.** The 3D can be drawn on the GPU through MoltenVK
@@ -1827,6 +1886,15 @@ launcher deliberately gives them the same namespace.
   inner one stays black. Live frames are throttled to about 12 fps and stop when the
   game is released or the app backgrounds. Picture-based cameras apply from the next
   game load. Nothing is uploaded.
+- **Amiibo.** The app bundles no NFC keys, tags or crypto; it only manages the
+  user's own dumps. Encrypted retail dumps run in a generic read-only mode without
+  keys (the character is visible; game writes apply in memory only and are not
+  saved); full read/write of retail dumps needs user-supplied NFC keys, which is
+  not part of this version. A wumiibo identity-only dump has no stored settings or
+  app data: the runtime generates a random UID and leaves appdata/settings empty
+  for a title to set up. One tag is active at a time (several dumps can stay in
+  `Documents/Amiibo` and be switched); write-back is atomic to the loaded `.bin`, a
+  backup is created on first load, and a re-import refreshes it.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
