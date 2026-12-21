@@ -1,9 +1,42 @@
 # 3ds2apple macOS launcher
 
 A SwiftUI macOS app for the AOT-first product flow (v2: Library -> Deploy),
-aligned with the Windows launcher (current product version **0.1.4 build 1**;
-CFBundleShortVersionString stays numeric **0.1.4**;
-0.2.x numbers below are the pre-reset history):
+aligned with the Windows launcher (current product version **0.6.3 build 1**;
+CFBundleShortVersionString stays numeric **0.6.3**;
+the 0.1.x/0.2.x records below are history).
+
+## Current status (0.6.3, 2026-12-21)
+
+**Verified path.** The maintainers confirmed that the macOS launcher works for
+real-device use and deployment on a real Mac + iPhone (2026-12-21 user
+confirmation). The 0.6.3 release asset is the published universal package
+`3ds2apple-0.6.3-macos-universal.zip`: 6,693,291 B, sha256
+`38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5`, 21 entries —
+`3ds2apple-launcher.app` plus the five licence texts at the ZIP root. The 0.6.3
+build passed the Release build, **287/287** launcher self-checks (in-tree and
+freshly extracted from the ZIP) and rendered 18 non-game screenshots; see
+**Evidence / QA** below.
+
+Prerequisites (the release `.app` is the launcher only; it does **not** bundle
+the local AOT toolchain, `xcodegen` or the repository checkout):
+
+- **macOS 13+** on Intel or Apple silicon (universal binary; built and tested
+  with Xcode 26.6 on macOS 26.7.3; Xcode 15+ is the minimum).
+- **Xcode 15+ signed in with your own Apple ID**: Xcode automatic signing plus
+  `xcrun devicectl` installs the composed IPA. No Apple ID, password, certificate
+  or UDID is stored by the launcher.
+- **Apple clang** from Xcode for local GamePack AOT builds (3dsrecomp generates
+  C; Xcode's iOS clang compiles it).
+- **`xcodegen`** (`brew install xcodegen`) and a **repository checkout with the
+  built helper tools**: `build/ios/libzakuro_ios.a` (`scripts/build-zakuro-ios.sh`),
+  `builder/target/release/3ds2apple-pack` (`cd builder && cargo build --release`),
+  `tools/devpush/target/release/devpush`, a 3dsrecomp binary or checkout, and the
+  build scripts in the checkout (see `scripts/README.md`). The release `.app`
+  does not contain these tools.
+- **Not notarised**: right-click → **Open** on first launch (or allow it under
+  System Settings → Privacy & Security).
+
+The product flow:
 
     Library: import your own decrypted .3ds/.cci/.cia; cards show the ROM's own SMDH
              cover.png icon, the localized title for the app language and the
@@ -129,8 +162,9 @@ tooltip and the log — there is no manual "check" button).
   (Documents and saves survive), and it only renews the 7-day free Apple ID
   signature: adding games or updating GamePacks still needs Deploy. Disabled
   until an IPA exists; a missing saved signed shell app reports that one Deploy
-  is needed first. The VM ran xcodebuild and `--selfcheck` 212/212; real-device
-  re-sign/install still needs acceptance testing (no device in the VM).
+  is needed first. The VM ran `xcodebuild` and `--selfcheck` 287/287; the build
+  VM has no attached device, and real-device use and deploy are covered by the
+  maintainer confirmation (2026-12-21).
   The launcher **Settings** sheet also holds the **高级构建设置 / Advanced build
   settings** card (moved from Deploy): optimization level (values O1/O2/O3/Oz, default
   O2; the Picker displays `O1 · Fast build` / `O2 · Recommended (default)` /
@@ -178,15 +212,16 @@ About panel. Regenerate it with `bash scripts/make-app-icon.sh`.
 Release builds are universal (arm64 + x86_64). Headless modes used on the build VM:
 
     BIN=build/Build/Products/Release/3ds2apple-launcher.app/Contents/MacOS/3ds2apple-launcher
-    "$BIN" --selfcheck                                    # 212 logic/flow/i18n/shell-runtime checks, exit 0/1
+    "$BIN" --selfcheck                                    # 287 logic/flow/i18n/shell-runtime checks, exit 0/1
     "$BIN" --screenshot-dir screenshots --mock --lang all  # offscreen non-game UI PNGs
 
-`scripts/vm-build.sh` does the whole Release build, the self-checks, the
-dark/light + English/Chinese screenshots and the user-facing ZIP in one shot on a
-Mac; it needs no ROM, phone, Apple ID or network. The committed
-`screenshots/*.png` set predates the one-dialog Export/Import flow and the Settings
-build-options card, so those UI changes still need a screenshot refresh (tracked
-separately). The ZIP is written to
+`scripts/vm-build.sh` does the whole Release build, the self-checks (287), the
+dark/light + English/Chinese screenshots (18) and the user-facing ZIP in one shot
+on a Mac; it needs no ROM, phone, Apple ID or network. The committed
+`screenshots/*.png` set is from the 0.2.x cycle and predates the one-dialog
+Export/Import flow and the Settings build-options card; each release run of
+`vm-build.sh` renders a fresh 18-frame non-game set for the release evidence. The
+ZIP is written to
 **out/launchers/3ds2apple-launcher-<version>-macos-app.zip** (gitignored) and
 contains the `.app` plus `LICENSE`, `NOTICE`, `THIRD_PARTY.md`,
 `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt` at the ZIP root,
@@ -223,8 +258,9 @@ for the serial fallback), caching arm64 objects under `build/aot-cache/<game>`.
 The key covers the generated C, iOS clang hash, Xcode SDK identity, generated headers
 and compile flags; the cache falls back to the real compiler on any error and is safe
 to delete. Knobs are documented in `scripts/README.md` (`THREEDS2APPLE_CC_CACHE`,
-`_CACHE_DIR`, `_CACHE_MAX_MB`). This path still requires a checkout + Xcode + the
-built tools, as before; the release .app does not bundle the local-AOT scripts.
+`_CACHE_DIR`, `_CACHE_MAX_MB`). This path requires a repository checkout + Xcode +
+the built tools; the release `.app` does not bundle the local-AOT scripts or
+toolchain.
 
 The checkout is still auto-detected for the read-only tool inputs in this order:
 `THREEDS2APPLE_ROOT`, walking up from the executable, then `~/3ds2apple`,
@@ -235,7 +271,7 @@ devpush, xcodegen) are auto-detected in the app bundle, the checkout and PATH.
 
 The launcher drives `3ds2apple-pack` and must use a CLI built from the current
 `builder/` sources: it needs `builds export|import|list` and
-`catalog --auto-launch`. Toolchain lookup prefers the repo/dev-preview checkout
+`catalog --auto-launch`. Toolchain lookup prefers a local builder checkout
 (`$HOME/zk017/zakuro/builder/target/…`, then `<checkout>/builder/target/…`) before
 PATH, so rebuild it on the Mac before a VM build:
 `cd builder && cargo build --release`. A stale CLI is reported as an actionable
@@ -346,10 +382,10 @@ Windows/Linux launcher (parity on the user-visible behaviour, Swift implementati
   and no ROM data are needed.
 - **Environment overrides** for QA: THREEDS2APPLE_UPDATE_API=<releases URL> points
   the check at a fixture server, THREEDS2APPLE_UPDATE_DISABLE=1 disables checks.
-- **Evidence** (0.4.1): /mnt/data/3ds2apple/verification-0.4.1/launcher-update/
-  (the host acceptance run and screenshots are produced by the shared Windows/Linux
-  launcher; the macOS selfcheck is run by the VM build script
-  launcher/macos/scripts/vm-build.sh).
+- **Evidence** (0.4.1, historical): archived with the 0.4.1 release and not kept
+  locally after the 0.6.3-only cleanup (history is in GitHub Releases/tags); the
+  macOS selfcheck is run by the VM build script
+  launcher/macos/scripts/vm-build.sh.
 ## Layout
 
     Sources/
@@ -379,6 +415,31 @@ Windows/Linux launcher (parity on the user-visible behaviour, Swift implementati
 
 ## Evidence / QA
 
+### launcher 0.6.3 build 1 (0.6.3 release, 2026-12-21)
+
+The 0.6.3 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
+`1ba6e15`, shell `04f621b3…`):
+
+- xcodebuild: BUILD SUCCEEDED (Release), 0 errors; universal binary
+  (x86_64 + arm64, 9,919,712-byte executable), bundle
+  com.kratos.3ds2apple.launcher, version 0.6.3 build 1.
+- embedded MoltenVK.framework: 4,822,128 bytes, sha256
+  `6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff`,
+  copied from the pinned ROM-free shell template `04f621b3…` (0.6.3 build 1).
+- self-check: **287/287 checks passed** (exit 0), including the shell-runtime
+  identity check and the update apply/rollback matrix; the packaged app, freshly
+  extracted from the ZIP, also passed **287/287**.
+- screenshots: 18 non-game PNGs rendered (dark + light, English + Simplified
+  Chinese).
+- artifact: the 0.6.3 release asset `3ds2apple-0.6.3-macos-universal.zip`
+  (6,693,291 bytes, sha256
+  `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5`, 21 entries:
+  `.app` + the five licence texts, which match the repository byte-for-byte).
+- real-device use and deployment: confirmed by the maintainers on 2026-12-21
+  (see **Real-device deployment** below).
+- evidence: internal 0.6.3 release evidence
+  (`verification-0.6.3/release-0.6.3/macos/macos-build.log`, `macos-zip.sha256`).
+
 ### launcher 0.1.5 build 1 (0.1.5 release, 2026-11-20)
 
 The 0.1.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
@@ -394,7 +455,8 @@ The 0.1.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
 - artifact: out/launchers/3ds2apple-launcher-0.1.5-macos-app.zip
   (5,532,777 bytes, sha256
   bba678ce0862794b2de73a2901bf25410db355900a31c3a50254725cb9e6407c); GitHub
-  Release v0.1.5. Real iPhone acceptance is still NOT done (issue #1).
+  Release v0.1.5. Real-device acceptance had not yet been run at that point;
+  use and deployment were confirmed later (2026-12-21).
 ### launcher 0.1.5-beta1 build 1 (local 0.1.5-beta1 pre-release, 2026-11-20)
 
 The 0.1.5-beta1 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
@@ -417,7 +479,8 @@ The 0.1.5-beta1 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (THIRD_PARTY.md is the new
   397,553-byte file with the Rust transitive licence list). Only packaging,
   compliance and tooling changed since 0.1.4, so game behaviour is expected to
-  be identical. Real iPhone acceptance is still NOT done (issue #1).
+  be identical. Real-device acceptance had not yet been run at that point;
+  use and deployment were confirmed later (2026-12-21).
 
 ### launcher 0.1.4 build 1 (0.1.4 release, 2026-11-19)
 
@@ -440,9 +503,10 @@ The 0.1.4 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   d7e006323597076fcbeeaa7327abc98c10b3cd8689ccd56a2b1cd5df1023a0f3), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,641 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done (issue #1).
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point; use and deployment were confirmed later
+  (2026-12-21).
 
 ### launcher 0.1.4-beta2 build 1 (local 0.1.4-beta2 pre-release, 2026-11-19)
 
@@ -466,9 +530,10 @@ The 0.1.4-beta2 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   d639595ae33fbe4cd1ff6ce93d006e49ade19ee48d084541b9d20eff31545c4b), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,817 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done (issue #1).
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point; use and deployment were confirmed later
+  (2026-12-21).
 
 ### launcher 0.1.4-beta1 build 1 (local 0.1.4-beta1 pre-release, 2026-11-19)
 
@@ -493,9 +558,10 @@ The 0.1.4-beta1 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   000a46a36c2272024477a81fb3d72174a3aa945f9c873b508640e92439616978), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,817 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done (issue #1).
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point; use and deployment were confirmed later
+  (2026-12-21).
 
 ### launcher 0.1.3 build 1 (final 0.1.3 release, 2026-11-18)
 
@@ -519,9 +585,10 @@ The 0.1.3 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   913b82c74db5889e04493ed60793c6d8afaa0164e220784e807ff5707e42484b), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,574 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done (issue #1).
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point; use and deployment were confirmed later
+  (2026-12-21).
 
 ### launcher 0.1.2 build 1 (final 0.1.2 release, 2026-11-17)
 
@@ -545,10 +612,11 @@ The 0.1.2 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   31df25b13846f1414c98e8395686bf4da85ba7d277120a6292c33116b052a2a6), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,574 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done: the shared VM has no attached iPhone and no Apple ID signing
-  assets; the manual checklist is section **Real-device acceptance** below.
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point (the shared VM has no attached iPhone or
+  Apple ID signing assets); it was confirmed later (2026-12-21), and the
+  deployment checklist is under **Real-device deployment** below.
 
 ### launcher 0.1.1 build 1 (rebuilt 0.1.1, 2026-11-17)
 
@@ -572,10 +640,11 @@ The 0.1.2 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   3b027d8c506c7286f387c06b49eb6e679855e32528fee535efd288d27e780cd9), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,526 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done: the shared VM has no attached iPhone and no Apple ID signing
-  assets; the manual checklist is section **Real-device acceptance** below.
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point (the shared VM has no attached iPhone or
+  Apple ID signing assets); it was confirmed later (2026-12-21), and the
+  deployment checklist is under **Real-device deployment** below.
 
 ### launcher 0.1.1 build 1 (rebuilt 0.1.1, 2026-11-17)
 
@@ -599,10 +668,11 @@ The 0.1.1 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless):
   720a9472c2488c846577f8566dec6bf8df1b8970e9a5c4872a91fa8b2b14da95), one .app
   plus LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root (19 entries, 13,996,638 bytes
   uncompressed) including Contents/Resources/MoltenVK.framework. The launcher
-  embeds the MoltenVK framework, but the macOS package is not self-contained yet
-  (a checkout + Xcode + the built tools are required). Real iPhone acceptance is
-  still NOT done: the shared VM has no attached iPhone and no Apple ID signing
-  assets; the manual checklist is section **Real-device acceptance** below.
+  embeds the MoltenVK framework; local AOT builds still require a checkout + Xcode
+  + the built tools (the package does not bundle them). Real-device acceptance
+  had not yet been run at that point (the shared VM has no attached iPhone or
+  Apple ID signing assets); it was confirmed later (2026-12-21), and the
+  deployment checklist is under **Real-device deployment** below.
 
 ### launcher 0.1.0 build 1 (product version reset, 2026-11-16)
 
@@ -626,14 +696,14 @@ The rebuilt 0.1.0 build 1 package on the macOS VM (Xcode 26.6, headless):
   d44416dd7120f2492a2016577eece1ef60c823593a1543154edd6677a88439f7), one
   .app only (16 entries, 13,973,837 bytes uncompressed) including
   Contents/Resources/MoltenVK.framework. The launcher embeds the MoltenVK
-  framework, but the macOS package is not self-contained yet (a checkout + Xcode +
-  the built tools are required). The already-published 0.1.0 asset predates the
+  framework; local AOT builds still require a checkout + Xcode + the built tools
+  (the package does not bundle them). The already-published 0.1.0 asset predates the
   licence-text packaging change; releases from 0.1.1 on carry
   LICENSE/NOTICE/THIRD_PARTY.md at the ZIP root.
-- real iPhone acceptance is NOT done: the shared VM has no attached iPhone and no
-  Apple ID signing assets. Signing/install/push need the player's own Xcode
-  account and a USB device; the manual checklist is section **Real-device
-  acceptance** below.
+- real-device acceptance had not yet been run at that point: the shared VM has no
+  attached iPhone and no Apple ID signing assets. Signing/install/push need the
+  player's own Xcode account and a USB device; it was confirmed later (2026-12-21),
+  and the deployment checklist is under **Real-device deployment** below.
 - raw VM logs: /tmp/zl-010-build.log, /tmp/zl-launcher-selfcheck.log,
   /tmp/zl-launcher-selfcheck-packaged.log; copied to
   out/launchers/build-logs-macos-0.1.0/ in the WSL tree.
@@ -673,15 +743,24 @@ forced re-import self-heal) on the macOS VM (Xcode 26.6, headless), 2026-11-16:
   8c34398f7a25709598626769adc56d146ea89ff9f3718313c7c0d796f719d28b), one
   .app only (16 entries, 13,939,629 bytes uncompressed) including
   Contents/Resources/MoltenVK.framework. The shell template still came from the
-  checkout (the macOS package is not self-contained).
+  checkout (the package does not bundle the local AOT toolchain or shell template).
 
-## Real-device acceptance
+## Real-device deployment
 
-Run this once on a Mac with a real iPhone/iPad; the shared build VM cannot do it
-(no device, no Apple ID signing assets). Prerequisites: a Mac with Xcode signed
-in to your own Apple ID; iPhone/iPad on iOS 16+ with Developer Mode enabled; USB
-cable; the checkout with `build/ios/libzakuro_ios.a` built; decrypted ROMs you
-own.
+**Status: verified.** The maintainers confirmed the macOS launcher works for
+real-device use and deployment on a real Mac + iPhone (2026-12-21); the 0.6.3
+release asset is the verified package. The 0.1.x records above predate that
+confirmation and are kept as history only. The shared build VM has no attached
+iPhone or Apple ID signing assets, so the VM covers the Release build, the 287/287
+self-checks and the 18 mock screenshots rather than a device run.
+
+The checklist below documents the deployment flow and triage notes; use it to
+verify a new build or diagnose a deployment on your own Mac + iPhone.
+Prerequisites: macOS 13+; Xcode 15+ signed in to your own Apple ID (automatic
+signing + `devicectl`); Apple clang; `xcodegen`; an iPhone/iPad on iOS 16+ with
+Developer Mode enabled; USB cable; the checkout with `build/ios/libzakuro_ios.a`
+built and the helper tools (`3ds2apple-pack`, `devpush`, 3dsrecomp); decrypted
+ROMs you own. The release `.app` does not bundle the local AOT toolchain.
 
 1. Library -> Import a ROM: the card appears with the ROM's SMDH cover icon, the
    localized title for the app language and the publisher (remove is optional;

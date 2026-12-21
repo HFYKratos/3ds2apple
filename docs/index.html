@@ -146,11 +146,11 @@
           <div class="dl-head">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
             <h3>macOS launcher</h3>
-            <span class="tag tag-readback">Developer preview</span>
+            <span class="tag tag-gpu">Verified path</span>
           </div>
           <p class="dl-file">3ds2apple-0.6.3-macos-universal.zip</p>
           <p class="dl-meta"><span>version <b>0.6.3</b></span><span>size <b>6,693,291 B</b> (6.7 MB)</span><span>macOS 13+, Intel + Apple silicon</span></p>
-          <p class="fine" style="margin:0">Not notarised: right-click → <em>Open</em> on first launch. The package is <strong>not self-contained yet</strong> (Xcode, a checkout and built tools are required) and real-device installation is not verified by the maintainers — tracked in <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>.</p>
+          <p class="fine" style="margin:0">Not notarised: right-click → <em>Open</em> on first launch. The <code>.app</code> is the launcher only: it needs macOS 13+, Xcode 15+ signed in with your own Apple ID (automatic signing + <code>devicectl</code>), Apple clang, <code>xcodegen</code>, and a repository checkout with the built helper tools — the release <code>.app</code> does not bundle the local AOT toolchain.</p>
           <details>
             <summary>SHA-256 digest</summary>
             <code>38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5</code>
@@ -395,7 +395,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
   <section class="section" id="localplay">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">Local Play · 0.6.2</p>
+        <p class="eyebrow">Local Play · 0.6.3</p>
         <h2>Local wireless, rebuilt around the next step.</h2>
         <p><b>Settings → Local Play (Experimental)</b> connects devices on the same Wi-Fi network or hotspot. The page is organised as <b>Current room → Create a room → Nearby rooms → Local network permission</b>; while you are in a room the Create a room section is hidden and returns after you leave or close it. 0.6.3 adds guest-side local writeback — the joining guest writes the joined network data back locally at handshake time, once per join/reconnect, without the old early-sync frame — and the local-wireless layer beneath continues to be aligned and regressed on real devices.</p>
       </div>
@@ -552,14 +552,14 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
           <div class="head">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
             <h3>macOS</h3>
-            <span class="status preview">Preview</span>
+            <span class="status">Verified path</span>
           </div>
           <ol class="steps">
             <li>Download <code>3ds2apple-&lt;version&gt;-macos-universal.zip</code>: you get <code>3ds2apple-launcher.app</code> (not notarised — right-click → <em>Open</em> on first launch).</li>
-            <li>The package is <b>not self-contained yet</b>: it needs macOS 13+, Xcode 15+ with your Apple ID, <code>xcodegen</code>, a repository checkout and the built tools.</li>
+            <li><b>Prerequisites:</b> macOS 13+, Xcode 15+ signed in with your own Apple ID (automatic signing + <code>devicectl</code>), Apple clang, <code>xcodegen</code>, and a repository checkout with the built helper tools. The release <code>.app</code> is the launcher only and does <b>not</b> bundle the local AOT toolchain.</li>
             <li><b>Import → Deploy</b>: Apple clang compiles the GamePacks, Xcode automatic signing + <code>devicectl</code> installs the composed IPA, and the launcher pushes the game data.</li>
           </ol>
-          <p class="warn">macOS real-device installation is not verified by the maintainers yet — tracked in <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>. The Windows and Linux packages are the verified paths.</p>
+          <p class="start-note">Verified path: the macOS launcher was confirmed working for real-device use and deployment on a Mac + iPhone (2026-12-21).</p>
         </article>
         <article class="start-card">
           <div class="head">
@@ -643,8 +643,8 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
           <div class="a"><p>It reads your ROM's header and SMDH metadata, compiles one GamePack per selected game with a local LLVM or Apple clang toolchain, composes a ROM-free base IPA with a GameCatalog, signs and installs it with your Apple ID, then pushes only <code>GameRom.cci</code> and <code>GameInfo.json</code> into the app's Documents folder. On Windows the deploy is device-aware: it checks the installed app version and game data first, so an update overwrite-installs without losing Documents or saves and only pushes what is missing. The Linux launcher shares the UI and engine and follows the same path: its payload bundles 3dsrecomp + LLVM/LLD 23.1.7, so it compiles a GamePack from your ROM on Linux and signs/installs with plumesign-linux; importing a prepared <code>.32a</code> package and reusing its GamePack/build cache is an alternative.</p></div>
         </details>
         <details>
-          <summary>Is the macOS launcher ready?</summary>
-          <div class="a"><p>It is a developer preview. The package is not self-contained (it needs Xcode, a checkout and the built tools) and real-device installation has not been verified by the maintainers yet — <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a> tracks acceptance. The Windows and Linux launchers are the verified paths.</p></div>
+          <summary>Does the macOS launcher work?</summary>
+          <div class="a"><p>Yes. The macOS launcher is a verified path: it compiles GamePacks locally with Apple clang, signs the composed IPA through Xcode automatic signing with your own Apple ID and installs it with <code>devicectl</code>, then pushes the game data. Real-device use and deployment were confirmed on 2026-12-21. It needs macOS 13+, Xcode 15+ signed in with your own Apple ID, Apple clang, <code>xcodegen</code>, and a repository checkout with the built helper tools; the release <code>.app</code> is the launcher only and does not bundle the local AOT toolchain. It is not notarised, so right-click → <em>Open</em> on first launch.</p></div>
         </details>
         <details>
           <summary>Is there a Linux launcher?</summary>
@@ -712,7 +712,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>Do I need a Mac?</summary>
-          <div class="a"><p>No. The Windows and Linux launchers are the verified paths and both build, sign and install without a Mac. A Mac is only needed if you want to run the macOS launcher (a developer preview that needs Xcode) or work on the iOS app itself.</p></div>
+          <div class="a"><p>Not for Windows or Linux: both are verified paths that build, sign and install without a Mac. A Mac is only needed to run the macOS launcher (macOS 13+, Xcode 15+ signed in with your own Apple ID, Apple clang, <code>xcodegen</code> and a repository checkout with the built helper tools) or to work on the iOS app itself. All three launchers are verified paths.</p></div>
         </details>
         <details>
           <summary>In Hybrid or Large layouts, why do some on-screen buttons overlap the sidebar screen?</summary>
@@ -743,7 +743,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
         <p>These are known and tracked. Treat compatibility and performance as per game.</p>
       </div>
       <div class="limits">
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS is a developer preview</h3><p>The macOS launcher is not self-contained yet and its real-device install is unverified — <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>. Windows and Linux are the verified paths.</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>The macOS launcher needs Xcode and a checkout</h3><p>The release <code>.app</code> is the launcher only and does not bundle the local AOT toolchain: local GamePack builds need macOS 13+, Xcode 15+ signed in with your own Apple ID (automatic signing + <code>devicectl</code>), Apple clang, <code>xcodegen</code>, and a repository checkout with the built helper tools. It is not notarised — right-click → <em>Open</em> on first launch. Real-device use and deployment were confirmed on 2026-12-21.</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>The Linux launcher is newer</h3><p>It builds GamePacks locally with the bundled 3dsrecomp + LLVM/LLD 23.1.7, signs/installs with plumesign-linux and pushes through usbmuxd/devpush, and imported <code>.32a</code> packages reuse their build cache. It has had less real-device exposure than the Windows path — report issues on the tracker.</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>The C-stick depends on the game</h3><p>It is reported through the New 3DS nub API; a title that never reads the nub ignores it, and a shell built with an older runtime does not provide it. It is hidden by default — enable it in Hidden controls when a game uses the nub.</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>No compatibility or performance promises</h3><p>Some titles may fail to boot or run slowly. The reference numbers on this site come from the maintainers testing specific titles — they are not a guarantee.</p></div></article>
@@ -770,10 +770,10 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>A native port, not an emulator</h3><p>3dsrecomp translates 3DS code to C on your computer; a local LLVM or Apple clang toolchain (or the Linux launcher's bundled 3dsrecomp + LLVM/LLD 23.1.7) builds one ARM64 <code>GamePack</code> per title; the phone runs it through the Zakuro HLE runtime with no CPU JIT or interpreter fallback. MoltenVK maps the PICA200 GPU path to Metal, and the GPU presenter draws every layout — presets and custom rectangles — with zero per-frame readback.</p></article>
         <article class="note-card"><h3>Reference numbers</h3><p>On a physical iPhone, one retail title run through the Windows launcher path measured about <b>57–60 fps</b> with <b>AOT 100%</b> and the Metal GPU renderer; the internal counters reported GPU 4–6 ms per frame, present 10–11 ms and zero screen readback. These are the maintainers' measurements on specific titles — compatibility and performance are per game and are not guaranteed.</p></article>
-        <article class="note-card"><h3>Build from source</h3><p>Windows and Linux are the verified launcher paths; macOS is a developer preview. Start with <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING.md</a>, <a href="https://github.com/HFYKratos/3ds2apple/blob/main/scripts/README.md" rel="noopener">scripts/README.md</a> and the launcher READMEs. Repository layout: <code>ios/app</code>, <code>ios/zakuro-ios</code>, <code>launcher/{windows,macos,linux}</code>, <code>builder</code>, <code>tools/{devpush,winbuild}</code>, <code>scripts</code>, <code>docs</code>, <code>licenses</code>.</p></article>
+        <article class="note-card"><h3>Build from source</h3><p>Windows, macOS and Linux are the verified launcher paths. Start with <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING.md</a>, <a href="https://github.com/HFYKratos/3ds2apple/blob/main/scripts/README.md" rel="noopener">scripts/README.md</a> and the launcher READMEs. Repository layout: <code>ios/app</code>, <code>ios/zakuro-ios</code>, <code>launcher/{windows,macos,linux}</code>, <code>builder</code>, <code>tools/{devpush,winbuild}</code>, <code>scripts</code>, <code>docs</code>, <code>licenses</code>.</p></article>
       </div>
       <div class="why-grid">
-        <article class="note-card"><h3>Reports, logs and contributing</h3><p>The app has no in-app diagnostics/log export; internal logs stay in <code>Documents/logs</code> for QA and troubleshooting and are collected only with developer/QA guidance. A compatibility report asks for the game title, title ID, region/version, device and iOS, app version, AOT state and reproduction steps. Never attach ROMs, keys, BIOS, generated C, game-art screenshots, signed IPAs, Apple credentials or a device UDID. Testers with a Mac can help with the macOS acceptance checklist in <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>.</p></article>
+        <article class="note-card"><h3>Reports, logs and contributing</h3><p>The app has no in-app diagnostics/log export; internal logs stay in <code>Documents/logs</code> for QA and troubleshooting and are collected only with developer/QA guidance. A compatibility report asks for the game title, title ID, region/version, device and iOS, app version, AOT state and reproduction steps; for launcher problems, say which launcher (Windows, macOS or Linux) and version you used. Never attach ROMs, keys, BIOS, generated C, game-art screenshots, signed IPAs, Apple credentials or a device UDID.</p></article>
         <article class="note-card"><h3>Release packages and policy</h3><p>Each release publishes three packages on GitHub Releases: a Windows x64 zip, a macOS universal zip and a Linux x86_64 tar.gz. Release notes follow a fixed structure — <code># version</code>, What's new and Fixes, bilingual, with no known-issues, install or asset-list sections. See <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md#release-policy" rel="noopener">CONTRIBUTING.md#release-policy</a>. Each package embeds its licence texts, including MoltenVK (Apache-2.0) and, on Windows, Impactor and apple-codesign.</p></article>
         <article class="note-card"><h3>Thanks and licence</h3><p>GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0). The NWM_UDS local-wireless implementation and related service stubs are translated from the Azahar Emulator and Citra Emulator Project under GPL-3.0-or-later. The touch-overlay reference data, vector button components, screen-layout rules and Hybrid/global-Swap geometry follow Azahar's public rules and defaults; the GPU skin filters are the project's own implementation of Apple's documented Core Image colour-filter semantics. 3ds2apple also builds on Zakuro, 3dsrecomp, MoltenVK, Impactor, apple-codesign, pocket-native and LLVM. Details: <a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a> and <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">THIRD_PARTY_LICENSES.md</a>. The iOS app's and launchers' About pages and copyright fields state GPL-3.0-or-later from 0.6.1 and link the compliance record; each release package carries LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md and licenses/Apache-2.0.txt.</p></article>
       </div>

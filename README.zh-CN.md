@@ -50,7 +50,7 @@
 
 </details>
 
-<p align="center"><sub><b>最新稳定版：v0.6.3</b>（2026-12-21）· Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT 构建）· iOS App 由启动器使用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.6.3</b>（2026-12-21）· Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（已验证路径；需 Xcode 15+ 与仓库检出）· Linux x86_64 启动器（已验证路径；内置本地 AOT 构建）· iOS App 由启动器使用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 主视觉：iPhone 上的 0.6.3 设置与布局截图，以及空库启动器截图，深色网格背景；不含游戏数据。">
@@ -77,7 +77,7 @@
 - **开源，GPLv3**——源码与构建说明在本仓库；Azahar/Citra 来源的本地无线代码、Azahar 触控默认布局与按键组件、Azahar 屏幕布局规则及其它第三方组件记录于 `NOTICE` 与 `THIRD_PARTY_LICENSES.md`。[深入一点 →](https://hfykratos.github.io/3ds2apple/zh/#under-the-hood)
 ## 快速开始
 
-1. **下载并启动对应电脑的启动器**。Windows 与 Linux 是已验证路径；macOS 是开发者预览，需要 Xcode 与仓库检出。各平台细节见[官网](https://hfykratos.github.io/3ds2apple/zh/#start)。
+1. **下载并启动对应电脑的启动器**。Windows、macOS 与 Linux 三个桌面启动器均为已验证路径；macOS 启动器需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、`xcodegen`，以及带有已构建辅助工具的仓库检出（发行版 `.app` 不内置本地 AOT 工具链）。各平台细节见[官网](https://hfykratos.github.io/3ds2apple/zh/#start)。
 2. **导入你自有的已解密 ROM**（或准备好的 `.32a` 包），选择游戏并按 **Deploy**。启动器编译 GamePack、合成不含 ROM 的 App 并用你的 Apple ID 签名、通过 USB 安装，然后只推送游戏数据。免费 Apple ID 每台设备限 3 个 App、约 7 天签名——再次 Deploy 即可续期。
 3. **打开 App 开始游玩**。再次 Deploy 可增删游戏；已推送的数据与存档会保留。签名、更新、存档、性能与排障见[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)，仍属实验性的功能见[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)。
 
@@ -87,14 +87,14 @@
 |---|---|---|
 | iOS 16+（iPhone/iPad） | 运行合成后的 App | 原生 ARM64 AOT，经 MoltenVK 使用 Metal；无 CPU JIT 或解释器；无单独 iOS 下载 |
 | Windows 10/11 x64 | 已验证路径 | C#/Avalonia 启动器；内置本地 AOT 工具链与官方 Impactor；感知设备的增量部署 |
-| macOS 13+（Intel + Apple 芯片） | 开发者预览 | SwiftUI 启动器、Xcode 签名与 `devicectl`；尚非自包含；真机验收见 [#1](https://github.com/HFYKratos/3ds2apple/issues/1) |
+| macOS 13+（Intel + Apple 芯片） | 已验证路径 | SwiftUI 启动器；Apple clang、已登录你自己 Apple ID 的 Xcode 15+ 自动签名与 `devicectl`、`xcodegen`；未公证（右键 →「打开」）；需要仓库检出与已构建辅助工具——发行版 `.app` 不内置本地 AOT 工具链 |
 | Linux x86_64 | 已验证路径 | 共享 Avalonia 启动器；内置 3dsrecomp + LLVM/LLD 23.1.7、plumesign-linux 与 devpush；需 X11 或 Wayland 与 `usbmuxd` |
 
 ## 法律与限制
 
 3ds2apple 自 0.6.1 起以 **GPL-3.0-or-later** 许可发布。**0.6.0 及更早版本为 Apache-2.0**；原始许可保留在不可变的 tag 与发布资产中，Apache-2.0 文本保存于 [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)。启动器与 App **不包含任何 Nintendo ROM、解密密钥、BIOS、系统文件、游戏资源或游戏画面截图**，也不提供 ROM 下载或盗版支持。请仅使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 或 Apple 无关联、未获其赞助或背书。
 
-部分游戏可能无法启动或运行缓慢；本地联机为实验性功能，需要设备在同一网络中可互相访问；macOS 为开发者预览；渲染器开关为实验性。Hybrid 与 Large 布局下，屏幕上的虚拟按键可能覆盖侧栏屏幕——可用 Edit layout 或改用 Single/Side/Original；手柄兼容性可能因控制器而异。选中的皮肤按整窗绘制；皮肤激活时由皮肤布局接管（预设、比例与「交换上下屏」不覆盖它）；不支持的皮肤滤镜在 GPU 路径跳过并告警，回读仍保留完整链。依赖某项功能前，请阅读完整的[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)与[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)。
+部分游戏可能无法启动或运行缓慢；本地联机为实验性功能，需要设备在同一网络中可互相访问；渲染器开关为实验性。macOS 启动器需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、`xcodegen` 以及带有已构建辅助工具的仓库检出；其发行版 `.app` 未公证（首次启动请右键 →「打开」），且不内置本地 AOT 工具链。Hybrid 与 Large 布局下，屏幕上的虚拟按键可能覆盖侧栏屏幕——可用 Edit layout 或改用 Single/Side/Original；手柄兼容性可能因控制器而异。选中的皮肤按整窗绘制；皮肤激活时由皮肤布局接管（预设、比例与「交换上下屏」不覆盖它）；不支持的皮肤滤镜在 GPU 路径跳过并告警，回读仍保留完整链。依赖某项功能前，请阅读完整的[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)与[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)。
 
 iOS App 与各启动器的 About 页及版权字段均声明 0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0），并链接合规记录。
 

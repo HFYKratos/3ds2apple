@@ -53,7 +53,7 @@
 
 </details>
 
-<p align="center"><sub><b>최신 안정 릴리스: v0.6.3</b>(2026-12-21) · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 빌드 포함) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 릴리스: v0.6.3</b>(2026-12-21) · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(검증된 경로; Xcode 15+와 체크아웃 필요) · Linux x86_64 런처(검증된 경로; 로컬 AOT 빌드 포함) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
@@ -80,7 +80,7 @@
 - **오픈 소스, GPLv3**——소스와 빌드 방법은 이 저장소에 있습니다. Azahar/Citra에서 파생된 로컬 무선 코드, Azahar 터치 오버레이 기본 레이아웃과 버튼 컴포넌트, Azahar 화면 레이아웃 규칙, 기타 제3자 구성 요소는 `NOTICE`와 `THIRD_PARTY_LICENSES.md`에 기록되어 있습니다. [내부 구조 →](https://hfykratos.github.io/3ds2apple/#under-the-hood)
 ## 빠른 시작
 
-1. **컴퓨터용 런처를 다운로드해 실행**합니다. Windows와 Linux가 검증된 경로이며, macOS는 Xcode와 저장소 체크아웃이 필요한 개발자 프리뷰입니다. 플랫폼별 자세한 내용은 [공식 사이트](https://hfykratos.github.io/3ds2apple/#start)에 있습니다.
+1. **컴퓨터용 런처를 다운로드해 실행**합니다. Windows, macOS, Linux 세 데스크톱 런처 모두 검증된 경로입니다. macOS 런처는 macOS 13+, 자신의 Apple ID로 로그인한 Xcode 15+, Apple clang, `xcodegen`, 빌드된 보조 도구가 포함된 저장소 체크아웃이 필요합니다(릴리스 `.app`에는 로컬 AOT 툴체인이 포함되지 않습니다). 플랫폼별 자세한 내용은 [공식 사이트](https://hfykratos.github.io/3ds2apple/#start)에 있습니다.
 2. **직접 소유한 복호화 ROM**(또는 준비된 `.32a` 패키지)을 가져와 게임을 선택하고 **Deploy**를 누릅니다. 런처가 GamePack을 컴파일하고, ROM 없는 앱을 사용자의 Apple ID로 구성·서명해 USB로 설치한 뒤 게임 데이터만 푸시합니다. 무료 Apple ID는 기기당 앱 3개, 서명 약 7일이며 다시 배포하면 갱신됩니다.
 3. **앱을 열고 플레이**합니다. 다시 배포해 게임을 추가·제거할 수 있고 푸시된 데이터와 세이브는 유지됩니다. 서명·업데이트·세이브·성능·문제 해결은 [FAQ](https://hfykratos.github.io/3ds2apple/#faq), 아직 실험적인 기능은 [제한](https://hfykratos.github.io/3ds2apple/#limits)을 참고하세요.
 
@@ -90,14 +90,14 @@
 |---|---|---|
 | iOS 16+(iPhone/iPad) | 구성된 앱 실행 | 네이티브 ARM64 AOT, MoltenVK를 통한 Metal. CPU JIT·인터프리터 없음. 별도 iOS 다운로드 없음 |
 | Windows 10/11 x64 | 검증된 경로 | C#/Avalonia 런처. 로컬 AOT 툴체인과 공식 Impactor 내장. 기기를 인식하는 증분 배포 |
-| macOS 13+(Intel + Apple 실리콘) | 개발자 프리뷰 | SwiftUI 런처, Xcode 서명과 `devicectl`. 아직 자체 완결적이지 않으며 실기기 수용은 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)에서 추적 |
+| macOS 13+(Intel + Apple 실리콘) | 검증된 경로 | SwiftUI 런처. Apple clang, 자신의 Apple ID로 로그인한 Xcode 15+ 자동 서명과 `devicectl`, `xcodegen`. 공증되지 않음(오른쪽 클릭 → '열기'). 저장소 체크아웃과 빌드된 보조 도구가 필요하며, 릴리스 `.app`에는 로컬 AOT 툴체인이 포함되지 않습니다 |
 | Linux x86_64 | 검증된 경로 | 공통 Avalonia 런처. 3dsrecomp + LLVM/LLD 23.1.7, plumesign-linux, devpush 내장. X11 또는 Wayland와 `usbmuxd` 필요 |
 
 ## 법적 고지와 제한
 
 3ds2apple은 0.6.1부터 **GPL-3.0-or-later**로 라이선스됩니다. **0.6.0 이전은 Apache-2.0**이었으며 원래 라이선스는 변경 불가능한 태그와 릴리스 자산에 남아 있고, Apache-2.0 텍스트는 [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)에 보존되어 있습니다. 런처와 앱은 **Nintendo ROM, 복호화 키, BIOS, 시스템 파일, 게임 자산, 게임 화면 스크린샷을 전혀 포함하지 않으며** ROM 다운로드나 불법 복제를 지원하지 않습니다. 법적으로 소유하고 직접 덤프한 게임만 사용하세요. 3ds2apple은 Nintendo 또는 Apple과 제휴·후원·보증 관계가 없습니다.
 
-일부 타이틀은 부팅되지 않거나 느리게 실행될 수 있습니다. 로컬 플레이는 실험적이며 같은 네트워크에서 서로 접근할 수 있는 기기가 필요합니다. macOS는 개발자 프리뷰이고 렌더러 스위치는 실험적입니다. Hybrid 및 Large 레이아웃에서는 온스크린 버튼이 사이드바 화면을 가릴 수 있습니다 — Edit layout을 사용하거나 Single/Side/Original로 전환하세요. 게임패드 호환성은 컨트롤러에 따라 다를 수 있습니다. 스킨을 선택하면 창 전체에 그려지며, 스킨이 활성화되면 스킨 레이아웃이 우선합니다(프리셋·비율·Swap은 덮어쓰지 않음). 지원되지 않는 스킨 필터는 GPU 경로에서 경고 후 건너뛰고, 되읽기에서는 전체 체인이 유지됩니다. 기능에 의존하기 전에 [제한](https://hfykratos.github.io/3ds2apple/#limits)과 [FAQ](https://hfykratos.github.io/3ds2apple/#faq) 전문을 읽어 보세요.
+일부 타이틀은 부팅되지 않거나 느리게 실행될 수 있습니다. 로컬 플레이는 실험적이며 같은 네트워크에서 서로 접근할 수 있는 기기가 필요합니다. 렌더러 스위치는 실험적입니다. macOS 런처는 macOS 13+, 자신의 Apple ID로 로그인한 Xcode 15+, Apple clang, `xcodegen`, 빌드된 보조 도구가 포함된 저장소 체크아웃이 필요합니다. 릴리스 `.app`은 공증되지 않았고(첫 실행 시 오른쪽 클릭 → '열기') 로컬 AOT 툴체인을 포함하지 않습니다. Hybrid 및 Large 레이아웃에서는 온스크린 버튼이 사이드바 화면을 가릴 수 있습니다 — Edit layout을 사용하거나 Single/Side/Original로 전환하세요. 게임패드 호환성은 컨트롤러에 따라 다를 수 있습니다. 스킨을 선택하면 창 전체에 그려지며, 스킨이 활성화되면 스킨 레이아웃이 우선합니다(프리셋·비율·Swap은 덮어쓰지 않음). 지원되지 않는 스킨 필터는 GPU 경로에서 경고 후 건너뛰고, 되읽기에서는 전체 체인이 유지됩니다. 기능에 의존하기 전에 [제한](https://hfykratos.github.io/3ds2apple/#limits)과 [FAQ](https://hfykratos.github.io/3ds2apple/#faq) 전문을 읽어 보세요.
 
 iOS 앱과 각 런처의 About 페이지 및 저작권 표시는 0.6.1부터 GPL-3.0-or-later(0.6.0 이전은 Apache-2.0)임을 명시하고 준수 기록을 링크합니다.
 

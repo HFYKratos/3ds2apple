@@ -145,11 +145,11 @@
           <div class="dl-head">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
             <h3>macOS 启动器</h3>
-            <span class="tag tag-readback">开发者预览</span>
+            <span class="tag tag-gpu">已验证路径</span>
           </div>
           <p class="dl-file">3ds2apple-0.6.3-macos-universal.zip</p>
           <p class="dl-meta"><span>版本 <b>0.6.3</b></span><span>大小 <b>6,693,291 B</b> (6.7 MB)</span><span>macOS 13+，Intel + Apple 芯片</span></p>
-          <p class="fine" style="margin:0">未公证：首次启动请右键 →「打开」。安装包<strong>尚未自包含</strong>（需要 Xcode、仓库检出与已构建工具），真机安装也尚未经维护者验证——见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。</p>
+          <p class="fine" style="margin:0">未公证：首次启动请右键 →「打开」。<code>.app</code> 只是启动器：需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出——发行版 <code>.app</code> 不内置本地 AOT 工具链。</p>
           <details>
             <summary>SHA-256 摘要</summary>
             <code>38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5</code>
@@ -394,7 +394,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
   <section class="section" id="localplay">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">本地联机 · 0.6.2</p>
+        <p class="eyebrow">本地联机 · 0.6.3</p>
         <h2>本地无线，围绕下一步重建。</h2>
         <p><b>设置 → 本地联机（实验性）</b> 可连接同一 Wi-Fi 或热点下的设备。页面按 <b>当前房间 → 创建房间 → 附近的房间 → 本地网络权限</b> 组织；已加入房间时隐藏「创建房间」，离开或关闭后恢复。0.6.3 新增加入方本地写回——加入方在握手时先在本机写回加入后的网络数据，每次加入/重连一次，不再依赖旧的提前同步帧；底层本地无线协议继续对齐并做真机回归。</p>
       </div>
@@ -462,7 +462,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">虚拟按键</p>
         <h2>完整的 3DS 虚拟按键。</h2>
-        <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在游戏内菜单的<b>虚拟按键选项</b>页逐项自定义。默认布局、可见性与位置对齐 Azahar 的 Android 3DS 触控布局，按键为 Azahar 风格矢量——L/R 药丸、浅灰圆面键、统一十字 D-pad（对角、0.5 死区）与 65%/77% 摇杆帽。关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速加载、交换上下屏是可编辑的屏幕按钮；游戏内选项与编辑布局都可重置虚拟按键，编辑布局现按运行时真实位置编辑并暴露 15 个无障碍元素。也可从顶层<b>皮肤管理</b>页导入自备 DeltaSkin/ManicSkin 包：选中的皮肤以其美术、屏幕、命中区与控件几何铺满整窗，内置（未选皮肤）仍用安全区内容框。也可以在顶层 <b>皮肤管理</b> 页导入自备的 DeltaSkin/ManicSkin 包：选中后皮肤提供按键几何，并始终绘制皮肤美术与两块屏幕的矩形。</p>
+        <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在游戏内菜单的<b>虚拟按键选项</b>页逐项自定义。默认布局、可见性与位置对齐 Azahar 的 Android 3DS 触控布局，按键为 Azahar 风格矢量——L/R 药丸、浅灰圆面键、统一十字 D-pad（对角、0.5 死区）与 65%/77% 摇杆帽。关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速加载、交换上下屏是可编辑的屏幕按钮；游戏内选项与编辑布局都可重置虚拟按键，编辑布局现按运行时真实位置编辑并暴露 15 个无障碍元素。也可从顶层<b>皮肤管理</b>页导入自备 DeltaSkin/ManicSkin 包：选中的皮肤以其美术、屏幕、命中区与控件几何铺满整窗，内置（未选皮肤）仍用安全区内容框。</p>
       </div>
       <div class="controls-grid">
 
@@ -551,14 +551,14 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
           <div class="head">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
             <h3>macOS</h3>
-            <span class="status preview">预览</span>
+            <span class="status">已验证路径</span>
           </div>
           <ol class="steps">
             <li>下载 <code>3ds2apple-&lt;version&gt;-macos-universal.zip</code>：得到 <code>3ds2apple-launcher.app</code>（未公证——首次启动请右键 →「打开」）。</li>
-            <li>安装包<b>尚未自包含</b>：需要 macOS 13+、带 Apple ID 的 Xcode 15+、<code>xcodegen</code>、仓库检出以及已构建的工具。</li>
+            <li><b>前置条件：</b>macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出。发行版 <code>.app</code> 只是启动器，<b>不</b>内置本地 AOT 工具链。</li>
             <li><b>Import → Deploy</b>：Apple clang 编译 GamePack，Xcode 自动签名 + <code>devicectl</code> 安装合成后的 IPA，启动器再推送游戏数据。</li>
           </ol>
-          <p class="warn">macOS 真机安装尚未经维护者验证——见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。Windows 与 Linux 包是已验证路径。</p>
+          <p class="start-note">已验证路径：macOS 启动器已在真实 Mac + iPhone 上确认可正常使用与部署（2026-12-21）。</p>
         </article>
         <article class="start-card">
           <div class="head">
@@ -642,8 +642,8 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
           <div class="a"><p>读取 ROM 头与 SMDH 元数据，用本机 LLVM、Apple clang 或内置 3dsrecomp + LLVM/LLD 23.1.7（Linux）为每款选中的游戏编译 GamePack，把不含 ROM 的基础 IPA 与 GameCatalog 合成，用你的 Apple ID 签名安装，然后只把 <code>GameRom.cci</code> 与 <code>GameInfo.json</code> 推送到 App 的 Documents 目录。Windows 启动器还会先检查已装 App 与游戏数据，做设备感知的增量部署：覆盖更新不丢 Documents 与存档，只推送缺失的数据。Linux 启动器共用界面与引擎，也走同一条路径：载荷内置 3dsrecomp + LLVM/LLD 23.1.7，可在 Linux 上直接从 ROM 编译 GamePack，并用 plumesign-linux 签名安装；导入准备好的 <code>.32a</code> 包并复用其 GamePack/构建缓存是另一条可选路径。</p></div>
         </details>
         <details>
-          <summary>macOS 启动器可以正常用了吗？</summary>
-          <div class="a"><p>它是开发者预览：安装包尚未自包含（需要 Xcode、仓库检出与已构建工具），真机安装也尚未经维护者验证——<a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a> 跟踪验收进展。Windows 与 Linux 启动器是已验证路径。</p></div>
+          <summary>macOS 启动器可以正常使用和部署吗？</summary>
+          <div class="a"><p>可以。macOS 启动器是已验证路径：用 Apple clang 本地编译 GamePack，通过 Xcode 自动签名（你自己的 Apple ID）与 <code>devicectl</code> 安装合成后的 IPA，再推送游戏数据；真机使用与部署已于 2026-12-21 确认。需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出；发行版 <code>.app</code> 只是启动器，不内置本地 AOT 工具链。未公证，首次启动请右键 →「打开」。</p></div>
         </details>
         <details>
           <summary>有 Linux 启动器吗？</summary>
@@ -711,7 +711,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>需要 Mac 吗？</summary>
-          <div class="a"><p>不需要。Windows 与 Linux 启动器是已验证路径，两者都无需 Mac 即可构建、签名并安装。只有你想运行 macOS 启动器（需要 Xcode 的开发者预览）或开发 iOS App 本身时才需要 Mac。</p></div>
+          <div class="a"><p>使用 Windows 或 Linux 启动器不需要：两者都是已验证路径，无需 Mac 即可构建、签名并安装。只有你想运行 macOS 启动器（需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+、Apple clang、<code>xcodegen</code> 与带有已构建辅助工具的仓库检出）或开发 iOS App 本身时才需要 Mac。三个启动器均为已验证路径。</p></div>
         </details>
         <details>
           <summary>为什么 Hybrid 或 Large 布局下有些屏幕按键会盖住侧栏屏幕？</summary>
@@ -742,7 +742,7 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
         <p>这些都是已知问题并有跟踪记录。请把兼容性与性能视为因游戏而异。</p>
       </div>
       <div class="limits">
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS 仍是开发者预览</h3><p>macOS 启动器尚未自包含，真机安装尚未验证——<a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。Windows 与 Linux 是已验证路径。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS 启动器需要 Xcode 与仓库检出</h3><p>发行版 <code>.app</code> 只是启动器，不内置本地 AOT 工具链：本地构建 GamePack 需要 macOS 13+、已登录你自己 Apple ID 的 Xcode 15+（自动签名 + <code>devicectl</code>）、Apple clang、<code>xcodegen</code>，以及带有已构建辅助工具的仓库检出。未公证——首次启动请右键 →「打开」。真机使用与部署已于 2026-12-21 确认。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.7 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「隐藏的按键」里开启。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。本页的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
@@ -769,10 +769,10 @@ sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>原生移植，不是模拟器</h3><p>3dsrecomp 在电脑上把 3DS 代码翻译成 C；本机 LLVM 或 Apple clang 工具链（或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.7）为每款游戏构建一个 ARM64 <code>GamePack</code>；手机端由 Zakuro HLE 运行时直接执行，没有 CPU JIT 或解释器兜底。MoltenVK 把 PICA200 GPU 路径映射到 Metal，GPU presenter 绘制所有布局——预设与自定义矩形——每帧零屏幕回读。</p></article>
         <article class="note-card"><h3>参考数据</h3><p>在真机 iPhone 上，通过 Windows 启动器路径运行某款零售游戏实测约 <b>57–60 fps</b>、<b>AOT 100%</b>、Metal GPU 渲染器；内部计数显示 GPU 每帧 4–6 ms、present 10–11 ms、屏幕回读为零。这些是维护者针对特定游戏的测量——兼容性与性能因游戏而异，不构成保证。</p></article>
-        <article class="note-card"><h3>从源码构建</h3><p>Windows 与 Linux 是已验证的启动器路径；macOS 为开发者预览。先读 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING.md</a>、<a href="https://github.com/HFYKratos/3ds2apple/blob/main/scripts/README.md" rel="noopener">scripts/README.md</a> 与各启动器 README。仓库结构：<code>ios/app</code>、<code>ios/zakuro-ios</code>、<code>launcher/{windows,macos,linux}</code>、<code>builder</code>、<code>tools/{devpush,winbuild}</code>、<code>scripts</code>、<code>docs</code>、<code>licenses</code>。</p></article>
+        <article class="note-card"><h3>从源码构建</h3><p>Windows、macOS 与 Linux 均为已验证的启动器路径。先读 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING.md</a>、<a href="https://github.com/HFYKratos/3ds2apple/blob/main/scripts/README.md" rel="noopener">scripts/README.md</a> 与各启动器 README。仓库结构：<code>ios/app</code>、<code>ios/zakuro-ios</code>、<code>launcher/{windows,macos,linux}</code>、<code>builder</code>、<code>tools/{devpush,winbuild}</code>、<code>scripts</code>、<code>docs</code>、<code>licenses</code>。</p></article>
       </div>
       <div class="why-grid">
-        <article class="note-card"><h3>反馈、日志与参与</h3><p>App 没有 App 内诊断/日志导出；内部日志留在 <code>Documents/logs</code>，仅供 QA 与排障并在开发/QA 指导下收集。兼容性报告需要游戏名、title ID、区域/版本、设备与 iOS、App 版本、AOT 状态与复现步骤。切勿附带 ROM、密钥、BIOS、生成的 C、含游戏画面的截图、已签名 IPA、Apple 凭据或设备 UDID。有 Mac 的测试者可协助 <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a> 的 macOS 真机验收清单。</p></article>
+        <article class="note-card"><h3>反馈、日志与参与</h3><p>App 没有 App 内诊断/日志导出；内部日志留在 <code>Documents/logs</code>，仅供 QA 与排障并在开发/QA 指导下收集。兼容性报告需要游戏名、title ID、区域/版本、设备与 iOS、App 版本、AOT 状态与复现步骤；启动器问题请注明使用的启动器（Windows、macOS 或 Linux）与版本。切勿附带 ROM、密钥、BIOS、生成的 C、含游戏画面的截图、已签名 IPA、Apple 凭据或设备 UDID。</p></article>
         <article class="note-card"><h3>发布包与发布策略</h3><p>每个版本在 GitHub Releases 发布三个包：Windows x64 zip、macOS universal zip 与 Linux x86_64 tar.gz。发布说明固定为 <code># version</code> + 新功能 + 修复、中英双语，不写已知问题、安装方法或资产清单。详见 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md#release-policy" rel="noopener">CONTRIBUTING.md#release-policy</a>。每个包都内嵌相应许可文本，包括 MoltenVK（Apache-2.0），Windows 包还包含 Impactor 与 apple-codesign。</p></article>
         <article class="note-card"><h3>致谢与许可</h3><p>自 0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0）。NWM_UDS 本地无线实现及相关服务 stub 按 GPL-3.0-or-later 从 Azahar Emulator 与 Citra Emulator Project 翻译而来；触控参考数据、矢量按键组件、屏幕布局规则与 Hybrid/全局交换几何遵循 Azahar 的公开规则与默认值；GPU 皮肤滤镜是本项目按 Apple 公开的 Core Image 颜色滤镜语义自行实现的。3ds2apple 还基于 Zakuro、3dsrecomp、MoltenVK、Impactor、apple-codesign、pocket-native 与 LLVM。详情见 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a> 与 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">THIRD_PARTY_LICENSES.md</a>。iOS App 与各启动器的 About 页及版权字段声明 0.6.1 起为 GPL-3.0-or-later 并链接合规记录；每个发布包携带 LICENSE、NOTICE、THIRD_PARTY.md、THIRD_PARTY_LICENSES.md 与 licenses/Apache-2.0.txt。</p></article>
       </div>

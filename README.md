@@ -50,7 +50,7 @@
 
 </details>
 
-<p align="center"><sub><b>Latest stable release: v0.6.3</b> (2026-12-21) · Windows 10/11 launcher (verified path) · macOS 13+ launcher (developer preview, see <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>) · Linux x86_64 launcher (verified path; local AOT build included) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
+<p align="center"><sub><b>Latest stable release: v0.6.3</b> (2026-12-21) · Windows 10/11 launcher (verified path) · macOS 13+ launcher (verified path; needs Xcode 15+ and a checkout) · Linux x86_64 launcher (verified path; local AOT build included) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
@@ -77,7 +77,7 @@ One app holds your whole library. **0.6.3** brings whole-window skins that fill 
 - **Open source, GPLv3** — source and build instructions are in this repository; Azahar/Citra-derived local-wireless code, Azahar touch-overlay defaults and button components, Azahar screen-layout rules and the other third-party components are recorded in `NOTICE` and `THIRD_PARTY_LICENSES.md`. [Under the hood →](https://hfykratos.github.io/3ds2apple/#under-the-hood)
 ## Quick start
 
-1. **Download and launch the launcher** for your computer. Windows and Linux are the verified paths; macOS is a developer preview that needs Xcode and a checkout. Details per platform are on the [website](https://hfykratos.github.io/3ds2apple/#start).
+1. **Download and launch the launcher** for your computer. All three desktop launchers — Windows, macOS and Linux — are verified paths; the macOS launcher needs macOS 13+, Xcode 15+ signed in with your own Apple ID, Apple clang, `xcodegen`, and a repository checkout with the built helper tools (the release `.app` does not bundle the local AOT toolchain). Details per platform are on the [website](https://hfykratos.github.io/3ds2apple/#start).
 2. **Import your own decrypted ROM** (or a prepared `.32a` package), select the games and press **Deploy**. The launcher compiles the GamePacks, composes and signs a ROM-free app with your Apple ID, installs it over USB and pushes only the game data. A free Apple ID allows three apps per device and about seven days of signing — deploy again to refresh.
 3. **Open the app and play.** Add or remove games by deploying again; your pushed data and saves survive. Stop by the [FAQ](https://hfykratos.github.io/3ds2apple/#faq) for signing, updates, saves, performance and troubleshooting, and the [limits](https://hfykratos.github.io/3ds2apple/#limits) page for what is still experimental.
 
@@ -87,14 +87,14 @@ One app holds your whole library. **0.6.3** brings whole-window skins that fill 
 |---|---|---|
 | iOS 16+ (iPhone/iPad) | Runs the composed app | Native ARM64 AOT, Metal via MoltenVK; no CPU JIT or interpreter; no separate iOS download |
 | Windows 10/11 x64 | Verified path | C#/Avalonia launcher; bundles the local AOT toolchain and official Impactor; device-aware deploys |
-| macOS 13+ (Intel + Apple silicon) | Developer preview | SwiftUI launcher, Xcode signing and `devicectl`; not self-contained yet; real-device acceptance tracked in [#1](https://github.com/HFYKratos/3ds2apple/issues/1) |
+| macOS 13+ (Intel + Apple silicon) | Verified path | SwiftUI launcher; Apple clang, Xcode 15+ automatic signing with your own Apple ID, `devicectl` and `xcodegen`; not notarised (right-click → Open); needs a repository checkout and built helper tools — the release `.app` does not bundle the local AOT toolchain |
 | Linux x86_64 | Verified path | Shared Avalonia launcher; bundled 3dsrecomp + LLVM/LLD 23.1.7, plumesign-linux and devpush; X11 or Wayland with `usbmuxd` |
 
 ## Legal and limits
 
 3ds2apple is licensed under **GPL-3.0-or-later** from 0.6.1. Releases **0.6.0 and earlier were Apache-2.0**; their original licence stays in the immutable tags and release assets, and the Apache-2.0 text is preserved at [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt). The launchers and the app ship **no Nintendo ROMs, decryption keys, BIOS, system files, game assets or gameplay screenshots**, and provide no ROM download or piracy support. Use only games that you legally own and dump yourself. 3ds2apple is not affiliated with, sponsored or endorsed by Nintendo or Apple.
 
-Some titles may fail to boot or run slowly, Local Play is experimental and needs devices that can reach each other on the same network, macOS is a developer preview, and the renderer switches are experimental. In Hybrid and Large layouts, on-screen buttons may overlap the sidebar screen — use Edit layout or switch to Single/Side/Original; gamepad compatibility can vary by controller. A selected skin draws in whole-window coordinates; when a skin is active its layout governs placement (the presets, proportion and Swap do not override it), and unsupported skin filters are skipped on the GPU path with a warning while readback keeps the full chain. Read the full [limits](https://hfykratos.github.io/3ds2apple/#limits) and [FAQ](https://hfykratos.github.io/3ds2apple/#faq) before relying on a feature.
+Some titles may fail to boot or run slowly, Local Play is experimental and needs devices that can reach each other on the same network, and the renderer switches are experimental. The macOS launcher needs macOS 13+, Xcode 15+ signed in with your own Apple ID, Apple clang, `xcodegen` and a repository checkout with the built helper tools; its release `.app` is not notarised (right-click → Open on first launch) and does not bundle the local AOT toolchain. In Hybrid and Large layouts, on-screen buttons may overlap the sidebar screen — use Edit layout or switch to Single/Side/Original; gamepad compatibility can vary by controller. A selected skin draws in whole-window coordinates; when a skin is active its layout governs placement (the presets, proportion and Swap do not override it), and unsupported skin filters are skipped on the GPU path with a warning while readback keeps the full chain. Read the full [limits](https://hfykratos.github.io/3ds2apple/#limits) and [FAQ](https://hfykratos.github.io/3ds2apple/#faq) before relying on a feature.
 
 The iOS app's and launchers' About pages and copyright fields state GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0) and link the compliance record.
 

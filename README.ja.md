@@ -53,7 +53,7 @@
 
 </details>
 
-<p align="center"><sub><b>最新の安定版: v0.6.3</b>（2026-12-21）· Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT ビルドを同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.6.3</b>（2026-12-21）· Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（検証済みの経路；Xcode 15+ とチェックアウトが必要）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT ビルドを同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
@@ -80,7 +80,7 @@
 - **オープンソース、GPLv3**——ソースとビルド手順は本リポジトリにあります。Azahar/Citra 由来のローカルワイヤレスコード、Azahar タッチオーバーレイの既定レイアウトとボタン コンポーネント、Azahar の画面レイアウト規則、その他の第三者コンポーネントは `NOTICE` と `THIRD_PARTY_LICENSES.md` に記録されています。[内部の仕組み →](https://hfykratos.github.io/3ds2apple/#under-the-hood)
 ## クイックスタート
 
-1. **お使いの PC 用ランチャーをダウンロードして起動**します。Windows と Linux が検証済みの経路で、macOS は Xcode とリポジトリのチェックアウトが必要な開発者プレビューです。プラットフォーム別の詳細は[公式サイト](https://hfykratos.github.io/3ds2apple/#start)にあります。
+1. **お使いの PC 用ランチャーをダウンロードして起動**します。Windows、macOS、Linux の 3 つのデスクトップ ランチャーはすべて検証済みの経路です。macOS ランチャーには macOS 13+、ご自身の Apple ID でサインインした Xcode 15+、Apple clang、`xcodegen`、ビルド済みの補助ツールを含むリポジトリのチェックアウトが必要です（リリース版 `.app` にローカル AOT ツールチェーンは同梱されません）。プラットフォーム別の詳細は[公式サイト](https://hfykratos.github.io/3ds2apple/#start)にあります。
 2. **自分で所有する復号済み ROM**（または用意済みの `.32a` パッケージ）をインポートし、ゲームを選んで **Deploy** を押します。ランチャーが GamePack をコンパイルし、ROM を含まないアプリをあなたの Apple ID で構成・署名し、USB 経由でインストールしたうえでゲームデータだけをプッシュします。無料の Apple ID は 1 端末あたり 3 アプリ・署名は約 7 日間——再デプロイで更新できます。
 3. **アプリを開いてプレイ**します。再デプロイでゲームを追加・削除でき、プッシュ済みデータとセーブは保持されます。署名・更新・セーブ・性能・トラブルシューティングは [FAQ](https://hfykratos.github.io/3ds2apple/#faq)、実験的な機能は[制限](https://hfykratos.github.io/3ds2apple/#limits)をご覧ください。
 
@@ -90,14 +90,14 @@
 |---|---|---|
 | iOS 16+（iPhone/iPad） | 構成済みアプリを実行 | ネイティブ ARM64 AOT、MoltenVK 経由の Metal。CPU JIT・インタプリタなし。iOS 単体のダウンロードなし |
 | Windows 10/11 x64 | 検証済みの経路 | C#/Avalonia ランチャー。ローカル AOT ツールチェーンと公式 Impactor を同梱。端末を認識した増分デプロイ |
-| macOS 13+（Intel + Apple シリコン） | 開発者プレビュー | SwiftUI ランチャー、Xcode 署名と `devicectl`。まだ自己完結せず、実機受入は [#1](https://github.com/HFYKratos/3ds2apple/issues/1) で追跡 |
+| macOS 13+（Intel + Apple シリコン） | 検証済みの経路 | SwiftUI ランチャー。Apple clang、ご自身の Apple ID でサインインした Xcode 15+ の自動署名と `devicectl`、`xcodegen`。未公証（右クリック →「開く」）。リポジトリのチェックアウトとビルド済みの補助ツールが必要で、リリース版 `.app` にローカル AOT ツールチェーンは同梱されません |
 | Linux x86_64 | 検証済みの経路 | 共通 Avalonia ランチャー。3dsrecomp + LLVM/LLD 23.1.7、plumesign-linux、devpush を同梱。X11 または Wayland と `usbmuxd` が必要 |
 
 ## 法務と制限
 
 3ds2apple は 0.6.1 以降 **GPL-3.0-or-later** でライセンスされます。**0.6.0 以前は Apache-2.0** で、元のライセンスは不変のタグとリリース資産に残り、Apache-2.0 のテキストは [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt) に保存されています。ランチャーとアプリは **Nintendo の ROM、復号キー、BIOS、システムファイル、ゲーム資産、ゲーム画面のスクリーンショットを一切同梱せず**、ROM のダウンロードや海賊行為を支援しません。自分で合法的に所有し吸い出したゲームのみを使用してください。3ds2apple は Nintendo や Apple と提携・後援・承認関係にありません。
 
-タイトルによっては起動しない、または動作が遅い場合があります。ローカルプレイは実験的で、同一ネットワーク上で相互到達できる端末が必要です。macOS は開発者プレビュー、レンダラー スイッチは実験的です。Hybrid と Large のレイアウトでは、オンスクリーン ボタンがサイドバー画面に重なることがあります——Edit layout を使うか Single/Side/Original に切り替えてください。ゲームパッドの互換性はコントローラーによって異なる場合があります。スキンを選ぶとウィンドウ全体に描画され、スキン有効時はスキンのレイアウトが優先されます（プリセット・比率・Swap は上書きしません）。非対応のスキン フィルターは GPU パスで警告してスキップされ、読み戻しでは全チェーンが維持されます。機能に依存する前に、[制限](https://hfykratos.github.io/3ds2apple/#limits)と [FAQ](https://hfykratos.github.io/3ds2apple/#faq)の全文をお読みください。
+タイトルによっては起動しない、または動作が遅い場合があります。ローカルプレイは実験的で、同一ネットワーク上で相互到達できる端末が必要です。レンダラー スイッチは実験的です。macOS ランチャーには macOS 13+、ご自身の Apple ID でサインインした Xcode 15+、Apple clang、`xcodegen`、ビルド済みの補助ツールを含むリポジトリのチェックアウトが必要です。リリース版 `.app` は未公証（初回起動時は右クリック →「開く」）で、ローカル AOT ツールチェーンは同梱しません。Hybrid と Large のレイアウトでは、オンスクリーン ボタンがサイドバー画面に重なることがあります——Edit layout を使うか Single/Side/Original に切り替えてください。ゲームパッドの互換性はコントローラーによって異なる場合があります。スキンを選ぶとウィンドウ全体に描画され、スキン有効時はスキンのレイアウトが優先されます（プリセット・比率・Swap は上書きしません）。非対応のスキン フィルターは GPU パスで警告してスキップされ、読み戻しでは全チェーンが維持されます。機能に依存する前に、[制限](https://hfykratos.github.io/3ds2apple/#limits)と [FAQ](https://hfykratos.github.io/3ds2apple/#faq)の全文をお読みください。
 
 iOS アプリと各ランチャーの About ページおよび著作権表示は、0.6.1 以降 GPL-3.0-or-later（0.6.0 以前は Apache-2.0）と記載し、コンプライアンス記録にリンクしています。
 
