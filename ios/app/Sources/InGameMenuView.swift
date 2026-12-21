@@ -56,13 +56,21 @@ struct InGameMenuView: View {
     let dlcReport: DLCLoadReport?
     /// A warning from the DLC launch path, nil when the list applied cleanly.
     let dlcWarning: String?
-    /// Amiibo page: imports a picked .bin (copy + load), loads one of the
-    /// files already in Documents/Amiibo, removes the loaded dump, and the loaded
-    /// file name for the list's checkmark.
+    /// Amiibo page: imports a picked .bin (copy only), loads one of the files
+    /// already in Documents/Amiibo, unloads the active tag (the dump and its
+    /// backup stay), restores the pre-write backup, formats the loaded tag
+    /// (optional runtime FFI), and the loaded file/read-only/backup/status state
+    /// for the list's checkmark and info card.
     let onImportAmiibo: (URL) -> String?
     let onSelectAmiibo: (URL) -> String?
     let onRemoveAmiibo: () -> String?
+    let onRestoreAmiiboBackup: () -> String?
+    let onFormatAmiibo: (() -> String?)?
+    let onAmiiboAppear: () -> Void
     let amiiboFileName: String?
+    let amiiboReadOnly: Bool
+    let amiiboBackupAvailable: Bool
+    let amiiboStatus: AmiiboRuntimeStatus
     let orientation: ControlLayoutOrientation
     @ObservedObject var settings: AppSettings
     @ObservedObject var saveStates: SaveStateSupport
@@ -420,7 +428,13 @@ struct InGameMenuView: View {
             AmiiboPageView(onImport: onImportAmiibo,
                            onSelect: onSelectAmiibo,
                            onRemove: onRemoveAmiibo,
-                           loadedName: amiiboFileName)
+                           onRestore: onRestoreAmiiboBackup,
+                           onFormat: onFormatAmiibo,
+                           onRefresh: onAmiiboAppear,
+                           loadedName: amiiboFileName,
+                           readOnly: amiiboReadOnly,
+                           backupAvailable: amiiboBackupAvailable,
+                           status: amiiboStatus)
         }
     }
 

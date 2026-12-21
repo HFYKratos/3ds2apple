@@ -432,6 +432,8 @@ enum DiagnosticsExporter {
         play_coins=\(settings.systemSettingsSnapshot.playCoins)
         steps_per_hour=\(settings.systemSettingsSnapshot.stepsPerHour)
         amiibo=\(model.amiiboFileName ?? "none")
+        amiibo_read_only=\(model.amiiboReadOnly ? 1 : 0)
+        amiibo_status=\(model.amiiboStatusLine.isEmpty ? "{}" : model.amiiboStatusLine)
         live_camera=\(model.cameraCaptureNote ?? "off/ready")
         camera_inner_source=\(settings.cameraSettings[.inner].source.rawValue) camera_outer_left_source=\(settings.cameraSettings[.outerLeft].source.rawValue) camera_outer_right_source=\(settings.cameraSettings[.outerRight].source.rawValue)
         camera_inner=\(settings.cameraSettings[.inner].source.rawValue)/\(settings.cameraSettings[.inner].flip.rawValue)

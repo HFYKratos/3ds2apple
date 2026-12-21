@@ -750,4 +750,57 @@ func runControlEditGeometryTests() {
             }
         }
     }
+
+    // MARK: Skin-drawn Quick chips suppression (custom+skin dedupe)
+
+    tests.test("skin Quick chips: an anchored app Quick is always owned by the app") {
+        for orientation in [ControlLayoutOrientation.portrait, .landscape] {
+            let standard = ControlLayoutProfile.standard(for: orientation)
+            for element in [ControlElement.quickSave, .quickLoad] {
+                tests.expect(standard.suppressesSkinQuickChip(element, showTouchControls: false),
+                             "\(orientation) \(element.rawValue): anchored Quick suppresses the skin chip with controls hidden")
+                tests.expect(standard.suppressesSkinQuickChip(element, showTouchControls: true),
+                             "\(orientation) \(element.rawValue): anchored Quick suppresses the skin chip with controls shown")
+            }
+            tests.expect(!standard.suppressesSkinQuickChip(.buttonA, showTouchControls: true),
+                         "non-Quick controls are never skin Quick chips")
+            tests.expect(!standard.suppressesSkinQuickChip(.settings, showTouchControls: false))
+        }
+    }
+
+    tests.test("skin Quick chips: anchorless custom Quick is suppressed only while controls are shown") {
+        for orientation in [ControlLayoutOrientation.portrait, .landscape] {
+            let standard = ControlLayoutProfile.standard(for: orientation)
+            let anchorless = standard.moving(.quickSave, toNormalized: CGPoint(x: 0.5, y: 0.5))
+                .moving(.quickLoad, toNormalized: CGPoint(x: 0.25, y: 0.75))
+            tests.expectNil(anchorless.placement(for: .quickSave).marginAnchor)
+            tests.expectNil(anchorless.placement(for: .quickLoad).marginAnchor)
+            for element in [ControlElement.quickSave, .quickLoad] {
+                tests.expect(!anchorless.suppressesSkinQuickChip(element, showTouchControls: false),
+                             "\(orientation) \(element.rawValue): anchorless Quick with controls hidden leaves the skin chip visible")
+                tests.expect(anchorless.suppressesSkinQuickChip(element, showTouchControls: true),
+                             "\(orientation) \(element.rawValue): anchorless Quick with controls shown suppresses the skin chip")
+            }
+            // A profile with only one Quick dragged loses only that Quick's anchor.
+            let half = standard.moving(.quickSave, toNormalized: CGPoint(x: 0.5, y: 0.5))
+            tests.expect(!half.suppressesSkinQuickChip(.quickSave, showTouchControls: false),
+                         "\(orientation): the dragged Quick has no anchor, so hidden controls leave the skin chip")
+            tests.expect(half.suppressesSkinQuickChip(.quickLoad, showTouchControls: false),
+                         "\(orientation): the untouched Quick keeps its anchor")
+            // Default/standard + skin merges the shipped anchors back in at runtime.
+            let merged = ControlLayoutProfile.resolvedForRuntime(modeIsCustom: false,
+                                                                 customProfile: .standard(for: orientation),
+                                                                 skinProfile: anchorless,
+                                                                 orientation: orientation)
+            tests.expect(merged.suppressesSkinQuickChip(.quickSave, showTouchControls: false),
+                         "\(orientation): standard + skin merges shipped anchors so the skin chips stay suppressed")
+            // Custom mode returns the anchorless profile untouched.
+            let customResolved = ControlLayoutProfile.resolvedForRuntime(modeIsCustom: true,
+                                                                        customProfile: anchorless,
+                                                                        skinProfile: anchorless,
+                                                                        orientation: orientation)
+            tests.expect(!customResolved.suppressesSkinQuickChip(.quickSave, showTouchControls: false),
+                         "\(orientation): custom + skin keeps the skin chips when controls are hidden")
+        }
+    }
 }

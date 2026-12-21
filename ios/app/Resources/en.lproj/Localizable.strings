@@ -31,7 +31,6 @@
 "Acknowledgements" = "Acknowledgements";
 "App logs" = "App logs";
 "App storage" = "App storage";
-"Aspect ratio" = "Aspect ratio";
 "Audio" = "Audio";
 "Automatic" = "Automatic";
 "Available when no game is running." = "Available when no game is running.";
@@ -95,7 +94,6 @@
 "Exit to home" = "Exit to home";
 "Exit to home?" = "Exit to home?";
 "Export" = "Export";
-"Export battery saves as a ZIP…" = "Export battery saves as a ZIP…";
 "Export ZIP" = "Export ZIP";
 "Fast-forward" = "Fast-forward";
 "Fit" = "Fit";
@@ -104,8 +102,6 @@
 "Frames per second: %@" = "Frames per second: %@";
 "Game" = "Game";
 "Import" = "Import";
-"Import game" = "Import game";
-"Import battery saves from a ZIP or file…" = "Import battery saves from a ZIP or file…";
 "Imported %@ (%@)." = "Imported %@ (%@).";
 "Importing battery saves…" = "Importing battery saves…";
 "Integer scaling" = "Integer scaling";
@@ -124,20 +120,17 @@
 "Low latency" = "Low latency";
 "Lowered automatically from %@ because frames stayed below 20 fps." = "Lowered automatically from %@ because frames stayed below 20 fps.";
 "MoltenVK (Apache-2.0): Vulkan over Metal, used by the presented renderer." = "MoltenVK (Apache-2.0): Vulkan over Metal, used by the presented renderer.";
-"More" = "More";
 "Multi-disk ZIP archives are not supported." = "Multi-disk ZIP archives are not supported.";
 "Mute" = "Mute";
 "Never played" = "Never played";
 "Nintendo 3DS games as native ARM64 apps on iPhone and iPad." = "Nintendo 3DS games as native ARM64 apps on iPhone and iPad.";
 "Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo." = "Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo.";
 "Nintendo 3DS, natively" = "Nintendo 3DS, natively";
-"No games yet" = "No games yet";
 "No battery save data yet. Save from the game's own menu and the files appear here." = "No battery save data yet. Save from the game's own menu and the files appear here.";
 "No game is selected." = "No game is selected.";
 "Not affiliated with Nintendo Co., Ltd. Use only your own game dumps." = "Not affiliated with Nintendo Co., Ltd. Use only your own game dumps.";
 "Not connected" = "Not connected";
 "OK" = "OK";
-"On-screen controls" = "On-screen controls";
 "Overlay opacity" = "Overlay opacity";
 "Packing battery saves into a ZIP archive…" = "Packing battery saves into a ZIP archive…";
 "Paused" = "Paused";
@@ -145,7 +138,6 @@
 "Play" = "Play";
 "Pocket Native (MIT): AOT linking and renderer reference." = "Pocket Native (MIT): AOT linking and renderer reference.";
 "Portrait" = "Portrait";
-"Preparing graphics…" = "Preparing graphics…";
 "Presentation" = "Presentation";
 "Reading slot %ld (%@)…" = "Reading slot %ld (%@)…";
 "Reset" = "Reset";
@@ -184,7 +176,6 @@
 "Start a game before loading a state." = "Start a game before loading a state.";
 "Start a game before saving a state." = "Start a game before saving a state.";
 "Start a game before using save states." = "Start a game before using save states.";
-"Starting Zakuro…" = "Starting Zakuro…";
 "Starting the game…" = "Starting the game…";
 "Storage" = "Storage";
 "Stretch" = "Stretch";
@@ -231,9 +222,6 @@
 "ended" = "ended";
 "failed" = "failed";
 "free-run · cap %ld fps" = "free-run · cap %ld fps";
-"interpreter shell" = "interpreter shell";
-"linked, active" = "linked, active";
-"linked, interpreting" = "linked, interpreting";
 "muted" = "muted";
 "off" = "off";
 "on" = "on";
@@ -263,7 +251,6 @@
 "AOT · linked" = "AOT · linked";
 "AOT not loaded" = "AOT not loaded";
 "Game data missing" = "Game data missing";
-"Game files" = "Game files";
 "No AOT" = "No AOT";
 "No AOT build for this game" = "No AOT build for this game";
 "No game selected" = "No game selected";
@@ -328,13 +315,7 @@
 "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it." = "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it.";
 /* --- 0.1.0 runtime badge, AOT diagnostics and Metal HUD state --- */
 "fps …" = "fps …";
-"GPU …" = "GPU …";
-"Metal GPU" = "Metal GPU";
-"CPU render" = "CPU render";
-"HUD on" = "HUD on";
-"HUD off" = "HUD off";
 "AOT %@" = "AOT %@";
-"Yes" = "Yes";
 "No" = "No";
 "None" = "None";
 "No AOT build for this game: “%@” was loaded, but the runtime is not executing AOT code (linked title %@, runtime status: %@). The shell refuses to run interpreted code." = "No AOT build for this game: “%@” was loaded, but the runtime is not executing AOT code (linked title %@, runtime status: %@). The shell refuses to run interpreted code.";
@@ -511,8 +492,6 @@
 /* --- Round 0.1.6 app buttons --- */
 "Quick save" = "Quick save";
 "Quick saved" = "Quick saved";
-"MENU" = "MENU";
-"Screen aspect" = "Screen aspect";
 "Quick load" = "Quick load";
 "Quick loaded" = "Quick loaded";
 "Swap screens" = "Swap screens";
@@ -526,7 +505,6 @@
 "Sound" = "Sound";
 "Debug" = "Debug";
 "Haptics" = "Haptics";
-"FPS counter" = "FPS counter";
 "Apple's GPU performance overlay on the presented Metal layer." = "Apple's GPU performance overlay on the presented Metal layer.";
 "GPU vertex shading" = "GPU vertex shading";
 "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply." = "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply.";
@@ -559,7 +537,6 @@
 "Performance monitoring" = "Performance monitoring";
 "Frame limiter" = "Frame limiter";
 "Renderer" = "Renderer";
-"Metal via MoltenVK" = "Metal via MoltenVK";
 "Active path" = "Active path";
 "AOT verification" = "AOT verification";
 "AOT status" = "AOT status";
@@ -637,7 +614,6 @@
 "Standard" = "Standard";
 "High contrast" = "High contrast";
 "Button mapping" = "Button mapping";
-"Physical controller" = "Physical controller";
 "Gamepad profile" = "Gamepad profile";
 "Custom (copy current mapping)" = "Custom (copy current mapping)";
 "A" = "A";
@@ -761,7 +737,6 @@
 "Skin imported" = "Skin imported";
 "Import failed" = "Import failed";
 "Ignored inputs: %@" = "Ignored inputs: %@";
-"Not available on this device" = "Not available on this device";
 "Identifier" = "Identifier";
 "Source" = "Source";
 "Imported" = "Imported";
@@ -996,6 +971,27 @@
 "Remove amiibo" = "Remove amiibo";
 "The amiibo file could not be read: %@" = "The amiibo file could not be read: %@";
 "The amiibo file is %ld bytes; a 540-byte .bin dump is expected." = "The amiibo file is %ld bytes; a 540-byte .bin dump is expected.";
+"Restore backup" = "Restore backup";
+"Format amiibo" = "Format amiibo";
+"Restore the backup of “%@”?" = "Restore the backup of “%@”?";
+"Replaces the current dump with its backup. Changes saved to the tag since the backup was created are lost." = "Replaces the current dump with its backup. Changes saved to the tag since the backup was created are lost.";
+"Format this amiibo?" = "Format this amiibo?";
+"Clears the tag's application area and owner/name settings, then writes the cleared tag back to its dump. Restore from the backup to undo this." = "Clears the tag's application area and owner/name settings, then writes the cleared tag back to its dump. Restore from the backup to undo this.";
+"Restore" = "Restore";
+"Format" = "Format";
+"This encrypted amiibo dump is read-only without keys. The game sees its character, but writes are not saved." = "This encrypted amiibo dump is read-only without keys. The game sees its character, but writes are not saved.";
+"The last write was not saved: %@" = "The last write was not saved: %@";
+"unknown error" = "unknown error";
+"Restored the backup of “%@”." = "Restored the backup of “%@”.";
+"Amiibo formatted." = "Amiibo formatted.";
+"Could not create the amiibo backup: %@" = "Could not create the amiibo backup: %@";
+"The amiibo backup is missing." = "The amiibo backup is missing.";
+"The amiibo backup is %ld bytes; a 540-byte .bin dump is expected." = "The amiibo backup is %ld bytes; a 540-byte .bin dump is expected.";
+"Could not restore the amiibo backup: %@" = "Could not restore the amiibo backup: %@";
+"Could not store the amiibo file." = "Could not store the amiibo file.";
+"Name" = "Name";
+"UID" = "UID";
+"Writes" = "Writes";
 "User name" = "User name";
 "MAC address" = "MAC address";
 "Device ID" = "Device ID";

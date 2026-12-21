@@ -129,7 +129,13 @@ struct GameView: View {
                         onImportAmiibo: { model.importAmiibo($0) },
                         onSelectAmiibo: { model.loadAmiiboFile($0) },
                         onRemoveAmiibo: { model.removeAmiibo() },
+                        onRestoreAmiiboBackup: { model.restoreAmiiboBackup() },
+                        onFormatAmiibo: { model.formatAmiibo() },
+                        onAmiiboAppear: { model.refreshAmiiboRuntimeState() },
                         amiiboFileName: model.amiiboFileName,
+                        amiiboReadOnly: model.amiiboReadOnly,
+                        amiiboBackupAvailable: model.amiiboBackupAvailable,
+                        amiiboStatus: model.amiiboRuntimeStatus,
                         orientation: isLandscape ? .landscape : .portrait,
                         settings: settings,
                         saveStates: model.saveStates,
@@ -415,14 +421,15 @@ struct GameView: View {
                         .position(x: stage.midX, y: stage.midY)
                 }
 
-                // Quick save/load are app-only and stay anchored in the safe-area
-                // margin outside the picture (stock: while the app controls are on;
-                // skin: always, because the skin's own quick items are suppressed
-                // so there is no duplicate). Full-window layer; hidden while the
-                // control editor draws and drags them at the same runtime anchors.
+                // Stock-mode Quick save/load: app-only buttons anchored in the
+                // safe-area margin outside the picture, drawn in the outer
+                // full-window layer below the app controls (the stage-local Group
+                // below is the content box, so the stock layer stays here). Skin
+                // mode draws the same layer inside the stage group, above the skin
+                // item artwork/hit frames and below the app controls.
                 if !isEditingControls,
                    isLoaded || isRuntimeStarting || isPreviewingGame,
-                   skinArtwork || showsTouchControls {
+                   !skinArtwork, showsTouchControls {
                     marginQuickControls(isLandscape: isLandscape, content: content)
                         .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
                         .position(x: fullSize.width / 2, y: fullSize.height / 2)
@@ -444,7 +451,8 @@ struct GameView: View {
                         haptics: settings.haptics,
                         onMove: { element, point in moveControl(element, to: point) },
                         onDone: { finishControlEditing() },
-                        onReset: { resetControlsFromEditor() }
+                        onReset: { resetControlsFromEditor() },
+                        onCancel: { cancelControlEditing() }
                     )
                     .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
                     .position(x: fullSize.width / 2, y: fullSize.height / 2)
@@ -459,6 +467,21 @@ struct GameView: View {
                                                   packageDirectory: directory,
                                                   orientation: orientation)
                                 .disabled(!isGameInputEnabled)
+                            // Quick save/load are app-only. In skin mode the
+                            // full-window margin layer is drawn above the skin's
+                            // item artwork/hit frames (app-only buttons must stay
+                            // readable and tappable) and below the app controls/HUD.
+                            // The whole-window stage makes the fullSize layer align
+                            // with the window (stock mode keeps its margin layer in
+                            // the outer ZStack above, below the app controls). It is
+                            // hidden while the control editor draws them at the same
+                            // runtime anchors (the edit branch replaces this group).
+                            if skinArtwork {
+                                marginQuickControls(isLandscape: isLandscape, content: content)
+                                    .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
+                                    .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                                    .disabled(!isGameInputEnabled)
+                            }
                             if settings.showTouchControls {
                                 controlsOverlay(isLandscape: isLandscape,
                                                 skippedElements: [],
@@ -707,12 +730,15 @@ struct GameView: View {
                     return true
                 case .button(let key), .analog(let key):
                     guard let element = key.controlElement else { return true }
-                    // When the shipped/custom profile
-                    // anchors Quick save/load in the safe-area margin, the
-                    // full-window MarginQuickControlsView owns those buttons, so
-                    // the skin's own quick chips are hidden (no duplicate).
-                    if element == .quickSave || element == .quickLoad,
-                       settings.controlLayout(for: orientation).placement(for: element).marginAnchor != nil {
+                    // The app owns Quick save/load whenever an anchored Quick
+                    // sits at its safe-area margin anchor (the full-window
+                    // MarginQuickControlsView owns it in skin mode) or while Show
+                    // virtual controls is on (the app draws unanchored Quick
+                    // buttons in the runtime container); only an anchorless Quick
+                    // with the controls hidden leaves the skin's own chips in
+                    // charge. No duplicate app Quick + skin chip.
+                    if settings.controlLayout(for: orientation)
+                        .suppressesSkinQuickChip(element, showTouchControls: settings.showTouchControls) {
                         return false
                     }
                     return settings.isControlVisible(element, orientation: orientation)
@@ -850,6 +876,11 @@ struct GameView: View {
         )
         .opacity(showsTouchControls ? 1 : (settingsOnly && !model.isPaused ? 1 : 0))
         .allowsHitTesting(showsTouchControls || (settingsOnly && !model.isPaused))
+        // While the in-game menu (or another paused surface) is up, the controls
+        // and the Settings gear stay behind it: hide the whole overlay from
+        // accessibility so VoiceOver/WDA do not see a stale gear node. Closing
+        // the menu restores the nodes.
+        .accessibilityHidden(model.isPaused)
         .accessibilityIdentifier("touch-controls-overlay")
     }
 
@@ -1103,6 +1134,20 @@ struct GameView: View {
             settings.controlLayoutMode = .custom
             settings.persist()
         }
+        controlDraft = nil
+        isEditingControls = false
+        AppOrientation.endOverride()
+        if !isPreviewingGame {
+            model.resumeFromMenu()
+        }
+    }
+
+    /// Cancel: discard the draft without saving or resetting the stored layout,
+    /// leave edit mode and resume the game directly (it stayed paused since the
+    /// menu opened it). The persisted profile/mode, Quick anchors and positions
+    /// stay exactly as they were before entering the editor.
+    private func cancelControlEditing() {
+        guard isEditingControls else { return }
         controlDraft = nil
         isEditingControls = false
         AppOrientation.endOverride()

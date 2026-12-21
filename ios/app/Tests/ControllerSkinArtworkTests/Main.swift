@@ -10,6 +10,7 @@ import Foundation
 struct ControllerSkinArtworkTestsMain {
     static func main() {
         runControllerSkinArtworkTests()
+        runSkinScreenFilterApplyTests()
         exit(tests.finish())
     }
 }

@@ -440,6 +440,17 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private var liveCameraFrameErrorsLogged: Set<CameraSlot> = []
     /// The in-game Amiibo page's current dump name (nil when none is loaded).
     @Published private(set) var amiiboFileName: String? = nil
+    /// The runtime's read-only flag for the loaded tag: an encrypted retail
+    /// dump without keys is served generic/read-only, so game writes stay in
+    /// memory and are not saved to the dump.
+    @Published private(set) var amiiboReadOnly: Bool = false
+    /// Snapshot of the runtime's `zk_amiibo_status()` JSON (empty before a load
+    /// or after an unload); the Amiibo page shows name/UID/write state from it.
+    @Published private(set) var amiiboRuntimeStatus: AmiiboRuntimeStatus = .empty
+    /// Raw `zk_amiibo_status()` JSON for the diagnostics report ("{}" when empty).
+    @Published private(set) var amiiboStatusLine: String = "{}"
+    /// Whether the loaded dump has a pre-write backup copy under Backups/.
+    @Published private(set) var amiiboBackupAvailable: Bool = false
     /// Why the live camera is not running (camera access denied / no device);
     /// Settings -> Camera shows this line.
     @Published private(set) var cameraCaptureNote: String? = nil
@@ -807,11 +818,34 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let storedAmiibo = storedAmiiboName.flatMap {
             AmiiboStore.file(named: $0, documents: documentsDirectory)
         }
-        let amiiboFile = (storedAmiibo?.bytes == AmiiboStore.expectedDumpBytes ? storedAmiibo : nil)
-            ?? AmiiboStore.availableFiles(documents: documentsDirectory)
+        var amiiboFile: AmiiboFile?
+        if let storedAmiibo, storedAmiibo.bytes == AmiiboStore.expectedDumpBytes {
+            amiiboFile = storedAmiibo
+        } else if !AppSettings.shared.amiiboSelectionCleared {
+            // Old installs without a stored name (or a stale name) fall back to
+            // the first dump; an explicit Remove/unload disables that fallback.
+            amiiboFile = AmiiboStore.availableFiles(documents: documentsDirectory)
                 .first(where: { $0.bytes == AmiiboStore.expectedDumpBytes })
+        }
+        // The runtime writes a tag back to its dump; keep the pre-write copy
+        // first. If the backup cannot be made, leave the dump untouched and
+        // load the game without an amiibo (the user can retry from the page).
+        if let candidate = amiiboFile {
+            if case .failure(let error) = AmiiboStore.ensureBackup(named: candidate.name,
+                                                                  documents: documentsDirectory) {
+                AppLog.log("[3ds2apple] amiibo: could not back up %@; not loading it: %@",
+                           candidate.name, error.message)
+                amiiboFile = nil
+            }
+        }
         let amiiboPath = amiiboFile?.url.path
         amiiboFileName = amiiboFile?.name
+        amiiboReadOnly = false
+        amiiboRuntimeStatus = .empty
+        amiiboStatusLine = "{}"
+        amiiboBackupAvailable = amiiboFile.map {
+            AmiiboStore.backupExists(named: $0.name, documents: documentsDirectory)
+        } ?? false
         let launch = GameLaunch(
             entry: game,
             cartridgeURL: cartridgeURL,
@@ -1893,6 +1927,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         switch result {
         case .success(let file):
             AppLog.log("[3ds2apple] amiibo: copied %@ (%ld bytes) into Documents/Amiibo", file.name, file.bytes)
+            refreshAmiiboBackupAvailability()
             return nil
         case .failure(let error):
             return error.message
@@ -1912,34 +1947,110 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         guard file.bytes == AmiiboStore.expectedDumpBytes else {
             return L10n.format("The amiibo file is %ld bytes; a 540-byte .bin dump is expected.", file.bytes)
         }
+        // Back up the dump before the runtime can write to it. A backup failure
+        // blocks the load so the user's original file is never left unprotected.
+        switch AmiiboStore.ensureBackup(named: name, documents: documentsDirectory) {
+        case .success(let backup):
+            AppLog.log("[3ds2apple] amiibo: backup %@ (%ld bytes) under Backups/", backup.name, backup.bytes)
+        case .failure(let error):
+            return error.message
+        }
         if let error = applyAmiiboPath(file.url.path) { return error }
         rememberAmiibo(file)
-        AppLog.log("[3ds2apple] amiibo: loaded %@ (%ld bytes)", file.name, file.bytes)
+        refreshAmiiboRuntimeState()
+        AppLog.log("[3ds2apple] amiibo: loaded %@ (%ld bytes, read_only=%d)",
+                   file.name, file.bytes, amiiboReadOnly ? 1 : 0)
         return nil
     }
 
-    /// The in-game Amiibo page: removes the loaded dump (other dumps stay) and
-    /// clears the runtime.
+    /// The in-game Amiibo page's Remove: unloads the active tag from the
+    /// runtime and clears the remembered selection. The dump and its backup stay
+    /// in Documents/Amiibo (files can be deleted from the Files app or the
+    /// launcher); another dump can be loaded with a tap.
     func removeAmiibo() -> String? {
-        let loadedName = amiiboFileName
-        let removalError = loadedName.flatMap {
-            AmiiboStore.removeFile(named: $0, documents: documentsDirectory)
-        }
         let clearError = clearAmiiboOnRuntime()
-        if clearError == nil {
-            amiiboFileName = nil
-            AppSettings.shared.amiiboFileName = nil
-            AppSettings.shared.persist()
-            AppLog.log("[3ds2apple] amiibo: removed")
+        guard clearError == nil else { return clearError }
+        amiiboFileName = nil
+        AppSettings.shared.amiiboFileName = nil
+        AppSettings.shared.amiiboSelectionCleared = true
+        AppSettings.shared.persist()
+        amiiboReadOnly = false
+        amiiboRuntimeStatus = .empty
+        amiiboStatusLine = "{}"
+        refreshAmiiboBackupAvailability()
+        AppLog.log("[3ds2apple] amiibo: unloaded (dump and backup kept)")
+        return nil
+    }
+
+    /// Restores the loaded dump from its pre-write backup, then reloads it into
+    /// the runtime with `zk_set_amiibo_path`. Returns a user-facing error, nil on
+    /// success.
+    func restoreAmiiboBackup() -> String? {
+        guard let name = amiiboFileName else {
+            return L10n.tr("The amiibo backup is missing.")
         }
-        return clearError ?? removalError
+        switch AmiiboStore.restoreBackup(named: name, documents: documentsDirectory) {
+        case .failure(let error):
+            return error.message
+        case .success(let file):
+            if let error = applyAmiiboPath(file.url.path) { return error }
+            refreshAmiiboRuntimeState()
+            AppLog.log("[3ds2apple] amiibo: restored backup of %@ (%ld bytes, read_only=%d)",
+                       file.name, file.bytes, amiiboReadOnly ? 1 : 0)
+            return nil
+        }
+    }
+
+    /// Re-reads the runtime's read-only flag and status JSON for the Amiibo page
+    /// and the diagnostics report; also refreshes the backup indicator. Runs on
+    /// the main queue (page appear, load/restore/format, after a launch); the FFI
+    /// is read on the runtime queue like the other amiibo calls.
+    func refreshAmiiboRuntimeState() {
+        guard let name = amiiboFileName else {
+            amiiboBackupAvailable = false
+            amiiboReadOnly = false
+            amiiboRuntimeStatus = .empty
+            amiiboStatusLine = "{}"
+            return
+        }
+        let snapshot = runtimeQueue.sync { (AmiiboBridge.readOnly(), AmiiboBridge.statusJSON()) }
+        let parsed = AmiiboRuntimeStatus.parse(snapshot.1)
+        amiiboStatusLine = snapshot.1
+        amiiboRuntimeStatus = parsed
+        amiiboReadOnly = snapshot.0 || parsed.readOnly
+        amiiboBackupAvailable = AmiiboStore.backupExists(named: name, documents: documentsDirectory)
+        AppLog.log("[3ds2apple] amiibo: status read_only=%d last_write=%@ writes=%@",
+                   amiiboReadOnly ? 1 : 0, parsed.lastWrite ?? "-",
+                   parsed.writes.map { String($0) } ?? "-")
+    }
+
+    /// Asks the runtime to format the loaded tag (clear its application area
+    /// and owner/name settings, then write the cleared dump back). Only offered
+    /// for a writable tag; a read-only encrypted dump returns the runtime error.
+    func formatAmiibo() -> String? {
+        let error = runtimeQueue.sync { AmiiboBridge.format() }
+        if let error { return error }
+        refreshAmiiboRuntimeState()
+        AppLog.log("[3ds2apple] amiibo: formatted %@", amiiboFileName ?? "?")
+        return nil
+    }
+
+    /// Whether the loaded dump has a backup copy (the page's Restore row).
+    private func refreshAmiiboBackupAvailability() {
+        guard let name = amiiboFileName else {
+            amiiboBackupAvailable = false
+            return
+        }
+        amiiboBackupAvailable = AmiiboStore.backupExists(named: name, documents: documentsDirectory)
     }
 
     /// Records the loaded dump for the page, diagnostics and the next load.
     private func rememberAmiibo(_ file: AmiiboFile) {
         amiiboFileName = file.name
         AppSettings.shared.amiiboFileName = file.name
+        AppSettings.shared.amiiboSelectionCleared = false
         AppSettings.shared.persist()
+        refreshAmiiboBackupAvailability()
     }
 
     /// Applies one amiibo path on the runtime queue (the FFI is process-wide and
@@ -2214,8 +2325,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// needed, and starts the load back on the runtime queue. RuntimeQueue only
     /// (the calls themselves follow the queue rules above).
     private func beginLoad(_ launch: GameLaunch) {
-        // Show "Starting Zakuro…" (and the Metal view, once it exists) while
-        // the runtime loads.
+        // Show the loading state (and the Metal view, once it exists) while the
+        // runtime loads.
         setPhase(.starting(name: launch.entry.title))
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -2802,6 +2913,11 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                                         titleID: launch.entry.titleID,
                                         path: cheatPath)
             self.setPhase(.loaded(name: launch.entry.title))
+            // The launch path loaded the amiibo inside zk_create; read its
+            // read-only flag/status once the tag exists in the runtime.
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshAmiiboRuntimeState()
+            }
             if self.backgroundSuspended {
                 // The app moved to the background while this load was running:
                 // keep the runtime and leave the loop stopped. The return to

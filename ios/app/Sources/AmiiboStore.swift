@@ -3,23 +3,26 @@
 //  3ds2apple
 //
 //  The in-game Amiibo page's file side. Documents/Amiibo is a folder of
-//  already decrypted amiibo dumps (.bin, the tag's 540-byte NFC read); the page
-//  lists them and taps load one, and the Files picker can copy another one in.
-//  The runtime is pointed at the chosen file with zk_set_amiibo_path; "Remove"
-//  deletes the loaded file and calls zk_clear_amiibo.
+//  dumps: a decrypted 540-byte .bin (the tag's NFC read) or an encrypted retail
+//  dump that the runtime serves read-only without keys. The page lists them and
+//  taps one to load it, and the Files picker can copy another one in. The
+//  runtime is pointed at the chosen file with zk_set_amiibo_path; "Remove"
+//  unloads the active tag without deleting the dump (files are visible in the
+//  Files app under On My iPhone -> 3ds2apple/Documents/Amiibo).
 //
-//  The app does not decrypt anything and does not handle amiibo keys: the
-//  runtime accepts a decrypted 540-byte dump directly. Unlike the page the
-//  folder may keep several dumps (the page lists them all); importing only adds
-//  or replaces one file, it never deletes the others.
+//  Backups: before the runtime can write a tag back to its .bin, the first load
+//  copies the working file to Documents/Amiibo/Backups/<name>.bin. The backup is
+//  never overwritten by later loads, so "Restore backup" can put the original
+//  dump back; re-importing a file with the same name refreshes its backup to the
+//  newly imported bytes. The Backups subfolder is not listed as a dump.
 //
-//  Foundation only: the file handling is host-testable and the picker UI lives
-//  in AmiiboPageView (the in-game menu).
+//  Foundation only: the file handling is host-testable (AmiiboTests) and the
+//  picker UI lives in AmiiboPageView (the in-game menu).
 //
 
 import Foundation
 
-/// A user-facing amiibo import failure (the message is localized when shown).
+/// A user-facing amiibo import/backup failure (the message is localized when shown).
 struct AmiiboImportError: Error, Equatable {
     let message: String
 }
@@ -33,10 +36,73 @@ struct AmiiboFile: Equatable, Identifiable {
     var id: String { name }
 }
 
+/// Snapshot decoded from the runtime's `zk_amiibo_status()` JSON (all fields are
+/// optional and parsed tolerantly: bools may arrive as 0/1, numbers as strings).
+/// The runtime parses the dump; the app only displays this for the Amiibo page
+/// and the diagnostics report.
+struct AmiiboRuntimeStatus: Equatable {
+    var loaded = false
+    var mode = ""
+    var readOnly = false
+    var uid: String?
+    var name: String?
+    var appAreaInitialized = false
+    var applicationID: Int?
+    var writeCounter: Int?
+    var writeDate: String?
+    var persisted = false
+    var writes: Int?
+    var lastWrite: String?
+    var lastWriteError: String?
+
+    static let empty = AmiiboRuntimeStatus()
+
+    static func parse(_ json: String) -> AmiiboRuntimeStatus {
+        var status = AmiiboRuntimeStatus()
+        guard let data = json.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return status
+        }
+        func flag(_ key: String) -> Bool? {
+            if let value = object[key] as? Bool { return value }
+            if let value = object[key] as? NSNumber { return value.boolValue }
+            return nil
+        }
+        func integer(_ key: String) -> Int? {
+            if let value = object[key] as? NSNumber { return value.intValue }
+            if let value = object[key] as? String { return Int(value) }
+            return nil
+        }
+        func text(_ key: String) -> String? {
+            guard let value = object[key] as? String, !value.isEmpty else { return nil }
+            return value
+        }
+        status.loaded = flag("loaded") ?? false
+        status.mode = text("mode") ?? ""
+        status.readOnly = flag("read_only") ?? false
+        status.uid = text("uid")
+        status.name = text("name")
+        status.appAreaInitialized = flag("appdata_initialized") ?? false
+        status.applicationID = integer("application_id")
+        status.writeCounter = integer("write_counter")
+        status.writeDate = text("write_date")
+        status.persisted = flag("persisted") ?? false
+        status.writes = integer("writes")
+        status.lastWrite = text("last_write")
+        status.lastWriteError = text("last_write_error")
+        return status
+    }
+}
+
 enum AmiiboStore {
     static let folderName = "Amiibo"
+    /// Backups of the working dumps live in a subfolder so `availableFiles`
+    /// (top-level .bin only) never lists them as tags.
+    static let backupsFolderName = "Backups"
     /// A decrypted amiibo dump is the tag's 540-byte NFC read (the runtime takes
-    /// that format). Anything else is refused with an explanatory message.
+    /// that format); an encrypted retail dump is also 540 bytes and the runtime
+    /// serves it read-only without keys. Anything else is refused with an
+    /// explanatory message.
     static let expectedDumpBytes = 540
     /// Cheap upper bound before reading a picked file into memory (a dump can
     /// carry a little padding, but a multi-megabyte file is not a dump).
@@ -44,6 +110,25 @@ enum AmiiboStore {
 
     static func folderURL(documents: URL) -> URL {
         documents.appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    static func backupsFolderURL(documents: URL) -> URL {
+        folderURL(documents: documents).appendingPathComponent(backupsFolderName, isDirectory: true)
+    }
+
+    /// The working dump URL for a safe .bin name, nil for an unsafe name.
+    static func workingURL(named name: String, documents: URL) -> URL? {
+        let safeName = (name as NSString).lastPathComponent
+        guard safeName == name, safeName.lowercased().hasSuffix(".bin"),
+              safeName != "..", !safeName.isEmpty else { return nil }
+        return folderURL(documents: documents).appendingPathComponent(safeName, isDirectory: false)
+    }
+
+    /// The backup URL for a safe .bin name, nil for an unsafe name.
+    static func backupURL(named name: String, documents: URL) -> URL? {
+        guard let working = workingURL(named: name, documents: documents) else { return nil }
+        return backupsFolderURL(documents: documents).appendingPathComponent(working.lastPathComponent,
+                                                                          isDirectory: false)
     }
 
     /// Every .bin dump in Documents/Amiibo, sorted by file name.
@@ -69,10 +154,8 @@ enum AmiiboStore {
 
     /// One named dump, nil when it does not exist.
     static func file(named name: String, documents: URL) -> AmiiboFile? {
-        let safeName = (name as NSString).lastPathComponent
-        guard safeName.lowercased().hasSuffix(".bin") else { return nil }
-        let url = folderURL(documents: documents).appendingPathComponent(safeName, isDirectory: false)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let url = workingURL(named: name, documents: documents),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
         let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         return AmiiboFile(url: url, bytes: bytes)
     }
@@ -111,23 +194,127 @@ enum AmiiboStore {
             return .failure(AmiiboImportError(message: error.localizedDescription))
         }
         let name = sanitizedName(source.lastPathComponent)
-        let destination = folder.appendingPathComponent(name, isDirectory: false)
+        guard let destination = workingURL(named: name, documents: documents) else {
+            return .failure(AmiiboImportError(message: L10n.tr("Could not store the amiibo file.")))
+        }
         do {
             try data.write(to: destination, options: Data.WritingOptions.atomic)
         } catch {
             return .failure(AmiiboImportError(message: error.localizedDescription))
         }
+        // A re-imported file replaces the original, so an existing backup copy
+        // is refreshed to the newly imported bytes (it is the state Restore
+        // brings back). If the refresh fails the stale backup is dropped so the
+        // next load creates a fresh one instead of resurrecting older data.
+        if let backup = backupURL(named: name, documents: documents),
+           FileManager.default.fileExists(atPath: backup.path) {
+            do {
+                try data.write(to: backup, options: Data.WritingOptions.atomic)
+            } catch {
+                try? FileManager.default.removeItem(at: backup)
+            }
+        }
         return .success(AmiiboFile(url: destination, bytes: data.count))
     }
 
-    /// Deletes one named dump (the runtime is cleared by the caller); other
-    /// dumps stay.
+    // MARK: - Backups (pre-write state)
+
+    static func backupExists(named name: String, documents: URL) -> Bool {
+        guard let backup = backupURL(named: name, documents: documents) else { return false }
+        return FileManager.default.fileExists(atPath: backup.path)
+    }
+
+    /// Copies the working dump into `Backups/` before the runtime can write to it.
+    /// An existing backup is never overwritten: it is the pre-write state the
+    /// user can restore to. Returns the backup file, or a user-facing error.
+    static func ensureBackup(named name: String, documents: URL) -> Result<AmiiboFile, AmiiboImportError> {
+        guard let backup = backupURL(named: name, documents: documents) else {
+            return .failure(AmiiboImportError(message: L10n.tr("The amiibo backup is missing.")))
+        }
+        if FileManager.default.fileExists(atPath: backup.path) {
+            let bytes = (try? backup.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return .success(AmiiboFile(url: backup, bytes: bytes))
+        }
+        guard let working = file(named: name, documents: documents) else {
+            return .failure(AmiiboImportError(message: L10n.tr("That amiibo file is missing.")))
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: working.url)
+        } catch {
+            return .failure(AmiiboImportError(message: L10n.format("The amiibo file could not be read: %@", error.localizedDescription)))
+        }
+        guard data.count == expectedDumpBytes else {
+            return .failure(AmiiboImportError(message: L10n.format("The amiibo file is %ld bytes; a 540-byte .bin dump is expected.", data.count)))
+        }
+        do {
+            try FileManager.default.createDirectory(at: backupsFolderURL(documents: documents),
+                                                    withIntermediateDirectories: true)
+        } catch {
+            return .failure(AmiiboImportError(message: L10n.format("Could not create the amiibo backup: %@", error.localizedDescription)))
+        }
+        do {
+            try data.write(to: backup, options: Data.WritingOptions.atomic)
+        } catch {
+            return .failure(AmiiboImportError(message: L10n.format("Could not create the amiibo backup: %@", error.localizedDescription)))
+        }
+        return .success(AmiiboFile(url: backup, bytes: data.count))
+    }
+
+    /// Replaces the working dump with its backup copy (atomic). The backup stays
+    /// in place, so a restore can be repeated; the caller reloads the runtime
+    /// with `zk_set_amiibo_path`. Returns the restored working file or an error.
+    static func restoreBackup(named name: String, documents: URL) -> Result<AmiiboFile, AmiiboImportError> {
+        guard let backup = backupURL(named: name, documents: documents),
+              let working = workingURL(named: name, documents: documents) else {
+            return .failure(AmiiboImportError(message: L10n.tr("The amiibo backup is missing.")))
+        }
+        guard FileManager.default.fileExists(atPath: backup.path) else {
+            return .failure(AmiiboImportError(message: L10n.tr("The amiibo backup is missing.")))
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: backup)
+        } catch {
+            return .failure(AmiiboImportError(message: L10n.format("Could not restore the amiibo backup: %@", error.localizedDescription)))
+        }
+        guard data.count == expectedDumpBytes else {
+            return .failure(AmiiboImportError(message: L10n.format("The amiibo backup is %ld bytes; a 540-byte .bin dump is expected.", data.count)))
+        }
+        do {
+            try FileManager.default.createDirectory(at: folderURL(documents: documents),
+                                                    withIntermediateDirectories: true)
+        } catch {
+            return .failure(AmiiboImportError(message: L10n.format("Could not restore the amiibo backup: %@", error.localizedDescription)))
+        }
+        do {
+            try data.write(to: working, options: Data.WritingOptions.atomic)
+        } catch {
+            return .failure(AmiiboImportError(message: L10n.format("Could not restore the amiibo backup: %@", error.localizedDescription)))
+        }
+        return .success(AmiiboFile(url: working, bytes: data.count))
+    }
+
+    /// Removes one backup copy (the working dump is untouched).
+    @discardableResult
+    static func removeBackup(named name: String, documents: URL) -> String? {
+        guard let backup = backupURL(named: name, documents: documents),
+              FileManager.default.fileExists(atPath: backup.path) else { return nil }
+        do {
+            try FileManager.default.removeItem(at: backup)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Deletes one working dump (the runtime is cleared by the caller); other
+    /// dumps and backups stay. The Amiibo page's Remove action only unloads the
+    /// active tag, so this helper is reserved for explicit file deletion.
     @discardableResult
     static func removeFile(named name: String, documents: URL) -> String? {
-        let safeName = (name as NSString).lastPathComponent
-        guard safeName.lowercased().hasSuffix(".bin") else { return nil }
-        let url = folderURL(documents: documents).appendingPathComponent(safeName, isDirectory: false)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let url = workingURL(named: name, documents: documents),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
         do {
             try FileManager.default.removeItem(at: url)
             return nil
@@ -147,4 +334,5 @@ enum AmiiboStore {
         if stem.count > 64 { stem = String(stem.prefix(64)) }
         return stem + ".bin"
     }
+
 }

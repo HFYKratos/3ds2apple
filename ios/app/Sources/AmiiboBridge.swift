@@ -4,14 +4,19 @@
 //
 //  The C ABI side of the in-game Amiibo page. The app copies the
 //  picked .bin into Documents/Amiibo and points the runtime at it; the runtime
-//  reads the dump into memory and serves it as an amiibo tag. Both calls can be
-//  made while a game runs (gpu patch: the next scan/tag read sees the change).
+//  reads the dump into memory and serves it as an amiibo tag. Calls can be made
+//  while a game runs (gpu patch: the next scan/tag read sees the change).
 //  Returning -1 leaves the previous amiibo (or none) in place; the reason is in
 //  zk_last_error() on the calling thread.
 //
 //  Contract (ios/ZakuroBridge.h):
 //    int32_t zk_set_amiibo_path(const char *path);
 //    int32_t zk_clear_amiibo(void);
+//    int32_t zk_amiibo_read_only(void);   // 1 = encrypted retail dump without keys
+//    const char *zk_amiibo_status(void);   // JSON snapshot, "{}" when nothing is loaded
+//    int32_t zk_amiibo_format(void);       // format + write back; -1 on failure/read-only
+//  (zk_amiibo_restore() exists in the runtime but the app restores from its file
+//   backup and reloads with zk_set_amiibo_path, so it does not wrap it.)
 //
 
 import Foundation
@@ -28,6 +33,28 @@ enum AmiiboBridge {
     /// Removes the active amiibo from the runtime; nil on success.
     static func clear() -> String? {
         zk_clear_amiibo() == 0 ? nil : lastErrorMessage()
+    }
+
+    /// Whether the loaded tag is read-only (an encrypted retail dump served in
+    /// generic mode without keys: game writes stay in memory and are not saved).
+    static func readOnly() -> Bool {
+        zk_amiibo_read_only() != 0
+    }
+
+    /// The runtime's `zk_amiibo_status()` JSON snapshot ("{}" when nothing is
+    /// loaded or the buffer is empty). The app parses it tolerantly for the
+    /// Amiibo page's info card and the diagnostics report.
+    static func statusJSON() -> String {
+        guard let pointer = zk_amiibo_status() else { return "{}" }
+        let text = String(cString: pointer)
+        return text.isEmpty ? "{}" : text
+    }
+
+    /// Formats the loaded tag through the runtime (clear its application area
+    /// and owner/name settings, write the cleared dump back); nil on success,
+    /// the runtime's reason otherwise (read-only tags are refused).
+    static func format() -> String? {
+        zk_amiibo_format() == 0 ? nil : lastErrorMessage()
     }
 
     /// zk_last_error() on the calling thread, copied immediately.

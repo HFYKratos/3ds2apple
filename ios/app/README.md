@@ -794,7 +794,8 @@ Opacity defaults to 0.85.
   Large: R over the upper-right small screen). This is inherent to the Azahar
   table; the controls stay usable above the picture. Choose Single/Side/Original,
   hide the controls, or use Edit layout to move them. A screen-slot-aware avoidance
-  mode is future work.
+  mode is future work and would be an opt-in alternate table, not a change to the
+  Azahar-aligned default.
 - **Migration.** An untouched pre-Azahar shipped default (the Delta
   ModernFS/ModernHybrid layout, kept as a legacy fingerprint) moves once to the
   Azahar default; older legacy profiles migrate through the existing chain; a
@@ -857,11 +858,17 @@ they never cover the picture or the sensor housing:
   buttons at 16% / 84% inside the content box's top band; landscape with no side
   strip puts the pair at the content box's top centre 40% / 60% (clear of Azahar's
   L/R corners). `ControlMarginLayout` resolves the frames from the live insets.
-- **Stock and skin:** the anchors apply in both modes. When a skin owns the look in
-  a Default/standard profile, its own SAVE/LOAD chips are suppressed and the app's
-  margin Quick buttons take over (no duplicate); other skin controls keep the
-  skin's geometry. A custom profile without anchors keeps Quick inside the runtime
-  container and the skin's chips stay visible (see Edit layout below).
+- **Stock and skin:** the anchors apply in both modes. The skin's own SAVE/LOAD
+  chips are suppressed whenever the app owns Quick: an anchored Quick is always
+  drawn at its margin anchor in skin mode (Default/standard profiles merge the
+  shipped anchors in; an untouched custom Quick keeps its anchor), and with **Show
+  virtual controls** on the app draws unanchored Quick buttons in the runtime
+  container too. Only an anchorless custom Quick with the controls hidden leaves
+  the skin's SAVE/LOAD chips in charge (no duplicate app Quick + skin chip); other
+  skin controls keep the skin's geometry. In skin mode the app's margin Quick
+  layer is drawn above the skin's item artwork and hit frames (app-only buttons
+  stay readable and tappable) and below the app controls, HUD and editor; stock
+  keeps the earlier order.
 - `ControlLayoutTests` covers the 16%/84% centres, sensor clearance, corner
   margins, no-overlap and A/B/no-notch/iPad fallbacks.
 
@@ -1001,12 +1008,16 @@ and returns to the frozen picture with the on-screen controls editable:
   runtime container and stores a normal container-relative placement; Done, the
   drag preview and re-entering the game draw it at the same position. Reset restores
   the margin anchors.
-- **Done** (`control-edit-done`) saves the current direction's profile as Custom,
-  leaves edit mode and resumes the game directly. **Reset** (`control-edit-reset`)
-  asks for confirmation and restores the shipped defaults (positions, hidden set,
-  sizes, Quick anchors, Show controls on, auto-hide flag) and resumes; Cancel keeps
-  editing. The empty canvas area stays inert; a light haptic tick fires when a
-  control is picked up; a centred Reset + Done row sits on the canvas.
+- **Cancel** (`control-edit-cancel`) discards the draft, leaves edit mode and
+  resumes the game directly; the persisted profile/mode, Quick anchors and
+  positions stay exactly as they were before entering the editor (no confirmation
+  is asked). **Done** (`control-edit-done`) saves the current direction's profile
+  as Custom, leaves edit mode and resumes the game directly. **Reset**
+  (`control-edit-reset`) asks for confirmation and restores the shipped defaults
+  (positions, hidden set, sizes, Quick anchors, Show controls on, auto-hide flag)
+  and resumes; the Reset dialog's Cancel keeps editing. The empty canvas area stays
+  inert; a light haptic tick fires when a control is picked up; a centred
+  Cancel + Reset + Done row sits on the canvas.
 - **D-pad** is one draggable cross: dragging moves all four directions together,
   the cross centre is snapped/clamped to the runtime container, and the drop stores
   the group centre (`movingDpadGroupNormalized`). The preview, saved profile and
@@ -1017,9 +1028,10 @@ and returns to the frozen picture with the on-screen controls editable:
 - The editor uses one stationary full-window drag gesture: hit-test on touch-down,
   local preview from base + drag delta, commit once on release (no moving-view
   feedback loop / jitter). Accessibility identifiers such as `control-edit-overlay`,
-  `control-edit-done`, `control-edit-reset`, `control-edit-<element>`,
-  `control-edit-dpad`, `control-edit-quickSave` and `control-edit-quickLoad` are
-  kept.
+  `control-edit-cancel`, `control-edit-done`, `control-edit-reset`,
+  `control-edit-<element>`, `control-edit-dpad`, `control-edit-quickSave` and
+  `control-edit-quickLoad` are kept (16 `control-edit-*` elements: 8 face/shoulder
+  buttons, Circle Pad, D-pad, Quick save/load, Settings, Cancel, Reset and Done).
 
 **Cross-mode profile semantics (known limitation):** a saved Custom profile is
 interpreted in the runtime container of the current mode (stock content box vs skin
@@ -1409,15 +1421,24 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.3 tree: **SettingsModelTests 114**,
-**ControlLayoutTests 20**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
-**ControllerSkinArtworkTests 28** (282 checks; SettingsModelTests gained 11 Azahar
-alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap tests;
-the Skin suite gained 1 filter encoding test). The runners compile the pure source files listed in each
+Expected counts for the current 0.6.4 development tree: **SettingsModelTests 114**,
+**ControlLayoutTests 22**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
+**ControllerSkinArtworkTests 45** (301 checks; the Skin suite gained 17 CoreImage
+readback-filter tests for `SkinScreenFilters.applied`/`mappedValue` on top of the
+0.6.3 support-list/JSON test, and ControlLayoutTests gained 2 skin Quick-chip
+suppression tests for the custom+skin dedupe; SettingsModelTests carries the 11
+Azahar alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap
+tests). The
+runners compile the pure source files listed in each
 `run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
 update the relevant runner list (and any stubs) so the host suites stay buildable.
+`ControllerSkinArtworkTests` now also compiles `ios/app/Sources/SkinScreenFilters.swift`
+(CoreImage/CoreGraphics only) and runs the readback-filter tests in
+`SkinScreenFilterApplyTests.swift` on the macOS build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
-`FreeRunPacerTests` and `BundledGameDataTests` (each with its own `run.sh`).
+`FreeRunPacerTests`, `BundledGameDataTests` and `AmiiboTests` (13 checks: file
+names/list/import, pre-write backups, restore, removal and the runtime status JSON
+parser; each with its own `run.sh`).
 `SettingsModelTests` covers the screen/preview/control geometry
 (`AzaharScreenLayoutGeometry` — Large proportion/clamp, eight positions, swapped
 forms, cycle order and preview alignment — plus `GameViewGeometry`,
@@ -1438,11 +1459,13 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1162 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1158 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
-tables, from 1361 to 1162; the Azahar alignment adds three Large-screen-proportion
-keys, and the skin/preview/edit changes needed no new keys). `perf-selfcheck` and
-`library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
+tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
+1162 -> 1137, and the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158; the
+Azahar alignment adds three Large-screen-proportion keys, and the skin/preview/edit
+changes needed no new keys). `perf-selfcheck` and `library-selfcheck` are expected
+to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
 and shut down Simulators when done.
@@ -1481,14 +1504,17 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1162 keys each after the
-0.6.3 post-release cleanup removed 199 unreferenced legacy keys; a few legacy
-entries are kept on purpose because `perf-selfcheck`/`library-selfcheck` assert
-them in the tables (`Show FPS counter`, `Frames per second: %@`, `Game actions`,
-`Frame limiter`, `Virtual controls` and the Large-preset upper-right-corner line)
-or because SwiftUI string interpolation looks them up (`Updated %@`), and some
-unreferenced keys that still appear in README, comments, docs or tooling are
-pending a separate review. `L10n` resolves the language from
+removed is deleted from both. The current tables carry 1158 keys each: the 0.6.3
+post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
+0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
+app; old Save Manager labels and the old diagnostics labels were dropped from the
+tables and the README was aligned with the actual labels/fields) and removed them
+(1162 -> 1137), and the 0.6.4 Amiibo page added 21 symmetric keys (1137 -> 1158).
+Seven legacy entries are kept on purpose because
+`perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
+`Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
+Large-preset upper-right-corner line) or because SwiftUI string interpolation looks
+them up (`Updated %@`). `L10n` resolves the language from
 `Bundle.preferredLocalizations`; adding a language means adding
 `Resources/<language>.lproj/Localizable.strings` (same keys and format specifiers).
 `LocalizationStore` watches for a locale change while the app runs and rebuilds the
@@ -1653,10 +1679,11 @@ launcher deliberately gives them the same namespace.
   when it returns to the foreground.
 - The Save Manager lists every file under the selected game's data directory with
   its size and modification date.
-- **Export battery saves as a ZIP…** packs those files into a ZIP archive and opens
-  the share sheet, so a backup can go to Files, iCloud Drive or AirDrop. Paths inside
-  the archive are relative to the game's data directory.
-- **Import battery saves from a ZIP or file…** merges an archive (or one save file)
+- **Export ZIP** packs those files into a ZIP archive and opens the share sheet, so
+  a backup can go to Files, iCloud Drive or AirDrop; the per-file `…` menu also has
+  an **Export** action for one file. Paths inside the archive are relative to the
+  game's data directory.
+- **Import** opens the Files picker for a ZIP archive or one save file and merges it
   back into the game's data directory. The archive may come from this app, a desktop
   tool, or from compressing the game's folder in the Files app: the folder wrapper
   is dropped, macOS metadata entries are skipped, and both stored and deflated
@@ -1691,13 +1718,73 @@ launcher deliberately gives them the same namespace.
   refuses a state from another game or runtime version without touching the running
   console.
 
+## Amiibo
+
+The in-game menu's **Amiibo** page manages the tag the running title sees: the
+runtime's NFC service (the amiibo patch) does the tag work and the app owns the
+files.
+
+- **Folder and list.** `Documents/Amiibo` holds the dumps; the page lists every
+  top-level `.bin` sorted by name (the Files app shows the same folder under
+  On My iPhone → 3ds2apple → Documents/Amiibo). A dump is 540 bytes: a full
+  decrypted amiitool -d plaintext, a wumiibo identity-only dump, or an encrypted
+  retail dump. Tapping a row loads that dump into the running runtime; the loaded
+  row shows a checkmark. Several dumps can stay in the folder and be switched by
+  tapping; the runtime keeps one active tag.
+- **Load** (`amiibo-load`) opens the Files picker and copies a picked `.bin` into the folder
+  (sanitized name; an existing same-name file is replaced). It does not apply the
+  tag; the list row does.
+- **Remove amiibo** (`amiibo-remove`) unloads the active tag from the runtime and forgets the
+  selection; the dump and its backup stay on disk (delete files from the Files app
+  or with the launcher). The next launch does not auto-apply the unloaded dump
+  (`UI.amiiboSelectionCleared`); another dump can be loaded with a tap. A fresh or
+  older install with no remembered dump still auto-applies the first 540-byte
+  dump until a tag is loaded or unloaded once.
+- **Backups and Restore backup.** Before the runtime can write a tag back to its
+  dump (on the first load, including an auto-load at launch), the app copies the
+  working file to `Documents/Amiibo/Backups/<name>.bin`; an existing backup is
+  never overwritten. Re-importing a file with the same name refreshes its backup
+  to the new bytes. If the backup cannot be created the tag is not loaded (the
+  error is shown), so the original is never modified without a pre-write copy.
+  When the loaded dump has a backup the page shows **Restore backup** (`amiibo-restore`): it asks for
+  confirmation, replaces the working dump with the backup (atomic) and reloads it
+  with `zk_set_amiibo_path`; the backup stays for another restore.
+- **Format amiibo** (`amiibo-format`). For a writable tag the page offers **Format** (confirmation
+  required): it asks the runtime to clear the tag's application area and
+  owner/name settings and write the cleared 540-byte dump back
+  (`zk_amiibo_format`). The row is hidden for a read-only tag.
+- **Info and write state.** The runtime parses the dump and exposes a status
+  snapshot (`zk_amiibo_status()`); the page shows **Name** (`amiibo-info-name`),
+  **UID** (`amiibo-info-uid`) and **Writes** (`amiibo-info-writes`) from it. If the
+  runtime reports that the last write-back failed, the page shows
+  `amiibo-write-error`: `The last write was not saved: …` with the runtime's
+  reason; the in-memory tag
+  change stays for the session and the game received the NFC failure code. The
+  diagnostics report records `amiibo=`, `amiibo_read_only=` and
+  `amiibo_status=`.
+- **Write-back and read-only encrypted dumps.** When a title flushes the tag
+  (UpdateStoredAmiiboData / nfc:m writes, including app-area, register info and
+  Format), the runtime writes the 540-byte plaintext atomically back to the loaded
+  `.bin` (plain stays plain). Encrypted retail dumps are served in a generic
+  read-only mode without keys: the title can see the character, game writes apply
+  in memory for the session only and are not saved; the page shows the read-only
+  note (`amiibo-read-only`). The app never reads or stores NFC keys and has no key
+  input; full read/write of encrypted retail dumps with user-supplied keys is a
+  future decision, not part of this version.
+- **Errors.** Unreadable or wrong-size files, invalid dumps, a missing or
+  wrong-size backup, backup/restore failures and runtime refusals are shown in
+  `amiibo-error` (the runtime's `zk_last_error()` text is passed through); they
+  never replace the previously loaded tag. `AmiiboTests` covers the
+  backup/restore/import/list/status parser on the host; the runtime's NFC/Flush
+  behaviour is covered by its own host tests and QA device runs.
 ## Known limitations
 
 - **Graphics and presentation.** The 3D can be drawn on the GPU through MoltenVK
   (the launcher's shell template embeds it); otherwise it is Zakuro's software
   PICA200 renderer. A device build that feels slow is almost always missing the
-  framework: the log says `PERFORMANCE WARNING ... draws in software`, and
-  diagnostics show `CPU render` (`renderer_software=1`). 3D stereo and frame
+  framework: the log says `PERFORMANCE WARNING ... draws in software`, and the
+  diagnostics report records `display=CGImage readback` and `renderer_software=1`.
+  3D stereo and frame
   interpolation exist in the presenter but are not exposed by the app UI. The
   readback fallback (no MoltenVK / no Vulkan device) shows every layout and
   rotation but copies both screens to the CPU each frame and is slower; its stretch
@@ -1772,9 +1859,12 @@ launcher deliberately gives them the same namespace.
 - **Skins.** (1) Whole-window skin vs stock content box: a custom control profile
   edited in one mode is reinterpreted in the other mode's runtime container
   (≈ notch inset/scale difference); within one mode preview == Done == re-entry.
-  (2) Dragging a Quick button in a skin detaches its anchor; the existing custom+skin
-  rule then lets the skin's own SAVE/LOAD chips reappear (an undragged Quick keeps
-  its anchor and suppresses them). (3) With the full-window skin, the physical
+  (2) Dragging a Quick button in a skin detaches its anchor. While Show virtual
+  controls is on, the app draws its Quick buttons at their custom positions and the
+  skin's SAVE/LOAD chips stay suppressed (no duplicate); the skin's chips reappear
+  only when the controls are hidden and the Quick button has no margin anchor (an
+  undragged Quick keeps its anchor and suppresses them). (3) With the full-window
+  skin, the physical
   sensor area is not tappable; only the skin's declared hit frames/touch viewport are
   interactive. (4) On the readback fallback the decoded CoreImage skin filters still
   apply in full. The GPU presenter applies the eight supported colour filters and
@@ -1800,6 +1890,15 @@ launcher deliberately gives them the same namespace.
   inner one stays black. Live frames are throttled to about 12 fps and stop when the
   game is released or the app backgrounds. Picture-based cameras apply from the next
   game load. Nothing is uploaded.
+- **Amiibo.** The app bundles no NFC keys, tags or crypto; it only manages the
+  user's own dumps. Encrypted retail dumps run in a generic read-only mode without
+  keys (the character is visible; game writes apply in memory only and are not
+  saved); full read/write of retail dumps needs user-supplied NFC keys, which is
+  not part of this version. A wumiibo identity-only dump has no stored settings or
+  app data: the runtime generates a random UID and leaves appdata/settings empty
+  for a title to set up. One tag is active at a time (several dumps can stay in
+  `Documents/Amiibo` and be switched); write-back is atomic to the loaded `.bin`, a
+  backup is created on first load, and a re-import refreshes it.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
@@ -1814,14 +1913,15 @@ launcher deliberately gives them the same namespace.
   (`MetalHudEnabled`), the screens use the presented `CAMetalLayer` path (not a
   software/readback load), and the preference is on. The Settings row explains the
   exact reason when the switch cannot work; diagnostics record it.
-- **Edit layout / accessibility.** There is no separate "cancel whole edit" action:
-  edits are committed per drag; Done saves Custom and resumes, Reset asks for
-  confirmation and restores defaults, and leaving edit mode ends the override. The
-  in-game menu's accessibility identifier for the gear can remain behind the
-  Settings-only overlay (cosmetic). Gamepad compatibility varies by controller;
-  wired-controller coverage is limited by available hardware. iPad layout/geometry
-  paths are covered by tests; dedicated real-device iPad verification remains
-  limited.
+- **Edit layout / accessibility.** Edits are kept in a draft until Done: Done saves
+  Custom and resumes, Cancel discards the whole draft and resumes without saving
+  (there is no per-drag undo and no confirmation is asked), Reset asks for
+  confirmation and restores defaults, and leaving edit mode ends the override.
+  While the in-game menu (or another paused surface) is up, the game controls and
+  the Settings gear are hidden from accessibility; closing the menu restores them.
+  Gamepad compatibility varies by controller; wired-controller coverage is limited
+  by available hardware. iPad layout/geometry paths are covered by tests; dedicated
+  real-device iPad verification remains limited.
 
 ## Diagnostics
 
