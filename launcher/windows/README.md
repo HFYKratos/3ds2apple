@@ -624,8 +624,9 @@ Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
   batch aborted with `此时不应有 rely` and left `C:\selftest.lock`, so both the
   SYSTEM auto-run and manual runs failed. Fixed (parentheses removed); with a
   fresh SEED the 0.6.2 native self-test then completed unattended as SYSTEM
-  (47 PASS, evidence `verification-0.6.2/beta1/windows/`; task-96 notes in
-  `verification-maintenance/winvm-selftest-auto/`). Do **not** edit the SEED
+  (47 PASS; the 0.6.2 evidence was removed in the 2026-12-21 keep-only-0.6.3
+  cleanup; current 0.6.3 selftest evidence: `verification-0.6.3/release-0.6.3/windows/`;
+  task-96 notes in `verification-maintenance/winvm-selftest-auto/`). Do **not** edit the SEED
   image while the VM is running - the guest keeps its cached FAT view (rebuild
   the SEED instead). The fresh-install autounattend path is still untested
   (requires a reinstall).
@@ -665,8 +666,8 @@ rejected, so the proven flow sets the autologon up from the SYSTEM ONSTART task 
 **disposable overlay** (never the base disk) and lets Windows log in on the next boot:
 
 1. `winvm.sh build-seed --zip <windows zip>`; replace the SEED `run-selftest.cmd` with
-   `run-bootstrap.cmd` and add `run-shots-interactive.cmd` (copies in
-   `verification-0.6.2/screenshots-062/windows-062/`).
+   `run-bootstrap.cmd` and add `run-shots-interactive.cmd` (the 0.6.2 helper copies were
+   deleted in the 2026-12-21 keep-only-0.6.3 cleanup; recreate them from this procedure).
 2. Boot 1 (SYSTEM ONSTART): `net user tester <ephemeral password>`, set Winlogon
    `AutoAdminLogon=1`, `DefaultUserName=tester`, `DefaultPassword=<same>`,
    `DefaultDomainName=%COMPUTERNAME%`, `DisableCAD=1`, `ForceAutoLogon=1`; copy
@@ -680,8 +681,9 @@ rejected, so the proven flow sets the autologon up from the SYSTEM ONSTART task 
    `SEED\shots.log`, then `SEED\shots.done`.
 4. Host: poll the SEED for `shots.done`, `mcopy` `shots-out` + logs, `quit` the VM, remove the
    overlay and restore the normal self-test SEED (`winvm.sh build-seed --zip <release zip>`).
-   The 0.6.2 run used `run-shots-vm3.sh`; evidence, SHA256SUMS, audit notes and the exact
-   scripts are in `verification-0.6.2/screenshots-062/windows-062/`.
+   The 0.6.2 run used `run-shots-vm3.sh`; its capture scripts/evidence were deleted in the
+   2026-12-21 keep-only-0.6.3 cleanup (history is in git/records and the shipped 0.6.2
+   Windows screenshots remain in `docs/assets/screenshots/`); recreate them per this procedure.
 
 Safety: screenshots use only the dev fixture (`Example Game` / `Second Example`, synthetic
 IDs, `Example Publisher`) or the empty library; no real ROMs, commercial names, Apple

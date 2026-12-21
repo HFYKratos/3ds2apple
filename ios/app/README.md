@@ -1,7 +1,7 @@
 # iOS app
 
 > **Status:** internal development documentation for the `main` branch — **0.6.3** (released 2026-12-21; the latest public release). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy.
-> This revision documents the current app behaviour on `main`, including the 0.6.3 changes: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback (C1) that replaces the host early-sync frame, the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order), **GPU skin filters** (eight colour Core Image filters on the GPU presenter, unsupported-filter warnings, full Core Image chain on readback) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid). Real-device verification for the 0.6.3 build is recorded in the internal release evidence.
+> This revision documents the current app behaviour on `main`, including the 0.6.3 changes: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback that replaces the old host sync frame, the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order), **GPU skin filters** (eight colour Core Image filters on the GPU presenter, unsupported-filter warnings, full Core Image chain on readback) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid). Real-device verification for the 0.6.3 build is recorded in the internal release evidence.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -545,14 +545,14 @@ a plaintext `seq=0` data plane with per-channel Bind and Pull/SendTo, and
 Deauth-based leave/eject/reconnect with node-slot reuse. **0.6.3 change:** the
 guest writes the post-EAPoL network data (ConnectNetwork2 buffer) back locally in
 `finish_azahar_join` — only for the CLIENT role (spectators keep the old behaviour)
-— before replying/c2; the host early 0x88B6 sync frame and the guest 0x88B6 handler
-were removed, and host c2 timing and SetAppData semantics are unchanged. Every
-CLIENT join/reconnect writes once. Offline UDS tests cover the new path (40/40,
-including spectator no-writeback and no-0x88B6-on-wire cases). Local Play remains
+— before replying/c2; the old host sync frame and its guest handler were removed,
+and host c2 timing and SetAppData semantics are unchanged. Every CLIENT
+join/reconnect writes once. Offline UDS tests cover the new path (40/40, including
+spectator no-writeback and no-sync-frame-on-wire cases). Local Play remains
 experimental, foreground-only and dependent on devices being able to reach each
-other; not every game supports it. The 0.6.2 real-device baseline passed; the
-0.6.3 C1 path passed the host-alone baseline and the two-device join/hall checks in
-both host directions (13/13 each) plus guest Disconnect → Deauth → reconnect.
+other; not every game supports it. The 0.6.3 local-writeback path passed the
+host-alone baseline and the two-device join/hall checks in both host directions
+(13/13 each) plus guest Disconnect → Deauth → reconnect.
 
 ## Display settings and screen layouts
 
