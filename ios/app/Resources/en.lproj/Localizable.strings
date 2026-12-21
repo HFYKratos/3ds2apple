@@ -16,9 +16,7 @@
 "1x is the 3DS's native 400×240." = "1x is the 3DS's native 400×240.";
 "20 ms. Fewer dropouts, slightly more delay." = "20 ms. Fewer dropouts, slightly more delay.";
 "2x" = "2x";
-"3D resolution" = "3D resolution";
 "3ds2apple" = "3ds2apple";
-"3ds2apple is not affiliated with Nintendo. Use only game dumps you made from your own console." = "3ds2apple is not affiliated with Nintendo. Use only game dumps you made from your own console.";
 "3dsrecomp (MIT): ahead-of-time ARM/Thumb/VFP to C recompiler." = "3dsrecomp (MIT): ahead-of-time ARM/Thumb/VFP to C recompiler.";
 "3x" = "3x";
 "4:3" = "4:3";
@@ -27,10 +25,7 @@
 "90° clockwise" = "90° clockwise";
 "90° counter-clockwise" = "90° counter-clockwise";
 "A backup is a ZIP archive of the files above; importing one merges its files back." = "A backup is a ZIP archive of the files above; importing one merges its files back.";
-"A backup is a ZIP archive of the files above. Importing one merges its files back into this game's save-data folder." = "A backup is a ZIP archive of the files above. Importing one merges its files back into this game's save-data folder.";
-"A save state is a snapshot of the whole console, taken between frames. Loading one restores that point, drops the audio buffered before it and continues the same game session." = "A save state is a snapshot of the whole console, taken between frames. Loading one restores that point, drops the audio buffered before it and continues the same game session.";
 "AOT code" = "AOT code";
-"AOT native · no CPU JIT · your ROMs stay on this device." = "AOT native · no CPU JIT · your ROMs stay on this device.";
 "AOT: %@" = "AOT: %@";
 "About" = "About";
 "Acknowledgements" = "Acknowledgements";
@@ -38,33 +33,23 @@
 "App storage" = "App storage";
 "Aspect ratio" = "Aspect ratio";
 "Audio" = "Audio";
-"Audio: %@" = "Audio: %@";
 "Automatic" = "Automatic";
 "Available when no game is running." = "Available when no game is running.";
 "Balanced" = "Balanced";
 "Battery saves" = "Battery saves";
-"Battery saves and instant save slots" = "Battery saves and instant save slots";
-"Battery saves are written by the game runtime into Documents/data/<game>. Instant save slots are stored in Documents/states/<game>. Both stay on this device." = "Battery saves are written by the game runtime into Documents/data/<game>. Instant save slots are stored in Documents/states/<game>. Both stay on this device.";
-"Battery saves are written by the game; instant slots are snapshots of the whole console. Everything stays on this device." = "Battery saves are written by the game; instant slots are snapshots of the whole console. Everything stays on this device.";
 "Buffer size" = "Buffer size";
-"Button remapping" = "Button remapping";
 "CADisplayLink · %ld Hz" = "CADisplayLink · %ld Hz";
 "CAMetalLayer · GPU direct" = "CAMetalLayer · GPU direct";
 "CAMetalLayer · uploaded" = "CAMetalLayer · uploaded";
 "CGImage readback" = "CGImage readback";
 "Cancel" = "Cancel";
-"Changes apply immediately while a game is running; a new render resolution is used after the game reloads." = "Changes apply immediately while a game is running; a new render resolution is used after the game reloads.";
-"Changes apply immediately while a game is running." = "Changes apply immediately while a game is running.";
-"Changes apply immediately. A different buffer size restarts the audio engine once while a game is running." = "Changes apply immediately. A different buffer size restarts the audio engine once while a game is running.";
 "Clear" = "Clear";
 "Clear graphics pipeline cache" = "Clear graphics pipeline cache";
 "Clear the graphics pipeline cache?" = "Clear the graphics pipeline cache?";
 "Controller" = "Controller";
-"Controller: %@" = "Controller: %@";
 "Controls" = "Controls";
 "Copying %@…" = "Copying %@…";
 "Could not copy the state: %@" = "Could not copy the state: %@";
-"Could not create Documents/roms: %@" = "Could not create Documents/roms: %@";
 "Could not create the ZIP archive." = "Could not create the ZIP archive.";
 "Could not create the game's save-data folder: %@" = "Could not create the game's save-data folder: %@";
 "Could not create the save-data directory: %@" = "Could not create the save-data directory: %@";
@@ -76,7 +61,6 @@
 "Could not import the archive: %@" = "Could not import the archive: %@";
 "Could not import “%@”: %@" = "Could not import “%@”: %@";
 "Could not load slot %ld: %@" = "Could not load slot %ld: %@";
-"Could not load the game" = "Could not load the game";
 "Could not open the archive: %@" = "Could not open the archive: %@";
 "Could not prepare the ZIP archive: %@" = "Could not prepare the ZIP archive: %@";
 "Could not read slot %ld: %@" = "Could not read slot %ld: %@";
@@ -87,7 +71,6 @@
 "Could not save the state: %@" = "Could not save the state: %@";
 "Could not save the state: it changed to %@, larger than a save state can be." = "Could not save the state: it changed to %@, larger than a save state can be.";
 "Could not save the state: the runtime reported %@, larger than a save state can be." = "Could not save the state: the runtime reported %@, larger than a save state can be.";
-"Could not store the ROM in Documents: %@" = "Could not store the ROM in Documents: %@";
 "Could not store “%@” in the archive: the name is not a safe relative path." = "Could not store “%@” in the archive: the name is not a safe relative path.";
 "Could not write slot %ld: %@" = "Could not write slot %ld: %@";
 "Could not write the ZIP archive: %@" = "Could not write the ZIP archive: %@";
@@ -103,14 +86,11 @@
 "Device" = "Device";
 "Dismiss" = "Dismiss";
 "Display" = "Display";
-"Display changes apply immediately, also while a game is running: the layer is resized to the new layout and the next frame uses it. Integer scaling needs Fit or 4:3 and snaps each 3DS pixel to a whole number of screen pixels; Stretch ignores it. Render resolution resizes the presenter's drawable at once; the internal scale the 3D renderer draws at is applied when a game loads, so reload or restart a running game to use it." = "Display changes apply immediately, also while a game is running: the layer is resized to the new layout and the next frame uses it. Integer scaling needs Fit or 4:3 and snaps each 3DS pixel to a whole number of screen pixels; Stretch ignores it. Render resolution resizes the presenter's drawable at once; the internal scale the 3D renderer draws at is applied when a game loads, so reload or restart a running game to use it.";
 "Display settings" = "Display settings";
-"Display, audio, controls, performance, storage" = "Display, audio, controls, performance, storage";
 "Done" = "Done";
 "Empty" = "Empty";
 "Encrypted ZIP archives are not supported." = "Encrypted ZIP archives are not supported.";
 "English (system language)" = "English (system language)";
-"Everything stays in the app's Documents and Caches folders on this device. The pipeline cache only holds compiled shader pipelines and is rebuilt automatically." = "Everything stays in the app's Documents and Caches folders on this device. The pipeline cache only holds compiled shader pipelines and is rebuilt automatically.";
 "Exit" = "Exit";
 "Exit to home" = "Exit to home";
 "Exit to home?" = "Exit to home?";
@@ -118,28 +98,15 @@
 "Export battery saves as a ZIP…" = "Export battery saves as a ZIP…";
 "Export ZIP" = "Export ZIP";
 "Fast-forward" = "Fast-forward";
-"Fast-forward applies when the game resumes." = "Fast-forward applies when the game resumes.";
 "Fit" = "Fit";
 "Fits the picture inside a 4:3 area, the classic TV shape. The extra space becomes black bars." = "Fits the picture inside a 4:3 area, the classic TV shape. The extra space becomes black bars.";
 "Folder" = "Folder";
 "Frames per second: %@" = "Frames per second: %@";
 "Game" = "Game";
-"Games are recompiled ahead of time on a Mac with your own game dump; the app runs the AOT code and never enables a CPU JIT." = "Games are recompiled ahead of time on a Mac with your own game dump; the app runs the AOT code and never enables a CPU JIT.";
-"Games run as native ARM64 code (AOT) — no CPU JIT. Your ROM and save data stay on this device." = "Games run as native ARM64 code (AOT) — no CPU JIT. Your ROM and save data stay on this device.";
-"Graphics pipeline cache" = "Graphics pipeline cache";
-"Haptic feedback on button press" = "Haptic feedback on button press";
 "Import" = "Import";
-"Import / Change ROM…" = "Import / Change ROM…";
 "Import game" = "Import game";
-"Import one or more decrypted ROMs (.3ds, .cci or .cia) from the Files app. They are copied into this app and stay on the device." = "Import one or more decrypted ROMs (.3ds, .cci or .cia) from the Files app. They are copied into this app and stay on the device.";
-"Import ROM…" = "Import ROM…";
-"Import a decrypted .3ds or .cci from the Files app. The file is copied into this app's Documents folder and stays on the device." = "Import a decrypted .3ds or .cci from the Files app. The file is copied into this app's Documents folder and stays on the device.";
-"Import a game first: battery saves are listed per game." = "Import a game first: battery saves are listed per game.";
 "Import battery saves from a ZIP or file…" = "Import battery saves from a ZIP or file…";
 "Imported %@ (%@)." = "Imported %@ (%@).";
-"Imported ROMs" = "Imported ROMs";
-"Imported game · %@" = "Imported game · %@";
-"Importing %@…" = "Importing %@…";
 "Importing battery saves…" = "Importing battery saves…";
 "Integer scaling" = "Integer scaling";
 "Invalid runtime handle (zk_run_frame = %d)." = "Invalid runtime handle (zk_run_frame = %d).";
@@ -152,7 +119,6 @@
 "Load" = "Load";
 "Load state" = "Load state";
 "Loaded %@ · %@" = "Loaded %@ · %@";
-"Loaded: %@" = "Loaded: %@";
 "Loading %@…" = "Loading %@…";
 "Loading a state restores that point and continues the same game session." = "Loading a state restores that point and continues the same game session.";
 "Low latency" = "Low latency";
@@ -161,30 +127,17 @@
 "More" = "More";
 "Multi-disk ZIP archives are not supported." = "Multi-disk ZIP archives are not supported.";
 "Mute" = "Mute";
-"Mute audio" = "Mute audio";
 "Never played" = "Never played";
 "Nintendo 3DS games as native ARM64 apps on iPhone and iPad." = "Nintendo 3DS games as native ARM64 apps on iPhone and iPad.";
 "Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo." = "Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo.";
 "Nintendo 3DS, natively" = "Nintendo 3DS, natively";
-"Nintendo 3DS, natively on iPhone and iPad" = "Nintendo 3DS, natively on iPhone and iPad";
-"No games in your library yet. Import a ROM first." = "No games in your library yet. Import a ROM first.";
 "No games yet" = "No games yet";
-"No ROM has been imported yet. Tap “Import ROM…” first." = "No ROM has been imported yet. Tap “Import ROM…” first.";
 "No battery save data yet. Save from the game's own menu and the files appear here." = "No battery save data yet. Save from the game's own menu and the files appear here.";
-"No controller connected — use the on-screen controls" = "No controller connected — use the on-screen controls";
-"No game imported" = "No game imported";
-"No game imported yet." = "No game imported yet.";
 "No game is selected." = "No game is selected.";
 "Not affiliated with Nintendo Co., Ltd. Use only your own game dumps." = "Not affiliated with Nintendo Co., Ltd. Use only your own game dumps.";
-"Not available in this build" = "Not available in this build";
 "Not connected" = "Not connected";
-"Off by default: the game appears as soon as the ROM loads. The runtime still writes its pipeline cache while you play, so later loads start warm." = "Off by default: the game appears as soon as the ROM loads. The runtime still writes its pipeline cache while you play, so later loads start warm.";
-"Off: the HUD is hidden for this app even though the build enables it." = "Off: the HUD is hidden for this app even though the build enables it.";
-"Off: the build does not enable the system HUD." = "Off: the build does not enable the system HUD.";
 "OK" = "OK";
 "On-screen controls" = "On-screen controls";
-"On: the HUD is shown over the presented Metal layer." = "On: the HUD is shown over the presented Metal layer.";
-"On: the first frames of each load run behind a “Preparing graphics” screen until they stop spiking (at most 5 s). Later pipelines can still compile on first use." = "On: the first frames of each load run behind a “Preparing graphics” screen until they stop spiking (at most 5 s). Later pipelines can still compile on first use.";
 "Overlay opacity" = "Overlay opacity";
 "Packing battery saves into a ZIP archive…" = "Packing battery saves into a ZIP archive…";
 "Paused" = "Paused";
@@ -192,24 +145,17 @@
 "Play" = "Play";
 "Pocket Native (MIT): AOT linking and renderer reference." = "Pocket Native (MIT): AOT linking and renderer reference.";
 "Portrait" = "Portrait";
-"Preparing graphics for %@…" = "Preparing graphics for %@…";
 "Preparing graphics…" = "Preparing graphics…";
 "Presentation" = "Presentation";
 "Reading slot %ld (%@)…" = "Reading slot %ld (%@)…";
-"Ready to load the imported game." = "Ready to load the imported game.";
 "Reset" = "Reset";
-"Reset game" = "Reset game";
 "Reset the game?" = "Reset the game?";
 "Resolution" = "Resolution";
-"Restart the app to apply. If it still does not appear, check System Settings." = "Restart the app to apply. If it still does not appear, check System Settings.";
 "Restoring the console…" = "Restoring the console…";
-"Resume game" = "Resume game";
-"Run without AOT code?" = "Run without AOT code?";
 "Runtime" = "Runtime";
 "Runtime fault (zk_run_frame = -1)." = "Runtime fault (zk_run_frame = -1).";
 "Runtime stopped" = "Runtime stopped";
 "Save" = "Save";
-"Save data, ROMs, logs and the shader cache live in the app's Documents folder." = "Save data, ROMs, logs and the shader cache live in the app's Documents folder.";
 "Save Manager" = "Save Manager";
 "Save data" = "Save data";
 "Save state" = "Save state";
@@ -226,7 +172,6 @@
 "Screens" = "Screens";
 "Serializing the console…" = "Serializing the console…";
 "Settings" = "Settings";
-"Show on-screen controls" = "Show on-screen controls";
 "Show FPS counter" = "Show FPS counter";
 "Simplified Chinese (system language)" = "Simplified Chinese (system language)";
 "Skip" = "Skip";
@@ -239,8 +184,6 @@
 "Start a game before loading a state." = "Start a game before loading a state.";
 "Start a game before saving a state." = "Start a game before saving a state.";
 "Start a game before using save states." = "Start a game before using save states.";
-"Start Anyway" = "Start Anyway";
-"Starting %@…" = "Starting %@…";
 "Starting Zakuro…" = "Starting Zakuro…";
 "Starting the game…" = "Starting the game…";
 "Storage" = "Storage";
@@ -248,8 +191,6 @@
 "Summary" = "Summary";
 "System Metal HUD" = "System Metal HUD";
 "That file is not inside the game's save-data folder." = "That file is not inside the game's save-data folder.";
-"The imported ROM is removed from this app. Save data and save states stay on the device." = "The imported ROM is removed from this app. Save data and save states stay on the device.";
-"The on-screen pad and a connected controller are merged." = "The on-screen pad and a connected controller are merged.";
 "The ZIP archive contains a file this device could not decompress." = "The ZIP archive contains a file this device could not decompress.";
 "The ZIP archive is damaged (bad central directory)." = "The ZIP archive is damaged (bad central directory).";
 "The ZIP archive is damaged (bad local header)." = "The ZIP archive is damaged (bad local header).";
@@ -259,8 +200,6 @@
 "The ZIP archive is damaged (truncated header)." = "The ZIP archive is damaged (truncated header).";
 "The ZIP archive is damaged (wrong size)." = "The ZIP archive is damaged (wrong size).";
 "The ZIP archive was already closed." = "The ZIP archive was already closed.";
-"The Zakuro runtime could not load this ROM (empty error text)." = "The Zakuro runtime could not load this ROM (empty error text).";
-"The Zakuro runtime could not load this ROM (no error text was reported)." = "The Zakuro runtime could not load this ROM (no error text was reported).";
 "The archive contains an unsafe file name (“%@”)." = "The archive contains an unsafe file name (“%@”).";
 "The archive does not contain any save-data files." = "The archive does not contain any save-data files.";
 "The archive has too many entries to import (limit %ld)." = "The archive has too many entries to import (limit %ld).";
@@ -269,24 +208,17 @@
 "The backup is ready to share." = "The backup is ready to share.";
 "Rebuilt next load (one slow load); saves untouched." = "Rebuilt next load (one slow load); saves untouched.";
 "The game requested exit (zk_run_frame = 1)." = "The game requested exit (zk_run_frame = 1).";
-"The game restarts from the beginning with the current ROM. Battery saves are kept." = "The game restarts from the beginning with the current ROM. Battery saves are kept.";
 "The game stopped before the state could be restored." = "The game stopped before the state could be restored.";
 "The game stopped before the state could be saved." = "The game stopped before the state could be saved.";
 "The instant save state in Slot %ld is removed. The game's own battery saves are not touched." = "The instant save state in Slot %ld is removed. The game's own battery saves are not touched.";
-"The on-screen pad and a connected controller are merged. Dragging on the lower screen is the 3DS touchscreen." = "The on-screen pad and a connected controller are merged. Dragging on the lower screen is the 3DS touchscreen.";
-"The runtime is released and the game closes. Imported ROMs and save data stay on the device." = "The runtime is released and the game closes. Imported ROMs and save data stay on the device.";
 "The save data is too large for a ZIP archive (4 GB limit)." = "The save data is too large for a ZIP archive (4 GB limit).";
 "The selected file is empty." = "The selected file is empty.";
 "The selected file is not a ZIP archive." = "The selected file is not a ZIP archive.";
 "The selected file is too large to import." = "The selected file is too large to import.";
-"The switch is on, but this build must also enable the HUD (MetalHudEnabled in Info.plist), or turn on Developer → Graphics HUD on the device, then relaunch." = "The switch is on, but this build must also enable the HUD (MetalHudEnabled in Info.plist), or turn on Developer → Graphics HUD on the device, then relaunch.";
 "There are too many files to include in one save-data archive." = "There are too many files to include in one save-data archive.";
 "There is no battery save data to export yet. Save in the game's own menu first." = "There is no battery save data to export yet. Save in the game's own menu first.";
 "There is no save-state slot %ld." = "There is no save-state slot %ld.";
-"This app ships without any game data. It has no ROMs, decryption keys, system files or game assets. Import only dumps that you made from a console you own." = "This app ships without any game data. It has no ROMs, decryption keys, system files or game assets. Import only dumps that you made from a console you own.";
-"This game has no linked AOT code in this build. It will run in the interpreter and may be slow." = "This game has no linked AOT code in this build. It will run in the interpreter and may be slow.";
 "Tools" = "Tools";
-"Unsupported file “%@”. Choose a decrypted .3ds or .cci ROM." = "Unsupported file “%@”. Choose a decrypted .3ds or .cci ROM.";
 "Upright" = "Upright";
 "Upside down" = "Upside down";
 "Version" = "Version";
@@ -294,19 +226,14 @@
 "Volume" = "Volume";
 "Writing slot %ld…" = "Writing slot %ld…";
 "ZIP64 archives are not supported." = "ZIP64 archives are not supported.";
-"Zakuro (MIT): 3DS runtime, services, GPU and interpreter fallback." = "Zakuro (MIT): 3DS runtime, services, GPU and interpreter fallback.";
-"audio: %@" = "audio: %@";
 "cached pipelines" = "cached pipelines";
 "display: %@" = "display: %@";
 "ended" = "ended";
 "failed" = "failed";
-"fast-forward: %@" = "fast-forward: %@";
-"fast-forward: %@ (auto)" = "fast-forward: %@ (auto)";
 "free-run · cap %ld fps" = "free-run · cap %ld fps";
 "interpreter shell" = "interpreter shell";
 "linked, active" = "linked, active";
 "linked, interpreting" = "linked, interpreting";
-"loop: %@" = "loop: %@";
 "muted" = "muted";
 "off" = "off";
 "on" = "on";
@@ -326,7 +253,6 @@
 "warm-up not needed: the 3D draws in software (no GPU pipelines to compile)" = "warm-up not needed: the 3D draws in software (no GPU pipelines to compile)";
 "warm-up skipped · %.1f s · %ld frames · max %.0f ms" = "warm-up skipped · %.1f s · %ld frames · max %.0f ms";
 "warm-up skipped: the optional first-load warm-up is off" = "warm-up skipped: the optional first-load warm-up is off";
-"“%@” is no longer in this app's Documents folder. Import it again." = "“%@” is no longer in this app's Documents folder. Import it again.";
 "“%@” is not a save file this app can import." = "“%@” is not a save file this app can import.";
 "“%@” is removed from this device. This cannot be undone." = "“%@” is removed from this device. This cannot be undone.";
 "“%@” is too large to import." = "“%@” is too large to import.";
@@ -335,28 +261,21 @@
 /* --- AOT-only shell: built games in the catalog, no device import, no interpreter --- */
 "AOT" = "AOT";
 "AOT · linked" = "AOT · linked";
-"AOT code available" = "AOT code available";
 "AOT not loaded" = "AOT not loaded";
-"AOT package ready" = "AOT package ready";
 "Game data missing" = "Game data missing";
 "Game files" = "Game files";
-"Games are added on your computer: build an AOT package for a game you own and reinstall this app. Built games appear here." = "Games are added on your computer: build an AOT package for a game you own and reinstall this app. Built games appear here.";
-"Games are built ahead of time on your computer with your own game dump, then installed as AOT packages. The app only runs AOT code and never enables a CPU JIT." = "Games are built ahead of time on your computer with your own game dump, then installed as AOT packages. The app only runs AOT code and never enables a CPU JIT.";
 "No AOT" = "No AOT";
 "No AOT build for this game" = "No AOT build for this game";
-"No AOT build for this game: “%@” was loaded, but the runtime is not executing AOT code (linked title %@)." = "No AOT build for this game: “%@” was loaded, but the runtime is not executing AOT code (linked title %@).";
 "No game selected" = "No game selected";
 "No games in this build" = "No games in this build";
 "Something went wrong" = "Something went wrong";
 "The AOT code linked into this app is for title %@, not %@. Rebuild the app for this game." = "The AOT code linked into this app is for title %@, not %@. Rebuild the app for this game.";
 "The desktop build did not allocate AOT code for this game. Build it on your computer and install that build." = "The desktop build did not allocate AOT code for this game. Build it on your computer and install that build.";
-"The game package “%@” is installed and registered for “%@”. Starting games from a package needs the next runtime build; this shell can only start the game whose AOT code is linked into it." = "The game package “%@” is installed and registered for “%@”. Starting games from a package needs the next runtime build; this shell can only start the game whose AOT code is linked into it.";
 "The game package “%@” is missing from this app. Repackage the app on your computer and reinstall it." = "The game package “%@” is missing from this app. Repackage the app on your computer and reinstall it.";
 "The game package could not be loaded: %@" = "The game package could not be loaded: %@";
 "The game restarts from the beginning. Battery saves are kept." = "The game restarts from the beginning. Battery saves are kept.";
 "The runtime is released and the game closes. Save data stays on the device." = "The runtime is released and the game closes. Save data stays on the device.";
 "This app contains no linked AOT code. Build the game on your computer and install that build." = "This app contains no linked AOT code. Build the game on your computer and install that build.";
-"This app ships without any game data. Build a game you own on your computer with the desktop app and install that build; the game appears in the library. The app has no ROMs, decryption keys, system files or game assets." = "This app ships without any game data. Build a game you own on your computer with the desktop app and install that build; the game appears in the library. The app has no ROMs, decryption keys, system files or game assets.";
 "This build contains the AOT code for “%@”, but its game data is not in this app any more. Reinstall the game build from your computer, or build it again with the desktop app." = "This build contains the AOT code for “%@”, but its game data is not in this app any more. Reinstall the game build from your computer, or build it again with the desktop app.";
 "Zakuro (MIT): 3DS runtime, HLE services and GPU." = "Zakuro (MIT): 3DS runtime, HLE services and GPU.";
 "dlopen failed" = "dlopen failed";
@@ -375,43 +294,20 @@
 "From the previous build" = "From the previous build";
 "Installed games" = "Installed games";
 "Legacy game files" = "Legacy game files";
-"No games on this iPhone yet" = "No games on this iPhone yet";
 "This game cannot be started" = "This game cannot be started";
 "This game's files are still being checked. Try again when the check finishes." = "This game's files are still being checked. Try again when the check finishes.";
 "%ld games" = "%ld games";
 "1 game" = "1 game";
-"Games are stored in this app's Documents/Games folder. The desktop launcher fills it over USB or Wi-Fi." = "Games are stored in this app's Documents/Games folder. The desktop launcher fills it over USB or Wi-Fi.";
-"Games are added from your computer. Open the 3ds2apple desktop launcher, import a game you own and let it build the AOT pack; the launcher installs this app once and then copies each game into it. Imported games appear here." = "Games are added from your computer. Open the 3ds2apple desktop launcher, import a game you own and let it build the AOT pack; the launcher installs this app once and then copies each game into it. Imported games appear here.";
-"The launcher writes each game to Documents/Games/<TITLEID>/. The same folder is visible in the Files app under On My iPhone → 3ds2apple." = "The launcher writes each game to Documents/Games/<TITLEID>/. The same folder is visible in the Files app under On My iPhone → 3ds2apple.";
-"Installed games live in this app's Documents/Games folder; the desktop launcher fills it over USB or Wi-Fi. The Files app shows the same folder under On My iPhone → 3ds2apple." = "Installed games live in this app's Documents/Games folder; the desktop launcher fills it over USB or Wi-Fi. The Files app shows the same folder under On My iPhone → 3ds2apple.";
-"This library was installed by the previous build. Re-push these games with the desktop launcher so they are managed in Documents/Games." = "This library was installed by the previous build. Re-push these games with the desktop launcher so they are managed in Documents/Games.";
 "Could not read the Documents/Games folder: %@" = "Could not read the Documents/Games folder: %@";
-"the game info says the pack uses ABI version %ld, this app speaks %ld" = "the game info says the pack uses ABI version %ld, this app speaks %ld";
-"The game data of “%@” is missing from Documents/Games/%@. Re-push the game with the desktop launcher." = "The game data of “%@” is missing from Documents/Games/%@. Re-push the game with the desktop launcher.";
 "the manifest is %ld bytes (limit %ld)" = "the manifest is %ld bytes (limit %ld)";
 "“%@” is not a folder." = "“%@” is not a folder.";
 
 /* --- Per-game validation errors (missing files, size/hash mismatch) --- */
 "“%@” is not named after a 16-digit title ID. The launcher must create one folder per game named <TITLEID>." = "“%@” is not named after a 16-digit title ID. The launcher must create one folder per game named <TITLEID>.";
-"“%@” is missing from this game's folder. Re-push the game with the desktop launcher." = "“%@” is missing from this game's folder. Re-push the game with the desktop launcher.";
 "GameInfo.json could not be read: %@" = "GameInfo.json could not be read: %@";
 "GameInfo.json uses schema version %ld, but this app understands version %ld. Update the app." = "GameInfo.json uses schema version %ld, but this app understands version %ld. Update the app.";
-"GameInfo.json says this game is %@, but its folder is named %@. Re-push the game with the launcher." = "GameInfo.json says this game is %@, but its folder is named %@. Re-push the game with the launcher.";
-"GameInfo.json says this game has no AOT code. Re-push it with the desktop launcher." = "GameInfo.json says this game has no AOT code. Re-push it with the desktop launcher.";
-"The path “%@” in GameInfo.json points outside the game's folder. Re-push the game with the launcher." = "The path “%@” in GameInfo.json points outside the game's folder. Re-push the game with the launcher.";
-"GameInfo.json records an invalid SHA-256 for “%@”. Re-push the game with the launcher." = "GameInfo.json records an invalid SHA-256 for “%@”. Re-push the game with the launcher.";
-"The AOT pack “%@” is missing from this game's folder. Re-push the game with the desktop launcher." = "The AOT pack “%@” is missing from this game's folder. Re-push the game with the desktop launcher.";
-"The AOT pack “%@” is empty. Re-push the game with the desktop launcher." = "The AOT pack “%@” is empty. Re-push the game with the desktop launcher.";
-"“%@” is not a file, so the AOT pack cannot be loaded." = "“%@” is not a file, so the AOT pack cannot be loaded.";
-"The AOT pack is %ld bytes but GameInfo.json records %ld. Re-push the game with the launcher." = "The AOT pack is %ld bytes but GameInfo.json records %ld. Re-push the game with the launcher.";
-"The AOT pack's SHA-256 does not match the manifest (expected %@, got %@). Re-push the game with the launcher." = "The AOT pack's SHA-256 does not match the manifest (expected %@, got %@). Re-push the game with the launcher.";
-"The game data “%@” is missing from this game's folder. Re-push the game with the desktop launcher." = "The game data “%@” is missing from this game's folder. Re-push the game with the desktop launcher.";
-"The game data “%@” is empty. Re-push the game with the desktop launcher." = "The game data “%@” is empty. Re-push the game with the desktop launcher.";
 "“%@” is not a file, so the game cannot be loaded." = "“%@” is not a file, so the game cannot be loaded.";
-"The game data is %ld bytes but GameInfo.json records %ld. Re-push the game with the launcher." = "The game data is %ld bytes but GameInfo.json records %ld. Re-push the game with the launcher.";
-"The game data's SHA-256 does not match the manifest (expected %@, got %@). Re-push the game with the launcher." = "The game data's SHA-256 does not match the manifest (expected %@, got %@). Re-push the game with the launcher.";
 "Could not read “%@” to check it: %@" = "Could not read “%@” to check it: %@";
-"The game folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it." = "The game folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it.";
 
 /* --- Catalog + pushed game data: AOT packs inside the IPA, ROM in Documents/Games --- */
 "Data missing" = "Data missing";
@@ -431,21 +327,13 @@
 "The game data of %@ has not been pushed yet. Install the build from the desktop launcher, then let it push the game's data." = "The game data of %@ has not been pushed yet. Install the build from the desktop launcher, then let it push the game's data.";
 "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it." = "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it.";
 /* --- 0.1.0 runtime badge, AOT diagnostics and Metal HUD state --- */
-"AOT …" = "AOT …";
-"AOT missing" = "AOT missing";
-"AOT linked" = "AOT linked";
 "fps …" = "fps …";
 "GPU …" = "GPU …";
 "Metal GPU" = "Metal GPU";
-"Metal upload" = "Metal upload";
 "CPU render" = "CPU render";
 "HUD on" = "HUD on";
 "HUD off" = "HUD off";
-"HUD build off" = "HUD build off";
-"HUD needs Metal" = "HUD needs Metal";
-"Runtime status: %@, %@, %@, %@" = "Runtime status: %@, %@, %@, %@";
 "AOT %@" = "AOT %@";
-"Runtime status: %@, %@, %@, %@, %@" = "Runtime status: %@, %@, %@, %@, %@";
 "Yes" = "Yes";
 "No" = "No";
 "None" = "None";
@@ -527,19 +415,9 @@
 /* --- 0.1.2 layout editors (layout-ux) ------------------------------------ */
 
 "Undo" = "Undo";
-"Control area" = "Control area";
-"Edit screen layout" = "Edit screen layout";
 "Custom" = "Custom";
-"Lock ratio" = "Lock ratio";
 "Upper screen %@" = "Upper screen %@";
 "Lower screen %@" = "Lower screen %@";
-"Reset screen layout" = "Reset screen layout";
-"Reset both screen layouts" = "Reset both screen layouts";
-"The game applies the screen rotation; this editor arranges the upright screens." = "The game applies the screen rotation; this editor arranges the upright screens.";
-
-/* --- 0.1.2 layout split (task-22): screen layout under Display, control layout under Controls --- */
-
-"Reset screen layout to defaults" = "Reset screen layout to defaults";
 
 /* --- 0.1.3 library deletion (ios-lib-actions, task-26) --------------------
    Scope: delete-game. Home-page card menu, second confirmation and result
@@ -563,19 +441,12 @@
 /* --- 0.1.3 layout simplification (task-27): Default / Custom plus full-screen editors --- */
 
 "Default" = "Default";
-"Default keeps the automatic arrangement: the screens stacked in portrait and the large upper screen in landscape. The Metal presenter draws it." = "Default keeps the automatic arrangement: the screens stacked in portrait and the large upper screen in landscape. The Metal presenter draws it.";
-"Custom places each screen by hand, one layout for each device direction. Choosing Custom opens the full-screen editor for the direction the device is in now; the screen runs on the software readback path, so it can be slower." = "Custom places each screen by hand, one layout for each device direction. Choosing Custom opens the full-screen editor for the direction the device is in now; the screen runs on the software readback path, so it can be slower.";
 "Default uses the shipped positions of every control, so nothing covers the picture in portrait." = "Default uses the shipped positions of every control, so nothing covers the picture in portrait.";
 "Edit control layout" = "Edit control layout";
 "Reset control layout to defaults" = "Reset control layout to defaults";
-"Rotation, aspect ratio and integer scaling keep their meaning in both choices." = "Rotation, aspect ratio and integer scaling keep their meaning in both choices.";
-"Custom screen layouts run on the software readback path, so they can be slower; a change applies from the next game load." = "Custom screen layouts run on the software readback path, so they can be slower; a change applies from the next game load.";
-"Portrait and landscape keep their own custom layouts." = "Portrait and landscape keep their own custom layouts.";
 "Portrait and landscape keep their own control layouts." = "Portrait and landscape keep their own control layouts.";
 "The overlay opacity under Controls applies to both choices." = "The overlay opacity under Controls applies to both choices.";
 "Editing the %@ layout" = "Editing the %@ layout";
-"Drag to move, pinch to scale. The controls are shown for reference." = "Drag to move, pinch to scale. The controls are shown for reference.";
-"Takes effect after restarting the game." = "Takes effect after restarting the game.";
 "Tap a control, then drag or pinch it. The screens show the current screen layout." = "Tap a control, then drag or pinch it. The screens show the current screen layout.";
 /* --- 0.1.4: background pause/resume and the recovery snapshot --- */
 "%@ was interrupted when the app left the foreground." = "%@ was interrupted when the app left the foreground.";
@@ -599,21 +470,12 @@
 "Large screen" = "Large screen";
 "Side by side" = "Side by side";
 "Hybrid" = "Hybrid";
-"Both screens at their native size, stacked as on the console and scaled together." = "Both screens at their native size, stacked as on the console and scaled together.";
-"The upper screen only, as large as the game view allows." = "The upper screen only, as large as the game view allows.";
 "A large upper screen in landscape, with the small screen at the chosen position (the upper-right corner by default)." = "A large upper screen in landscape, with the small screen at the chosen position (the upper-right corner by default).";
-"The upper and lower screens side by side at their native size." = "The upper and lower screens side by side at their native size.";
-"A large upper screen with the lower screen below it, about 60% of its width." = "A large upper screen with the lower screen below it, about 60% of its width.";
-"Place each screen by hand, one layout for each device direction." = "Place each screen by hand, one layout for each device direction.";
 "Place both screens by percentage." = "Place both screens by percentage.";
-"Large, Hybrid and Custom use app-provided GPU viewports and apply from the next game load." = "Large, Hybrid and Custom use app-provided GPU viewports and apply from the next game load.";
-"Custom screen layouts and the readback presets run on the software readback path, so they can be slower than the Metal presenter." = "Custom screen layouts and the readback presets run on the software readback path, so they can be slower than the Metal presenter.";
-"Portrait and landscape keep their own custom layouts. The running game fills the screen; the FPS counter and the pause button float over the picture." = "Portrait and landscape keep their own custom layouts. The running game fills the screen; the FPS counter and the pause button float over the picture.";
 "Custom layout" = "Custom";
 
 /* --- Round-2 layout split: landscape / portrait settings and the numeric custom pages --- */
 "Landscape screen layout" = "Landscape screen layout";
-"Custom screen layout" = "Custom screen layout";
 "Portrait screen layout" = "Portrait screen layout";
 "Landscape custom layout" = "Landscape custom layout";
 "Portrait custom layout" = "Portrait custom layout";
@@ -626,8 +488,6 @@
 /* --- Round-4 in-game virtual controls and control layout editing --- */
 "Virtual controls" = "Virtual controls";
 "Show virtual controls" = "Show virtual controls";
-"Show performance stats" = "Show performance stats";
-"Haptic feedback" = "Haptic feedback";
 "Edit layout" = "Edit layout";
 "Toggle controls" = "Toggle controls";
 "Adjust size" = "Adjust size";
@@ -635,8 +495,6 @@
 "Reset virtual controls" = "Reset virtual controls";
 "Reset virtual controls?" = "Reset virtual controls?";
 "The opacity applies to every on-screen control, including the sticks." = "The opacity applies to every on-screen control, including the sticks.";
-"Drag the controls to move them. Done saves this orientation's layout and resumes the game." = "Drag the controls to move them. Done saves this orientation's layout and resumes the game.";
-"Drag a screen to move it. Pinch with two fingers to resize the selected screen. Done saves the layout." = "Drag a screen to move it. Pinch with two fingers to resize the selected screen. Done saves the layout.";
 "Button L" = "Button L";
 "Button R" = "Button R";
 "Button ZL" = "Button ZL";
@@ -644,7 +502,6 @@
 "Start" = "Start";
 "Select" = "Select";
 "D-pad" = "D-pad";
-"Virtual control visibility, size and layout are edited in the in-game pause menu under Virtual controls." = "Virtual control visibility, size and layout are edited in the in-game pause menu under Virtual controls.";
 
 /* --- Round-8 live custom-layout preview --- */
 "Top" = "Top";
@@ -656,8 +513,6 @@
 "Quick saved" = "Quick saved";
 "MENU" = "MENU";
 "Screen aspect" = "Screen aspect";
-"Fit/4:3/Stretch fill presets; custom ignores this." = "Fit/4:3/Stretch fill presets; custom ignores this.";
-"Fit/4:3: whole-pixel scaling; presets only." = "Fit/4:3: whole-pixel scaling; presets only.";
 "Quick load" = "Quick load";
 "Quick loaded" = "Quick loaded";
 "Swap screens" = "Swap screens";
@@ -670,23 +525,14 @@
 "Layout" = "Layout";
 "Sound" = "Sound";
 "Debug" = "Debug";
-"The speed fast-forward runs at. Audio is muted while fast-forwarding." = "The speed fast-forward runs at. Audio is muted while fast-forwarding.";
 "Haptics" = "Haptics";
-"Vibrate on button press and control pickup." = "Vibrate on button press and control pickup.";
 "FPS counter" = "FPS counter";
-"Show a small frames-per-second pill over the game." = "Show a small frames-per-second pill over the game.";
 "Apple's GPU performance overlay on the presented Metal layer." = "Apple's GPU performance overlay on the presented Metal layer.";
 "GPU vertex shading" = "GPU vertex shading";
-"Experimental: vertex stage on GPU; needs restart." = "Experimental: vertex stage on GPU; needs restart.";
 "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply." = "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply.";
 "Precise shading" = "Precise shading";
 "Experimental: precise fragment math; needs restart." = "Experimental: precise fragment math; needs restart.";
 "Restart required" = "Restart required";
-"Draw the virtual buttons over the game." = "Draw the virtual buttons over the game.";
-"How solid the virtual buttons are." = "How solid the virtual buttons are.";
-"The connected game controller, if any." = "The connected game controller, if any.";
-"Drawable and internal 3D scale; internal applies next load." = "Drawable and internal 3D scale; internal applies next load.";
-"Landscape and portrait arrangements, plus the two custom layouts." = "Landscape and portrait arrangements, plus the two custom layouts.";
 "Game audio volume." = "Game audio volume.";
 "Silence all game audio." = "Silence all game audio.";
 "Latency vs dropouts; change restarts audio once." = "Latency vs dropouts; change restarts audio once.";
@@ -712,12 +558,8 @@
 /* --- 0.1.7-beta2 settings layout (task-45) -------------------------------- */
 "Performance monitoring" = "Performance monitoring";
 "Frame limiter" = "Frame limiter";
-"Automatic 60 Hz" = "Automatic 60 Hz";
-"The runtime follows the 3DS's native 60 Hz timeline. Fast-forward is the only speed control." = "The runtime follows the 3DS's native 60 Hz timeline. Fast-forward is the only speed control.";
 "Renderer" = "Renderer";
 "Metal via MoltenVK" = "Metal via MoltenVK";
-"CPU readback (MoltenVK not bundled)" = "CPU readback (MoltenVK not bundled)";
-"The GPU backend this build ships. The presented screens draw through Metal; without the embedded framework the runtime falls back to its software renderer." = "The GPU backend this build ships. The presented screens draw through Metal; without the embedded framework the runtime falls back to its software renderer.";
 "Active path" = "Active path";
 "AOT verification" = "AOT verification";
 "AOT status" = "AOT status";
@@ -743,7 +585,6 @@
 "Up to date (%@)" = "Up to date (%@)";
 "Update available: %@" = "Update available: %@";
 "Check failed" = "Check failed";
-"When this page opens, look up the latest GitHub release and show whether this build is current. The check is a single request; nothing runs in the background." = "When this page opens, look up the latest GitHub release and show whether this build is current. The check is a single request; nothing runs in the background.";
 "Enable Check for updates to look up releases." = "Enable Check for updates to look up releases.";
 "Contacting GitHub…" = "Contacting GitHub…";
 "This build is the latest release." = "This build is the latest release.";
@@ -753,8 +594,6 @@
 "Turbo limit" = "Turbo limit";
 "Turbo speed" = "Turbo speed";
 "Default speed" = "Default speed";
-"Limit the on-screen Turbo button to the selected Turbo speed. Off uses the fastest available speed (4×)." = "Limit the on-screen Turbo button to the selected Turbo speed. Off uses the fastest available speed (4×).";
-"The speed the on-screen Turbo button uses while it is active." = "The speed the on-screen Turbo button uses while it is active.";
 "Normal speed; 1× is native, higher adds frames." = "Normal speed; 1× is native, higher adds frames.";
 "Follow the system, or force light/dark." = "Follow the system, or force light/dark.";
 "The device this build is running on." = "The device this build is running on.";
@@ -794,17 +633,11 @@
 
 /* --- 0.2.0-C Gamepad deadzone / appearance / button mapping --- */
 "Deadzone" = "Deadzone";
-"Stick travel before input; on-screen and controller." = "Stick travel before input; on-screen and controller.";
 "Control appearance" = "Control appearance";
-"Standard: translucent; High contrast: opaque. Built-in only." = "Standard: translucent; High contrast: opaque. Built-in only.";
 "Standard" = "Standard";
 "High contrast" = "High contrast";
 "Button mapping" = "Button mapping";
-"Map controller buttons to 3DS buttons; reset restores stock." = "Map controller buttons to 3DS buttons; reset restores stock.";
 "Physical controller" = "Physical controller";
-"Which 3DS button this physical button sends." = "Which 3DS button this physical button sends.";
-"Reset button mapping" = "Reset button mapping";
-"Restores the stock controller mapping." = "Restores the stock controller mapping.";
 "Gamepad profile" = "Gamepad profile";
 "Custom (copy current mapping)" = "Custom (copy current mapping)";
 "A" = "A";
@@ -826,23 +659,12 @@
 "Rotate screen" = "Rotate screen";
 "Open menu" = "Open menu";
 "Record" = "Record";
-"Record hotkey" = "Record hotkey";
-"Captured combination" = "Captured combination";
-"Presets" = "Presets";
 "Not set" = "Not set";
-"Reset all hotkeys" = "Reset all hotkeys";
-"Controller combos (2–4 buttons) for Turbo, save/load, screens, menu." = "Controller combos (2–4 buttons) for Turbo, save/load, screens, menu.";
-"Press and hold 2–4 controller buttons at the same time. Release to record the combination." = "Press and hold 2–4 controller buttons at the same time. Release to record the combination.";
-"Waiting for controller buttons…" = "Waiting for controller buttons…";
-"Too many buttons: use 2–4." = "Too many buttons: use 2–4.";
-"Clears every controller combination. No hotkey is assigned by default." = "Clears every controller combination. No hotkey is assigned by default.";
-"A combination triggers once per press and its buttons are not sent to the game while held." = "A combination triggers once per press and its buttons are not sent to the game while held.";
 
 /* --- 0.2.1 Settings iOS-native grouped sections -------------------------- */
 "Speed" = "Speed";
 "Updates" = "Updates";
 "Experimental" = "Experimental";
-"Physical controller combinations" = "Physical controller combinations";
 
 /* --- 0.2.1-beta2 controls: skin HOME/MENU buttons ----------------------- */
 "Menu" = "Menu";
@@ -944,12 +766,8 @@
 "Source" = "Source";
 "Imported" = "Imported";
 "Supports" = "Supports";
-"Unsupported inputs" = "Unsupported inputs";
-"Check that the installed files still match the import." = "Check that the installed files still match the import.";
 "Delete skin" = "Delete skin";
-"Remove the package from this device." = "Remove the package from this device.";
 "Working…" = "Working…";
-"Import notes" = "Import notes";
 "Delete this skin?" = "Delete this skin?";
 "Skin deleted" = "Skin deleted";
 "The package was removed from this device." = "The package was removed from this device.";
@@ -1094,9 +912,7 @@
 "Picture" = "Picture";
 "The cameras see a blank (black) frame." = "The cameras see a blank (black) frame.";
 "Camera image source" = "Camera image source";
-"What the emulated cameras see." = "What the emulated cameras see.";
 "Image flip" = "Image flip";
-"How the picture is turned before the game sees it." = "How the picture is turned before the game sees it.";
 "Horizontal flip" = "Horizontal flip";
 "Vertical flip" = "Vertical flip";
 "Flip both" = "Flip both";
@@ -1114,7 +930,6 @@
 "That picture could not be read." = "That picture could not be read.";
 "That file is not a picture this app can read." = "That file is not a picture this app can read.";
 "The picture could not be saved." = "The picture could not be saved.";
-"The three cameras share this picture; a real camera device is supported in a later version. The picture applies after the game is reloaded, and a blank frame is shown while no picture is chosen." = "The three cameras share this picture; a real camera device is supported in a later version. The picture applies after the game is reloaded, and a blank frame is shown while no picture is chosen.";
 "Flush log after every message" = "Flush log after every message";
 "Logging" = "Logging";
 "Auto-Map Controller" = "Auto-Map Controller";
@@ -1148,7 +963,6 @@
 "Outer right camera" = "Outer right camera";
 "What this camera sees." = "What this camera sees.";
 "How this camera's picture is turned before the game sees it." = "How this camera's picture is turned before the game sees it.";
-"Each camera can show its own picture; a real camera device is supported in a later version. A picture applies after the game is reloaded, and a camera with no picture sees a blank frame." = "Each camera can show its own picture; a real camera device is supported in a later version. A picture applies after the game is reloaded, and a camera with no picture sees a blank frame.";
 "Up" = "Up";
 "Down" = "Down";
 "Left" = "Left";
@@ -1166,7 +980,6 @@
 "Back ultra-wide camera" = "Back ultra-wide camera";
 "Back telephoto camera" = "Back telephoto camera";
 "Camera device" = "Camera device";
-"Which physical camera this camera uses." = "Which physical camera this camera uses.";
 "Using %@ while the game runs." = "Using %@ while the game runs.";
 "This device does not have that camera; the default camera is used." = "This device does not have that camera; the default camera is used.";
 "Camera access" = "Camera access";
@@ -1175,15 +988,12 @@
 "Camera access is denied. Allow it in Settings -> 3ds2apple -> Camera." = "Camera access is denied. Allow it in Settings -> 3ds2apple -> Camera.";
 "Camera access is unavailable." = "Camera access is unavailable.";
 "Open Settings" = "Open Settings";
-"Allow camera access for 3ds2apple in the system Settings app." = "Allow camera access for 3ds2apple in the system Settings app.";
 "Camera access is not allowed." = "Camera access is not allowed.";
 "No usable camera was found on this device." = "No usable camera was found on this device.";
 "Emulation" = "Emulation";
 "New 3DS mode" = "New 3DS mode";
 "Amiibo" = "Amiibo";
-"Load a .bin dump from the Files app to use an amiibo." = "Load a .bin dump from the Files app to use an amiibo.";
 "Remove amiibo" = "Remove amiibo";
-"An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs." = "An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs.";
 "The amiibo file could not be read: %@" = "The amiibo file could not be read: %@";
 "The amiibo file is %ld bytes; a 540-byte .bin dump is expected." = "The amiibo file is %ld bytes; a 540-byte .bin dump is expected.";
 "User name" = "User name";
@@ -1196,10 +1006,7 @@
 "0 to 300 coins, the console's own limit. Applies after the game is reloaded." = "0 to 300 coins, the console's own limit. Applies after the game is reloaded.";
 "Steps per hour" = "Steps per hour";
 "Play coins & step counter" = "Play coins & step counter";
-"Not found" = "Not found";
 "Found" = "Found";
-"Invalid: %@" = "Invalid: %@";
-"Loaded (%@, block %@)" = "Loaded (%@, block %@)";
 "The console font file could not be read." = "The console font file could not be read.";
 "The console font file could not be read: %@" = "The console font file could not be read: %@";
 "The console font file is too large." = "The console font file is too large.";
@@ -1226,7 +1033,6 @@
 "Sharper but costs GPU time; applies after reloading the game." = "Sharper but costs GPU time; applies after reloading the game.";
 "The cameras see the chosen picture; applies after reloading the game." = "The cameras see the chosen picture; applies after reloading the game.";
 "User name, MAC and read-only device ID; applied after reloading the game." = "User name, MAC and read-only device ID; applied after reloading the game.";
-"Custom layouts place screens by percentage; applied from the next game load." = "Custom layouts place screens by percentage; applied from the next game load.";
 "No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh." = "No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh.";
 "Compiled pipelines are cached, so later loads and first uses skip the compiles." = "Compiled pipelines are cached, so later loads and first uses skip the compiles.";
 "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game." = "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game.";
@@ -1239,7 +1045,6 @@
 "If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game." = "If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game.";
 "Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size." = "Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size.";
 "Launcher-pushed files in Documents/Games/<TITLEID>/; read in place, never copied or modified." = "Launcher-pushed files in Documents/Games/<TITLEID>/; read in place, never copied or modified.";
-"Load a decrypted 540-byte .bin; copied to Documents/Amiibo, applies live. No keys." = "Load a decrypted 540-byte .bin; copied to Documents/Amiibo, applies live. No keys.";
 "Fills the screen and stretches the picture; the 3DS aspect ratio is not kept." = "Fills the screen and stretches the picture; the 3DS aspect ratio is not kept.";
 "Sampling is cumulative: Refresh shows totals since Start, not a recent window." = "Sampling is cumulative: Refresh shows totals since Start, not a recent window.";
 "On for this game load (small per-step cost); diagnosis only. Unload or relaunch to stop." = "On for this game load (small per-step cost); diagnosis only. Unload or relaunch to stop.";
@@ -1248,15 +1053,12 @@
 "This DLC belongs to %@, not this game (%@). Push the right DLC from the launcher." = "This DLC belongs to %@, not this game (%@). Push the right DLC from the launcher.";
 "The amiibo file is %ld bytes; read a 540-byte .bin dump from your tag." = "The amiibo file is %ld bytes; read a 540-byte .bin dump from your tag.";
 "No guest names: hot spots are raw PCs; match the same build's libgame.a symbols." = "No guest names: hot spots are raw PCs; match the same build's libgame.a symbols.";
-"Per camera: picture (reload), live (playing) or blank; one camera at a time; back wins." = "Per camera: picture (reload), live (playing) or blank; one camera at a time; back wins.";
-"Data patches only; code patches can slow AOT. No codes bundled/downloaded. Back up saves." = "Data patches only; code patches can slow AOT. No codes bundled/downloaded. Back up saves.";
 "Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to." = "Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.";
 "Custom: move/resize controls in the editor (layout shown behind); per-direction layout." = "Custom: move/resize controls in the editor (layout shown behind); per-direction layout.";
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ.";
 "Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "Restores default positions and toggled-off controls; sizes return to 100% in both orientations.";
 "That file is not in Documents/Amiibo." = "That file is not in Documents/Amiibo.";
 "That amiibo file is missing." = "That amiibo file is missing.";
-"Each camera can be blank, a picture or live; one live at a time (camera permission)." = "Each camera can be blank, a picture or live; one live at a time (camera permission).";
 "Font" = "Font";
 "Installed replacement texture packs; enable or disable one per game." = "Installed replacement texture packs; enable or disable one per game.";
 "No game has a replacement texture pack installed." = "No game has a replacement texture pack installed.";
@@ -1353,7 +1155,6 @@
 "Local network access is allowed." = "Local network access is allowed.";
 "Local network access is off" = "Local network access is off";
 "Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back." = "Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back.";
-"Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission." = "Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission.";
 "Check again" = "Check again";
 "Status" = "Status";
 "Not in a room" = "Not in a room";
@@ -1376,8 +1177,6 @@
 "Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot." = "Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot.";
 "3ds2apple cannot find or join a room without local network access." = "3ds2apple cannot find or join a room without local network access.";
 "Cannot reach the other device" = "Cannot reach the other device";
-"There is no route to the other device. The devices may be on different networks, or the router may isolate them." = "There is no route to the other device. The devices may be on different networks, or the router may isolate them.";
-"Use the same Wi-Fi or hotspot. If the router has AP or client isolation, let one device open a personal hotspot and join it from the other." = "Use the same Wi-Fi or hotspot. If the router has AP or client isolation, let one device open a personal hotspot and join it from the other.";
 "The room did not answer" = "The room did not answer";
 "The other device did not respond within 5 seconds." = "The other device did not respond within 5 seconds.";
 "Check that the host's room is still open, then try again." = "Check that the host's room is still open, then try again.";
@@ -1392,7 +1191,6 @@
 "Ask the host to free a slot, or open your own room." = "Ask the host to free a slot, or open your own room.";
 "That nickname is already in the room" = "That nickname is already in the room";
 "Room disconnected" = "Room disconnected";
-"The host left or the room was closed." = "The host left or the room was closed.";
 "Join again, or ask the host to reopen the room. Rooms do not reconnect automatically." = "Join again, or ask the host to reopen the room. Rooms do not reconnect automatically.";
 
 /* 0.6.1 Local Play: M1a merged-contract copy (internal fallback, roomLost/unreachable). */

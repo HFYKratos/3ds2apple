@@ -568,8 +568,8 @@ horizontally and top-aligned.** Every preset is drawn by the GPU presenter; Larg
 the swapped Side/Original/Portrait forms, Custom and skin placements use the
 presenter's **custom viewport layout (ABI 8)**, and the readback fallback mirrors
 the same geometry. The old readback-only descriptions of Custom/large presets are
-obsolete (some unreferenced legacy `Localizable.strings` entries still carry that
-wording; the current UI does not show them).
+obsolete: the UI does not use them, and the unreferenced legacy `Localizable.strings`
+entries were removed from both tables in the 0.6.3 post-release L10n cleanup.
 
 | Setting | Values | Behaviour |
 |---|---|---|
@@ -699,10 +699,10 @@ wording; the current UI does not show them).
   three-slot geometry.
 - **Old readback wording:** previous releases described Custom and the large
   presets as running on the software readback path; that is no longer true — they
-  use app-provided GPU viewports (readback is only the fallback). Some unreferenced
-  legacy `Localizable.strings` entries still contain the old wording; the current
-  UI uses the updated strings and those entries can be removed in a later L10n
-  cleanup.
+  use app-provided GPU viewports (readback is only the fallback). The current UI
+  uses the updated strings; the unreferenced legacy `Localizable.strings` entries
+  that carried the old wording were removed from both tables in the 0.6.3
+  post-release L10n cleanup.
 
 ### Custom layout pages and drag editor
 
@@ -1438,10 +1438,11 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1361 keys with matching format specifiers
-(the Azahar alignment adds three Large-screen-proportion keys and replaces two
-obsolete Large/readback descriptions; the skin/preview/edit changes needed no new
-keys). `perf-selfcheck` and `library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
+sources: `en` and `zh-Hans` both carry 1162 keys with matching format specifiers
+(the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
+tables, from 1361 to 1162; the Azahar alignment adds three Large-screen-proportion
+keys, and the skin/preview/edit changes needed no new keys). `perf-selfcheck` and
+`library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
 and shut down Simulators when done.
@@ -1480,7 +1481,14 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. `L10n` resolves the language from
+removed is deleted from both. The current tables carry 1162 keys each after the
+0.6.3 post-release cleanup removed 199 unreferenced legacy keys; a few legacy
+entries are kept on purpose because `perf-selfcheck`/`library-selfcheck` assert
+them in the tables (`Show FPS counter`, `Frames per second: %@`, `Game actions`,
+`Frame limiter`, `Virtual controls` and the Large-preset upper-right-corner line)
+or because SwiftUI string interpolation looks them up (`Updated %@`), and some
+unreferenced keys that still appear in README, comments, docs or tooling are
+pending a separate review. `L10n` resolves the language from
 `Bundle.preferredLocalizations`; adding a language means adding
 `Resources/<language>.lproj/Localizable.strings` (same keys and format specifiers).
 `LocalizationStore` watches for a locale change while the app runs and rebuilds the

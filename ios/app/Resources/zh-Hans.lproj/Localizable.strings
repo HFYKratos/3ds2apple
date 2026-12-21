@@ -16,9 +16,7 @@
 "1x is the 3DS's native 400×240." = "1x 为 3DS 原生 400×240。";
 "20 ms. Fewer dropouts, slightly more delay." = "20 毫秒。掉音更少，延迟略高。";
 "2x" = "2x";
-"3D resolution" = "3D resolution";
 "3ds2apple" = "3ds2apple";
-"3ds2apple is not affiliated with Nintendo. Use only game dumps you made from your own console." = "3ds2apple 与 Nintendo 无关联。请只使用你从自己主机上导出的游戏数据。";
 "3dsrecomp (MIT): ahead-of-time ARM/Thumb/VFP to C recompiler." = "3dsrecomp（MIT）：提前把 ARM/Thumb/VFP 重新编译为 C。";
 "3x" = "3x";
 "4:3" = "4:3";
@@ -27,11 +25,8 @@
 "90° clockwise" = "顺时针 90°";
 "90° counter-clockwise" = "逆时针 90°";
 "A backup is a ZIP archive of the files above; importing one merges its files back." = "备份是上述文件的 ZIP 压缩包；导入后会把其中的文件合并回来。";
-"A backup is a ZIP archive of the files above. Importing one merges its files back into this game's save-data folder." = "备份是上述文件的 ZIP 压缩包。导入会把这些文件合并回本游戏的存档数据文件夹。";
-"A save state is a snapshot of the whole console, taken between frames. Loading one restores that point, drops the audio buffered before it and continues the same game session." = "即时存档是整个主机状态的快照，在两个帧之间生成。载入会回到该时间点，丢弃载入前缓冲的音频，并继续同一个游戏会话。";
 "AOT" = "AOT";
 "AOT code" = "AOT 代码";
-"AOT native · no CPU JIT · your ROMs stay on this device." = "AOT 原生 · 不使用 CPU JIT · ROM 只留在本设备。";
 "AOT: %@" = "AOT：%@";
 "About" = "关于";
 "Acknowledgements" = "致谢";
@@ -39,33 +34,23 @@
 "App storage" = "应用存储";
 "Aspect ratio" = "画面比例";
 "Audio" = "音频";
-"Audio: %@" = "音频：%@";
 "Automatic" = "自动";
 "Available when no game is running." = "没有运行游戏时可用。";
 "Balanced" = "均衡";
 "Battery saves" = "电池存档";
-"Battery saves and instant save slots" = "电池存档与即时存档位";
-"Battery saves are written by the game runtime into Documents/data/<game>. Instant save slots are stored in Documents/states/<game>. Both stay on this device." = "电池存档由游戏运行时写入 Documents/data/<game>。即时存档位保存在 Documents/states/<game>。两者都只留在这台设备上。";
-"Battery saves are written by the game; instant slots are snapshots of the whole console. Everything stays on this device." = "电池存档由游戏写入；即时存档是整个主机的快照。所有内容都留在本设备上。";
 "Buffer size" = "缓冲区大小";
-"Button remapping" = "按键重映射";
 "CADisplayLink · %ld Hz" = "CADisplayLink · %ld Hz";
 "CAMetalLayer · GPU direct" = "CAMetalLayer · GPU 直接";
 "CAMetalLayer · uploaded" = "CAMetalLayer · 上传";
 "CGImage readback" = "CGImage 回读";
 "Cancel" = "取消";
-"Changes apply immediately while a game is running; a new render resolution is used after the game reloads." = "游戏运行时立即生效；新的渲染分辨率在重新载入游戏后生效。";
-"Changes apply immediately while a game is running." = "游戏运行时立即生效。";
-"Changes apply immediately. A different buffer size restarts the audio engine once while a game is running." = "修改立即生效。游戏运行时更改缓冲区大小会重启一次音频引擎。";
 "Clear" = "清除";
 "Clear graphics pipeline cache" = "清除图形管线缓存";
 "Clear the graphics pipeline cache?" = "清除图形管线缓存？";
 "Controller" = "手柄";
-"Controller: %@" = "手柄：%@";
 "Controls" = "控制";
 "Copying %@…" = "正在复制 %@…";
 "Could not copy the state: %@" = "无法复制存档状态：%@";
-"Could not create Documents/roms: %@" = "无法创建 Documents/roms：%@";
 "Could not create the ZIP archive." = "无法创建 ZIP 压缩包。";
 "Could not create the game's save-data folder: %@" = "无法创建游戏的存档数据文件夹：%@";
 "Could not create the save-data directory: %@" = "无法创建存档数据目录：%@";
@@ -77,7 +62,6 @@
 "Could not import the archive: %@" = "无法导入压缩包：%@";
 "Could not import “%@”: %@" = "无法导入“%@”：%@";
 "Could not load slot %ld: %@" = "无法载入存档位 %ld：%@";
-"Could not load the game" = "无法载入游戏";
 "Could not open the archive: %@" = "无法打开压缩包：%@";
 "Could not prepare the ZIP archive: %@" = "无法准备 ZIP 压缩包：%@";
 "Could not read slot %ld: %@" = "无法读取存档位 %ld：%@";
@@ -88,7 +72,6 @@
 "Could not save the state: %@" = "无法保存存档状态：%@";
 "Could not save the state: it changed to %@, larger than a save state can be." = "无法保存存档状态：大小变为 %@，超过单个存档状态的上限。";
 "Could not save the state: the runtime reported %@, larger than a save state can be." = "无法保存存档状态：运行时报告大小为 %@，超过单个存档状态的上限。";
-"Could not store the ROM in Documents: %@" = "无法把 ROM 存入 Documents：%@";
 "Could not store “%@” in the archive: the name is not a safe relative path." = "无法把“%@”写入压缩包：文件名不是安全的相对路径。";
 "Could not write slot %ld: %@" = "无法写入存档位 %ld：%@";
 "Could not write the ZIP archive: %@" = "无法写入 ZIP 压缩包：%@";
@@ -104,14 +87,11 @@
 "Device" = "设备";
 "Dismiss" = "关闭";
 "Display" = "显示";
-"Display changes apply immediately, also while a game is running: the layer is resized to the new layout and the next frame uses it. Integer scaling needs Fit or 4:3 and snaps each 3DS pixel to a whole number of screen pixels; Stretch ignores it. Render resolution resizes the presenter's drawable at once; the internal scale the 3D renderer draws at is applied when a game loads, so reload or restart a running game to use it." = "显示设置会立即生效，游戏运行中也一样：图层会按新布局调整大小，下一帧就使用新布局。整数缩放需要“适应”或“4:3”，会把每个 3DS 像素对齐到整数个屏幕像素；“拉伸”模式下无效。渲染分辨率会立即调整 presenter 的绘制尺寸；3D 渲染器的内部渲染倍率在载入游戏时生效，运行中的游戏需要重新载入或重启后才会使用。";
 "Display settings" = "显示设置";
-"Display, audio, controls, performance, storage" = "显示、音频、控制、性能、存储";
 "Done" = "完成";
 "Empty" = "空";
 "Encrypted ZIP archives are not supported." = "不支持加密的 ZIP 压缩包。";
 "English (system language)" = "英文（跟随系统语言）";
-"Everything stays in the app's Documents and Caches folders on this device. The pipeline cache only holds compiled shader pipelines and is rebuilt automatically." = "所有内容都保存在本设备的应用 Documents 和 Caches 文件夹中。管线缓存只保存已编译的着色器管线，并会自动重建。";
 "Exit" = "退出";
 "Exit to home" = "退出到主页";
 "Exit to home?" = "退出到主页？";
@@ -119,28 +99,15 @@
 "Export battery saves as a ZIP…" = "导出电池存档为 ZIP…";
 "Export ZIP" = "导出 ZIP";
 "Fast-forward" = "快进";
-"Fast-forward applies when the game resumes." = "快进在恢复游戏后生效。";
 "Fit" = "适应";
 "Fits the picture inside a 4:3 area, the classic TV shape. The extra space becomes black bars." = "把画面放进 4:3（经典电视比例）区域，多出的空间留黑边。";
 "Folder" = "文件夹";
 "Frames per second: %@" = "帧率：%@";
 "Game" = "游戏";
-"Games are recompiled ahead of time on a Mac with your own game dump; the app runs the AOT code and never enables a CPU JIT." = "游戏在 Mac 上使用你自己的游戏数据提前重新编译；应用运行 AOT 代码，绝不启用 CPU JIT。";
-"Games run as native ARM64 code (AOT) — no CPU JIT. Your ROM and save data stay on this device." = "游戏以原生 ARM64 代码（AOT）运行 — 不使用 CPU JIT。你的 ROM 和存档数据只留在这台设备上。";
-"Graphics pipeline cache" = "图形管线缓存";
-"Haptic feedback on button press" = "按键触感反馈";
 "Import" = "导入";
-"Import / Change ROM…" = "导入 / 更换 ROM…";
 "Import game" = "导入游戏";
-"Import one or more decrypted ROMs (.3ds, .cci or .cia) from the Files app. They are copied into this app and stay on the device." = "从“文件”App 导入一个或多个已解密的 ROM（.3ds、.cci 或 .cia）。它们会被复制到本 App 内，并留在设备上。";
-"Import ROM…" = "导入 ROM…";
-"Import a decrypted .3ds or .cci from the Files app. The file is copied into this app's Documents folder and stays on the device." = "从“文件”App 导入解密后的 .3ds 或 .cci。文件会复制到本应用的 Documents 文件夹，并只留在这台设备上。";
-"Import a game first: battery saves are listed per game." = "请先导入游戏：电池存档按游戏分别列出。";
 "Import battery saves from a ZIP or file…" = "从 ZIP 或文件导入电池存档…";
 "Imported %@ (%@)." = "已导入 %@（%@）。";
-"Imported ROMs" = "已导入的 ROM";
-"Imported game · %@" = "已导入游戏 · %@";
-"Importing %@…" = "正在导入 %@…";
 "Importing battery saves…" = "正在导入电池存档…";
 "Integer scaling" = "整数缩放";
 "Invalid runtime handle (zk_run_frame = %d)." = "运行时句柄无效（zk_run_frame = %d）。";
@@ -153,7 +120,6 @@
 "Load" = "载入";
 "Load state" = "载入即时存档";
 "Loaded %@ · %@" = "已载入 %@ · %@";
-"Loaded: %@" = "已载入：%@";
 "Loading %@…" = "正在载入 %@…";
 "Loading a state restores that point and continues the same game session." = "载入存档会恢复到该时间点并继续当前游戏会话。";
 "Low latency" = "低延迟";
@@ -162,30 +128,17 @@
 "More" = "更多";
 "Multi-disk ZIP archives are not supported." = "不支持多卷 ZIP 压缩包。";
 "Mute" = "静音";
-"Mute audio" = "静音音频";
 "Never played" = "未游玩";
 "Nintendo 3DS games as native ARM64 apps on iPhone and iPad." = "在 iPhone 与 iPad 上以原生 ARM64 应用的形式运行 Nintendo 3DS 游戏。";
 "Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo." = "Nintendo 3DS 是 Nintendo Co., Ltd. 的商标。本应用与 Nintendo 无关联，也未获其认可。";
 "Nintendo 3DS, natively" = "Nintendo 3DS 原生运行";
-"Nintendo 3DS, natively on iPhone and iPad" = "Nintendo 3DS，原生运行于 iPhone 与 iPad";
-"No games in your library yet. Import a ROM first." = "游戏库还是空的，请先导入 ROM。";
 "No games yet" = "还没有游戏";
-"No ROM has been imported yet. Tap “Import ROM…” first." = "尚未导入 ROM。请先点“导入 ROM…”。";
 "No battery save data yet. Save from the game's own menu and the files appear here." = "还没有电池存档数据。在游戏自带的存档菜单中保存后，文件会显示在这里。";
-"No controller connected — use the on-screen controls" = "未连接手柄 — 请使用屏幕按键";
-"No game imported" = "未导入游戏";
-"No game imported yet." = "尚未导入游戏。";
 "No game is selected." = "未选择游戏。";
 "Not affiliated with Nintendo Co., Ltd. Use only your own game dumps." = "与任天堂株式会社（Nintendo Co., Ltd.）无关。请仅使用你自有的游戏转储。";
-"Not available in this build" = "此版本不可用";
 "Not connected" = "未连接";
-"Off by default: the game appears as soon as the ROM loads. The runtime still writes its pipeline cache while you play, so later loads start warm." = "默认关闭：ROM 载入完成后立即显示游戏。运行时仍会边玩边写入管线缓存，之后的载入会更快。";
-"Off: the HUD is hidden for this app even though the build enables it." = "关闭：即使构建启用了 HUD，本应用也会隐藏它。";
-"Off: the build does not enable the system HUD." = "关闭：当前构建未启用系统 HUD。";
 "OK" = "好";
 "On-screen controls" = "屏幕按键";
-"On: the HUD is shown over the presented Metal layer." = "开启：HUD 显示在呈现的 Metal 图层上。";
-"On: the first frames of each load run behind a “Preparing graphics” screen until they stop spiking (at most 5 s). Later pipelines can still compile on first use." = "开启：每次载入的前若干帧会显示“正在准备图形”界面，直到帧时间不再出现尖峰（最多 5 秒）。之后的管线仍可能在首次使用时编译。";
 "Overlay opacity" = "按键透明度";
 "Packing battery saves into a ZIP archive…" = "正在把电池存档打包为 ZIP…";
 "Paused" = "已暂停";
@@ -193,24 +146,17 @@
 "Play" = "开始游戏";
 "Pocket Native (MIT): AOT linking and renderer reference." = "Pocket Native（MIT）：AOT 链接与渲染器参考。";
 "Portrait" = "纵向";
-"Preparing graphics for %@…" = "正在为 %@ 准备图形…";
 "Preparing graphics…" = "正在准备图形…";
 "Presentation" = "呈现";
 "Reading slot %ld (%@)…" = "正在读取存档位 %ld（%@）…";
-"Ready to load the imported game." = "可以载入已导入的游戏。";
 "Reset" = "重置";
-"Reset game" = "重置游戏";
 "Reset the game?" = "重置游戏？";
 "Resolution" = "分辨率";
-"Restart the app to apply. If it still does not appear, check System Settings." = "重启 App 生效；如不生效，请检查系统设置。";
 "Restoring the console…" = "正在恢复主机状态…";
-"Resume game" = "继续游戏";
-"Run without AOT code?" = "不使用 AOT 代码运行？";
 "Runtime" = "运行时";
 "Runtime fault (zk_run_frame = -1)." = "运行时故障（zk_run_frame = -1）。";
 "Runtime stopped" = "运行时已停止";
 "Save" = "保存";
-"Save data, ROMs, logs and the shader cache live in the app's Documents folder." = "存档、ROM、日志与着色器缓存都保存在 App 的 Documents 目录中。";
 "Save Manager" = "存档管理";
 "Save data" = "存档数据";
 "Save state" = "保存即时存档";
@@ -227,7 +173,6 @@
 "Screens" = "屏幕";
 "Serializing the console…" = "正在序列化主机状态…";
 "Settings" = "设置";
-"Show on-screen controls" = "显示屏幕按键";
 "Show FPS counter" = "显示帧率";
 "Simplified Chinese (system language)" = "简体中文（跟随系统语言）";
 "Skip" = "跳过";
@@ -240,8 +185,6 @@
 "Start a game before loading a state." = "请先开始游戏再载入存档状态。";
 "Start a game before saving a state." = "请先开始游戏再保存存档状态。";
 "Start a game before using save states." = "请先开始游戏再使用即时存档。";
-"Start Anyway" = "仍要启动";
-"Starting %@…" = "正在启动 %@…";
 "Starting Zakuro…" = "正在启动 Zakuro…";
 "Starting the game…" = "正在启动游戏…";
 "Storage" = "存储";
@@ -249,8 +192,6 @@
 "Summary" = "概要";
 "System Metal HUD" = "系统 Metal HUD";
 "That file is not inside the game's save-data folder." = "该文件不在游戏的存档数据文件夹内。";
-"The imported ROM is removed from this app. Save data and save states stay on the device." = "导入的 ROM 会从本 App 中删除；存档与即时存档仍保留在设备上。";
-"The on-screen pad and a connected controller are merged." = "屏幕按键与已连接的手柄会合并输入。";
 "The ZIP archive contains a file this device could not decompress." = "ZIP 压缩包包含本设备无法解压的文件。";
 "The ZIP archive is damaged (bad central directory)." = "ZIP 压缩包已损坏（中央目录无效）。";
 "The ZIP archive is damaged (bad local header)." = "ZIP 压缩包已损坏（本地文件头无效）。";
@@ -260,8 +201,6 @@
 "The ZIP archive is damaged (truncated header)." = "ZIP 压缩包已损坏（文件头被截断）。";
 "The ZIP archive is damaged (wrong size)." = "ZIP 压缩包已损坏（大小不符）。";
 "The ZIP archive was already closed." = "ZIP 压缩包已关闭。";
-"The Zakuro runtime could not load this ROM (empty error text)." = "Zakuro 运行时无法载入此 ROM（错误信息为空）。";
-"The Zakuro runtime could not load this ROM (no error text was reported)." = "Zakuro 运行时无法载入此 ROM（运行时未提供错误信息）。";
 "The archive contains an unsafe file name (“%@”)." = "压缩包包含不安全的文件名（“%@”）。";
 "The archive does not contain any save-data files." = "压缩包内没有任何存档数据文件。";
 "The archive has too many entries to import (limit %ld)." = "压缩包条目过多（上限 %ld）。";
@@ -270,24 +209,17 @@
 "The backup is ready to share." = "备份已准备好，可以分享。";
 "Rebuilt next load (one slow load); saves untouched." = "下次载入重建（仅慢一次）；存档不受影响。";
 "The game requested exit (zk_run_frame = 1)." = "游戏请求退出（zk_run_frame = 1）。";
-"The game restarts from the beginning with the current ROM. Battery saves are kept." = "游戏会用当前 ROM 从头重新开始。电池存档会保留。";
 "The game stopped before the state could be restored." = "游戏在状态恢复之前已停止。";
 "The game stopped before the state could be saved." = "游戏在状态保存之前已停止。";
 "The instant save state in Slot %ld is removed. The game's own battery saves are not touched." = "存档位 %ld 的即时存档已删除。游戏自带的电池存档不受影响。";
-"The on-screen pad and a connected controller are merged. Dragging on the lower screen is the 3DS touchscreen." = "屏幕按键与已连接的手柄会合并输入。在下屏拖动即为 3DS 触摸屏。";
-"The runtime is released and the game closes. Imported ROMs and save data stay on the device." = "运行时已释放，游戏已关闭。已导入的 ROM 与存档数据仍保留在设备上。";
 "The save data is too large for a ZIP archive (4 GB limit)." = "存档数据太大，无法放入 ZIP 压缩包（4 GB 上限）。";
 "The selected file is empty." = "所选文件为空。";
 "The selected file is not a ZIP archive." = "所选文件不是 ZIP 压缩包。";
 "The selected file is too large to import." = "所选文件太大，无法导入。";
-"The switch is on, but this build must also enable the HUD (MetalHudEnabled in Info.plist), or turn on Developer → Graphics HUD on the device, then relaunch." = "开关已开启，但此构建还必须启用 HUD（Info.plist 中的 MetalHudEnabled），或在设备上打开“设置 → 开发者 → 图形 HUD”，然后重新启动应用。";
 "There are too many files to include in one save-data archive." = "文件过多，无法放入一个存档数据压缩包。";
 "There is no battery save data to export yet. Save in the game's own menu first." = "还没有电池存档数据可导出。请先在游戏自带的存档菜单中保存。";
 "There is no save-state slot %ld." = "没有存档位 %ld。";
-"This app ships without any game data. It has no ROMs, decryption keys, system files or game assets. Import only dumps that you made from a console you own." = "本应用不附带任何游戏数据，不包含 ROM、解密密钥、系统文件或游戏资源。请只导入你从自己拥有的主机上导出的数据。";
-"This game has no linked AOT code in this build. It will run in the interpreter and may be slow." = "此构建没有为该游戏链接 AOT 代码，将以解释器运行，速度可能较慢。";
 "Tools" = "工具";
-"Unsupported file “%@”. Choose a decrypted .3ds or .cci ROM." = "不支持的文件“%@”。请选择解密后的 .3ds 或 .cci ROM。";
 "Upright" = "正置";
 "Upside down" = "倒置";
 "Version" = "版本";
@@ -295,19 +227,14 @@
 "Volume" = "音量";
 "Writing slot %ld…" = "正在写入存档位 %ld…";
 "ZIP64 archives are not supported." = "不支持 ZIP64 压缩包。";
-"Zakuro (MIT): 3DS runtime, services, GPU and interpreter fallback." = "Zakuro（MIT）：3DS 运行时、系统服务、GPU 与解释器兜底。";
-"audio: %@" = "音频：%@";
 "cached pipelines" = "管线已缓存";
 "display: %@" = "显示：%@";
 "ended" = "结束";
 "failed" = "失败";
-"fast-forward: %@" = "快进：%@";
-"fast-forward: %@ (auto)" = "快进：%@（自动）";
 "free-run · cap %ld fps" = "自由运行 · 上限 %ld 帧/秒";
 "interpreter shell" = "解释器外壳";
 "linked, active" = "已链接，AOT 生效";
 "linked, interpreting" = "已链接，解释执行";
-"loop: %@" = "帧循环：%@";
 "muted" = "已静音";
 "off" = "关";
 "on" = "开";
@@ -327,7 +254,6 @@
 "warm-up not needed: the 3D draws in software (no GPU pipelines to compile)" = "无需预热：3D 由软件渲染（没有 GPU 管线需要编译）";
 "warm-up skipped · %.1f s · %ld frames · max %.0f ms" = "预热已跳过 · %.1f 秒 · %ld 帧 · 最大 %.0f ms";
 "warm-up skipped: the optional first-load warm-up is off" = "已跳过预热：可选的首次载入预热已关闭";
-"“%@” is no longer in this app's Documents folder. Import it again." = "“%@”已不在本应用的 Documents 文件夹中。请重新导入。";
 "“%@” is not a save file this app can import." = "“%@”不是本应用可以导入的存档文件。";
 "“%@” is removed from this device. This cannot be undone." = "“%@”已从本设备删除。此操作无法撤销。";
 "“%@” is too large to import." = "“%@”太大，无法导入。";
@@ -335,28 +261,21 @@
 
 /* --- 纯 AOT 壳：游戏由电脑构建并随 catalog 安装，手机端不导入、不使用解释器 --- */
 "AOT · linked" = "AOT · 已链接";
-"AOT code available" = "AOT 代码可用";
 "AOT not loaded" = "未载入 AOT";
-"AOT package ready" = "AOT 游戏包已就绪";
 "Game data missing" = "缺少游戏数据";
 "Game files" = "游戏文件";
-"Games are added on your computer: build an AOT package for a game you own and reinstall this app. Built games appear here." = "游戏需要在电脑上添加：为你拥有的游戏构建 AOT 游戏包，然后重新安装本应用。构建好的游戏会显示在这里。";
-"Games are built ahead of time on your computer with your own game dump, then installed as AOT packages. The app only runs AOT code and never enables a CPU JIT." = "游戏会在电脑上用你自己的游戏数据提前编译，并以 AOT 游戏包的形式安装。应用只运行 AOT 代码，绝不启用 CPU JIT。";
 "No AOT" = "无 AOT";
 "No AOT build for this game" = "此游戏没有 AOT 构建";
-"No AOT build for this game: “%@” was loaded, but the runtime is not executing AOT code (linked title %@)." = "此游戏没有 AOT 构建：“%@”已载入，但运行时没有执行 AOT 代码（已链接的游戏 ID 为 %@）。";
 "No game selected" = "未选择游戏";
 "No games in this build" = "此构建中没有游戏";
 "Something went wrong" = "出现问题";
 "The AOT code linked into this app is for title %@, not %@. Rebuild the app for this game." = "本应用链接的 AOT 代码属于游戏 %@，而不是 %@。请为该游戏重新构建应用。";
 "The desktop build did not allocate AOT code for this game. Build it on your computer and install that build." = "桌面端构建没有为该游戏分配 AOT 代码。请在电脑上构建该游戏并安装该构建。";
-"The game package “%@” is installed and registered for “%@”. Starting games from a package needs the next runtime build; this shell can only start the game whose AOT code is linked into it." = "游戏包“%@”已安装并为“%@”注册。从游戏包启动游戏需要下一版运行时；此版本只能启动 AOT 代码已链接进应用的游戏。";
 "The game package “%@” is missing from this app. Repackage the app on your computer and reinstall it." = "本应用缺少游戏包“%@”。请在电脑上重新打包并重新安装本应用。";
 "The game package could not be loaded: %@" = "无法载入游戏包：%@";
 "The game restarts from the beginning. Battery saves are kept." = "游戏将从头重新开始。电池存档会保留。";
 "The runtime is released and the game closes. Save data stays on the device." = "运行时会释放，游戏关闭。存档数据仍保留在设备上。";
 "This app contains no linked AOT code. Build the game on your computer and install that build." = "本应用没有链接任何 AOT 代码。请在电脑上构建该游戏并安装该构建。";
-"This app ships without any game data. Build a game you own on your computer with the desktop app and install that build; the game appears in the library. The app has no ROMs, decryption keys, system files or game assets." = "本应用不附带任何游戏数据。请在电脑上用桌面端构建你拥有的游戏并安装该构建；游戏会出现在游戏库中。应用不含 ROM、解密密钥、系统文件或游戏资源。";
 "This build contains the AOT code for “%@”, but its game data is not in this app any more. Reinstall the game build from your computer, or build it again with the desktop app." = "此构建包含“%@”的 AOT 代码，但游戏数据已不在本应用中。请重新安装电脑上生成的游戏构建，或用桌面端重新构建。";
 "Zakuro (MIT): 3DS runtime, HLE services and GPU." = "Zakuro（MIT）：3DS 运行时、HLE 系统服务与 GPU。";
 "dlopen failed" = "dlopen 失败";
@@ -375,43 +294,20 @@
 "From the previous build" = "来自上一个构建";
 "Installed games" = "已安装游戏";
 "Legacy game files" = "旧版游戏文件";
-"No games on this iPhone yet" = "这台 iPhone 上还没有游戏";
 "This game cannot be started" = "此游戏无法启动";
 "This game's files are still being checked. Try again when the check finishes." = "此游戏的文件仍在校验中。请在校验结束后重试。";
 "%ld games" = "%ld 个游戏";
 "1 game" = "1 个游戏";
-"Games are stored in this app's Documents/Games folder. The desktop launcher fills it over USB or Wi-Fi." = "游戏保存在本应用的 Documents/Games 文件夹中，由桌面启动器通过 USB 或 Wi-Fi 写入。";
-"Games are added from your computer. Open the 3ds2apple desktop launcher, import a game you own and let it build the AOT pack; the launcher installs this app once and then copies each game into it. Imported games appear here." = "游戏需要在电脑上添加：打开 3ds2apple 桌面启动器，导入你拥有的游戏并让它构建 AOT 包；启动器会安装一次本应用，然后把每个游戏复制进来。导入的游戏会显示在这里。";
-"The launcher writes each game to Documents/Games/<TITLEID>/. The same folder is visible in the Files app under On My iPhone → 3ds2apple." = "启动器会把每个游戏写入 Documents/Games/<TITLEID>/。同一文件夹可在“文件”App 的“我的 iPhone → 3ds2apple”中查看。";
-"Installed games live in this app's Documents/Games folder; the desktop launcher fills it over USB or Wi-Fi. The Files app shows the same folder under On My iPhone → 3ds2apple." = "已安装游戏位于本应用的 Documents/Games 文件夹中，由桌面启动器通过 USB 或 Wi-Fi 写入。“文件”App 的“我的 iPhone → 3ds2apple”中可以看到同一文件夹。";
-"This library was installed by the previous build. Re-push these games with the desktop launcher so they are managed in Documents/Games." = "此游戏库来自上一个构建版本。请用桌面启动器重新推送这些游戏，以便在 Documents/Games 中管理。";
 "Could not read the Documents/Games folder: %@" = "无法读取 Documents/Games 文件夹：%@";
-"the game info says the pack uses ABI version %ld, this app speaks %ld" = "游戏信息显示游戏包使用 ABI 版本 %ld，本应用支持 %ld";
-"The game data of “%@” is missing from Documents/Games/%@. Re-push the game with the desktop launcher." = "Documents/Games/%@ 中缺少“%@”的游戏数据。请用桌面启动器重新推送该游戏。";
 "the manifest is %ld bytes (limit %ld)" = "清单为 %ld 字节（上限 %ld）";
 "“%@” is not a folder." = "“%@”不是文件夹。";
 
 /* --- 每个游戏的校验错误（文件缺失、大小/SHA-256 不匹配） --- */
 "“%@” is not named after a 16-digit title ID. The launcher must create one folder per game named <TITLEID>." = "“%@”不是以 16 位标题 ID 命名的。启动器必须为每个游戏创建一个名为 <TITLEID> 的文件夹。";
-"“%@” is missing from this game's folder. Re-push the game with the desktop launcher." = "此游戏的文件夹中缺少“%@”。请用桌面启动器重新推送该游戏。";
 "GameInfo.json could not be read: %@" = "无法读取 GameInfo.json：%@";
 "GameInfo.json uses schema version %ld, but this app understands version %ld. Update the app." = "GameInfo.json 使用架构版本 %ld，但本应用只支持版本 %ld。请更新应用。";
-"GameInfo.json says this game is %@, but its folder is named %@. Re-push the game with the launcher." = "GameInfo.json 说此游戏是 %@，但文件夹名为 %@。请用启动器重新推送该游戏。";
-"GameInfo.json says this game has no AOT code. Re-push it with the desktop launcher." = "GameInfo.json 表示此游戏没有 AOT 代码。请用桌面启动器重新推送。";
-"The path “%@” in GameInfo.json points outside the game's folder. Re-push the game with the launcher." = "GameInfo.json 中的路径“%@”指向游戏文件夹之外。请用启动器重新推送该游戏。";
-"GameInfo.json records an invalid SHA-256 for “%@”. Re-push the game with the launcher." = "GameInfo.json 为“%@”记录了无效的 SHA-256。请用启动器重新推送该游戏。";
-"The AOT pack “%@” is missing from this game's folder. Re-push the game with the desktop launcher." = "此游戏的文件夹中缺少 AOT 包“%@”。请用桌面启动器重新推送该游戏。";
-"The AOT pack “%@” is empty. Re-push the game with the desktop launcher." = "AOT 包“%@”是空的。请用桌面启动器重新推送该游戏。";
-"“%@” is not a file, so the AOT pack cannot be loaded." = "“%@”不是文件，无法加载 AOT 包。";
-"The AOT pack is %ld bytes but GameInfo.json records %ld. Re-push the game with the launcher." = "AOT 包为 %ld 字节，但 GameInfo.json 记录为 %ld 字节。请用启动器重新推送该游戏。";
-"The AOT pack's SHA-256 does not match the manifest (expected %@, got %@). Re-push the game with the launcher." = "AOT 包的 SHA-256 与清单不符（应为 %@，实际为 %@）。请用启动器重新推送该游戏。";
-"The game data “%@” is missing from this game's folder. Re-push the game with the desktop launcher." = "此游戏的文件夹中缺少游戏数据“%@”。请用桌面启动器重新推送该游戏。";
-"The game data “%@” is empty. Re-push the game with the desktop launcher." = "游戏数据“%@”是空的。请用桌面启动器重新推送该游戏。";
 "“%@” is not a file, so the game cannot be loaded." = "“%@”不是文件，无法加载游戏。";
-"The game data is %ld bytes but GameInfo.json records %ld. Re-push the game with the launcher." = "游戏数据为 %ld 字节，但 GameInfo.json 记录为 %ld 字节。请用启动器重新推送该游戏。";
-"The game data's SHA-256 does not match the manifest (expected %@, got %@). Re-push the game with the launcher." = "游戏数据的 SHA-256 与清单不符（应为 %@，实际为 %@）。请用启动器重新推送该游戏。";
 "Could not read “%@” to check it: %@" = "无法读取“%@”进行校验：%@";
-"The game folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it." = "游戏文件夹“%@”已不在 Documents/Games 中。在游戏库下拉即可刷新。";
 
 /* --- 目录 + 推送的游戏数据：AOT 包在 IPA 内，ROM 在 Documents/Games --- */
 "Data missing" = "缺少游戏数据";
@@ -431,21 +327,13 @@
 "The game data of %@ has not been pushed yet. Install the build from the desktop launcher, then let it push the game's data." = "%@ 的游戏数据尚未推送。请先安装桌面启动器生成的构建，再让它推送游戏数据。";
 "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it." = "游戏数据文件夹“%@”已不在 Documents/Games 中。在游戏库下拉即可刷新。";
 /* --- 0.1.0 运行状态徽标、AOT 诊断与 Metal HUD 状态 --- */
-"AOT …" = "AOT …";
-"AOT missing" = "AOT 缺失";
-"AOT linked" = "AOT 已链接";
 "fps …" = "fps …";
 "GPU …" = "GPU …";
 "Metal GPU" = "Metal GPU";
-"Metal upload" = "Metal 上传";
 "CPU render" = "CPU 渲染";
 "HUD on" = "HUD 开启";
 "HUD off" = "HUD 关闭";
-"HUD build off" = "HUD 构建未启用";
-"HUD needs Metal" = "HUD 需要 Metal";
-"Runtime status: %@, %@, %@, %@" = "运行状态：%@，%@，%@，%@";
 "AOT %@" = "AOT %@";
-"Runtime status: %@, %@, %@, %@, %@" = "运行状态：%@，%@，%@，%@，%@";
 "Yes" = "是";
 "No" = "否";
 "None" = "无";
@@ -527,19 +415,9 @@
 /* --- 0.1.2 布局编辑器（layout-ux） --------------------------------------- */
 
 "Undo" = "撤销";
-"Control area" = "按键区";
-"Edit screen layout" = "编辑屏幕布局";
 "Custom" = "自定义";
-"Lock ratio" = "锁定比例";
 "Upper screen %@" = "上屏 %@";
 "Lower screen %@" = "下屏 %@";
-"Reset screen layout" = "重置屏幕布局";
-"Reset both screen layouts" = "重置两个方向的屏幕布局";
-"The game applies the screen rotation; this editor arranges the upright screens." = "屏幕旋转在游戏中生效；本编辑器按未旋转的画布排列。";
-
-/* --- 0.1.2 布局入口拆分（task-22）：屏幕布局在 设置→显示、按键布局在 设置→控制 --- */
-
-"Reset screen layout to defaults" = "重置屏幕布局为默认";
 
 /* --- 0.1.3 游戏库删除（ios-lib-actions，task-26） ------------------------
    作用域：delete-game。主页卡片菜单、二次确认与结果提示。AOT 包属于已签名
@@ -562,19 +440,12 @@
 /* --- 0.1.3 布局简化（task-27）：默认 / 自定义 + 全屏编辑器 --- */
 
 "Default" = "默认";
-"Default keeps the automatic arrangement: the screens stacked in portrait and the large upper screen in landscape. The Metal presenter draws it." = "默认保持自动排列：竖屏上下叠放，横屏大上屏，由 Metal presenter 绘制。";
-"Custom places each screen by hand, one layout for each device direction. Choosing Custom opens the full-screen editor for the direction the device is in now; the screen runs on the software readback path, so it can be slower." = "自定义可手动摆放两块屏幕，竖屏与横屏各保存一套。选择“自定义”会直接打开当前设备方向的全屏编辑器；自定义屏幕布局走软件回读路径，可能更慢。";
 "Default uses the shipped positions of every control, so nothing covers the picture in portrait." = "默认使用内置的按键位置，竖屏时不会遮挡画面。";
 "Edit control layout" = "编辑按键布局";
 "Reset control layout to defaults" = "重置按键布局为默认";
-"Rotation, aspect ratio and integer scaling keep their meaning in both choices." = "两种选择下，旋转、宽高比与整数缩放的含义保持不变。";
-"Custom screen layouts run on the software readback path, so they can be slower; a change applies from the next game load." = "自定义屏幕布局走软件回读路径，可能更慢；修改在下次载入游戏时生效。";
-"Portrait and landscape keep their own custom layouts." = "竖屏与横屏各自保存自定义布局。";
 "Portrait and landscape keep their own control layouts." = "竖屏与横屏各自保存按键布局。";
 "The overlay opacity under Controls applies to both choices." = "“控制”页的覆盖层不透明度对两种选择都生效。";
 "Editing the %@ layout" = "正在编辑%@布局";
-"Drag to move, pinch to scale. The controls are shown for reference." = "拖动移动，双指捏合缩放。屏幕上的按键仅作对照。";
-"Takes effect after restarting the game." = "重启游戏后生效。";
 "Tap a control, then drag or pinch it. The screens show the current screen layout." = "点按选中按键后可拖动或捏合缩放。屏幕显示当前屏幕布局。";
 /* --- 0.1.4：后台暂停/恢复与恢复快照 --- */
 "%@ was interrupted when the app left the foreground." = "%@ 在应用离开前台时被中断。";
@@ -597,21 +468,12 @@
 "Large screen" = "大屏幕";
 "Side by side" = "并排屏幕";
 "Hybrid" = "混合式屏幕";
-"Both screens at their native size, stacked as on the console and scaled together." = "两块屏幕按原生尺寸上下叠放，像掌机一样，并一起缩放。";
-"The upper screen only, as large as the game view allows." = "只显示上屏，尽可能放大。";
 "A large upper screen in landscape, with the small screen at the chosen position (the upper-right corner by default)." = "横屏大上屏，小屏按所选位置摆放（默认位于右上角）。";
-"The upper and lower screens side by side at their native size." = "上下两屏并排，保持原生尺寸。";
-"A large upper screen with the lower screen below it, about 60% of its width." = "大上屏，下屏放在其下方，宽度约为上屏的 60%。";
-"Place each screen by hand, one layout for each device direction." = "手动摆放两块屏幕，竖屏与横屏各保存一套。";
 "Place both screens by percentage." = "按百分比放置两块屏幕。";
-"Large, Hybrid and Custom use app-provided GPU viewports and apply from the next game load." = "大屏幕、混合式屏幕和自定义布局使用应用提供的 GPU 视口，并在下次载入游戏时生效。";
-"Custom screen layouts and the readback presets run on the software readback path, so they can be slower than the Metal presenter." = "自定义屏幕布局与回读预设走软件回读路径，可能比 Metal presenter 更慢。";
-"Portrait and landscape keep their own custom layouts. The running game fills the screen; the FPS counter and the pause button float over the picture." = "竖屏与横屏各自保存自定义布局。游戏画面铺满屏幕；FPS 与暂停按钮悬浮在画面上方。";
 "Custom layout" = "自定义布局";
 
 /* --- Round-2 布局拆分：横屏 / 竖屏独立设置与自定义数值页 --- */
 "Landscape screen layout" = "横向屏幕布局";
-"Custom screen layout" = "自定义屏幕布局";
 "Portrait screen layout" = "纵向屏幕布局";
 "Landscape custom layout" = "横向自定义布局";
 "Portrait custom layout" = "纵向自定义布局";
@@ -624,8 +486,6 @@
 /* --- Round-4 游戏内虚拟按键与按键布局编辑 --- */
 "Virtual controls" = "虚拟按键选项";
 "Show virtual controls" = "显示虚拟控制器";
-"Show performance stats" = "显示性能参数";
-"Haptic feedback" = "触摸反馈";
 "Edit layout" = "编辑布局";
 "Toggle controls" = "切换控制";
 "Adjust size" = "调整大小";
@@ -633,8 +493,6 @@
 "Reset virtual controls" = "重置虚拟按键";
 "Reset virtual controls?" = "重置虚拟按键？";
 "The opacity applies to every on-screen control, including the sticks." = "透明度作用于所有屏幕按键，包括摇杆。";
-"Drag the controls to move them. Done saves this orientation's layout and resumes the game." = "拖动按键调整位置；点“完成”保存当前方向的布局并直接继续游戏。";
-"Drag a screen to move it. Pinch with two fingers to resize the selected screen. Done saves the layout." = "拖动屏幕移动；双指捏合缩放选中的屏幕；点“完成”保存布局。";
 "Button L" = "按键 L";
 "Button R" = "按键 R";
 "Button ZL" = "按键 ZL";
@@ -642,7 +500,6 @@
 "Start" = "Start";
 "Select" = "Select";
 "D-pad" = "十字方向键";
-"Virtual control visibility, size and layout are edited in the in-game pause menu under Virtual controls." = "在游戏内暂停菜单的“虚拟按键选项”里编辑虚拟按键的显示、大小与布局。";
 
 /* --- Round-8 自定义屏幕布局实时预览 --- */
 "Top" = "上屏";
@@ -654,8 +511,6 @@
 "Quick saved" = "已快速保存";
 "MENU" = "MENU";
 "Screen aspect" = "画面比例";
-"Fit/4:3/Stretch fill presets; custom ignores this." = "适应/4:3/拉伸用于预设；自定义忽略此设置。";
-"Fit/4:3: whole-pixel scaling; presets only." = "适应/4:3 下整数像素放大；仅预设。";
 "Quick load" = "快速加载";
 "Quick loaded" = "已快速读取";
 "Swap screens" = "交换上下屏";
@@ -668,23 +523,14 @@
 "Layout" = "布局";
 "Sound" = "声音";
 "Debug" = "调试";
-"The speed fast-forward runs at. Audio is muted while fast-forwarding." = "快进时的运行速度。快进期间音频会静音。";
 "Haptics" = "触感反馈";
-"Vibrate on button press and control pickup." = "按键与拖动控件时轻微振动。";
 "FPS counter" = "帧率";
-"Show a small frames-per-second pill over the game." = "在游戏画面上显示一个小巧的实时帧率指示。";
 "Apple's GPU performance overlay on the presented Metal layer." = "在呈现的 Metal 图层上显示 Apple 的 GPU 性能悬浮窗。";
 "GPU vertex shading" = "GPU 顶点着色";
-"Experimental: vertex stage on GPU; needs restart." = "实验性：GPU 顶点阶段；重启后生效。";
 "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply." = "默认开启：顶点阶段在 GPU 上运行，重场景更流畅。重启后生效。";
 "Precise shading" = "精确着色";
 "Experimental: precise fragment math; needs restart." = "实验性：精确片元运算；重启后生效。";
 "Restart required" = "需要重启 App";
-"Draw the virtual buttons over the game." = "在游戏画面上绘制虚拟按键。";
-"How solid the virtual buttons are." = "虚拟按键的不透明程度。";
-"The connected game controller, if any." = "当前连接的游戏手柄（如有）。";
-"Drawable and internal 3D scale; internal applies next load." = "绘制尺寸与内部 3D 倍率；内部倍率下次载入生效。";
-"Landscape and portrait arrangements, plus the two custom layouts." = "横屏与竖屏布局，以及两套自定义布局。";
 "Game audio volume." = "游戏音量。";
 "Silence all game audio." = "静音所有游戏音频。";
 "Latency vs dropouts; change restarts audio once." = "延迟与断续的取舍；修改会重启一次音频。";
@@ -710,12 +556,8 @@
 /* --- 0.1.7-beta2 设置分类扩展（task-45） --------------------------------- */
 "Performance monitoring" = "性能监控";
 "Frame limiter" = "帧率限制";
-"Automatic 60 Hz" = "自动 60 Hz";
-"The runtime follows the 3DS's native 60 Hz timeline. Fast-forward is the only speed control." = "运行时按 3DS 原生 60 Hz 时间轴运行；快进是唯一的速度控制。";
 "Renderer" = "渲染器";
 "Metal via MoltenVK" = "Metal（MoltenVK）";
-"CPU readback (MoltenVK not bundled)" = "CPU 回读（未内置 MoltenVK）";
-"The GPU backend this build ships. The presented screens draw through Metal; without the embedded framework the runtime falls back to its software renderer." = "当前构建的 GPU 后端。呈现的画面通过 Metal 绘制；未内置框架时运行时会退回软件渲染器。";
 "Active path" = "当前呈现路径";
 "AOT verification" = "AOT 校验";
 "AOT status" = "AOT 状态";
@@ -741,7 +583,6 @@
 "Up to date (%@)" = "已是最新（%@）";
 "Update available: %@" = "有可用更新：%@";
 "Check failed" = "检查失败";
-"When this page opens, look up the latest GitHub release and show whether this build is current. The check is a single request; nothing runs in the background." = "打开此页面时查询 GitHub 最新 Release，并显示当前构建是否最新。只发送一次请求，不会在后台轮询。";
 "Enable Check for updates to look up releases." = "开启「检查更新」后查询最新版本。";
 "Contacting GitHub…" = "正在连接 GitHub…";
 "This build is the latest release." = "当前版本已是最新正式版。";
@@ -751,8 +592,6 @@
 "Turbo limit" = "加速限制";
 "Turbo speed" = "加速速度";
 "Default speed" = "默认速度";
-"Limit the on-screen Turbo button to the selected Turbo speed. Off uses the fastest available speed (4×)." = "限制屏幕加速按钮使用所选的加速倍率；关闭则使用可用的最快速度（4×）。";
-"The speed the on-screen Turbo button uses while it is active." = "屏幕 Turbo 按钮激活时使用的速度。";
 "Normal speed; 1× is native, higher adds frames." = "正常速度；1× 为原速，更高值额外补帧。";
 "Follow the system, or force light/dark." = "跟随系统，或强制浅色/深色。";
 "The device this build is running on." = "当前运行此构建的设备。";
@@ -792,17 +631,11 @@
 
 /* --- 0.2.0-C 游戏手柄死区 / 外观 / 按键映射 --- */
 "Deadzone" = "死区";
-"Stick travel before input; on-screen and controller." = "摇杆上报前的移动量；屏幕摇杆与手柄通用。";
 "Control appearance" = "控件外观";
-"Standard: translucent; High contrast: opaque. Built-in only." = "标准：半透明；高对比度：不透明。仅内置样式。";
 "Standard" = "标准";
 "High contrast" = "高对比度";
 "Button mapping" = "按键映射";
-"Map controller buttons to 3DS buttons; reset restores stock." = "物理手柄按键映射到 3DS 按键；可重置默认。";
 "Physical controller" = "物理手柄";
-"Which 3DS button this physical button sends." = "该物理按键发送哪个 3DS 按键。";
-"Reset button mapping" = "重置按键映射";
-"Restores the stock controller mapping." = "恢复默认手柄映射。";
 "Gamepad profile" = "手柄配置";
 "Custom (copy current mapping)" = "自定义（复制当前映射）";
 "A" = "A";
@@ -824,23 +657,12 @@
 "Rotate screen" = "旋转屏幕";
 "Open menu" = "打开菜单";
 "Record" = "录制";
-"Record hotkey" = "录制热键";
-"Captured combination" = "已捕获组合";
-"Presets" = "预设";
 "Not set" = "未设置";
-"Reset all hotkeys" = "重置全部热键";
-"Controller combos (2–4 buttons) for Turbo, save/load, screens, menu." = "手柄组合键（2–4 键）：Turbo、存读档、屏幕、菜单。";
-"Press and hold 2–4 controller buttons at the same time. Release to record the combination." = "同时按住 2–4 个手柄按键，松开后记录该组合。";
-"Waiting for controller buttons…" = "等待手柄按键…";
-"Too many buttons: use 2–4." = "按键过多：请使用 2–4 个。";
-"Clears every controller combination. No hotkey is assigned by default." = "清除所有手柄组合键。默认不分配任何热键。";
-"A combination triggers once per press and its buttons are not sent to the game while held." = "组合键每次按住只触发一次，按住期间这些按键不会发送给游戏。";
 
 /* --- 0.2.1 设置：iOS 原生分组标题 ---------------------------------------- */
 "Speed" = "速度";
 "Updates" = "更新";
 "Experimental" = "实验性";
-"Physical controller combinations" = "物理手柄组合键";
 
 /* --- 0.2.1-beta2 控制：皮肤 HOME/MENU 按钮 ------------------------------ */
 "Menu" = "菜单";
@@ -942,12 +764,8 @@
 "Source" = "来源";
 "Imported" = "导入时间";
 "Supports" = "支持";
-"Unsupported inputs" = "不支持的输入";
-"Check that the installed files still match the import." = "检查已安装文件是否与导入时一致。";
 "Delete skin" = "删除皮肤";
-"Remove the package from this device." = "从本机移除该皮肤包。";
 "Working…" = "处理中…";
-"Import notes" = "导入说明";
 "Delete this skin?" = "删除该皮肤？";
 "Skin deleted" = "皮肤已删除";
 "The package was removed from this device." = "该皮肤包已从本机移除。";
@@ -1092,9 +910,7 @@
 "Picture" = "图片";
 "The cameras see a blank (black) frame." = "摄像头看到空白（黑色）画面。";
 "Camera image source" = "摄像头图像来源";
-"What the emulated cameras see." = "模拟摄像头看到的内容。";
 "Image flip" = "图像翻转";
-"How the picture is turned before the game sees it." = "图片送给游戏前的翻转方式。";
 "Horizontal flip" = "水平翻转";
 "Vertical flip" = "垂直翻转";
 "Flip both" = "双向翻转（颠倒）";
@@ -1112,7 +928,6 @@
 "That picture could not be read." = "无法读取该图片。";
 "That file is not a picture this app can read." = "该文件不是本 App 可读取的图片。";
 "The picture could not be saved." = "无法保存图片。";
-"The three cameras share this picture; a real camera device is supported in a later version. The picture applies after the game is reloaded, and a blank frame is shown while no picture is chosen." = "三个摄像头共用这张图片；实体摄像头将在后续版本支持。重新加载游戏后生效；未选择图片时显示空白画面。";
 "Flush log after every message" = "每条消息都刷新日志输出";
 "Logging" = "日志";
 "Auto-Map Controller" = "自动映射手柄";
@@ -1146,7 +961,6 @@
 "Outer right camera" = "外置右摄像头";
 "What this camera sees." = "该摄像头看到的内容。";
 "How this camera's picture is turned before the game sees it." = "该摄像头的图片送给游戏前的翻转方式。";
-"Each camera can show its own picture; a real camera device is supported in a later version. A picture applies after the game is reloaded, and a camera with no picture sees a blank frame." = "每个摄像头可显示自己的图片；实体摄像头将在后续版本支持。重新加载游戏后生效，未设置图片的摄像头显示空白画面。";
 "Up" = "上";
 "Down" = "下";
 "Left" = "左";
@@ -1164,7 +978,6 @@
 "Back ultra-wide camera" = "后置超广角摄像头";
 "Back telephoto camera" = "后置长焦摄像头";
 "Camera device" = "摄像头设备";
-"Which physical camera this camera uses." = "该模拟摄像头使用哪一个实体摄像头。";
 "Using %@ while the game runs." = "游戏运行时使用 %@。";
 "This device does not have that camera; the default camera is used." = "本设备没有该摄像头；将使用默认摄像头。";
 "Camera access" = "摄像头权限";
@@ -1173,15 +986,12 @@
 "Camera access is denied. Allow it in Settings -> 3ds2apple -> Camera." = "摄像头访问被拒绝。请在“设置”->“3ds2apple”->“摄像头”中允许访问。";
 "Camera access is unavailable." = "摄像头访问不可用。";
 "Open Settings" = "打开设置";
-"Allow camera access for 3ds2apple in the system Settings app." = "在系统“设置”App 中允许 3ds2apple 访问摄像头。";
 "Camera access is not allowed." = "未允许访问摄像头。";
 "No usable camera was found on this device." = "本设备上没有可用的摄像头。";
 "Emulation" = "模拟";
 "New 3DS mode" = "New 3DS 模式";
 "Amiibo" = "Amiibo";
-"Load a .bin dump from the Files app to use an amiibo." = "从“文件”App 选择一个 .bin 转储以使用 amiibo。";
 "Remove amiibo" = "移除 amiibo";
-"An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs." = "amiibo 是将标签的 540 字节 .bin 转储复制到 Documents/Amiibo。加载或移除在游戏运行时立即生效。";
 "The amiibo file could not be read: %@" = "无法读取 amiibo 文件：%@";
 "The amiibo file is %ld bytes; a 540-byte .bin dump is expected." = "amiibo 文件为 %ld 字节；需要 540 字节的 .bin 转储。";
 "User name" = "用户名";
@@ -1194,10 +1004,7 @@
 "0 to 300 coins, the console's own limit. Applies after the game is reloaded." = "0 到 300 枚，主机自身的上限。重新加载游戏后生效。";
 "Steps per hour" = "每小时步数";
 "Play coins & step counter" = "游戏币与计步器";
-"Not found" = "未找到";
 "Found" = "已找到";
-"Invalid: %@" = "无效：%@";
-"Loaded (%@, block %@)" = "已加载（%@，数据块 %@）";
 "The console font file could not be read." = "无法读取主机字体文件。";
 "The console font file could not be read: %@" = "无法读取主机字体文件：%@";
 "The console font file is too large." = "主机字体文件过大。";
@@ -1224,7 +1031,6 @@
 "Sharper but costs GPU time; applies after reloading the game." = "更清晰但更耗 GPU；重新加载游戏后生效。";
 "The cameras see the chosen picture; applies after reloading the game." = "摄像头显示所选图片；重新加载游戏后生效。";
 "User name, MAC and read-only device ID; applied after reloading the game." = "用户名、MAC 和只读设备 ID；重新加载游戏后生效。";
-"Custom layouts place screens by percentage; applied from the next game load." = "自定义布局按百分比放置屏幕；下次加载游戏时生效。";
 "No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh." = "此构建无 Metal HUD；请用 scripts/build-ios-app.sh 重建 shell。";
 "Compiled pipelines are cached, so later loads and first uses skip the compiles." = "编译管线已缓存，后续加载和首次使用都会跳过编译。";
 "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game." = "模拟 New Nintendo 3DS 而不是 Old 3DS。重新加载游戏后生效。";
@@ -1237,7 +1043,6 @@
 "If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game." = "若映射了热键启用键，按住它再按热键；热键输入不会发给游戏。";
 "Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size." = "在运行中的覆盖层缩放每个控件（或十字键组）；100% 为布局自身大小。";
 "Launcher-pushed files in Documents/Games/<TITLEID>/; read in place, never copied or modified." = "启动器推送到 Documents/Games/<TITLEID>/ 的文件；原位读取，不复制不修改。";
-"Load a decrypted 540-byte .bin; copied to Documents/Amiibo, applies live. No keys." = "加载解密 540 字节 .bin，存入 Documents/Amiibo；游戏时生效，无 keys。";
 "Fills the screen and stretches the picture; the 3DS aspect ratio is not kept." = "填满屏幕并拉伸画面；不保持 3DS 宽高比。";
 "Sampling is cumulative: Refresh shows totals since Start, not a recent window." = "采样是累计的：“刷新”显示自“开始采样”以来的总量，而非最近一段。";
 "On for this game load (small per-step cost); diagnosis only. Unload or relaunch to stop." = "当前游戏载入期间开启（每步有小开销）；仅用于诊断。卸载或重启 App 停止。";
@@ -1246,15 +1051,12 @@
 "This DLC belongs to %@, not this game (%@). Push the right DLC from the launcher." = "此 DLC 属于 %@，不属于本游戏（%@）。请从启动器推送正确的 DLC。";
 "The amiibo file is %ld bytes; read a 540-byte .bin dump from your tag." = "amiibo 文件为 %ld 字节；请读取标签的 540 字节 .bin 转储。";
 "No guest names: hot spots are raw PCs; match the same build's libgame.a symbols." = "不提供 guest 函数名：热点是原始 PC，请对照同一构建的 libgame.a 符号。";
-"Per camera: picture (reload), live (playing) or blank; one camera at a time; back wins." = "每路：图片（重载后）、实时（游戏中）或空白；同一时间一个实体摄像头，后置优先。";
-"Data patches only; code patches can slow AOT. No codes bundled/downloaded. Back up saves." = "仅支持数据补丁；代码补丁会拖慢 AOT。不内置/下载代码。使用前请备份存档。";
 "Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to." = "皮肤只保存在本机，应用不内置/下载；请只使用你有权使用的皮肤。";
 "Custom: move/resize controls in the editor (layout shown behind); per-direction layout." = "自定义：在编辑器中移动/缩放按键（显示当前布局）；每个方向各存一套。";
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "六个渲染开关默认关闭，重启生效；画面异常时逐项关闭。";
 "Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "恢复默认位置和切换控制状态；两个方向的大小都回到 100%。";
 "That file is not in Documents/Amiibo." = "该文件不在 Documents/Amiibo 中。";
 "That amiibo file is missing." = "找不到该 amiibo 文件。";
-"Each camera can be blank, a picture or live; one live at a time (camera permission)." = "每路可选空白、图片或实时；同一时间一个实时（需相机权限）。";
 "Font" = "字体";
 "Installed replacement texture packs; enable or disable one per game." = "已安装的替换纹理包；可按游戏启用或停用。";
 "No game has a replacement texture pack installed." = "没有安装替换纹理包的游戏。";
@@ -1351,7 +1153,6 @@
 "Local network access is allowed." = "已允许访问本地网络。";
 "Local network access is off" = "本地网络权限已关闭";
 "Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back." = "请在“设置 → 隐私与安全性 → 本地网络”中允许 3ds2apple，然后返回。";
-"Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission." = "请打开“设置 → 隐私与安全性 → 本地网络”并允许 3ds2apple；重新安装会重置该权限。";
 "Check again" = "重新检查";
 "Status" = "状态";
 "Not in a room" = "未加入房间";
@@ -1374,8 +1175,6 @@
 "Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot." = "请重试。若持续失败，请检查本地网络权限，并确认两台设备在同一 Wi-Fi 或热点下。";
 "3ds2apple cannot find or join a room without local network access." = "没有本地网络权限时，3ds2apple 无法查找或加入房间。";
 "Cannot reach the other device" = "无法连接另一台设备";
-"There is no route to the other device. The devices may be on different networks, or the router may isolate them." = "无法路由到另一台设备。可能两台设备不在同一网络，或路由器做了隔离。";
-"Use the same Wi-Fi or hotspot. If the router has AP or client isolation, let one device open a personal hotspot and join it from the other." = "请使用同一 Wi-Fi 或热点。若路由器启用了 AP/客户端隔离，可让一台设备开个人热点、另一台加入。";
 "The room did not answer" = "房间没有响应";
 "The other device did not respond within 5 seconds." = "另一台设备在 5 秒内没有响应。";
 "Check that the host's room is still open, then try again." = "请确认房主的房间仍开着，然后重试。";
@@ -1390,7 +1189,6 @@
 "Ask the host to free a slot, or open your own room." = "请房主腾出位置，或自己开房。";
 "That nickname is already in the room" = "该昵称已在房间中";
 "Room disconnected" = "房间已断开";
-"The host left or the room was closed." = "房主已离开或房间已关闭。";
 "Join again, or ask the host to reopen the room. Rooms do not reconnect automatically." = "请重新加入，或请房主重新开房。房间不会自动重连。";
 
 /* 0.6.1 本地联机：M1a 合并契约文案（internal 兜底、roomLost/unreachable）。 */
