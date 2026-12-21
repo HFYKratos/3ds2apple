@@ -42,6 +42,8 @@ struct InGameControlEditOverlay: View {
     var onMove: (ControlElement, CGPoint) -> Void
     var onDone: () -> Void
     var onReset: () -> Void = {}
+    /// Discards the draft and leaves edit mode without saving or resetting.
+    var onCancel: () -> Void = {}
 
     @State private var previewCenters: [ControlElement: CGPoint] = [:]
     @State private var dpadPreviewCenter: CGPoint?
@@ -158,10 +160,23 @@ struct InGameControlEditOverlay: View {
         .allowsHitTesting(false)
     }
 
-    /// Center row: Reset (confirm first) + Done. Reset restores the shipped
-    /// controls and leaves edit mode; Done keeps the edited draft as custom.
+    /// Center row: Cancel + Reset (confirm first) + Done. Cancel discards the
+    /// draft and resumes; Reset restores the shipped controls and leaves edit
+    /// mode; Done keeps the edited draft as custom.
     private var doneOverlay: some View {
         HStack(spacing: 12) {
+            Button(action: onCancel) {
+                Text(L10n.tr("Cancel"))
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 13)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("control-edit-cancel")
             Button {
                 isResetConfirmationPresented = true
             } label: {

@@ -485,6 +485,18 @@ struct ControlLayoutProfile: Codable, Equatable {
         return copy
     }
 
+    /// Whether the skin's own SAVE/LOAD chip for `element` must be suppressed
+    /// because the app owns Quick save/load. An anchored Quick is always drawn at
+    /// its safe-area margin anchor in skin mode (the full-window
+    /// MarginQuickControlsView owns it); with Show virtual controls on the app
+    /// also draws unanchored Quick buttons in the runtime container. Only an
+    /// anchorless Quick with the controls hidden leaves the skin's chips in
+    /// charge. Non-Quick elements are never skin Quick chips.
+    func suppressesSkinQuickChip(_ element: ControlElement, showTouchControls: Bool) -> Bool {
+        guard element == .quickSave || element == .quickLoad else { return false }
+        return placement(for: element).marginAnchor != nil || showTouchControls
+    }
+
     /// A selected skin's `ControlLayoutProfile`
     /// (ControllerSkins.controlLayout) starts from the shipped defaults and then
     /// writes the skin's own placements. Skin-declared Quick save/load chips have
@@ -507,11 +519,13 @@ struct ControlLayoutProfile: Codable, Equatable {
     }
 
     /// Pure equivalent of AppSettings.controlLayout(for:), shared by the runtime
-    /// and tests: a Custom profile is returned untouched (its Quick buttons have
-    /// no margin anchors after editing, so they stay in the content box and the
-    /// skin's chips stay visible); in Default/standard mode a skin layout gets
-    /// only the shipped Quick margin anchors merged in, and no skin means the
-    /// shipped standard profile.
+    /// and tests: a Custom profile is returned untouched (its Quick buttons may
+    /// have no margin anchors after editing; with Show virtual controls on the app
+    /// draws them in the runtime container and suppresses the skin's SAVE/LOAD
+    /// chips, while with the controls hidden and no anchor the skin's chips stay
+    /// visible); in Default/standard mode a skin layout gets only the shipped
+    /// Quick margin anchors merged in, and no skin means the shipped standard
+    /// profile.
     static func resolvedForRuntime(modeIsCustom: Bool,
                                    customProfile: ControlLayoutProfile,
                                    skinProfile: ControlLayoutProfile?,
