@@ -1736,8 +1736,10 @@ files.
   tag; the list row does.
 - **Remove amiibo** unloads the active tag from the runtime and forgets the
   selection; the dump and its backup stay on disk (delete files from the Files app
-  or with the launcher). The next launch does not auto-apply the unloaded dump;
-  another dump can be loaded with a tap.
+  or with the launcher). The next launch does not auto-apply the unloaded dump
+  (`UI.amiiboSelectionCleared`); another dump can be loaded with a tap. A fresh or
+  older install with no remembered dump still auto-applies the first 540-byte
+  dump until a tag is loaded or unloaded once.
 - **Backups and Restore backup.** Before the runtime can write a tag back to its
   dump (on the first load, including an auto-load at launch), the app copies the
   working file to `Documents/Amiibo/Backups/<name>.bin`; an existing backup is

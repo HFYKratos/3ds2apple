@@ -818,9 +818,15 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let storedAmiibo = storedAmiiboName.flatMap {
             AmiiboStore.file(named: $0, documents: documentsDirectory)
         }
-        var amiiboFile = (storedAmiibo?.bytes == AmiiboStore.expectedDumpBytes ? storedAmiibo : nil)
-            ?? AmiiboStore.availableFiles(documents: documentsDirectory)
+        var amiiboFile: AmiiboFile?
+        if let storedAmiibo, storedAmiibo.bytes == AmiiboStore.expectedDumpBytes {
+            amiiboFile = storedAmiibo
+        } else if !AppSettings.shared.amiiboSelectionCleared {
+            // Old installs without a stored name (or a stale name) fall back to
+            // the first dump; an explicit Remove/unload disables that fallback.
+            amiiboFile = AmiiboStore.availableFiles(documents: documentsDirectory)
                 .first(where: { $0.bytes == AmiiboStore.expectedDumpBytes })
+        }
         // The runtime writes a tag back to its dump; keep the pre-write copy
         // first. If the backup cannot be made, leave the dump untouched and
         // load the game without an amiibo (the user can retry from the page).
@@ -1966,6 +1972,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         guard clearError == nil else { return clearError }
         amiiboFileName = nil
         AppSettings.shared.amiiboFileName = nil
+        AppSettings.shared.amiiboSelectionCleared = true
         AppSettings.shared.persist()
         amiiboReadOnly = false
         amiiboRuntimeStatus = .empty
@@ -2013,6 +2020,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private func rememberAmiibo(_ file: AmiiboFile) {
         amiiboFileName = file.name
         AppSettings.shared.amiiboFileName = file.name
+        AppSettings.shared.amiiboSelectionCleared = false
         AppSettings.shared.persist()
         refreshAmiiboBackupAvailability()
     }

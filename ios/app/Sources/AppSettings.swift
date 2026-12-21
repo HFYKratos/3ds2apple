@@ -920,6 +920,10 @@ final class AppSettings: ObservableObject {
     /// nil when none is loaded. Persisted so the next game load applies the same
     /// file without the user re-selecting it.
     @Published var amiiboFileName: String?
+    /// Amiibo page: the user explicitly unloaded the active tag. The next game
+    /// load then starts with no tag instead of falling back to the first dump in
+    /// Documents/Amiibo (loading any dump clears this flag again).
+    @Published var amiiboSelectionCleared: Bool
     /// Emulate a New Nintendo 3DS instead of an Old 3DS
     /// (zk_set_new3ds; read by the next game load, so the row says the game is
     /// reloaded for it).
@@ -1456,6 +1460,7 @@ final class AppSettings: ObservableObject {
         }
         let storedAmiiboName = defaults.string(forKey: Keys.amiiboFileName)
         amiiboFileName = (storedAmiiboName?.isEmpty == false) ? storedAmiiboName : nil
+        amiiboSelectionCleared = Self.bool(defaults, Keys.amiiboSelectionCleared, fallback: false)
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
@@ -1600,6 +1605,7 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.amiiboFileName)
         }
+        defaults.set(amiiboSelectionCleared, forKey: Keys.amiiboSelectionCleared)
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
         defaults.set(macAddress, forKey: Keys.macAddress)
@@ -2322,6 +2328,9 @@ final class AppSettings: ObservableObject {
         static let cameraSettings = "UI.cameraSettings"
         /// Amiibo page: the last loaded dump name in Documents/Amiibo.
         static let amiiboFileName = "UI.amiiboFileName"
+        /// Amiibo page: the active tag was explicitly unloaded (do not auto-load
+        /// the first dump on the next game load).
+        static let amiiboSelectionCleared = "UI.amiiboSelectionCleared"
         /// New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
         /// Console profile (next game load).
