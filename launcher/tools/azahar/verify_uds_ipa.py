@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generic verifier for 3ds2apple 0.6.3 Azahar diag shell IPAs (5-game or MHXX-only).
+"""Generic verifier for 3ds2apple 0.6.4 Azahar diag shell IPAs (5-game or MHXX-only).
 
 Usage:
-  verify_uds_ipa.py --round 0013-063b1 --expect launcher/tools/azahar/rounds/0013-063b1.json --no-write
-  verify_uds_ipa.py --round 0013-063b1 --evidence-dir <evidence-dir> --no-write
+  verify_uds_ipa.py --round 0013-064b1 --expect launcher/tools/azahar/rounds/0013-064b1.json --no-write
+  verify_uds_ipa.py --round 0013-064b1 --evidence-dir <evidence-dir> --no-write
   verify_uds_ipa.py --round 0018-ui --expect rounds/archive/l4-2/0018-ui.json --no-write
   # (L4-2 0015-0018-ui and pre-consolidation 0073-0080 expects are archived; replay explicitly)
   verify_uds_ipa.py --round 0074 --expect rounds/archive/pre-consolidation/0074.json --no-write
@@ -11,7 +11,8 @@ Usage:
 
 Evidence root (2026-12-21 cleanup; the old verification-0.6.1/ tree is gone):
   --evidence-root DIR > AZAHAR_EVIDENCE_ROOT > versioned default
-  (0.6.3 -> /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace;
+  (0.6.4 -> /mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace;
+   0.6.3 -> /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace;
    other versions -> /mnt/data/3ds2apple/verification-<version>/local-play/real-game/uds-trace).
   Reference signed IPAs for full verify: --ref-root DIR (default: evidence root),
   --ref-ipa FILE (repeatable), --ref-round R; --allow-no-ref skips cross-round checks.
@@ -53,8 +54,12 @@ import zipfile
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_REPO = SCRIPT_DIR.parents[2]
-DEFAULT_EVIDENCE_ROOT = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace")
-EVIDENCE_ROOTS_BY_VERSION = {"0.6.3": DEFAULT_EVIDENCE_ROOT}
+_EVIDENCE_ROOT_063_BETA1 = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace")
+DEFAULT_EVIDENCE_ROOT = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace")
+EVIDENCE_ROOTS_BY_VERSION = {
+    "0.6.3": _EVIDENCE_ROOT_063_BETA1,
+    "0.6.4": DEFAULT_EVIDENCE_ROOT,
+}
 APP = "Payload/3ds2apple.app/"
 MAIN = APP + "3ds2apple"
 MV = APP + "Frameworks/MoltenVK.framework/MoltenVK"
@@ -129,7 +134,8 @@ def env_evidence_root():
 
 def default_evidence_root(version):
     """Versioned evidence root: 0.6.3 diag evidence lives under verification-0.6.3-beta1;
-    other versions use verification-<version> (old verification-0.6.1/ was removed)."""
+    0.6.4 -> verification-0.6.4/...; later versions use verification-<version>
+    (old verification-0.6.1/ was removed)."""
     return EVIDENCE_ROOTS_BY_VERSION.get(str(version)) or pathlib.Path(
         "/mnt/data/3ds2apple/verification-%s/local-play/real-game/uds-trace" % version)
 
@@ -309,11 +315,12 @@ def main(argv=None):
     ap.add_argument("--round")
     ap.add_argument("--expect", help="expect JSON (default: rounds/<round>.json)")
     ap.add_argument("--mode", choices=["mhxx", "5game"], help="override expect mode")
-    ap.add_argument("--version", help="expected app/package version (default: expect.version or 0.6.3)")
+    ap.add_argument("--version", help="expected app/package version (default: expect.version or 0.6.4)")
     ap.add_argument("--evidence-dir", help="evidence directory (default: <root>/<mode-dir>-azahar-<round>)")
     ap.add_argument("--evidence-root", default=None,
                     help="evidence root (default: AZAHAR_EVIDENCE_ROOT or versioned; "
-                         "0.6.3 -> /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace)")
+                         "0.6.4 -> /mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace; "
+                         "0.6.3 -> verification-0.6.3-beta1/...)")
     ap.add_argument("--repo-root", default=str(DEFAULT_REPO))
     ap.add_argument("--phase", choices=["full", "pre-sign"], default="full")
     ap.add_argument("--no-write", action="store_true", help="print results without writing evidence files")
@@ -331,7 +338,7 @@ def main(argv=None):
     if exp.get("round") and str(exp["round"]) != round_id:
         raise SystemExit("error: --round %s does not match expect.round %s" % (round_id, exp["round"]))
     mode = args.mode or exp.get("mode", "mhxx")
-    version = args.version or str(exp.get("version", "0.6.3"))
+    version = args.version or str(exp.get("version", "0.6.4"))
     dir_prefix, label = mode_labels(mode)
     base_commit = exp.get("base_commit", "")
     titles = exp.get("titles") or ([MHXX_TITLE] if mode == "mhxx" else ALL_TITLES)
