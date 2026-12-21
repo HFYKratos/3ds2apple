@@ -2002,9 +2002,37 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Re-reads the runtime's read-only flag and status JSON for the Amiibo page
-    /// and the diagnostics report; also refreshes the backup indicator.
+    /// and the diagnostics report; also refreshes the backup indicator. Runs on
+    /// the main queue (page appear, load/restore/format, after a launch); the FFI
+    /// is read on the runtime queue like the other amiibo calls.
     func refreshAmiiboRuntimeState() {
-        refreshAmiiboBackupAvailability()
+        guard let name = amiiboFileName else {
+            amiiboBackupAvailable = false
+            amiiboReadOnly = false
+            amiiboRuntimeStatus = .empty
+            amiiboStatusLine = "{}"
+            return
+        }
+        let snapshot = runtimeQueue.sync { (AmiiboBridge.readOnly(), AmiiboBridge.statusJSON()) }
+        let parsed = AmiiboRuntimeStatus.parse(snapshot.1)
+        amiiboStatusLine = snapshot.1
+        amiiboRuntimeStatus = parsed
+        amiiboReadOnly = snapshot.0 || parsed.readOnly
+        amiiboBackupAvailable = AmiiboStore.backupExists(named: name, documents: documentsDirectory)
+        AppLog.log("[3ds2apple] amiibo: status read_only=%d last_write=%@ writes=%@",
+                   amiiboReadOnly ? 1 : 0, parsed.lastWrite ?? "-",
+                   parsed.writes.map { String($0) } ?? "-")
+    }
+
+    /// Asks the runtime to format the loaded tag (clear its application area
+    /// and owner/name settings, then write the cleared dump back). Only offered
+    /// for a writable tag; a read-only encrypted dump returns the runtime error.
+    func formatAmiibo() -> String? {
+        let error = runtimeQueue.sync { AmiiboBridge.format() }
+        if let error { return error }
+        refreshAmiiboRuntimeState()
+        AppLog.log("[3ds2apple] amiibo: formatted %@", amiiboFileName ?? "?")
+        return nil
     }
 
     /// Whether the loaded dump has a backup copy (the page's Restore row).

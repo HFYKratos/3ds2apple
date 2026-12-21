@@ -1731,10 +1731,10 @@ files.
   retail dump. Tapping a row loads that dump into the running runtime; the loaded
   row shows a checkmark. Several dumps can stay in the folder and be switched by
   tapping; the runtime keeps one active tag.
-- **Load** opens the Files picker and copies a picked `.bin` into the folder
+- **Load** (`amiibo-load`) opens the Files picker and copies a picked `.bin` into the folder
   (sanitized name; an existing same-name file is replaced). It does not apply the
   tag; the list row does.
-- **Remove amiibo** unloads the active tag from the runtime and forgets the
+- **Remove amiibo** (`amiibo-remove`) unloads the active tag from the runtime and forgets the
   selection; the dump and its backup stay on disk (delete files from the Files app
   or with the launcher). The next launch does not auto-apply the unloaded dump
   (`UI.amiiboSelectionCleared`); another dump can be loaded with a tap. A fresh or
@@ -1746,17 +1746,19 @@ files.
   never overwritten. Re-importing a file with the same name refreshes its backup
   to the new bytes. If the backup cannot be created the tag is not loaded (the
   error is shown), so the original is never modified without a pre-write copy.
-  When the loaded dump has a backup the page shows **Restore backup**: it asks for
+  When the loaded dump has a backup the page shows **Restore backup** (`amiibo-restore`): it asks for
   confirmation, replaces the working dump with the backup (atomic) and reloads it
   with `zk_set_amiibo_path`; the backup stays for another restore.
-- **Format amiibo.** For a writable tag the page offers **Format** (confirmation
+- **Format amiibo** (`amiibo-format`). For a writable tag the page offers **Format** (confirmation
   required): it asks the runtime to clear the tag's application area and
   owner/name settings and write the cleared 540-byte dump back
   (`zk_amiibo_format`). The row is hidden for a read-only tag.
 - **Info and write state.** The runtime parses the dump and exposes a status
-  snapshot (`zk_amiibo_status()`); the page shows **Name**, **UID** and **Writes**
-  from it. If the runtime reports that the last write-back failed, the page shows
-  `The last write was not saved: …` with the runtime's reason; the in-memory tag
+  snapshot (`zk_amiibo_status()`); the page shows **Name** (`amiibo-info-name`),
+  **UID** (`amiibo-info-uid`) and **Writes** (`amiibo-info-writes`) from it. If the
+  runtime reports that the last write-back failed, the page shows
+  `amiibo-write-error`: `The last write was not saved: …` with the runtime's
+  reason; the in-memory tag
   change stays for the session and the game received the NFC failure code. The
   diagnostics report records `amiibo=`, `amiibo_read_only=` and
   `amiibo_status=`.

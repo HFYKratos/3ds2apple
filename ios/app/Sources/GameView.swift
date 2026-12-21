@@ -130,7 +130,7 @@ struct GameView: View {
                         onSelectAmiibo: { model.loadAmiiboFile($0) },
                         onRemoveAmiibo: { model.removeAmiibo() },
                         onRestoreAmiiboBackup: { model.restoreAmiiboBackup() },
-                        onFormatAmiibo: nil,
+                        onFormatAmiibo: { model.formatAmiibo() },
                         onAmiiboAppear: { model.refreshAmiiboRuntimeState() },
                         amiiboFileName: model.amiiboFileName,
                         amiiboReadOnly: model.amiiboReadOnly,
