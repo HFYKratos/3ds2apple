@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3"><img src="https://img.shields.io/badge/release-v0.6.3-brightgreen" alt="Latest release: v0.6.3"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4"><img src="https://img.shields.io/badge/release-v0.6.4-brightgreen" alt="Latest release: v0.6.4"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub downloads"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI status"></a>
@@ -33,34 +33,34 @@
 ## Download
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download the Windows launcher"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download the macOS launcher"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download the Linux launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download the Windows launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download the macOS launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download the Linux launcher"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="All releases on GitHub"></a>
 </p>
 
 <details>
-<summary><b>0.6.3 file sizes and SHA-256</b></summary>
+<summary><b>0.6.4 file sizes and SHA-256</b></summary>
 
 | File | Size | SHA-256 |
 |---|---:|---|
-| `3ds2apple-0.6.3-windows-x64.zip` | 155,669,188 B (155.7 MB) | `5a1f8073effd32c183a660cef6447694d7f20b6609ac1fa9a68c95512eeb6dc3` |
-| `3ds2apple-0.6.3-macos-universal.zip` | 6,693,291 B (6.7 MB) | `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5` |
-| `3ds2apple-0.6.3-linux-x86_64.tar.gz` | 206,374,406 B (206.4 MB) | `03f66a1daa17ccc1a844659456b8c5f3d766c5dc71373d02eedc28487a7e3018` |
+| `3ds2apple-0.6.4-windows-x64.zip` | 155,730,197 B (155.7 MB) | `cb1f4dabb10c8c53227374ceba6fa6941d5a7d0a215f04f34ce30d06c9557e5e` |
+| `3ds2apple-0.6.4-macos-universal.zip` | 6,697,989 B (6.7 MB) | `eb501a7d8e9c9f97d390b246a5ed3fabf97110845b4fda72a2ecca65aa5d42bc` |
+| `3ds2apple-0.6.4-linux-x86_64.tar.gz` | 206,425,751 B (206.4 MB) | `1c94049084661cf59b8d623c4c3f004355ef88488d58a97c62b89af611cfe687` |
 
 </details>
 
-<p align="center"><sub><b>Latest stable release: v0.6.3</b> (2026-12-21) · Windows 10/11 launcher (verified path) · macOS 13+ launcher (verified path; needs Xcode 15+ and a checkout) · Linux x86_64 launcher (verified path; local AOT build included) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
+<p align="center"><sub><b>Latest stable release: v0.6.4</b> (2026-12-21) · Windows 10/11 launcher (verified path) · macOS 13+ launcher (verified path; needs Xcode 15+ and a checkout) · Linux x86_64 launcher (verified path; local AOT build included) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
 
 <p align="center">
-  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
+  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.4 hero image: retained 0.6.3 iPhone Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
 </p>
 
 ## What is 3ds2apple?
 
 3ds2apple is a native port pipeline for your own Nintendo 3DS games, not an emulator app. Import a decrypted ROM you dumped yourself into the Windows, macOS or Linux launcher: 3dsrecomp translates the game to C, a local LLVM or Apple clang toolchain (or the Linux launcher's bundled 3dsrecomp + LLVM/LLD 23.1.7) builds an ARM64 `GamePack`, and the launcher composes a ROM-free base IPA, signs and installs it with your own Apple ID, then pushes only the game data into the app's Documents folder. On the phone, the Zakuro HLE runtime executes that native code directly and MoltenVK maps the PICA200 GPU path to Metal — no CPU JIT, no interpreter fallback.
 
-One app holds your whole library. **0.6.3** brings whole-window skins that fill the display (with rotation-aware auto-hide), an Azahar-aligned screen-layout system with a Large Screen Proportion slider and three-slot Hybrid + global Swap geometry, GPU skin screen filters, an Edit layout that matches the running game and is exposed to accessibility, and guest-side local writeback for Local Play; **0.6.2**'s Azahar-aligned default controls and vector buttons, upper-right small screen, Hybrid sidebar swap and gamepad mapping remain. The launchers can also export portable `.32a` builds or unsigned single-game IPAs, carry your own decrypted update/DLC data, and update themselves safely.
+One app holds your whole library. **0.6.4** improves the in-game Amiibo page (write-back with backups, Restore/Format, key-less read-only encrypted retail dumps), adds an explicit Cancel and 16 accessibility elements to the Edit layout, hides the app controls from accessibility while the pause menu is open, and stops skin Quick buttons from duplicating; **0.6.3** brought whole-window skins that fill the display (with rotation-aware auto-hide), an Azahar-aligned screen-layout system with a Large Screen Proportion slider and three-slot Hybrid + global Swap geometry, GPU skin screen filters, and guest-side local writeback for Local Play; **0.6.2**'s Azahar-aligned default controls and vector buttons, upper-right small screen, Hybrid sidebar swap and gamepad mapping remain. The launchers can also export portable `.32a` builds or unsigned single-game IPAs, carry your own decrypted update/DLC data, and update themselves safely.
 
 **Full feature reference, screenshots, FAQ and limits live on the website:** [hfykratos.github.io/3ds2apple](https://hfykratos.github.io/3ds2apple/) · [简体中文](https://hfykratos.github.io/3ds2apple/zh/)
 
@@ -102,6 +102,6 @@ The iOS app's and launchers' About pages and copyright fields state GPL-3.0-or-l
 
 ## Links
 
-[Website](https://hfykratos.github.io/3ds2apple/) · [Press kit](https://hfykratos.github.io/3ds2apple/press/) · [Releases](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.3 release notes](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3) · [FAQ](https://hfykratos.github.io/3ds2apple/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [Contributing](CONTRIBUTING.md) · [Release policy](CONTRIBUTING.md#release-policy) · [Source](https://github.com/HFYKratos/3ds2apple)
+[Website](https://hfykratos.github.io/3ds2apple/) · [Press kit](https://hfykratos.github.io/3ds2apple/press/) · [Releases](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.4 release notes](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4) · [FAQ](https://hfykratos.github.io/3ds2apple/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [Contributing](CONTRIBUTING.md) · [Release policy](CONTRIBUTING.md#release-policy) · [Source](https://github.com/HFYKratos/3ds2apple)
 
 <sub>Built on open-source work: Zakuro, 3dsrecomp, MoltenVK, Impactor, apple-codesign, pocket-native, the Azahar Emulator and Citra Emulator Project (NWM_UDS local-wireless implementation and related service stubs, Android touch-overlay reference data, screen-layout rules and button components, translated/implemented under GPL-3.0-or-later), and LLVM. Thanks to everyone testing builds on real hardware.</sub>

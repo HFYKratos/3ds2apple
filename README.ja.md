@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="ライセンス: GPL-3.0-or-later"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3"><img src="https://img.shields.io/badge/release-v0.6.3-brightgreen" alt="最新リリース: v0.6.3"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4"><img src="https://img.shields.io/badge/release-v0.6.4-brightgreen" alt="最新リリース: v0.6.4"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -36,34 +36,34 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
 <details>
-<summary><b>0.6.3 ファイルサイズと SHA-256</b></summary>
+<summary><b>0.6.4 ファイルサイズと SHA-256</b></summary>
 
 | ファイル | サイズ | SHA-256 |
 |---|---:|---|
-| `3ds2apple-0.6.3-windows-x64.zip` | 155,669,188 B (155.7 MB) | `5a1f8073effd32c183a660cef6447694d7f20b6609ac1fa9a68c95512eeb6dc3` |
-| `3ds2apple-0.6.3-macos-universal.zip` | 6,693,291 B (6.7 MB) | `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5` |
-| `3ds2apple-0.6.3-linux-x86_64.tar.gz` | 206,374,406 B (206.4 MB) | `03f66a1daa17ccc1a844659456b8c5f3d766c5dc71373d02eedc28487a7e3018` |
+| `3ds2apple-0.6.4-windows-x64.zip` | 155,730,197 B (155.7 MB) | `cb1f4dabb10c8c53227374ceba6fa6941d5a7d0a215f04f34ce30d06c9557e5e` |
+| `3ds2apple-0.6.4-macos-universal.zip` | 6,697,989 B (6.7 MB) | `eb501a7d8e9c9f97d390b246a5ed3fabf97110845b4fda72a2ecca65aa5d42bc` |
+| `3ds2apple-0.6.4-linux-x86_64.tar.gz` | 206,425,751 B (206.4 MB) | `1c94049084661cf59b8d623c4c3f004355ef88488d58a97c62b89af611cfe687` |
 
 </details>
 
-<p align="center"><sub><b>最新の安定版: v0.6.3</b>（2026-12-21）· Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（検証済みの経路；Xcode 15+ とチェックアウトが必要）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT ビルドを同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.6.4</b>（2026-12-21）· Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（検証済みの経路；Xcode 15+ とチェックアウトが必要）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT ビルドを同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
-  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
+  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.4 hero image: retained 0.6.3 iPhone Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
 </p>
 
 ## 3ds2apple とは？
 
 3ds2apple は、自分で所有する Nintendo 3DS ゲームのためのネイティブ移植パイプラインであり、エミュレーターアプリではありません。自分で吸い出した復号済み ROM を Windows、macOS、Linux のランチャーにインポートすると、3dsrecomp がゲームを C に変換し、ローカルの LLVM または Apple clang ツールチェーン（Linux ランチャーは同梱の 3dsrecomp + LLVM/LLD 23.1.7）が ARM64 `GamePack` をビルドします。ランチャーは ROM を含まないベース IPA を構成し、あなた自身の Apple ID で署名・インストールしたうえで、ゲームデータだけをアプリの Documents フォルダーへプッシュします。スマートフォン側では Zakuro HLE ランタイムがそのネイティブコードを直接実行し、PICA200 GPU パスを MoltenVK が Metal に変換します——CPU JIT もインタプリタのフォールバックもありません。
 
-1 つのアプリにライブラリ全体を収めます。**0.6.3** は、ウィンドウ全体を埋めるスキン（回転時の自動非表示・復帰付き）、Azahar に合わせた画面レイアウト（大画面比率スライダーと Hybrid + 全体入れ替えの 3 スロット形状）、GPU スキン フィルター、実行時と一致しアクセシビリティに公開された Edit layout、ローカルプレイの参加側ローカル書き戻しを追加します。**0.6.2** の Azahar 準拠の既定オンスクリーン操作とベクター ボタン、小画面の右上既定、Hybrid サイドバー入れ替え、ゲームパッド マッピングは維持されます。ランチャーはポータブルな `.32a` パッケージや未署名のシングルゲーム IPA を書き出し、自分で復号した update/DLC データを同梱でき、安全に自己更新も行います。
+1 つのアプリにライブラリ全体を収めます。**0.6.4** は、ゲーム内 Amiibo ページの改善（書き戻し前バックアップ、復元/フォーマット、暗号化された市販ダンプのキー不要な読み取り専用提供）、Edit layout への独立した Cancel ボタンと 16 個のアクセシビリティ要素の追加、一時停止メニュー表示中のアプリ操作ボタンのアクセシビリティ非表示、スキン Quick ボタンの重複解消を行います。**0.6.3** は、ウィンドウ全体を埋めるスキン（回転時の自動非表示・復帰付き）、Azahar に合わせた画面レイアウト（大画面比率スライダーと Hybrid + 全体入れ替えの 3 スロット形状）、GPU スキン フィルター、ローカルプレイの参加側ローカル書き戻しを追加しました。**0.6.2** の Azahar 準拠の既定オンスクリーン操作とベクター ボタン、小画面の右上既定、Hybrid サイドバー入れ替え、ゲームパッド マッピングは維持されます。ランチャーはポータブルな `.32a` パッケージや未署名のシングルゲーム IPA を書き出し、自分で復号した update/DLC データを同梱でき、安全に自己更新も行います。
 
 **機能一覧・スクリーンショット・FAQ・制限の詳細は公式サイトへ：** [hfykratos.github.io/3ds2apple](https://hfykratos.github.io/3ds2apple/)（英語・簡体中文）
 
@@ -105,6 +105,6 @@ iOS アプリと各ランチャーの About ページおよび著作権表示は
 
 ## リンク
 
-[公式サイト](https://hfykratos.github.io/3ds2apple/) · [プレスキット](https://hfykratos.github.io/3ds2apple/press/) · [リリース](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.3 リリースノート](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3) · [FAQ](https://hfykratos.github.io/3ds2apple/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [コントリビュート](CONTRIBUTING.md) · [リリース方針](CONTRIBUTING.md#release-policy) · [ソース](https://github.com/HFYKratos/3ds2apple)
+[公式サイト](https://hfykratos.github.io/3ds2apple/) · [プレスキット](https://hfykratos.github.io/3ds2apple/press/) · [リリース](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.4 リリースノート](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4) · [FAQ](https://hfykratos.github.io/3ds2apple/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [コントリビュート](CONTRIBUTING.md) · [リリース方針](CONTRIBUTING.md#release-policy) · [ソース](https://github.com/HFYKratos/3ds2apple)
 
 <sub>オープンソースの成果の上に成り立っています：Zakuro、3dsrecomp、MoltenVK、Impactor、apple-codesign、pocket-native、Azahar Emulator と Citra Emulator Project（NWM_UDS ローカルワイヤレス実装と関連サービス stub の翻訳、Android タッチオーバーレイの参照データ、画面レイアウト規則、ボタン コンポーネントを GPL-3.0-or-later で実装）、LLVM。実機でビルドをテストしてくださるすべての方に感謝します。</sub>

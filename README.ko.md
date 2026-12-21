@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="라이선스: GPL-3.0-or-later"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3"><img src="https://img.shields.io/badge/release-v0.6.3-brightgreen" alt="최신 릴리스: v0.6.3"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4"><img src="https://img.shields.io/badge/release-v0.6.4-brightgreen" alt="최신 릴리스: v0.6.4"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -36,34 +36,34 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.4/3ds2apple-0.6.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub의 모든 릴리스"></a>
 </p>
 
 <details>
-<summary><b>0.6.3 파일 크기와 SHA-256</b></summary>
+<summary><b>0.6.4 파일 크기와 SHA-256</b></summary>
 
 | 파일 | 크기 | SHA-256 |
 |---|---:|---|
-| `3ds2apple-0.6.3-windows-x64.zip` | 155,669,188 B (155.7 MB) | `5a1f8073effd32c183a660cef6447694d7f20b6609ac1fa9a68c95512eeb6dc3` |
-| `3ds2apple-0.6.3-macos-universal.zip` | 6,693,291 B (6.7 MB) | `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5` |
-| `3ds2apple-0.6.3-linux-x86_64.tar.gz` | 206,374,406 B (206.4 MB) | `03f66a1daa17ccc1a844659456b8c5f3d766c5dc71373d02eedc28487a7e3018` |
+| `3ds2apple-0.6.4-windows-x64.zip` | 155,730,197 B (155.7 MB) | `cb1f4dabb10c8c53227374ceba6fa6941d5a7d0a215f04f34ce30d06c9557e5e` |
+| `3ds2apple-0.6.4-macos-universal.zip` | 6,697,989 B (6.7 MB) | `eb501a7d8e9c9f97d390b246a5ed3fabf97110845b4fda72a2ecca65aa5d42bc` |
+| `3ds2apple-0.6.4-linux-x86_64.tar.gz` | 206,425,751 B (206.4 MB) | `1c94049084661cf59b8d623c4c3f004355ef88488d58a97c62b89af611cfe687` |
 
 </details>
 
-<p align="center"><sub><b>최신 안정 릴리스: v0.6.3</b>(2026-12-21) · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(검증된 경로; Xcode 15+와 체크아웃 필요) · Linux x86_64 런처(검증된 경로; 로컬 AOT 빌드 포함) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 릴리스: v0.6.4</b>(2026-12-21) · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(검증된 경로; Xcode 15+와 체크아웃 필요) · Linux x86_64 런처(검증된 경로; 로컬 AOT 빌드 포함) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
-  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
+  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.4 hero image: retained 0.6.3 iPhone Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
 </p>
 
 ## 3ds2apple이란?
 
 3ds2apple은 직접 소유한 Nintendo 3DS 게임을 위한 네이티브 포팅 파이프라인이며 에뮬레이터 앱이 아닙니다. 직접 덤프한 복호화 ROM을 Windows, macOS 또는 Linux 런처로 가져오면 3dsrecomp가 게임을 C로 변환하고, 로컬 LLVM 또는 Apple clang 툴체인(Linux 런처는 내장 3dsrecomp + LLVM/LLD 23.1.7)이 ARM64 `GamePack`을 빌드합니다. 런처는 ROM이 없는 베이스 IPA를 구성해 사용자의 Apple ID로 서명·설치한 뒤 게임 데이터만 앱의 Documents 폴더로 푸시합니다. 휴대폰에서는 Zakuro HLE 런타임이 그 네이티브 코드를 직접 실행하고 MoltenVK가 PICA200 GPU 경로를 Metal로 변환합니다 — CPU JIT도, 인터프리터 폴백도 없습니다.
 
-하나의 앱에 라이브러리 전체를 담습니다. **0.6.3**은 창 전체를 채우는 스킨(회전 시 자동 숨김·복귀 포함), Azahar에 맞춘 화면 레이아웃(큰 화면 비율 슬라이더와 Hybrid + 전체 교체 3슬롯 형상), GPU 스킨 필터, 실행 시와 일치하고 접근성에 노출된 Edit layout, 로컬 플레이의 참가자 로컬 쓰기 되돌림을 추가합니다. **0.6.2**의 Azahar 기본 온스크린 컨트롤과 벡터 버튼, 작은 화면 오른쪽 위 기본값, Hybrid 사이드바 교체, 게임패드 매핑은 유지됩니다. 런처는 포터블 `.32a` 패키지나 서명되지 않은 싱글 게임 IPA를 내보내고, 직접 복호화한 update/DLC 데이터를 함께 담을 수 있으며, 안전하게 자체 업데이트합니다.
+하나의 앱에 라이브러리 전체를 담습니다. **0.6.4**는 게임 내 Amiibo 페이지 개선(쓰기 전 백업, 복원/포맷, 암호화된 소매 덤프의 키 없는 읽기 전용 제공), Edit layout에 별도의 Cancel 버튼과 16개 접근성 요소 추가, 일시정지 메뉴가 열려 있을 때 앱 컨트롤의 접근성 숨김, 스킨 Quick 버튼 중복 제거를 제공합니다. **0.6.3**은 창 전체를 채우는 스킨(회전 시 자동 숨김·복귀 포함), Azahar에 맞춘 화면 레이아웃(큰 화면 비율 슬라이더와 Hybrid + 전체 교체 3슬롯 형상), GPU 스킨 필터, 로컬 플레이의 참가자 로컬 쓰기 되돌림을 추가했습니다. **0.6.2**의 Azahar 기본 온스크린 컨트롤과 벡터 버튼, 작은 화면 오른쪽 위 기본값, Hybrid 사이드바 교체, 게임패드 매핑은 유지됩니다. 런처는 포터블 `.32a` 패키지나 서명되지 않은 싱글 게임 IPA를 내보내고, 직접 복호화한 update/DLC 데이터를 함께 담을 수 있으며, 안전하게 자체 업데이트합니다.
 
 **전체 기능 설명, 스크린샷, FAQ, 제한 사항은 공식 사이트에서 확인하세요:** [hfykratos.github.io/3ds2apple](https://hfykratos.github.io/3ds2apple/) (영어·중국어)
 
@@ -105,6 +105,6 @@ iOS 앱과 각 런처의 About 페이지 및 저작권 표시는 0.6.1부터 GPL
 
 ## 링크
 
-[공식 사이트](https://hfykratos.github.io/3ds2apple/) · [프레스 키트](https://hfykratos.github.io/3ds2apple/press/) · [릴리스](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.3 릴리스 노트](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3) · [FAQ](https://hfykratos.github.io/3ds2apple/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [기여하기](CONTRIBUTING.md) · [릴리스 정책](CONTRIBUTING.md#release-policy) · [소스](https://github.com/HFYKratos/3ds2apple)
+[공식 사이트](https://hfykratos.github.io/3ds2apple/) · [프레스 키트](https://hfykratos.github.io/3ds2apple/press/) · [릴리스](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.4 릴리스 노트](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4) · [FAQ](https://hfykratos.github.io/3ds2apple/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [기여하기](CONTRIBUTING.md) · [릴리스 정책](CONTRIBUTING.md#release-policy) · [소스](https://github.com/HFYKratos/3ds2apple)
 
 <sub>오픈 소스 작업 위에 서 있습니다: Zakuro, 3dsrecomp, MoltenVK, Impactor, apple-codesign, pocket-native, Azahar Emulator와 Citra Emulator Project(NWM_UDS 로컬 무선 구현 및 관련 서비스 stub 번역, Android 터치 오버레이 참조 데이터, 화면 레이아웃 규칙, 버튼 컴포넌트를 GPL-3.0-or-later로 구현), LLVM. 실기기에서 빌드를 테스트해 주신 모든 분께 감사합니다.</sub>
