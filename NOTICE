@@ -213,6 +213,29 @@ licence and upstream attribution apply; the upstream file list, reference values
 modification record, corresponding source and build instructions are in
 THIRD_PARTY_LICENSES.md section 2.5.
 
+NFC/NFP (amiibo) service rewrite (GPL-3.0-or-later, 2026-12-21; 0.6.4). The 0.6.4
+rewrite of the runtime's NFC/NFP (amiibo) handling in
+crates/zakuro-core/src/amiibo.rs and crates/zakuro-core/src/services/nfc.rs (Zakuro
+patch group 0007-amiibo-nfc.patch, 3,144 lines, sha256 64123b75…) is an independent
+Rust implementation that follows the public 3dbrew NFC documentation and the HLE
+behaviour of the Azahar Emulator's NFC service (https://github.com/azahar-emu/azahar
+at commit 9103e90217ea1ca7252dd03e2cc73d366fe0c91f; reference files under
+src/core/hle/service/nfc/ carry Copyright 2016 Citra Emulator Project, Copyright 2022
+yuzu Emulator Project, Copyright 2023 Citra Emulator Project and Copyright 2016–2025
+Citra Emulator Project / Azahar Emulator Project, GPLv2-or-later; the same Azahar
+revision as the 0.6.2 Android touch-overlay and 0.6.3 screen-layout references above).
+No Azahar/Citra C++ source is copied or translated; no NFC keys or certificates are
+shipped, read or derived; the runtime implements no AES/HMAC key derivation or
+decryption and never reads keys.bin. No code from Azahar's amiibo_crypto or amiitool
+is used. The nfc:u/nfc:m commands, device state machine, error codes, tag/register/
+admin structures, application-area and Format flows, atomic write-back of a decrypted
+tag to its loaded file, and the key-less read-only generic presentation of encrypted
+retail dumps (clear fields only; writes stay in memory and are not saved) are
+recorded with the upstream files, reference snapshot checksums and modification
+record in THIRD_PARTY_LICENSES.md section 2.6. GPLv2-or-later Azahar NFC files are
+compatible with the project's GPL-3.0-or-later licence and are used as behaviour
+reference only.
+
 The Windows launcher bundles the official Impactor v2.7.3 and plumesign release
 files (unmodified) so the user can sign the base shell IPA with their own Apple ID;
 the macOS launcher signs through Xcode and does not bundle Impactor.
@@ -290,14 +313,19 @@ the Azahar-derived screen-layout alignment and Hybrid/global-Swap geometry (the 
 Swift layout module and group 0013 presenter geometry) are tracked in this repository
 like the rest of the source, and the exact upstream commit, ported/modified files,
 patch/fixture hashes and modifications are recorded in THIRD_PARTY_LICENSES.md
-section 2.5.
+section 2.5. The 0.6.4 independent NFC/NFP (amiibo) rewrite (group 0007, with
+Azahar's GPLv2-or-later NFC HLE files as behaviour reference only) is tracked in
+this repository like the rest of the source, and its upstream files, reference
+snapshot checksums, modification record and release record are in
+THIRD_PARTY_LICENSES.md section 2.6.
 
-The amiibo tag cryptography in crates/zakuro-core/src/amiibo.rs (Zakuro patch group
-0007-amiibo-nfc.patch, the former patch 0031, iOS runtime) is a Rust port of the
-algorithms and data layout of amiitool,
-Copyright (c) 2015-2017 Marcos Del Sol Vives, (c) 2016 javiMaD, (c) 2016 Michael
-Armbruster, licensed under the MIT License
-(https://github.com/socram8888/amiitool). amiitool is used as an algorithm
-reference only: its source is not vendored in this repository, and the port
-contains no amiibo keys or tag dumps. The MIT license text is reproduced in
-THIRD_PARTY.md.
+Historical attribution (amiitool, MIT). The earlier 0031-amiibo-nfc-live-tag.patch
+in the pre-0.6.0 development history included an amiitool-referenced tag-crypto path;
+the amiitool attribution and MIT licence text were added for it on 2026-12-02 and were
+carried in the 0.6.0–0.6.3 release packages (their immutable copies remain as
+published). The 0007 patch shipped in 0.6.0–0.6.3 was already the decrypted-only
+implementation without crypto or keys, and the 0.6.4 independent rewrite contains no
+amiibo_crypto, key derivation, decryption or amiitool code (see
+THIRD_PARTY_LICENSES.md section 2.6.1). The MIT licence text is retained in
+THIRD_PARTY.md for that history; it does not apply to any 0.6.4 runtime code. No
+amiibo keys or tag dumps are contained in this repository or its packages.

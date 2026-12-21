@@ -1,9 +1,10 @@
 # Third-party licences and GPL-3.0-or-later compliance
 
-> Last updated: 2026-12-21 (3ds2apple 0.6.3: 13-group stack; group 0012 local-writeback
-> update, Azahar screen-layout alignment and group 0013 GPU filters / Hybrid + global-Swap
-> geometry; the 0.6.1/0.6.2 records in sections 2.1–2.4 remain in force; 0.6.3 records in
-> section 2.5).
+> Last updated: 2026-12-21 (3ds2apple 0.6.4: 13-group stack; group 0007 rewritten for
+> NFC/NFP (amiibo) with the Azahar NFC HLE files as behaviour reference only, an
+> independent implementation with no crypto or keys; release record in section 2.6;
+> the 0.6.1–0.6.3 records in sections 2.1–2.5 remain in force; 0.6.4 records in
+> section 2.6).
 > This file is the GPLv3 compliance record for 3ds2apple. It supplements, and does not replace,
 > [`NOTICE`](NOTICE) and [`THIRD_PARTY.md`](THIRD_PARTY.md): `THIRD_PARTY.md` carries the full
 > third-party component inventory and licence texts, and `NOTICE` carries the project's legal
@@ -27,7 +28,7 @@ received under Apache-2.0. The Apache-2.0 text also continues to be shipped in 0
 packages under `licenses/Apache-2.0.txt`, both because the historical project licence is kept and
 because third-party components such as MoltenVK and LLVM are Apache-2.0.
 
-## 2. Azahar / Citra-derived local-wireless (NWM_UDS) and related service code (GPL-3.0-or-later)
+## 2. Azahar / Citra-derived local-wireless (NWM_UDS), related service code and NFC/NFP (amiibo) behaviour reference (GPL-3.0-or-later)
 
 ### 2.1 Upstream sources
 
@@ -326,6 +327,99 @@ under global Swap; sidebar swap orthogonal). The three-slot readback/preview mir
 readback filter application and filters combined with the swapped/Hybrid three-slot
 layout are covered by unit tests rather than device pixel comparisons.
 
+### 2.6 0.6.4 (2026-12-21): NFC/NFP (amiibo) HLE rewrite — Azahar behaviour reference, independent implementation; release record
+
+#### 2.6.1 Upstream behaviour reference and our independent implementation
+
+**Upstream behaviour reference.** Azahar Emulator, https://github.com/azahar-emu/azahar at commit
+`9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (2026-12-17; the same revision as the 0.6.2 Android
+touch-overlay and 0.6.3 screen-layout references above). Reference files (read-only snapshots with
+SHA-256 checksums were taken and recorded in the 0.6.4 review evidence; they are not distributed
+with the repository or release packages):
+
+| Upstream file | Copyright notice | Licence |
+|---|---|---|
+| `src/core/hle/service/nfc/nfc.cpp`, `nfc.h`, `nfc_u.cpp`, `nfc_u.h` | Copyright 2016 Citra Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc_device.cpp`, `nfc_device.h`, `nfc_types.h` | Copyright 2022 yuzu Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc_m.cpp`, `nfc_m.h` | Copyright 2016–2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later |
+| `src/core/hle/service/nfc/nfc_results.h` | Copyright 2023 Citra Emulator Project | GPLv2-or-later |
+
+`src/core/hle/service/nfc/amiibo_crypto.{cpp,h}` (Copyright 2022 yuzu Emulator Project,
+GPLv2-or-later, with portions Copyright 2017 socram8888/amiitool, MIT) and
+`src/core/hw/aes/key.{cpp,h}` (NfcSecret/keys.bin design) were consulted only to evaluate the key
+policy; they are not used, ported or copied, and no key derivation, AES/HMAC crypto, decryption or
+`keys.bin` access is implemented.
+
+The reference purpose was the public 3dbrew NFC/NFP documentation together with Azahar's HLE
+behaviour: the nfc:u (0x0001–0x001B) and nfc:m (0x0401–0x0407) command set, the NFC device state
+machine (including partially-mounted tags), NFC module error codes, the TagInfo (0x2C/11 data words)
+and TagInfo2 (0x60/24 data words), ModelInfo, RegisterInfo, CommonInfo, AdminInfo and
+RegisterInfoPrivate layouts, the application-area/registration/Format flows, and the key-less
+read-only generic presentation of encrypted retail dumps (clear-field validation only).
+
+**Our implementation.** 0.6.4 modifies Zakuro patch group **0007-amiibo-nfc.patch**
+(`ios/zakuro-ios/patches/0007-amiibo-nfc.patch`): 3,144 lines, 143,218 B, sha256
+`64123b753f5756cb6001f3123b8e94d4e252582fb075d20a43342eb9daadaffc` (the 0.6.0–0.6.3 patch was
+883 lines, sha256 `d4694f31cc95c537c651d062cbcbf94f2f698c4f58f8a2f438b71cfc1283c762`).
+`crates/zakuro-core/src/amiibo.rs` and `crates/zakuro-core/src/services/nfc.rs` are an independent
+Rust rewrite; no Azahar/Citra C++ source is copied or translated. The overlay
+`ios/zakuro-ios/src/settings.rs`, `ios/ZakuroBridge.h` and `ios/zakuro-ios/README.md` expose the
+write-back/read-only/status/format/restore FFI; the app-side `ios/app/Sources/Amiibo*.swift`,
+`ROMSession.swift`, `DiagnosticsReport.swift`, L10n and tests are the project's own code.
+`Cargo.toml`/`lib.rs` keep the `sha2` dependency (used for generated UIDs and CRC/name helpers, not
+for key derivation).
+
+**Modification record.** The rewrite implements the full nfc:u and nfc:m command set and the
+NFC/NFP device state machine; corrects the TagInfo/TagInfo2 wire layouts and the structure/name/CRC
+encodings; adds application-area, register-info, AdminInfo and Format handling; persists game
+writes by having Flush atomically write the 540-byte decrypted dump back to its loaded `.bin`
+(temp file, sync, permissions, rename; the 20-byte tail is preserved; failure keeps the in-memory
+change and returns an NFC failure; read-only dumps are not written); serves encrypted retail dumps
+read-only without keys from their clear fields only (identity/model_info plus generic settings;
+encrypted bytes are never interpreted as plaintext; writes stay in memory for the session and are
+not saved); generates a UID for wumiibo identity-only bins (which write back as full plaintext);
+and exposes status JSON, read-only, format and restore FFI. Deliberate deviations from Azahar: no
+3-second auto-remove timer (tags stay in range while loaded; an app clear/swap is immediate); Mii
+checksums are not recomputed on SetRegisterInfoPrivate; clear/format fill with zeros deterministically
+instead of random bytes; nfc:u 0x000A Restore remains a no-op success. User-supplied NFC keys for
+full read/write of encrypted retail dumps are not implemented in 0.6.4.
+
+**Licence.** The Azahar NFC reference files are GPLv2-or-later (yuzu/Citra-derived). 3ds2apple is
+GPL-3.0-or-later; GPLv2-or-later works are compatible with GPLv3 and may be combined and
+distributed under GPLv3. Even though the 0.6.4 rewrite is independent and no source was copied, the
+Azahar NFC/NFP behaviour reference and upstream copyrights are recorded here, in `NOTICE` and in
+`THIRD_PARTY.md`. No third-party code is added by 0.6.4; no NFC keys, certificates, tag dumps or
+`amiibo_crypto`/amiitool code are used.
+
+**Historical attribution correction (amiitool, MIT).** The earlier `0031-amiibo-nfc-live-tag.patch`
+in the pre-0.6.0 development history included an amiitool-referenced tag-crypto path; the amiitool
+MIT attribution and licence text were added on 2026-12-02 and were carried in the 0.6.0–0.6.3 legal
+texts. The 0007 patch shipped in 0.6.0–0.6.3 was already the decrypted-only implementation (no
+AES-CTR/HMAC key derivation, no keys; `sha2` only for generated UIDs), and 0.6.4 contains no
+`amiibo_crypto` or amiitool code. The MIT copyright notice and licence text are retained in
+`THIRD_PARTY.md` for that history and for the immutable 0.6.0–0.6.3 release packages; they do not
+apply to any 0.6.4 runtime code.
+
+#### 2.6.2 0.6.4 release record and scope
+
+The 0.6.4 release (2026-12-21) ships the 13-group stack with group 0007 rewritten as recorded in
+section 2.6.1 (0001–0006 and 0008–0013 are unchanged in content; T1_6
+`7a4c150e6b15f6925b1529e9d0a3fcdb0e915920` is unchanged, T1_7–T1_13 are re-derived for the new
+0007 and the chain is recorded in `ios/zakuro-ios/patches/GROUPS.md`, T1_13
+`3cee12afac6ef4a7edbf6cec8afda1f5f3431dbe`), and the 0.6.4 product shell built from this repository
+at the matching release tag `v0.6.4`. The 0.6.4 UI changes (Edit-layout Cancel and 16 accessibility
+elements, accessibility hiding while the pause menu is open, skin Quick de-duplication and margin
+Quick layering), the L10n cleanup, the CoreImage readback-filter unit tests, the app-side amiibo
+backup/restore/format/read-only UI and the build/version changes are the project's own code;
+corresponding source is this repository at tag `v0.6.4` plus the GitHub-generated source archive,
+and build instructions in section 3 remain unchanged. Release package figures and verification
+outcomes (host and device) are recorded in the 0.6.4 release evidence and on the GitHub Release.
+
+**Documentation correction (0.6.4).** References in this file, `NOTICE` and `THIRD_PARTY.md` to the
+removed local 0.6.1 verification archive were replaced with the public GitHub tag/release `v0.6.1`
+and the tracked files at that tag (the local archive was never distributed with the repository or
+release packages); the correction changed no licence terms.
+
 ## 3. Corresponding source and build instructions (GPLv3)
 
 For every release from 0.6.1 on:
@@ -337,7 +431,10 @@ For every release from 0.6.1 on:
   L4-2a/b/c, L4-3, L4-4 and the 0.6.3 local-writeback update) and the Azahar screen-layout
   rules / Hybrid + global-Swap geometry (group 0013 and the Swift app, section 2.5) are
   tracked in the repository like all other source, and the upstream commit, ported/modified
-  files and modifications are recorded in section 2.5.
+  files and modifications are recorded in section 2.5. The 0.6.4 independent NFC/NFP
+  (amiibo) rewrite (group 0007) is tracked in the repository like all other source, with the
+  Azahar GPLv2-or-later NFC HLE files as behaviour reference only and its reference files,
+  modification record and release record in section 2.6.
 - **Build instructions** (no credentials or private components are required):
   - `CONTRIBUTING.md` (development and release rules), `scripts/README.md` and the launcher
     READMEs (`launcher/windows`, `launcher/macos`, `launcher/linux`) for building the launchers and
@@ -381,6 +478,7 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 |---|---|---|
 | Azahar Emulator / Citra Emulator Project (NWM_UDS) | GPL-3.0-or-later | Translated/ported since 0.6.1 (group 0012 of the 13-group stack, the former 0025–0080 layers plus L4-1, L4-2a/b/c, L4-3 and L4-4; 0.6.3: group 0012 local-writeback update, section 2.5.1); attribution and modifications in section 2 |
 | Azahar Emulator (Android touch-overlay defaults; screen layout and Hybrid geometry) | GPL-3.0-or-later (Android `ScreenLayout.kt` GPLv2-or-later, used under GPL-3.0-or-later) | Default on-screen control set/layout data and vector button components since 0.6.2; screen-layout presets and Hybrid / global-Swap geometry since 0.6.3 (Swift layout module and group 0013 presenter geometry); attribution and modifications in sections 2.4 and 2.5.2–2.5.3; no code or assets copied |
+| Azahar Emulator — NFC/NFP (amiibo) HLE behaviour reference | GPLv2-or-later upstream files (yuzu 2022 / Citra 2016–2025 / Azahar; behaviour reference only) | Since 0.6.4, the independent Rust rewrite of the runtime's NFC/NFP (amiibo) handling in `crates/zakuro-core/src/amiibo.rs` and `services/nfc.rs` (group 0007) follows Azahar's `src/core/hle/service/nfc/` HLE behaviour; no C++ source, crypto, keys or `amiibo_crypto`/amiitool code is used; attribution and modification record in section 2.6.1 |
 | Zakuro | MIT | HLE runtime and PICA200 renderer patches |
 | 3dsrecomp | MIT (declared in Cargo.toml) | Build tool only; pinned revision; not vendored |
 | MoltenVK 1.4.2 | Apache-2.0 | Unmodified framework; licence text at `licenses/Apache-2.0.txt` and in `THIRD_PARTY.md` |
@@ -389,7 +487,7 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 | apple-codesign 0.29.0 | MPL-2.0 | Embedded in Impactor; text in `licenses/impactor/` |
 | idevice (tools/devpush) | MIT | Pinned commit `d32c8189c51c2789496b0768039419c3705498c3` (v0.1.68) |
 | S2Arm | Apache-2.0 | API-usage reference for the device bridge and design reference for Local Play; not vendored |
-| amiitool (amiibo tag algorithms) | MIT | Algorithm reference/port in `crates/zakuro-core/src/amiibo.rs`; text in `THIRD_PARTY.md` |
+| amiitool (amiibo tag algorithms) | MIT | Historical only: the pre-0.6.0 `0031-amiibo-nfc-live-tag.patch` crypto path referenced amiitool; the 0.6.0–0.6.3 0007 was already decrypted-only and 0.6.4 does not use or copy amiitool/`amiibo_crypto` (section 2.6.1); MIT text retained in `THIRD_PARTY.md` for history |
 | Rust crates and other dependencies | per crate (MIT / Apache-2.0 / BSD / MPL / etc.) | Full list and texts in `THIRD_PARTY.md` |
 
 Impactor, plumesign, MoltenVK and the LLVM toolchain binaries are downloaded from their official
@@ -411,7 +509,10 @@ to this repository; their licence texts and source links are kept in `licenses/`
   source comments and in section 2 of this file (2026-12-16); the 0.6.3 group 0012
   local-writeback update, the Azahar screen-layout alignment and the group 0013 presenter/filter
   work are recorded in the patch comments, the Swift layout header and section 2.5
-  (2026-12-19/21); this file records the modification classes.
+  (2026-12-19/21); the 0.6.4 NFC/NFP rewrite and its Azahar GPLv2-or-later behaviour reference
+  are recorded in section 2.6.1 (independent implementation, no source copied, no crypto or
+  keys), and the historical amiitool attribution is corrected there; this file records the
+  modification classes.
 - **No added restrictions (§7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
 - **Trademarks**: 3ds2apple is not affiliated with, endorsed by or sponsored by Nintendo; no
   Nintendo ROMs, keys, BIOS, system files, fonts or game assets are distributed.
