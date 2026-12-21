@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="许可：GPL-3.0-or-later"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.2"><img src="https://img.shields.io/badge/release-v0.6.2-brightgreen" alt="最新版本：v0.6.2"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3"><img src="https://img.shields.io/badge/release-v0.6.3-brightgreen" alt="最新版本：v0.6.3"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="平台：iOS 16+、Windows 10/11、macOS 13+、Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -33,48 +33,48 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub 全部发布"></a>
 </p>
 
 <details>
-<summary><b>0.6.2 文件大小与 SHA-256</b></summary>
+<summary><b>0.6.3 文件大小与 SHA-256</b></summary>
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `3ds2apple-0.6.2-windows-x64.zip` | 155,608,457 B (155.6 MB) | `1afca22619eb9e6567d2a90e5ac8fffab1e505cd3f1f50f7f95e0305eeb99613` |
-| `3ds2apple-0.6.2-macos-universal.zip` | 6,683,875 B (6.7 MB) | `e2ec092c03a7eb969a7232592e1029d4aa62a8007cdbda8b68d886801103a37b` |
-| `3ds2apple-0.6.2-linux-x86_64.tar.gz` | 206,307,981 B (206.3 MB) | `8324a0f1b342c5529c298783f4c8d01b120955a9347a7b615fe894433704214d` |
+| `3ds2apple-0.6.3-windows-x64.zip` | 155,669,188 B (155.7 MB) | `5a1f8073effd32c183a660cef6447694d7f20b6609ac1fa9a68c95512eeb6dc3` |
+| `3ds2apple-0.6.3-macos-universal.zip` | 6,693,291 B (6.7 MB) | `38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5` |
+| `3ds2apple-0.6.3-linux-x86_64.tar.gz` | 206,374,406 B (206.4 MB) | `03f66a1daa17ccc1a844659456b8c5f3d766c5dc71373d02eedc28487a7e3018` |
 
 </details>
 
-<p align="center"><sub><b>最新稳定版：v0.6.2</b>（2026-12-19）· Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT 构建）· iOS App 由启动器使用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.6.3</b>（2026-12-21）· Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT 构建）· iOS App 由启动器使用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
-  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.2 主视觉：iPhone 上的 0.6.2 设置与布局截图，以及空库启动器截图，深色网格背景；不含游戏数据。">
+  <img src="docs/assets/hero.png" width="880" alt="3ds2apple 0.6.3 主视觉：iPhone 上的 0.6.3 设置与布局截图，以及空库启动器截图，深色网格背景；不含游戏数据。">
 </p>
 
 ## 3ds2apple 是什么？
 
 3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把游戏代码翻译成 C，本机 LLVM 或 Apple clang 工具链（Linux 启动器内置 3dsrecomp + LLVM/LLD 23.1.7）编译出 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 路径经 MoltenVK 映射到 Metal——没有 CPU JIT，也没有解释器兜底。
 
-一个 App 装下整个游戏库。**0.6.2** 将默认虚拟按键布局对齐 Azahar，新增 Azahar 风格矢量按键、Hybrid 侧栏上下屏换位、小屏默认右上、更可靠的触摸与皮肤/Quick 内容框处理、可重置的虚拟按键与稳定的皮肤自动隐藏，以及手柄映射增强；**本地联机（实验性）**保留房间流程，并继续本地无线对齐与回归。启动器还可以导出便携 `.32a` 包或未签名单游戏 IPA、携带你自有的已解密 update/DLC 数据，并安全地自我更新。
+一个 App 装下整个游戏库。**0.6.3** 带来铺满整窗的皮肤（含旋转自动隐藏/恢复）、对齐 Azahar 的屏幕布局（大屏幕比例滑杆与混合式 + 全局交换三槽几何）、GPU 皮肤屏幕滤镜、与运行时一致并进入无障碍树的编辑布局，以及本地联机的加入方本地写回；**0.6.2** 的 Azahar 对齐默认按键与矢量按键、小屏默认右上、Hybrid 侧栏换位与手柄映射保持不变。启动器还可以导出便携 `.32a` 包或未签名单游戏 IPA、携带你自有的已解密 update/DLC 数据，并安全地自我更新。
 
 **完整功能说明、截图、常见问题与限制都在官网：** [hfykratos.github.io/3ds2apple/zh/](https://hfykratos.github.io/3ds2apple/zh/) · [English](https://hfykratos.github.io/3ds2apple/)
 
 ## 核心亮点
 
 - **原生 AOT，不是模拟器**——每款游戏静态重编译为 ARM64，经 Zakuro HLE 运行时直接执行；Metal（MoltenVK）绘制所有屏幕布局，每帧零屏幕回读。[为什么是原生 →](https://hfykratos.github.io/3ds2apple/zh/#why)
-- **本地联机（实验性）继续完善**——已加入房间时隐藏「创建房间」区块；房间最多 8 人（含主机），自动开始并隐藏失效候选，满员拒绝与重试，并继续本地无线对齐与回归。[本地联机 →](https://hfykratos.github.io/3ds2apple/zh/#localplay)
-- **Azahar 对齐的按键与布局**——默认开启的虚拟按键集合与位置对齐 Azahar，采用 L/R 药丸、浅灰圆面键、统一 D-pad 与摇杆帽；Hybrid 侧栏上下屏换位；小屏默认右上；Quick 存/读落在安全区边距。[按键 →](https://hfykratos.github.io/3ds2apple/zh/#controls) · [布局 →](https://hfykratos.github.io/3ds2apple/zh/#layouts)
-- **触摸、皮肤与 Quick 更稳**——UIKit 触摸捕获、画面/按键/皮肤共用安全区内容框、整皮肤内容框修复、可重置虚拟按键、持久化皮肤自动隐藏与可达的 Settings 齿轮，以及 Quick 存/读竖屏内收 16%/84%、横屏左侧安全条。[功能 →](https://hfykratos.github.io/3ds2apple/zh/#features)
-- **完整 New 3DS 按键与手柄映射**——6 种横屏、3 种竖屏预设加自定义矩形，可在游戏内编辑；自动/Nintendo/Xbox 面键布局、重置手柄映射、0–35% 死区、Cycle Layout、后台/断连释放输入与禁用系统手势；自备 DeltaSkin/ManicSkin 皮肤与 PNG 纹理包。[按键 →](https://hfykratos.github.io/3ds2apple/zh/#controls)
+- **本地联机（实验性）继续完善**——加入方在握手时先在本机写回房间网络数据（每次加入/重连一次，观战者不变），取代旧的提前同步帧；两台真机验证主机/加入方双向加入与 40 秒以上大厅保持，以及通信切断 → Deauth → 重连。房间最多 8 人、自动开始隐藏失效候选等 0.6.2 改进保留。[本地联机 →](https://hfykratos.github.io/3ds2apple/zh/#localplay)
+- **Azahar 对齐的按键与布局**——默认屏幕按键与矢量按键对齐 Azahar；屏幕布局预设现按 Azahar 几何：横屏居中、竖屏顶对齐、大屏幕比例 1–5（默认 2.25）、八个按当前比例计算的小屏幕位置、Single / Side by Side / Original / Portrait Default / Portrait Original 的换屏几何，以及 497.78×240 的混合式 + 全局交换三槽布局（仅左侧大屏可触）；小屏默认右上、Hybrid 侧栏换位与 Quick 安全区边距保留。[按键 →](https://hfykratos.github.io/3ds2apple/zh/#controls) · [布局 →](https://hfykratos.github.io/3ds2apple/zh/#layouts)
+- **铺满整窗的皮肤与精确的编辑布局**——选中皮肤后铺满整窗（含刘海/灵动岛），背景、美术、命中区、屏幕、holes、触摸、控件、齿轮与编辑器使用同一整窗坐标；旋转进入皮肤方向自动隐藏 App 按键、转回自动恢复；内置预览与运行时同源；`screens[].filters` 由 GPU 应用（8 个颜色滤镜、每屏最多 12 个；不支持项告警并跳过，回读保留完整 Core Image 链）；编辑布局与运行时一致（Quick 锚点、夹取、D-pad 整组、锁定方向、15 个无障碍元素）；Quick 16%/84% 与皮肤 SAVE/LOAD 不重复保留。[功能 →](https://hfykratos.github.io/3ds2apple/zh/#features)
+- **完整 New 3DS 按键与手柄映射**——6 种横屏、3 种竖屏预设加自定义矩形，可在游戏内编辑（编辑布局现按运行时位置并进入无障碍树）；自动 / Nintendo / Xbox 面键布局（自 0.6.2 起）、重置手柄映射、0–35% 死区、Cycle Layout、后台/断连释放输入与禁用系统手势；自备 DeltaSkin/ManicSkin 皮肤与 PNG 纹理包。[按键 →](https://hfykratos.github.io/3ds2apple/zh/#controls)
 - **一个 App，整个游戏库**——每款选中的游戏都是同一已签名 App 内的 `GamePack`；多 GB ROM 通过窗口缓存流式读取。[功能 →](https://hfykratos.github.io/3ds2apple/zh/#features)
 - **图形、系统与扩展**——内部分辨率最高 8x、GPU 顶点着色、六个实验性渲染器开关、性能覆盖层；区域/语言/时钟/New 3DS 模式、摄像头图片与实时摄像头、自备已解密 amiibo 转储与金手指文件。[功能 →](https://hfykratos.github.io/3ds2apple/zh/#features)
 - **构建、更新与 DLC**——导出便携 `.32a` 或未签名单游戏 IPA（可携带已解密 update/DLC 数据）；导入已解密 CIA/更新/DLC；重复构建复用已编译对象；启动器自更新带大小/SHA-256 校验与回滚。[功能 →](https://hfykratos.github.io/3ds2apple/zh/#features)
-- **开源，GPLv3**——源码与构建说明在本仓库；Azahar/Citra 来源的本地无线代码、Azahar 触控默认布局与按键组件及其它第三方组件记录于 `NOTICE` 与 `THIRD_PARTY_LICENSES.md`。[深入一点 →](https://hfykratos.github.io/3ds2apple/zh/#under-the-hood)
+- **开源，GPLv3**——源码与构建说明在本仓库；Azahar/Citra 来源的本地无线代码、Azahar 触控默认布局与按键组件、Azahar 屏幕布局规则及其它第三方组件记录于 `NOTICE` 与 `THIRD_PARTY_LICENSES.md`。[深入一点 →](https://hfykratos.github.io/3ds2apple/zh/#under-the-hood)
 ## 快速开始
 
 1. **下载并启动对应电脑的启动器**。Windows 与 Linux 是已验证路径；macOS 是开发者预览，需要 Xcode 与仓库检出。各平台细节见[官网](https://hfykratos.github.io/3ds2apple/zh/#start)。
@@ -94,7 +94,7 @@
 
 3ds2apple 自 0.6.1 起以 **GPL-3.0-or-later** 许可发布。**0.6.0 及更早版本为 Apache-2.0**；原始许可保留在不可变的 tag 与发布资产中，Apache-2.0 文本保存于 [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)。启动器与 App **不包含任何 Nintendo ROM、解密密钥、BIOS、系统文件、游戏资源或游戏画面截图**，也不提供 ROM 下载或盗版支持。请仅使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 或 Apple 无关联、未获其赞助或背书。
 
-部分游戏可能无法启动或运行缓慢；本地联机为实验性功能，需要设备在同一网络中可互相访问；macOS 为开发者预览；渲染器开关为实验性。Hybrid 与 Large 布局下，屏幕上的虚拟按键可能覆盖侧栏屏幕——可用 Edit layout 或改用 Single/Side/Original；手柄兼容性可能因控制器而异。依赖某项功能前，请阅读完整的[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)与[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)。
+部分游戏可能无法启动或运行缓慢；本地联机为实验性功能，需要设备在同一网络中可互相访问；macOS 为开发者预览；渲染器开关为实验性。Hybrid 与 Large 布局下，屏幕上的虚拟按键可能覆盖侧栏屏幕——可用 Edit layout 或改用 Single/Side/Original；手柄兼容性可能因控制器而异。选中的皮肤按整窗绘制；皮肤激活时由皮肤布局接管（预设、比例与「交换上下屏」不覆盖它）；不支持的皮肤滤镜在 GPU 路径跳过并告警，回读仍保留完整链。依赖某项功能前，请阅读完整的[限制](https://hfykratos.github.io/3ds2apple/zh/#limits)与[常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq)。
 
 iOS App 与各启动器的 About 页及版权字段均声明 0.6.1 起为 GPL-3.0-or-later（0.6.0 及以前为 Apache-2.0），并链接合规记录。
 
@@ -102,6 +102,6 @@ iOS App 与各启动器的 About 页及版权字段均声明 0.6.1 起为 GPL-3.
 
 ## 链接
 
-[官网](https://hfykratos.github.io/3ds2apple/zh/) · [媒体素材](https://hfykratos.github.io/3ds2apple/press/) · [发布页](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.2 发布说明](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.2) · [常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [参与贡献](CONTRIBUTING.md) · [发布策略](CONTRIBUTING.md#release-policy) · [源码](https://github.com/HFYKratos/3ds2apple)
+[官网](https://hfykratos.github.io/3ds2apple/zh/) · [媒体素材](https://hfykratos.github.io/3ds2apple/press/) · [发布页](https://github.com/HFYKratos/3ds2apple/releases) · [v0.6.3 发布说明](https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3) · [常见问题](https://hfykratos.github.io/3ds2apple/zh/#faq) · [Discussions](https://github.com/HFYKratos/3ds2apple/discussions) · [Issues](https://github.com/HFYKratos/3ds2apple/issues) · [参与贡献](CONTRIBUTING.md) · [发布策略](CONTRIBUTING.md#release-policy) · [源码](https://github.com/HFYKratos/3ds2apple)
 
-<sub>基于开源工作：Zakuro、3dsrecomp、MoltenVK、Impactor、apple-codesign、pocket-native、Azahar Emulator 与 Citra Emulator Project（NWM_UDS 本地无线实现及相关服务 stub 按 GPL-3.0-or-later 翻译）、LLVM。感谢所有在真机上测试构建的人。</sub>
+<sub>基于开源工作：Zakuro、3dsrecomp、MoltenVK、Impactor、apple-codesign、pocket-native、Azahar Emulator 与 Citra Emulator Project（NWM_UDS 本地无线实现及相关服务 stub 翻译、Android 触控参考数据、屏幕布局规则与按键组件按 GPL-3.0-or-later 实现）、LLVM。感谢所有在真机上测试构建的人。</sub>

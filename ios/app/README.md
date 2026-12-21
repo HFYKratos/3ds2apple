@@ -1,7 +1,7 @@
 # iOS app
 
-> **Status:** internal development documentation for the `main` branch — **0.6.3-beta1 development** (internal beta; not tagged, released or published). The latest public release is **0.6.2** (2026-12-19). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy.
-> This revision documents the current app behaviour on `main`, including the 0.6.3-beta1 changes already merged: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback (C1) that replaces the host early-sync frame, the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order), **GPU skin filters** (eight colour Core Image filters on the GPU presenter, unsupported-filter warnings, full Core Image chain on readback) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid). Real-device verification for the beta1 build is tracked separately.
+> **Status:** internal development documentation for the `main` branch — **0.6.3** (released 2026-12-21; the latest public release). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy.
+> This revision documents the current app behaviour on `main`, including the 0.6.3 changes: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback (C1) that replaces the host early-sync frame, the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order), **GPU skin filters** (eight colour Core Image filters on the GPU presenter, unsupported-filter warnings, full Core Image chain on readback) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid). Real-device verification for the 0.6.3 build is recorded in the internal release evidence.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -542,7 +542,7 @@ corresponding source and build instructions in `NOTICE` and
 and guest lifecycle, discovery/beacons, handshake/identity, room state and
 membership (capacity 8 including the host, ninth-person refusal, directed Logoff),
 a plaintext `seq=0` data plane with per-channel Bind and Pull/SendTo, and
-Deauth-based leave/eject/reconnect with node-slot reuse. **0.6.3-beta1 change:** the
+Deauth-based leave/eject/reconnect with node-slot reuse. **0.6.3 change:** the
 guest writes the post-EAPoL network data (ConnectNetwork2 buffer) back locally in
 `finish_azahar_join` — only for the CLIENT role (spectators keep the old behaviour)
 — before replying/c2; the host early 0x88B6 sync frame and the guest 0x88B6 handler
@@ -550,9 +550,9 @@ were removed, and host c2 timing and SetAppData semantics are unchanged. Every
 CLIENT join/reconnect writes once. Offline UDS tests cover the new path (40/40,
 including spectator no-writeback and no-0x88B6-on-wire cases). Local Play remains
 experimental, foreground-only and dependent on devices being able to reach each
-other; not every game supports it. The 0.6.2 real-device A/B baseline passed; the
-0.6.3-beta1 C1 path is pending its A-only G1 and short A/B W1a/W1b real-device
-checks in the beta1 build.
+other; not every game supports it. The 0.6.2 real-device baseline passed; the
+0.6.3 C1 path passed the host-alone baseline and the two-device join/hall checks in
+both host directions (13/13 each) plus guest Disconnect → Deauth → reconnect.
 
 ## Display settings and screen layouts
 
@@ -577,7 +577,7 @@ wording; the current UI does not show them).
 | Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The landscape choice; the in-game **Landscape screen layout** page shows the same six choices. Large, the swapped Side/Original/Portrait forms and Custom use the custom viewport layout (id 8); Single uses `upperOnly`/`lowerOnly`; unswapped Side/Original/Portrait and normal Hybrid use fixed presenter arrangements. Every choice has a GPU presenter arrangement; readback is only the fallback. See below. |
 | Portrait screen layout | Default (default) / Original / Custom layout | The separate portrait choice. **Default** is Azahar's portrait top-full-width layout: unswapped 400×240 above 400×300 (400×540); swapped (lower screen on top) 320×240 above 320×192 (320×432), scale 1.25. **Original** is the native 400×480 stack; swapped, the 320×240 lower screen is the top row and the 400×240 upper screen the bottom row. **Custom** uses the stored rectangles. All portrait arrangements are top-aligned and horizontally centred. |
 | Small screen position | Top right (default) / Middle right / Bottom right / Top left / Middle left / Bottom left / Top (Azahar Above) / Bottom (Azahar Below) | Only the landscape **Large screen** layout uses it (the row shows a hint otherwise). The small screen sits right/left of the large screen aligned to its top/middle/bottom, or above/below it centred horizontally; the whole box is centred in the stage. The old lower-right shipped default migrates to top right once; an explicit lower-right choice after the migration is kept. |
-| Large screen proportion | 1.0–5.0, step 0.05, default **2.25** (`2.25×`) | Settings → Layout → **Large screen proportion** slider (only the Large screen layout uses it; a hint says so for the other layouts). It is persisted as `UI.largeScreenProportion`, clamped to 1…5 on read and persist (a missing, non-finite or out-of-range stored value resolves to 2.25), and Reset All Settings returns it to 2.25. It scales the large/small ratio for both the unswapped and swapped Large geometries (see below). |
+| Large screen proportion | 1.0–5.0, step 0.05, default **2.25** (`2.25×`) | Settings → Layout → **Large screen proportion** slider (only the Large screen layout uses it; a hint says so for the other layouts). It is persisted as `UI.largeScreenProportion`, clamped to 1…5 on read and persist (finite out-of-range values are clamped to 1 and 5; a missing, non-numeric or non-finite stored value resolves to 2.25), and Reset All Settings returns it to 2.25. It scales the large/small ratio for both the unswapped and swapped Large geometries (see below). |
 | Rotate screen clockwise | off / on | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. Touch is mapped back into the screen's own pixels. The same stored switch appears in the in-game menu. Custom rotations (including Large and swapped presets) are rendered by the GPU presenter (`zk_presenter_set_custom_rotation`); readback fallback mirrors them. |
 | Internal resolution | Auto (screen size) / Native (400×240) / 2× … 8× | Graphics → Display. The maximum is 8× (stored 9×/10× values migrate to 8×). The runtime's internal 3D scale is read when a system loads; the drawable/presenter resize and a paused-game `zk_apply_render_scale` are applied at the pause boundary, so the row says **Applies while paused**: while the in-game menu is open a change applies at that pause, while running it waits for the next pause, and a load reads it. Auto fits the largest whole 400×240 multiple that fits the current direction's screen, up to 8×. |
 | Integer scaling | off / on | Graphics → Display. Whole-pixel magnification for the picture (off by default; the row describes it as presets-only). The Azahar alignment does not change this switch or add a second one. |
@@ -1350,8 +1350,8 @@ Version and build identifiers come from `ios/app/project.yml`: `MARKETING_VERSIO
 and `CURRENT_PROJECT_VERSION` feed `CFBundleShortVersionString` / `CFBundleVersion`,
 and `ThreeDS2ApplePackageVersion` carries the package label (for example a beta
 label) shown on the About page and in diagnostics. The build/version gate sets these
-values for a beta or release (`0.6.3-beta1` development; the latest public release
-is 0.6.2).
+values for a beta or release (`0.6.3` release; the latest public release is
+0.6.3).
 
 Localization resources: `Resources/en.lproj/Localizable.strings` and
 `Resources/zh-Hans.lproj/Localizable.strings` are listed in `project.yml`
@@ -1409,7 +1409,7 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.3-beta1 tree: **SettingsModelTests 114**,
+Expected counts for the current 0.6.3 tree: **SettingsModelTests 114**,
 **ControlLayoutTests 20**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
 **ControllerSkinArtworkTests 28** (282 checks; SettingsModelTests gained 11 Azahar
 alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap tests;
@@ -1783,10 +1783,10 @@ launcher deliberately gives them the same namespace.
   skins' volume keys are not implemented. No skins are bundled or downloaded.
 - **Local Play.** Experimental, foreground-only and dependent on devices being able
   to reach each other; not every game supports it. Rooms hold up to 8 including the
-  host; discovery and the plain-TCP room are local-network only. The 0.6.3-beta1
-  local-writeback change is covered by offline UDS tests; its real-device checks are
-  part of the beta1 verification gate. Local Play has no in-app diagnostics/log
-  export.
+  host; discovery and the plain-TCP room are local-network only. The 0.6.3
+  local-writeback change is covered by offline UDS tests and by real-device checks
+  (host-alone baseline, two-device join/hall in both host directions, and guest
+  Disconnect → Deauth → reconnect). Local Play has no in-app diagnostics/log export.
 - **Camera.** An iPhone captures from one physical camera at a time: when the inner
   and an outer camera both use the live Camera source, the back camera wins and the
   inner one stays black. Live frames are throttled to about 12 fps and stop when the

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3ds2apple — run your own Nintendo 3DS games natively on iPhone &amp; iPad</title>
-<meta name="description" content="3ds2apple recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad: Metal through MoltenVK, no CPU JIT, no interpreter fallback. Windows, macOS and Linux launchers, GPL-3.0-or-later (0.6.0 and earlier Apache-2.0), version 0.6.2; Azahar-aligned controls, Hybrid swap and local-wireless work.">
+<meta name="description" content="3ds2apple recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad: Metal through MoltenVK, no CPU JIT, no interpreter fallback. Windows, macOS and Linux launchers, GPL-3.0-or-later (0.6.0 and earlier Apache-2.0), version 0.6.3; whole-window skins, Azahar-aligned layouts, GPU skin filters and local-wireless work.">
 <meta name="keywords" content="3ds2apple, Nintendo 3DS on iPhone, Nintendo 3DS on iPad, 3DS native port, AOT recompilation, ARM64, Metal, MoltenVK, no JIT, iOS 16, homebrew, GPL-3.0-or-later, bring your own games">
 <meta name="author" content="HFYKratos">
 <meta name="robots" content="index, follow">
@@ -20,7 +20,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="3ds2apple">
 <meta property="og:title" content="3ds2apple — your own 3DS games, native on iPhone &amp; iPad">
-<meta property="og:description" content="AOT-compiled ARM64 Nintendo 3DS games on iPhone and iPad: Metal via MoltenVK, no CPU JIT, no interpreter fallback. Bring your own legally owned, dumped games. v0.6.2, GPL-3.0-or-later (0.6.0 and earlier Apache-2.0).">
+<meta property="og:description" content="AOT-compiled ARM64 Nintendo 3DS games on iPhone and iPad: Metal via MoltenVK, no CPU JIT, no interpreter fallback. Bring your own legally owned, dumped games. v0.6.3, GPL-3.0-or-later (0.6.0 and earlier Apache-2.0).">
 <meta property="og:url" content="https://hfykratos.github.io/3ds2apple/">
 <meta property="og:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -29,7 +29,7 @@
 <meta property="og:image:alt" content="3ds2apple: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3ds2apple — native 3DS games on iPhone &amp; iPad">
-<meta name="twitter:description" content="AOT ARM64 recompilation, Metal via MoltenVK, no CPU JIT. Bring your own games. Version 0.6.2, GPL-3.0-or-later (0.6.0 and earlier Apache-2.0).">
+<meta name="twitter:description" content="AOT ARM64 recompilation, Metal via MoltenVK, no CPU JIT. Bring your own games. Version 0.6.3, GPL-3.0-or-later (0.6.0 and earlier Apache-2.0).">
 <meta name="twitter:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta name="twitter:image:alt" content="3ds2apple: your own Nintendo 3DS games, native on iPhone and iPad.">
 <script type="application/ld+json">
@@ -42,8 +42,8 @@
   "description": "Recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad with Metal via MoltenVK, no CPU JIT and no interpreter fallback.",
   "url": "https://hfykratos.github.io/3ds2apple/",
   "downloadUrl": "https://github.com/HFYKratos/3ds2apple/releases",
-  "softwareVersion": "0.6.2",
-  "datePublished": "2026-12-19",
+  "softwareVersion": "0.6.3",
+  "datePublished": "2026-12-21",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -64,7 +64,7 @@
         <path d="M16 44h32l4 8H12z" fill="#efe2ff" opacity=".92"/>
       </svg>
       <span class="brand-name">3ds2apple</span>
-      <span class="brand-ver">v0.6.2</span>
+      <span class="brand-ver">v0.6.3</span>
     </a>
     <nav class="site-nav" aria-label="Primary">
       <a href="#why">Why native</a>
@@ -90,20 +90,20 @@
         <h1>Your own 3DS games, <span class="accent">native</span> on iPhone and iPad.</h1>
         <p class="lede">Game code is recompiled ahead of time to native ARM64 and runs directly on the phone processor — Metal through MoltenVK, with no CPU JIT and no interpreter fallback. The Windows, macOS or Linux launcher compiles, signs, installs and pushes; the Linux build ships its own local AOT toolchain (3dsrecomp + LLVM/LLD 23.1.7). One app holds your whole library.</p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-windows-x64.zip">
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-windows-x64.zip">
             <svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 4.55 11 3.4v8.05H3V4.55Zm9-1.3 9-1.25v9.45h-9V3.25ZM3 12.45h8v8.05L3 19.4v-6.95Zm9 0h9v9.45l-9-1.25v-8.2Z"/></svg>
-            Download for Windows <span class="meta">155.6 MB · zip</span>
+            Download for Windows <span class="meta">155.7 MB · zip</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-macos-universal.zip">
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-macos-universal.zip">
             <svg class="os" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
             Download for macOS <span class="meta">6.7 MB · zip</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-linux-x86_64.tar.gz">
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-linux-x86_64.tar.gz">
             <svg class="os" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3c-3 0-5 2-5 5 0 1.5.5 2 0 3-1 2-2 3-2 5 0 2 2 4 4 4 1 0 2-.5 3-.5s2 .5 3 .5c2 0 4-2 4-4 0-2-1-3-2-5-.5-1 0-1.5 0-3 0-3-2-5-5-5Z"/></svg>
-            Download for Linux <span class="meta">206.3 MB · tar.gz</span>
+            Download for Linux <span class="meta">206.4 MB · tar.gz</span>
           </a>
         </div>
-        <p class="cta-note">v0.6.2 · released 2026-12-19 · GPL-3.0-or-later (0.6.0 and earlier Apache-2.0) · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">all releases</a> · <a href="#download">file sizes &amp; SHA-256</a></p>
+        <p class="cta-note">v0.6.3 · released 2026-12-21 · GPL-3.0-or-later (0.6.0 and earlier Apache-2.0) · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">all releases</a> · <a href="#download">file sizes &amp; SHA-256</a></p>
         <ul class="hero-facts">
           <li>iOS 16 and later</li>
           <li>Windows 10/11</li>
@@ -113,8 +113,8 @@
         </ul>
       </div>
       <figure class="hero-media">
-        <img src="assets/hero.png" width="1600" height="900" alt="3ds2apple 0.6.2 hero image: iPhone 0.6.2 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
-        <figcaption>0.6.2 device captures and empty-library launcher captures — no game data.</figcaption>
+        <img src="assets/hero.png" width="1600" height="900" alt="3ds2apple 0.6.3 hero image: iPhone 0.6.3 Settings and Layout captures with an empty-library Windows launcher capture on a dark grid; no game data.">
+        <figcaption>0.6.3 device captures and empty-library launcher captures — no game data.</figcaption>
       </figure>
     </div>
   </section>
@@ -122,7 +122,7 @@
   <section class="section dl-section" id="download">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">Download · v0.6.2</p>
+        <p class="eyebrow">Download · v0.6.3</p>
         <h2>Three platform packages, published on GitHub Releases.</h2>
         <p>The Windows and macOS zips carry <code>LICENSE</code> (GPL-3.0-or-later from 0.6.1), <code>NOTICE</code>, <code>THIRD_PARTY.md</code>, <code>THIRD_PARTY_LICENSES.md</code> and <code>licenses/Apache-2.0.txt</code> (the historical Apache-2.0 text) at their root; the Linux tar carries the same texts inside the launcher folder and under <code>licenses/</code>. Releases 0.6.0 and earlier were Apache-2.0. No game data is ever attached to a release.</p>
       </div>
@@ -133,14 +133,14 @@
             <h3>Windows launcher</h3>
             <span class="tag tag-gpu">Verified path</span>
           </div>
-          <p class="dl-file">3ds2apple-0.6.2-windows-x64.zip</p>
-          <p class="dl-meta"><span>version <b>0.6.2</b></span><span>size <b>155,608,457 B</b> (155.6 MB)</span><span>Windows 10/11 x64</span></p>
+          <p class="dl-file">3ds2apple-0.6.3-windows-x64.zip</p>
+          <p class="dl-meta"><span>version <b>0.6.3</b></span><span>size <b>155,669,188 B</b> (155.7 MB)</span><span>Windows 10/11 x64</span></p>
           <p class="fine" style="margin:0">One self-contained <code>3ds2apple-launcher.exe</code> that builds, signs, installs and pushes without a Mac. The executable is not code-signed: check the digest below, then choose <em>More info → Run anyway</em>.</p>
           <details>
             <summary>SHA-256 digest</summary>
-            <code>1afca22619eb9e6567d2a90e5ac8fffab1e505cd3f1f50f7f95e0305eeb99613</code>
+            <code>5a1f8073effd32c183a660cef6447694d7f20b6609ac1fa9a68c95512eeb6dc3</code>
           </details>
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-windows-x64.zip">Download for Windows</a>
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-windows-x64.zip">Download for Windows</a>
         </article>
         <article class="dl-card">
           <div class="dl-head">
@@ -148,14 +148,14 @@
             <h3>macOS launcher</h3>
             <span class="tag tag-readback">Developer preview</span>
           </div>
-          <p class="dl-file">3ds2apple-0.6.2-macos-universal.zip</p>
-          <p class="dl-meta"><span>version <b>0.6.2</b></span><span>size <b>6,683,875 B</b> (6.7 MB)</span><span>macOS 13+, Intel + Apple silicon</span></p>
+          <p class="dl-file">3ds2apple-0.6.3-macos-universal.zip</p>
+          <p class="dl-meta"><span>version <b>0.6.3</b></span><span>size <b>6,693,291 B</b> (6.7 MB)</span><span>macOS 13+, Intel + Apple silicon</span></p>
           <p class="fine" style="margin:0">Not notarised: right-click → <em>Open</em> on first launch. The package is <strong>not self-contained yet</strong> (Xcode, a checkout and built tools are required) and real-device installation is not verified by the maintainers — tracked in <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>.</p>
           <details>
             <summary>SHA-256 digest</summary>
-            <code>e2ec092c03a7eb969a7232592e1029d4aa62a8007cdbda8b68d886801103a37b</code>
+            <code>38311452f8274eb34980ed8876a84298efe2dd5220967b6ed3553182542ca8c5</code>
           </details>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-macos-universal.zip">Download for macOS</a>
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-macos-universal.zip">Download for macOS</a>
         </article>
         <article class="dl-card">
           <div class="dl-head">
@@ -163,27 +163,27 @@
             <h3>Linux launcher</h3>
             <span class="tag tag-gpu">Verified path</span>
           </div>
-          <p class="dl-file">3ds2apple-0.6.2-linux-x86_64.tar.gz</p>
-          <p class="dl-meta"><span>version <b>0.6.2</b></span><span>size <b>206,307,981 B</b> (206.3 MB)</span><span>x86_64 Linux</span></p>
+          <p class="dl-file">3ds2apple-0.6.3-linux-x86_64.tar.gz</p>
+          <p class="dl-meta"><span>version <b>0.6.3</b></span><span>size <b>206,374,406 B</b> (206.4 MB)</span><span>x86_64 Linux</span></p>
           <p class="fine" style="margin:0">Shares the Windows launcher's UI and engine. The payload bundles a <strong>local AOT toolchain</strong> (3dsrecomp + clang/LLD 23.1.7), so Linux builds GamePacks itself; it also imports <code>.32a</code> packages and reuses their build cache. Signing/installing uses the bundled official plumesign-linux over USB with <code>usbmuxd</code>.</p>
           <details style="margin:10px 0">
             <summary>SHA-256 digest</summary>
-            <code>8324a0f1b342c5529c298783f4c8d01b120955a9347a7b615fe894433704214d</code>
+            <code>03f66a1daa17ccc1a844659456b8c5f3d766c5dc71373d02eedc28487a7e3018</code>
           </details>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.2/3ds2apple-0.6.2-linux-x86_64.tar.gz">Download for Linux</a>
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.3/3ds2apple-0.6.3-linux-x86_64.tar.gz">Download for Linux</a>
         </article>
       </div>
       <details class="verify">
         <summary>Verify a download against these digests</summary>
         <p class="muted">GitHub shows the SHA-256 of every asset on the release page. Compute it locally and compare:</p>
         <pre class="code-block"><code># Windows (PowerShell)
-Get-FileHash .\3ds2apple-0.6.2-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\3ds2apple-0.6.3-windows-x64.zip -Algorithm SHA256
 
 # macOS
-shasum -a 256 3ds2apple-0.6.2-macos-universal.zip
+shasum -a 256 3ds2apple-0.6.3-macos-universal.zip
 
 # Linux
-sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
+sha256sum 3ds2apple-0.6.3-linux-x86_64.tar.gz</code></pre>
       </details>
     </div>
   </section>
@@ -214,7 +214,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">Features</p>
         <h2>The full feature set.</h2>
-        <p>Full-bleed play, Azahar-aligned on-screen controls and vector buttons, upgraded gamepad mapping, GPU-drawn screen layouts with Hybrid swap and an upper-right small-screen default — region, camera pictures and the live device camera, amiibo loading, New 3DS mode, graphics up to 8x internal resolution and texture tools — your own cheat files, texture packs and DLC, build packages and single-game IPAs that can carry your own update/DLC data, experimental Local Play over the local network, and launchers that handle the whole pipeline and keep themselves up to date. 0.6.2 continues local-wireless alignment and regressions and keeps six experimental renderer switches.</p>
+        <p>Full-bleed play, whole-window skins with rotation-aware auto-hide, an Azahar-aligned screen-layout system with a Large screen proportion slider and three-slot Hybrid + global Swap geometry, GPU skin screen filters, an Edit layout that matches the runtime and is exposed to accessibility, and Local Play guest-side local writeback — plus region, camera pictures and the live device camera, amiibo loading, New 3DS mode, graphics up to 8x internal resolution and texture tools, your own cheat files, texture packs and DLC, build packages and single-game IPAs that can carry your own update/DLC data, and launchers that handle the whole pipeline and keep themselves up to date. Gamepad mapping upgrades (since 0.6.2) and six experimental renderer switches are also included.</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -240,7 +240,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
           <h3>Skin management, your own packages</h3>
-          <p><b>Settings → Skin management</b> is a top-level page (next to Camera and Gamepad): <b>Import skin…</b> opens the Files picker for a DeltaSkin (<code>.deltaskin</code>) or ManicSkin (<code>.manicskin</code>) package; the launcher can also push packages into <code>Documents/Skin Imports/</code> and <code>3ds2apple://settings/skin</code> opens the page. The page has two sections: <b>Screen directions</b> with a <b>Portrait</b> and a <b>Landscape</b> row, and <b>Manage</b> grouping <b>Import skin…</b> with <b>Delete installed skins</b>. The direction pages are a pure visual gallery: a large preview card for <b>Built-in</b> (the app's own screen arrangement) and one for every installed package, with no names, identifiers, source/device/direction badges or description text; tapping a card applies it to that direction immediately and the current choice gets an accent border and a checkmark, while a package without a layout for the direction is dimmed and cannot be selected. <b>Delete installed skins</b> removes a package after confirmation and clears the directions that pointed at it. A selected skin always renders its full look — background around the picture with the two outputFrame screens punched out (a translucent overlay keeps its alpha), the picture stretched exactly to the skin outputFrame, PDF/PNG control art in normal and pressed states, moving thumbstick knobs, ManicEMU switch fields and D-pad direction names, and its button sounds and animations — with no separate artwork or behaviour switches. While a skin drives the look the app's virtual controls are hidden (turn Show virtual controls back on for one centred cluster), and screen rotation, screen swap, aspect and integer scaling are unavailable; layout settings are kept for when no skin is selected. ManicEMU switch controls play their spring animation (self-retracting switches stay on only while pressed) and the skin's root <code>sound.caf</code> plays on press; Setting <code>info.json</code> <code>debug=true</code> can still overlay the item hit frames; the Virtual control options page has no skin row and no debug switch. iPad Split View, Slide Over and Stage Manager use the skin's splitView representation when present, skin rendering and the app's screen presets share one window-sized stage, and a skin's declared screen filters apply on the readback rendering path. The app bundles no skins: files stay on the device and you need the right to use them.</p>
+          <p><b>Settings → Skin management</b> is a top-level page (next to Camera and Gamepad): <b>Import skin…</b> opens the Files picker for a DeltaSkin (<code>.deltaskin</code>) or ManicSkin (<code>.manicskin</code>) package; the launcher can also push packages into <code>Documents/Skin Imports/</code> and <code>3ds2apple://settings/skin</code> opens the page. <b>Screen directions</b> has Portrait and Landscape rows; each direction page is a visual gallery with a <b>Built-in</b> preview card and one card per installed package (no names, badges or description text), tapping a card applies it immediately, and <b>Delete installed skins</b> removes a package after confirmation. A selected skin now renders in whole-window coordinates — background, artwork, hit areas, screens, holes, touch and the app's virtual controls, Settings gear and editor — with the picture stretched to the skin outputFrame, PDF/PNG control art in normal and pressed states, moving thumbstick knobs, ManicEMU switch fields, D-pad direction names, sounds and animations. While a skin drives the look, the app's virtual controls are hidden (turn Show virtual controls back on for one centred cluster) and rotation, screen swap, aspect and integer scaling are unavailable; rotating from a Built-in direction into a skin direction auto-hides the app controls and persists the flag, and rotating back restores them. The Built-in preview card now uses the same screen geometry as the running game. <code>screens[].filters</code> run on the GPU presenter (eight colour filters, up to 12 per screen; unsupported entries are reported as warnings and skipped, and the readback path keeps the full Core Image chain); no shipped skin uses filters. The app bundles no skins: files stay on the device and you need the right to use them.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m3 17 5-4 4 4 3-3 6 6"/></svg>
@@ -255,12 +255,12 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
           <h3>6 + 3 screen layouts</h3>
-          <p>Six landscape and three portrait presets plus arbitrary custom rectangles, set independently and drawn by the GPU presenter with zero per-frame readback; in landscape, Large screen, Side by side and Hybrid sit flush to the top edge. The small screen now defaults to the upper right (one-time migration from the old lower-right default), and Hybrid adds a sidebar top/bottom swap that leaves the left large screen unchanged.</p>
+          <p>Six landscape and three portrait presets plus arbitrary custom rectangles, drawn by the GPU presenter with zero per-frame readback. Landscape presets are now centred in the available picture area and portrait presets are top-aligned; Large uses a new <b>Large screen proportion</b> slider (1.00×–5.00×, default 2.25×) with all eight small-screen positions computed from it; Single, Side by side, Original, Portrait Default and Portrait Original get Azahar's swapped geometry under global Swap, and Hybrid + global Swap uses a 497.78×240 three-slot layout where only the left large screen takes touch. The small screen still defaults to the upper right (one-time migration), and the Hybrid sidebar swap stays orthogonal to global Swap.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l3 3M12 3 9 6M12 21l3-3M12 21l-3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>
           <h3>Edit the pad in place</h3>
-          <p>Pause → <em>Virtual control options → Edit layout</em>: drag each control over the paused picture, tap <em>Reset</em> to return to the standard layout, or <em>Done</em> to commit a custom layout. Reset is also available directly from the in-game Virtual control options page; in Edit layout, cancelling the Reset alert stays in the editor, confirming exits and restores standard.</p>
+          <p>Pause → <em>Virtual control options → Edit layout</em>: the editor is a whole-window canvas where each control is drawn and clamped at its real runtime container (safe-area content box with no skin; whole window with a skin). Anchored Quick save/load appear at their true safe-area margin anchors, detach when dragged and clamp to the container; the drag preview, saved placement and the position after Done and re-entering agree. The D-pad moves as one group, orientation is locked while editing, and the editor exposes 15 accessibility elements (Reset and Done are hittable buttons; the other controls remain drag targets). Tap <em>Reset</em> (cancel stays in the editor, confirm restores the standard layout and Quick anchors) or <em>Done</em> to commit; Reset is also available directly from the in-game Virtual control options page.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8M8 13h8M8 17h5"/></svg>
@@ -275,7 +275,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9V3Z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15V3.5Z"/></svg>
           <h3>GPU path for every layout</h3>
-          <p>Hybrid, LargeTopRight and Full width add presenter arrangements, and custom rectangles now run on the same GPU path — with rotation and screen swap.</p>
+          <p>Every preset and custom rectangle is drawn by the GPU presenter's viewport layout using one shared geometry — including Azahar's aligned presets, the eight small-screen positions and the Large screen proportion, the swapped forms and the three-slot Hybrid + global Swap arrangement — with rotation and swap; the screen-readback path is only a fallback, and previews, readback and touch use the same geometry.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg>
@@ -340,7 +340,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0"/><path d="M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/><path d="M2 20h20"/></svg>
           <h3>Local Play (experimental)</h3>
-          <p><b>Settings → Local Play (Experimental)</b> connects devices on the same Wi-Fi or hotspot. The page keeps the <b>Current room</b> at the top, hides <b>Create a room</b> while you are in a room and restores it after you leave or close, then lists <b>Nearby rooms</b> and the <b>Local network permission</b>. Rooms hold up to 8 people including the host; fuller local-wireless alignment and regressions cover joins, room-state sync, disconnect/eject/reconnect, capacity and a five-minute soak.</p>
+          <p><b>Settings → Local Play (Experimental)</b> connects devices on the same Wi-Fi or hotspot. The page keeps the <b>Current room</b> at the top, hides <b>Create a room</b> while you are in a room and restores it after you leave or close, then lists <b>Nearby rooms</b> and the <b>Local network permission</b>. Rooms hold up to 8 people including the host; the joining guest now writes the joined network data back locally at handshake time (once per join/reconnect; spectators unchanged), replacing the old early-sync frame, and two-device joins, 40+ s halls and guest-cut → Deauth → reconnect were verified.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -352,15 +352,20 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
           <h3>Speed, update channels and saves</h3>
           <p>Default and Turbo speed run 1×–4× with an unlimited option, Stable/Beta update channels check GitHub in the background (at most once a day, with a local notification), and the Save Manager exports/imports battery saves as ZIP alongside three save-state slots per game.</p>
         </article>
-        <article class="feature">
+                <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/></svg>
+          <h3>GPU skin screen filters</h3>
+          <p>DeltaSkin <code>screens[].filters</code> run directly on the GPU presenter: Color Controls, Exposure, Gamma, Hue, Color Matrix, Invert, Clamp and Polynomial (up to 12 per screen). Filters follow the screen actually shown, not the slot, so Swap does not exchange them; unsupported or over-limit entries are reported as <code>ignoredFilters</code> warnings on import and skipped by the GPU path without blocking the import, while the readback fallback keeps the full Core Image chain. No shipped skin uses filters.</p>
+        </article>
+<article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.5 13.5h.01"/></svg>
           <h3>Azahar-aligned default controls</h3>
           <p>The shipped default follows Azahar: A/B/X/Y, L/R, Start/Select, D-pad and Circle Pad enabled; ZL/ZR, C-Stick, Home, Swap, Turbo and Combo hidden; Settings in the HOME slot; Quick save/load in safe-area margin anchors. The previous Delta-skin default migrates once; hidden controls and edit layout still let you arrange everything yourself.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l3 3M12 3 9 6M12 21l3-3M12 21l-3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>
-          <h3>Hybrid swap and upper-right small screen</h3>
-          <p>Settings → Layout adds a <b>Swap top/bottom screens in Hybrid</b> switch, off by default, effective only for landscape Hybrid without a skin; the left large screen stays the upper screen and global Swap screens remains orthogonal. The small screen defaults to the upper right, the “(default)” suffix is gone, and an untouched old default migrates once.</p>
+          <h3>Azahar-aligned screen layouts</h3>
+          <p><b>Settings → Layout</b> lists Screen direction, Landscape screen layout, Swap top/bottom screens in Hybrid, Rotate screen clockwise, Portrait screen layout, Small screen position, <b>Large screen proportion</b> (1.00×–5.00×, default 2.25×), Landscape custom layout and Portrait custom layout. Landscape presets are centred and portrait presets top-aligned; Large's eight positions scale with the proportion; Single / Side by Side / Original / Portrait Default / Portrait Original follow Azahar's swapped geometry under global Swap; Hybrid + global Swap uses 497.78×240 with only the left large screen touchable; the Hybrid sidebar swap stays orthogonal. The small screen still defaults to the upper right with a one-time migration.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
@@ -369,13 +374,13 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16v10H4z"/><path d="m9 12 2 2 4-4"/><path d="M4 4v16"/></svg>
-          <h3>Safer touch, skins and Quick</h3>
-          <p>UIKit touch capture and one safe-area content box keep the picture, controls, skins and editors aligned on notch and Dynamic Island devices; the whole skin — background, art, hit areas, screens and holes — is placed in the content box together, fixing landscape ghosting. Quick save/load sits inward at 16%/84% in portrait and in the leading safe strip in landscape, and skin SAVE/LOAD never duplicates.</p>
+          <h3>Whole-window skins, GPU filters and Quick</h3>
+          <p>A selected skin now fills the whole window (notch / Dynamic Island included) with background, art, hit areas, screens, holes, touch and the app's controls, gear and editor in one coordinate space, while Built-in (no skin) keeps the safe-area content box; UIKit touch capture keeps targeting aligned. Rotation from a Built-in direction into a skin direction auto-hides the app controls and restores them on the way back. Skin <code>screens[].filters</code> run on the GPU (eight colour filters, up to 12 per screen; unsupported names warned and skipped; readback keeps the full Core Image chain). Quick save/load sits inward at 16%/84% in portrait and in the leading safe strip in landscape, and skin SAVE/LOAD never duplicates.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-          <h3>Reset, auto-hide and a reachable gear</h3>
-          <p>Reset virtual controls from the in-game options or Edit layout; Reset restores the standard layout, Quick margins and visible controls and clears the skin auto-hide flag. Skin auto-hide now persists across restarts and applies immediately from the in-game sheet; choosing Built-in restores controls and Quick, manual off stays off, and the in-game Settings gear stays visible and tappable while controls are hidden.</p>
+          <h3>Precise Edit layout and accessibility</h3>
+          <p>Edit layout is now a whole-window canvas that draws and clamps each control at its real runtime container, keeps anchored Quick save/load at their true safe-area margin anchors (detaching when dragged), moves the D-pad as one group, locks orientation while editing and matches the position after Done and re-entry. The editor exposes 15 accessibility elements (Reset and Done are hittable buttons; the other controls remain drag targets). Reset restores the standard layout, Quick margins and visible controls and clears the skin auto-hide flag; skin auto-hide persists across restarts and applies immediately from the in-game sheet, the Settings gear stays visible and tappable while controls are hidden, and Built-in restores controls and Quick.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
@@ -392,7 +397,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">Local Play · 0.6.2</p>
         <h2>Local wireless, rebuilt around the next step.</h2>
-        <p><b>Settings → Local Play (Experimental)</b> connects devices on the same Wi-Fi network or hotspot. The page is organised as <b>Current room → Create a room → Nearby rooms → Local network permission</b>; while you are in a room the Create a room section is hidden and returns after you leave or close it, and the local-wireless layer beneath continues to be aligned and regressed on real devices.</p>
+        <p><b>Settings → Local Play (Experimental)</b> connects devices on the same Wi-Fi network or hotspot. The page is organised as <b>Current room → Create a room → Nearby rooms → Local network permission</b>; while you are in a room the Create a room section is hidden and returns after you leave or close it. 0.6.3 adds guest-side local writeback — the joining guest writes the joined network data back locally at handshake time, once per join/reconnect, without the old early-sync frame — and the local-wireless layer beneath continues to be aligned and regressed on real devices.</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -417,13 +422,13 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9S14.5 18.3 12 21c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg>
-          <h3>Local-wireless protocol work (0.6.1–0.6.2)</h3>
-          <p>0.6.1 and 0.6.2 continue the work on the translated local-wireless stack: host/guest lifecycle parity so the hall stays up and a guest can join; handshake, identity and beacon frames aligned frame-by-frame with reference captures; scan replies, SetAppData and Destroy semantics fixed; a plaintext <code>seq=0</code> data plane with per-channel Bind and Pull/SendTo; Deauth-based leave/eject/reconnect with node-slot reuse; and multi-device / full-room robustness. 0.6.2 adds room-state sync and join-order regressions, capacity-8/8 checks, disconnect → reconnect, and a five-minute soak.</p>
+          <h3>Local-wireless protocol work (0.6.1–0.6.3)</h3>
+          <p>0.6.1 through 0.6.3 continue the work on the translated local-wireless stack: host/guest lifecycle parity so the hall stays up and a guest can join; handshake, identity and beacon frames aligned frame-by-frame with reference captures; scan replies, SetAppData and Destroy semantics fixed; a plaintext <code>seq=0</code> data plane with per-channel Bind and Pull/SendTo; Deauth-based leave/eject/reconnect with node-slot reuse; multi-device / full-room robustness; and, in 0.6.2, room-state sync and join-order regressions, capacity-8/8 checks, disconnect → reconnect and a five-minute soak. 0.6.3 adds guest-side local writeback: the guest writes the joined network data (host information, member limit, application data and attributes) back locally before the connection completes, once per join/reconnect; the old early-sync frame and its handler are removed, and spectators keep the previous behaviour.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
           <h3>Verified on real devices — and still experimental</h3>
-          <p>Two physical iPhones covered joins and hall holds, disconnect → Deauth → reconnect, capacity 2/8 → 8/8 → ninth refused → freed slot, full-room and auto-start checks, and a five-minute soak. Local Play still needs devices that can reach each other, runs only in the foreground, treats the password as an entry code rather than encryption, uses no relay servers, and not every game supports it.</p>
+          <p>Two physical iPhones covered joins and hall holds, disconnect → Deauth → reconnect, capacity 2/8 → 8/8 → ninth refused → freed slot, full-room and auto-start checks, and a five-minute soak; 0.6.3 adds guest-side local writeback verified in both host directions with halls held for 40+ seconds and guest-cut → Deauth → reconnect. Local Play still needs devices that can reach each other, runs only in the foreground, treats the password as an entry code rather than encryption, uses no relay servers, and not every game supports it.</p>
         </article>
       </div>
       <div class="req">
@@ -437,19 +442,19 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">Screen layouts</p>
         <h2>Six landscape, three portrait.</h2>
-        <p><strong>Settings → Layout</strong> lists, in order: <b>Screen direction</b> (Auto / Portrait / Landscape), <b>Landscape screen layout</b>, <b>Rotate screen clockwise</b> (shared with the in-game menu), <b>Portrait screen layout</b>, <b>Small screen position</b>, <b>Landscape custom layout</b> and <b>Portrait custom layout</b>; Skin management is a top-level Settings category rather than a Layout row. The in-game menu's <b>Landscape screen layout</b> page is the same six-choice radio list (no resolution row), and swap screens remains in the in-game menu, hotkeys and per-app overrides. Every arrangement — preset or custom rectangle — is drawn by the GPU presenter.</p>
+        <p><strong>Settings → Layout</strong> lists, in order: <b>Screen direction</b> (Auto / Portrait / Landscape), <b>Landscape screen layout</b>, <b>Swap top/bottom screens in Hybrid</b>, <b>Rotate screen clockwise</b> (shared with the in-game menu), <b>Portrait screen layout</b>, <b>Small screen position</b>, <b>Large screen proportion</b>, <b>Landscape custom layout</b> and <b>Portrait custom layout</b>; Skin management is a top-level Settings category rather than a Layout row. The in-game menu's <b>Landscape screen layout</b> page is the same six-choice radio list (no resolution row), and swap screens remains in the in-game menu, hotkeys and per-app overrides. Every arrangement — preset or custom rectangle — is drawn by the GPU presenter.</p>
       </div>
 
       <div class="layout-block">
         <h3>Landscape <span class="count">6 presets</span></h3>
-        <p>Chosen separately from portrait. In landscape, Large screen, Side by side and Hybrid sit flush to the top edge — the black band above the picture is gone — and Custom layouts are edited by percentage fields or by dragging, with a live preview. Single screen, Original and Custom layout complete the six presets on the same GPU path. The small screen now defaults to the upper right (with a one-time migration of an untouched old default); Hybrid adds a sidebar top/bottom swap that leaves the left large screen unchanged.</p>
+        <p>Chosen separately from portrait. In landscape, every preset is centred in the available picture area (whole window or safe-area content box); Large keeps the upper screen at 400×240 with the small screen at 320/p × 240/p for the current <b>Large screen proportion</b> (default 2.25), and eight <b>Small screen position</b> choices are computed from that proportion. Single screen, Side by side, Original and Custom layout complete the six presets on the same GPU path, and global Swap screens gives each its swapped geometry: Single uses the 320×240 lower screen, Side by side puts the 320×240 lower screen left and the 400×240 upper screen right, Original becomes 400×480, and Hybrid + global Swap uses the 497.78×240 three-slot layout (left large 320×240 lower screen; right column upper 106.67 upper screen and lower 133.33 repeated lower screen; only the left large screen takes touch). Custom layouts are edited by percentage fields or by dragging, with a live preview. The small screen still defaults to the upper right (with a one-time migration of an untouched old default); the Hybrid sidebar swap stays orthogonal to global Swap.</p>
       </div>
 
       <div class="layout-block">
         <h3>Portrait <span class="count">3 presets</span></h3>
-        <p>Portrait keeps the whole control set in the empty band below the picture, so the screens are never covered; the default portrait view and its HOME-slot Settings button are shown in the controls section above.</p>
+        <p>Portrait presets are horizontally centred and top-aligned; the default is 400×240 above 400×300 (400×540), swapped 320×240 above 320×192 (320×432), and Original is 400×480 — with Custom layout for your own rectangles. The control band sits below the picture, so the screens are never covered; the default portrait view and its HOME-slot Settings button are shown in the controls section above.</p>
       </div>
-      <p class="fine"><b>Screen direction</b> (Auto / Portrait / Landscape) and <b>Rotate screen clockwise</b> apply immediately and are shared with the in-game menu; custom layouts rotate and swap with the GPU presenter. If no GPU presenter can be created, the app falls back to the screen-readback path. <b>Internal resolution</b> (Auto / Native 400×240 / 2x–8x; applies while paused) can be changed from the in-game Settings without restarting the game; <b>Integer scaling</b> is under Settings → Graphics, the old Screen aspect setting is gone, and the renderer is selected automatically. In the Large landscape layout a <b>Small screen position</b> row places the small screen in one of eight spots, defaulting to the shipped bottom-right place. <b>Virtual control options</b> scrolls when its content is long.</p>
+      <p class="fine"><b>Screen direction</b> (Auto / Portrait / Landscape) and <b>Rotate screen clockwise</b> apply immediately and are shared with the in-game menu; every preset and custom layout rotates and swaps with the GPU presenter. If no GPU presenter can be created, the app falls back to the screen-readback path. <b>Internal resolution</b> (Auto / Native 400×240 / 2x–8x; applies while paused) can be changed from the in-game Settings without restarting the game; <b>Integer scaling</b> is under Settings → Graphics, the old Screen aspect setting is gone, and the renderer is selected automatically. In landscape Large, the <b>Large screen proportion</b> slider runs from 1.00× to 5.00× in 0.05 steps (default 2.25×, persisted and clamped to 1–5; a missing, non-numeric or non-finite value resolves to 2.25; Reset All Settings returns it to 2.25), and the <b>Small screen position</b> row places the small screen in one of eight spots, defaulting to the upper right. <b>Virtual control options</b> scrolls when its content is long.</p>
     </div>
   </section>
 
@@ -458,7 +463,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">Controls</p>
         <h2>Full 3DS controls, on screen.</h2>
-        <p>The on-screen pad is the complete New 3DS set, with real analog sticks and per-control customisation from the in-game menu's <b>Virtual control options</b> page. The default layout, visibility and positions follow Azahar's Android 3DS touch overlay, and the buttons are Azahar-style vectors — L/R pills, light circular face and Start/Select buttons, a unified cross D-pad with diagonals and a 0.5 dead zone, and 65%/77% stick caps. The Settings button stays visible even with the pad hidden; Fast-forward, Quick save, Quick load and Swap screens are editable on-screen buttons. Reset virtual controls restores the standard layout from both the in-game options and Edit layout. You can also import your own DeltaSkin/ManicSkin package from the top-level <b>Skin management</b> page: the skin supplies the pad geometry and always draws its own art and the rectangles of both console screens.</p>
+        <p>The on-screen pad is the complete New 3DS set, with real analog sticks and per-control customisation from the in-game menu's <b>Virtual control options</b> page. The default layout, visibility and positions follow Azahar's Android 3DS touch overlay, and the buttons are Azahar-style vectors — L/R pills, light circular face and Start/Select buttons, a unified cross D-pad with diagonals and a 0.5 dead zone, and 65%/77% stick caps. The Settings button stays visible even with the pad hidden; Fast-forward, Quick save, Quick load and Swap screens are editable on-screen buttons. Reset virtual controls restores the standard layout from both the in-game options and Edit layout, and Edit layout now edits at the real runtime positions with 15 accessibility elements. You can also import your own DeltaSkin/ManicSkin package from the top-level <b>Skin management</b> page: a selected skin fills the whole window with its own art, screens, hit areas and control geometry, while Built-in keeps the safe-area content box.</p>
       </div>
       <div class="controls-grid">
 
@@ -474,7 +479,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
           </ul>
           <div class="vc-card">
             <h3>Pause menu → Virtual control options</h3>
-            <p>Show or hide the pad, open <b>Hidden controls</b>, set the <b>Overlay opacity</b>, toggle haptics, adjust the analog <b>Deadzone</b>, pick the <b>Control appearance</b> (Standard or High contrast). Edit layout drags each control over the paused picture with a size and opacity range of 10%–200%; Reset asks for confirmation (cancel stays in the editor, confirm exits and restores the standard layout). With the pad hidden every virtual control disappears except the always-visible Settings button, which keeps opening the in-game menu; the default hidden set is ZL, ZR, the C-stick, Fast-forward and Swap screens. The page scrolls when its content is long.</p>
+            <p>Show or hide the pad, open <b>Hidden controls</b>, set the <b>Overlay opacity</b>, toggle haptics, adjust the analog <b>Deadzone</b>, pick the <b>Control appearance</b> (Standard or High contrast). Edit layout is a whole-window canvas: each control is drawn and clamped at its real runtime container, anchored Quick save/load appear at their true safe-area margin anchors and detach when dragged, the D-pad moves as one group, orientation is locked while editing, and the preview, saved placement and position after Done and re-entry agree; 15 accessibility elements are exposed. Reset asks for confirmation (cancel stays in the editor, confirm exits and restores the standard layout and Quick anchors). With the pad hidden every virtual control disappears except the always-visible Settings button, which keeps opening the in-game menu; the default hidden set is ZL, ZR, the C-stick, Fast-forward and Swap screens. The page scrolls when its content is long.</p>
 
           </div>
         </div>
@@ -487,21 +492,21 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">Screens</p>
         <h2>Launchers and settings.</h2>
-        <p>0.6.2 captures: twelve physical-iPhone 0.6.2 Settings, Layout, Local Play, Virtual control options, Gamepad, Skin management, Other and About captures in light appearance (Simplified Chinese UI; no game data, no game names, member name masked and no account/device identifiers); Windows 0.6.2 captures (software-rendered; EN/ZH) — empty-library frames and safe crops showing only the Launcher updates and Language cards — and macOS 0.6.2 headless-mock empty-library frames (light/dark); plus Linux 0.6.1 safe captures (synthetic Example Game library EN/ZH, Launcher updates / Language safe crops EN/ZH and empty libraries EN/ZH), retained and labelled 0.6.1.</p>
+        <p>0.6.3 captures: twelve physical-iPhone 0.6.3 Settings, Layout (with the new Large screen proportion row), Local Play, Virtual control options, Gamepad, Skin management, Other and About captures in light appearance (Simplified Chinese UI; no game data, no game names, member name masked and no account/device identifiers); Windows 0.6.2 captures (software-rendered; EN/ZH) — empty-library frames and safe crops showing only the Launcher updates and Language cards — and macOS 0.6.2 headless-mock empty-library frames (light/dark); plus Linux 0.6.1 safe captures (synthetic Example Game library EN/ZH, Launcher updates / Language safe crops EN/ZH and empty libraries EN/ZH), retained and labelled 0.6.1.</p>
       </div>
       <div class="gallery">
-<figure><img src="assets/screenshots/ios-settings-root-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Settings root (0.6.2, physical iPhone, light)."><figcaption>Settings root · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-layout-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Layout · upper-right small screen and Hybrid swap (0.6.2, physical iPhone, light)."><figcaption>Layout · upper-right small screen and Hybrid swap · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-layout-hybrid-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Layout · Hybrid selected (0.6.2, physical iPhone, light)."><figcaption>Layout · Hybrid selected · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-localplay-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Local Play · idle (0.6.2, physical iPhone, light)."><figcaption>Local Play · idle · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-localplay-room-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Local Play · in room (Create hidden; member row masked) (0.6.2, physical iPhone, light)."><figcaption>Local Play · in room (Create hidden; member row masked) · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-controls-0.6.2.png" width="800" height="1170" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Virtual control options (0.6.2, physical iPhone, light)."><figcaption>Virtual control options · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-controls-reset-0.6.2.png" width="800" height="1170" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Virtual control options, lower portion with Reset virtual controls (0.6.2, physical iPhone, light)."><figcaption>Virtual control options · Edit layout and Reset virtual controls (0.6.2, physical iPhone, light)</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-gamepad-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Gamepad · Auto/Nintendo/Xbox and dead zone (0.6.2, physical iPhone, light)."><figcaption>Gamepad · Auto/Nintendo/Xbox and dead zone · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-gamepad-reset-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Gamepad · hotkeys, cycle layout and Reset (0.6.2, physical iPhone, light)."><figcaption>Gamepad · hotkeys, cycle layout and Reset · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-skins-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Skin management (0.6.2, physical iPhone, light)."><figcaption>Skin management · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-other-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Other · storage and version rows (0.6.2, physical iPhone, light)."><figcaption>Other · storage and version rows · 0.6.2, physical iPhone, light</figcaption></figure>
-<figure><img src="assets/screenshots/ios-settings-about-0.6.2.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — About · 0.6.2 build 1 and legal links (0.6.2, physical iPhone, light)."><figcaption>About · 0.6.2 build 1 and legal links · 0.6.2, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-root-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Settings root (0.6.3, physical iPhone, light)."><figcaption>Settings root · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-layout-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Layout · Large screen proportion (2.25×), small-screen position and Hybrid swap (0.6.3, physical iPhone, light)."><figcaption>Layout · Large screen proportion (2.25×), small-screen position and Hybrid swap · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-layout-hybrid-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Layout · Hybrid selected with small-screen and proportion hints (0.6.3, physical iPhone, light)."><figcaption>Layout · Hybrid selected with small-screen and proportion hints · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-localplay-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Local Play · idle (0.6.3, physical iPhone, light)."><figcaption>Local Play · idle · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-localplay-room-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Local Play · in room (Create hidden; member row masked) (0.6.3, physical iPhone, light)."><figcaption>Local Play · in room (Create hidden; member row masked) · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-controls-0.6.3.png" width="800" height="1170" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Virtual control options (0.6.3, physical iPhone, light)."><figcaption>Virtual control options · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-controls-reset-0.6.3.png" width="800" height="1170" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Virtual control options, lower portion with Reset virtual controls (0.6.3, physical iPhone, light)."><figcaption>Virtual control options · Edit layout and Reset virtual controls (0.6.3, physical iPhone, light)</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-gamepad-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Gamepad · Auto/Nintendo/Xbox and dead zone (0.6.3, physical iPhone, light)."><figcaption>Gamepad · Auto/Nintendo/Xbox and dead zone · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-gamepad-reset-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Gamepad · hotkeys, cycle layout and Reset (0.6.3, physical iPhone, light)."><figcaption>Gamepad · hotkeys, cycle layout and Reset · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-skins-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Skin management (0.6.3, physical iPhone, light)."><figcaption>Skin management · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-other-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — Other · storage and version rows (0.6.3, physical iPhone, light)."><figcaption>Other · storage and version rows · 0.6.3, physical iPhone, light</figcaption></figure>
+<figure><img src="assets/screenshots/ios-settings-about-0.6.3.png" width="800" height="1732" loading="lazy" decoding="async" alt="3ds2apple 0.6.3 — About · 0.6.3 build 1 and legal links (0.6.3, physical iPhone, light)."><figcaption>About · 0.6.3 build 1 and legal links · 0.6.3, physical iPhone, light</figcaption></figure>
 <figure><img src="assets/screenshots/windows-launcher-library-empty-en-0.6.2.png" width="1120" height="781" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Windows launcher · empty library (0.6.2, software-rendered capture)."><figcaption>Windows launcher · empty library · 0.6.2, software-rendered capture</figcaption></figure>
 <figure><img src="assets/screenshots/windows-launcher-library-empty-zh-0.6.2.png" width="1120" height="781" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Windows launcher · empty library (zh-Hans) (0.6.2, software-rendered capture)."><figcaption>Windows launcher · empty library (zh-Hans) · 0.6.2, software-rendered capture</figcaption></figure>
 <figure><img src="assets/screenshots/windows-launcher-settings-updates-language-en-0.6.2.png" width="568" height="550" loading="lazy" decoding="async" alt="3ds2apple 0.6.2 — Windows launcher · Launcher updates and Language (0.6.2, software-rendered capture, safe crop)."><figcaption>Windows launcher · Launcher updates and Language · 0.6.2, software-rendered capture, safe crop</figcaption></figure>
@@ -563,7 +568,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
             <span class="status">Verified path</span>
           </div>
           <ol class="steps">
-            <li>Download <code>3ds2apple-0.6.2-linux-x86_64.tar.gz</code> from the release and extract it into a writable folder (x86_64 Linux with X11 or Wayland and <code>usbmuxd</code>). The payload includes the local AOT toolchain (3dsrecomp + clang/LLD 23.1.7).</li>
+            <li>Download <code>3ds2apple-0.6.3-linux-x86_64.tar.gz</code> from the release and extract it into a writable folder (x86_64 Linux with X11 or Wayland and <code>usbmuxd</code>). The payload includes the local AOT toolchain (3dsrecomp + clang/LLD 23.1.7).</li>
             <li><b>Import</b> your own decrypted ROM and build its GamePack locally with the bundled toolchain, or import a prepared <b>Finished build package</b> (<code>.32a</code>) and reuse its GamePack/build cache. Connect the phone by USB, unlock it and trust the computer.</li>
             <li>Sign in with <b>Settings → Sign in with plumesign</b> (your Apple ID and 2FA stay in that terminal), then press <b>Deploy</b>: the launcher compiles the GamePack, composes the IPA, signs and overwrite-installs with the bundled plumesign-linux and pushes the game data through devpush. <b>Refresh signing</b> renews the 7-day signature without rebuilding.</li>
           </ol>
@@ -715,8 +720,17 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>Will my controller work with every button?</summary>
-          <div class="a"><p>Gamepad mapping is new in 0.6.2: you can choose Auto, Nintendo or Xbox face-button layouts, reset the mapping, set a 0–35% dead zone and use Cycle Layout, with input released on background or disconnect. Compatibility can still vary by controller and connection, so check the mapping on the Gamepad page and report any mismatch with the controller model, connection type and App version.</p></div>
+          <div class="a"><p>Gamepad mapping was introduced in 0.6.2: you can choose Auto, Nintendo or Xbox face-button layouts, reset the mapping, set a 0–35% dead zone and use Cycle Layout, with input released on background or disconnect. Compatibility can still vary by controller and connection, so check the mapping on the Gamepad page and report any mismatch with the controller model, connection type and App version.</p></div>
         </details>
+        <details>
+          <summary>What is new in the screen layouts and Swap?</summary>
+          <div class="a"><p>Layout presets now follow Azahar's geometry: landscape presets are centred in the available picture area and portrait presets are top-aligned; Large adds a <b>Large screen proportion</b> slider (1.00×–5.00×, default 2.25×) and computes all eight small-screen positions from it; Single screen, Side by side, Original, Portrait Default and Portrait Original use their swapped geometry under global Swap. With landscape Hybrid and global Swap on, the layout becomes 497.78×240: the left large 320×240 slot shows the lower screen, the right column holds the upper screen (106.67) and a repeated display-only lower screen (133.33), and only the left large screen takes touch; the Hybrid sidebar swap stays orthogonal. The small screen still defaults to the upper right.</p></div>
+        </details>
+        <details>
+          <summary>How do skin screen filters work?</summary>
+          <div class="a"><p>A skin's <code>screens[].filters</code> now run on the GPU presenter for eight Core Image colour filters — Color Controls, Exposure, Gamma, Hue, Color Matrix, Invert, Clamp and Polynomial — up to 12 per screen. Filters follow the screen actually shown (not the slot), so Swap does not exchange them. Unsupported names or entries past the limit are reported as <code>ignoredFilters</code> warnings on import/validation and skipped by the GPU path without blocking the import; the readback fallback keeps the full Core Image chain. No shipped skin uses filters, and when a skin is active its own layout is used (presets, proportion and Swap do not override it).</p></div>
+        </details>
+
       </div>
     </div>
   </section>
@@ -733,12 +747,14 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>The Linux launcher is newer</h3><p>It builds GamePacks locally with the bundled 3dsrecomp + LLVM/LLD 23.1.7, signs/installs with plumesign-linux and pushes through usbmuxd/devpush, and imported <code>.32a</code> packages reuse their build cache. It has had less real-device exposure than the Windows path — report issues on the tracker.</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>The C-stick depends on the game</h3><p>It is reported through the New 3DS nub API; a title that never reads the nub ignores it, and a shell built with an older runtime does not provide it. It is hidden by default — enable it in Hidden controls when a game uses the nub.</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>No compatibility or performance promises</h3><p>Some titles may fail to boot or run slowly. The reference numbers on this site come from the maintainers testing specific titles — they are not a guarantee.</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Not yet included</h3><p>A bundled cheat database, a game manual viewer, microphone, a real amiibo tag reader (the in-game page serves a decrypted dump you supply; the app does not decrypt or handle keys) and an online multiplayer service are not included — these need emulator-core work; experimental Local Play works for devices on the same Wi-Fi/hotspot with both apps in the foreground (rooms hold up to 8 people including the host; returning from the background closes the previous room), but some networks isolate clients, direct peer-to-peer (AWDL) and background play remain research, and not every game supports it; opening the page hides stale nearby candidates and falls back to hosting its own room (Joined 1/8) when no live room exists, other devices can then join (2/8), and an interrupted join is cleaned up after a short timeout so a waiting device can retry; the local-wireless work in 0.6.1 and 0.6.2 is verified on real devices; the cameras can show a picture or live device camera, and the app and its releases ship no amiibo keys, dumps or camera recordings. Custom skins are imported from your own files and are never bundled, downloaded or distributed. CPU JIT, shader JIT, RPC and LLE module settings do not apply to the AOT-only architecture.</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Local Play is experimental</h3><p>The local-wireless work in 0.6.1 and 0.6.2 is verified on real devices, but Local Play still needs devices that can reach each other on the same Wi-Fi network or hotspot, works only while both apps are in the foreground, and is not supported by every game. The password is only an entry code, not encryption; no relay servers are used; direct peer-to-peer (AWDL) and background play remain research. A full room refuses new members, an interrupted join is cleaned up after a short timeout so a waiting device can retry, and auto-start hides stale candidates and falls back to hosting a room (1/8).</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Not yet included</h3><p>A bundled cheat database, a game manual viewer, microphone, a real amiibo tag reader (the in-game page serves a decrypted dump you supply; the app does not decrypt or handle keys) and an online multiplayer service are not included — these need emulator-core work; experimental Local Play works for devices on the same Wi-Fi/hotspot with both apps in the foreground (rooms hold up to 8 people including the host; returning from the background closes the previous room), but some networks isolate clients, direct peer-to-peer (AWDL) and background play remain research, and not every game supports it; opening the page hides stale nearby candidates and falls back to hosting its own room (Joined 1/8) when no live room exists, other devices can then join (2/8), and an interrupted join is cleaned up after a short timeout so a waiting device can retry; the local-wireless work in 0.6.1–0.6.3 is verified on real devices; the cameras can show a picture or live device camera, and the app and its releases ship no amiibo keys, dumps or camera recordings. Custom skins are imported from your own files and are never bundled, downloaded or distributed. CPU JIT, shader JIT, RPC and LLE module settings do not apply to the AOT-only architecture.</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Local Play is experimental</h3><p>The local-wireless work in 0.6.1–0.6.3 is verified on real devices, but Local Play still needs devices that can reach each other on the same Wi-Fi network or hotspot, works only while both apps are in the foreground, and is not supported by every game. The password is only an entry code, not encryption; no relay servers are used; direct peer-to-peer (AWDL) and background play remain research. A full room refuses new members, an interrupted join is cleaned up after a short timeout so a waiting device can retry, and auto-start hides stale candidates and falls back to hosting a room (1/8).</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Renderer optimisations are experimental</h3><p>The six switches under Settings → Graphics → Renderer optimisations ship off, only change the GPU path and are read once when a game loads, so a change needs a relaunch. If a title shows graphical differences, switch them off one by one; Reset returns all six to off. GPU vertex shading is a separate, default-on option, and the software PICA200 renderer never reads the six switches.</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Controls can overlap the sidebar screen in Hybrid and Large</h3><p>The Azahar-style face buttons and R shoulder pill can sit over the sidebar screen in Hybrid and Large layouts. Use <b>Edit layout</b> to move them, or switch to Single, Side by Side or Original; this is inherent to the layout.</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Gamepad compatibility can vary</h3><p>Gamepad mapping is new in 0.6.2 — Auto / Nintendo / Xbox face layouts, Reset, dead zone, Cycle Layout and background/disconnect handling. Different controllers and connection types may behave differently; check the mapping on the Gamepad page and report mismatches.</p></div></article>
-        <article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>Legal boundaries</h3><p>No ROMs, keys, BIOS, system files or game assets are provided, and there is no piracy support. Use only games you legally own and dump yourself. 3ds2apple is not affiliated with Nintendo.</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Controls can overlap the sidebar screen in Hybrid and Large</h3><p>The Azahar-style face buttons and R shoulder pill can sit over the sidebar screen in Hybrid and Large layouts. Use <b>Edit layout</b> to move them, or switch to Single, Side by Side or Original; this is inherent to the layout. With global Swap on, Hybrid uses the 497.78×240 three-slot layout where only the left large screen takes touch; the repeated right-column picture is display-only.</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Gamepad compatibility can vary</h3><p>Gamepad mapping was introduced in 0.6.2 — Auto / Nintendo / Xbox face layouts, Reset, dead zone, Cycle Layout and background/disconnect handling. Different controllers and connection types may behave differently; check the mapping on the Gamepad page and report mismatches.</p></div></article>
+                <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Skin filters run on the GPU path for eight colour filters</h3><p>A skin's <code>screens[].filters</code> are applied by the GPU presenter for eight Core Image colour filters (Color Controls, Exposure, Gamma, Hue, Color Matrix, Invert, Clamp, Polynomial), up to 12 per screen; unsupported names or entries past the limit are reported as warnings on import/validation and skipped by the GPU path without blocking the import, and the readback fallback keeps the full Core Image chain. No shipped skin uses filters.</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>A skin owns the whole window while it drives the look</h3><p>When a skin is selected it draws in whole-window coordinates and its own layout governs placement — screen rotation, screen swap, aspect and integer scaling are unavailable while the skin drives the look, and the layout presets, Large screen proportion and Swap settings apply only with Built-in (or a custom layout without a skin). Landscape and portrait skins fill the notch/Dynamic Island areas by design.</p></div></article>
+<article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>Legal boundaries</h3><p>No ROMs, keys, BIOS, system files or game assets are provided, and there is no piracy support. Use only games you legally own and dump yourself. 3ds2apple is not affiliated with Nintendo.</p></div></article>
       </div>
     </div>
   </section>
@@ -759,7 +775,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>Reports, logs and contributing</h3><p>The app has no in-app diagnostics/log export; internal logs stay in <code>Documents/logs</code> for QA and troubleshooting and are collected only with developer/QA guidance. A compatibility report asks for the game title, title ID, region/version, device and iOS, app version, AOT state and reproduction steps. Never attach ROMs, keys, BIOS, generated C, game-art screenshots, signed IPAs, Apple credentials or a device UDID. Testers with a Mac can help with the macOS acceptance checklist in <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>.</p></article>
         <article class="note-card"><h3>Release packages and policy</h3><p>Each release publishes three packages on GitHub Releases: a Windows x64 zip, a macOS universal zip and a Linux x86_64 tar.gz. Release notes follow a fixed structure — <code># version</code>, What's new and Fixes, bilingual, with no known-issues, install or asset-list sections. See <a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md#release-policy" rel="noopener">CONTRIBUTING.md#release-policy</a>. Each package embeds its licence texts, including MoltenVK (Apache-2.0) and, on Windows, Impactor and apple-codesign.</p></article>
-        <article class="note-card"><h3>Thanks and licence</h3><p>GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0). The NWM_UDS local-wireless implementation and related service stubs are translated from the Azahar Emulator and Citra Emulator Project under GPL-3.0-or-later. 3ds2apple also builds on Zakuro, 3dsrecomp, MoltenVK, Impactor, apple-codesign, pocket-native and LLVM. Details: <a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a> and <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">THIRD_PARTY_LICENSES.md</a>. The iOS app's and launchers' About pages and copyright fields state GPL-3.0-or-later from 0.6.1 and link the compliance record; each release package carries LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md and licenses/Apache-2.0.txt.</p></article>
+        <article class="note-card"><h3>Thanks and licence</h3><p>GPL-3.0-or-later from 0.6.1 (0.6.0 and earlier Apache-2.0). The NWM_UDS local-wireless implementation and related service stubs are translated from the Azahar Emulator and Citra Emulator Project under GPL-3.0-or-later. The touch-overlay reference data, vector button components, screen-layout rules and Hybrid/global-Swap geometry follow Azahar's public rules and defaults; the GPU skin filters are the project's own implementation of Apple's documented Core Image colour-filter semantics. 3ds2apple also builds on Zakuro, 3dsrecomp, MoltenVK, Impactor, apple-codesign, pocket-native and LLVM. Details: <a href="https://github.com/HFYKratos/3ds2apple/blob/main/NOTICE" rel="noopener">NOTICE</a> and <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY_LICENSES.md" rel="noopener">THIRD_PARTY_LICENSES.md</a>. The iOS app's and launchers' About pages and copyright fields state GPL-3.0-or-later from 0.6.1 and link the compliance record; each release package carries LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md and licenses/Apache-2.0.txt.</p></article>
       </div>
     </div>
   </section>
@@ -771,7 +787,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
           <p>3ds2apple is available now for Windows, macOS and Linux. The feature reference, screenshots, FAQ, limits and build notes live on this site; the README is a concise overview.</p>
         </div>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.2" rel="noopener">Get v0.6.2</a>
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3" rel="noopener">Get v0.6.3</a>
           <a class="btn btn-ghost" href="https://github.com/HFYKratos/3ds2apple#readme" rel="noopener">Read the README</a>
           <a class="btn btn-ghost" href="press/">Press kit</a>
         </div>
@@ -794,7 +810,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
         <h4>Product</h4>
         <ul>
           <li><a href="#download">Download</a></li>
-          <li><a href="#localplay">Local Play (0.6.2)</a></li>
+          <li><a href="#localplay">Local Play (0.6.3)</a></li>
           <li><a href="#under-the-hood">Under the hood</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">All releases</a></li>
           <li><a href="https://github.com/HFYKratos/3ds2apple#readme" rel="noopener">README</a></li>
@@ -829,7 +845,7 @@ sha256sum 3ds2apple-0.6.2-linux-x86_64.tar.gz</code></pre>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · maintained by HFYKratos</span>
-      <span>v0.6.2 · 2026-12-19 · <a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub</a></span>
+      <span>v0.6.3 · 2026-12-21 · <a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
