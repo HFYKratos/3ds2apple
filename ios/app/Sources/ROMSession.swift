@@ -2214,8 +2214,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// needed, and starts the load back on the runtime queue. RuntimeQueue only
     /// (the calls themselves follow the queue rules above).
     private func beginLoad(_ launch: GameLaunch) {
-        // Show "Starting Zakuro…" (and the Metal view, once it exists) while
-        // the runtime loads.
+        // Show the loading state (and the Metal view, once it exists) while the
+        // runtime loads.
         setPhase(.starting(name: launch.entry.title))
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }

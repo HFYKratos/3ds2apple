@@ -32,7 +32,6 @@
 "Acknowledgements" = "致谢";
 "App logs" = "应用日志";
 "App storage" = "应用存储";
-"Aspect ratio" = "画面比例";
 "Audio" = "音频";
 "Automatic" = "自动";
 "Available when no game is running." = "没有运行游戏时可用。";
@@ -96,7 +95,6 @@
 "Exit to home" = "退出到主页";
 "Exit to home?" = "退出到主页？";
 "Export" = "导出";
-"Export battery saves as a ZIP…" = "导出电池存档为 ZIP…";
 "Export ZIP" = "导出 ZIP";
 "Fast-forward" = "快进";
 "Fit" = "适应";
@@ -105,8 +103,6 @@
 "Frames per second: %@" = "帧率：%@";
 "Game" = "游戏";
 "Import" = "导入";
-"Import game" = "导入游戏";
-"Import battery saves from a ZIP or file…" = "从 ZIP 或文件导入电池存档…";
 "Imported %@ (%@)." = "已导入 %@（%@）。";
 "Importing battery saves…" = "正在导入电池存档…";
 "Integer scaling" = "整数缩放";
@@ -125,20 +121,17 @@
 "Low latency" = "低延迟";
 "Lowered automatically from %@ because frames stayed below 20 fps." = "由于帧率持续低于 20 fps，已从 %@ 自动下调。";
 "MoltenVK (Apache-2.0): Vulkan over Metal, used by the presented renderer." = "MoltenVK（Apache-2.0）：Vulkan over Metal，供呈现渲染器使用。";
-"More" = "更多";
 "Multi-disk ZIP archives are not supported." = "不支持多卷 ZIP 压缩包。";
 "Mute" = "静音";
 "Never played" = "未游玩";
 "Nintendo 3DS games as native ARM64 apps on iPhone and iPad." = "在 iPhone 与 iPad 上以原生 ARM64 应用的形式运行 Nintendo 3DS 游戏。";
 "Nintendo 3DS is a trademark of Nintendo Co., Ltd. This app is not affiliated with or endorsed by Nintendo." = "Nintendo 3DS 是 Nintendo Co., Ltd. 的商标。本应用与 Nintendo 无关联，也未获其认可。";
 "Nintendo 3DS, natively" = "Nintendo 3DS 原生运行";
-"No games yet" = "还没有游戏";
 "No battery save data yet. Save from the game's own menu and the files appear here." = "还没有电池存档数据。在游戏自带的存档菜单中保存后，文件会显示在这里。";
 "No game is selected." = "未选择游戏。";
 "Not affiliated with Nintendo Co., Ltd. Use only your own game dumps." = "与任天堂株式会社（Nintendo Co., Ltd.）无关。请仅使用你自有的游戏转储。";
 "Not connected" = "未连接";
 "OK" = "好";
-"On-screen controls" = "屏幕按键";
 "Overlay opacity" = "按键透明度";
 "Packing battery saves into a ZIP archive…" = "正在把电池存档打包为 ZIP…";
 "Paused" = "已暂停";
@@ -146,7 +139,6 @@
 "Play" = "开始游戏";
 "Pocket Native (MIT): AOT linking and renderer reference." = "Pocket Native（MIT）：AOT 链接与渲染器参考。";
 "Portrait" = "纵向";
-"Preparing graphics…" = "正在准备图形…";
 "Presentation" = "呈现";
 "Reading slot %ld (%@)…" = "正在读取存档位 %ld（%@）…";
 "Reset" = "重置";
@@ -185,7 +177,6 @@
 "Start a game before loading a state." = "请先开始游戏再载入存档状态。";
 "Start a game before saving a state." = "请先开始游戏再保存存档状态。";
 "Start a game before using save states." = "请先开始游戏再使用即时存档。";
-"Starting Zakuro…" = "正在启动 Zakuro…";
 "Starting the game…" = "正在启动游戏…";
 "Storage" = "存储";
 "Stretch" = "拉伸";
@@ -232,9 +223,6 @@
 "ended" = "结束";
 "failed" = "失败";
 "free-run · cap %ld fps" = "自由运行 · 上限 %ld 帧/秒";
-"interpreter shell" = "解释器外壳";
-"linked, active" = "已链接，AOT 生效";
-"linked, interpreting" = "已链接，解释执行";
 "muted" = "已静音";
 "off" = "关";
 "on" = "开";
@@ -263,7 +251,6 @@
 "AOT · linked" = "AOT · 已链接";
 "AOT not loaded" = "未载入 AOT";
 "Game data missing" = "缺少游戏数据";
-"Game files" = "游戏文件";
 "No AOT" = "无 AOT";
 "No AOT build for this game" = "此游戏没有 AOT 构建";
 "No game selected" = "未选择游戏";
@@ -328,13 +315,7 @@
 "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it." = "游戏数据文件夹“%@”已不在 Documents/Games 中。在游戏库下拉即可刷新。";
 /* --- 0.1.0 运行状态徽标、AOT 诊断与 Metal HUD 状态 --- */
 "fps …" = "fps …";
-"GPU …" = "GPU …";
-"Metal GPU" = "Metal GPU";
-"CPU render" = "CPU 渲染";
-"HUD on" = "HUD 开启";
-"HUD off" = "HUD 关闭";
 "AOT %@" = "AOT %@";
-"Yes" = "是";
 "No" = "否";
 "None" = "无";
 "No AOT build for this game: “%@” was loaded, but the runtime is not executing AOT code (linked title %@, runtime status: %@). The shell refuses to run interpreted code." = "此游戏没有 AOT 构建：“%@”已加载，但运行时没有执行 AOT 代码（链接标题 %@，运行时状态：%@）。本壳拒绝运行解释执行的代码。";
@@ -509,8 +490,6 @@
 /* --- Round 0.1.6 app buttons --- */
 "Quick save" = "快速保存";
 "Quick saved" = "已快速保存";
-"MENU" = "MENU";
-"Screen aspect" = "画面比例";
 "Quick load" = "快速加载";
 "Quick loaded" = "已快速读取";
 "Swap screens" = "交换上下屏";
@@ -524,7 +503,6 @@
 "Sound" = "声音";
 "Debug" = "调试";
 "Haptics" = "触感反馈";
-"FPS counter" = "帧率";
 "Apple's GPU performance overlay on the presented Metal layer." = "在呈现的 Metal 图层上显示 Apple 的 GPU 性能悬浮窗。";
 "GPU vertex shading" = "GPU 顶点着色";
 "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply." = "默认开启：顶点阶段在 GPU 上运行，重场景更流畅。重启后生效。";
@@ -557,7 +535,6 @@
 "Performance monitoring" = "性能监控";
 "Frame limiter" = "帧率限制";
 "Renderer" = "渲染器";
-"Metal via MoltenVK" = "Metal（MoltenVK）";
 "Active path" = "当前呈现路径";
 "AOT verification" = "AOT 校验";
 "AOT status" = "AOT 状态";
@@ -635,7 +612,6 @@
 "Standard" = "标准";
 "High contrast" = "高对比度";
 "Button mapping" = "按键映射";
-"Physical controller" = "物理手柄";
 "Gamepad profile" = "手柄配置";
 "Custom (copy current mapping)" = "自定义（复制当前映射）";
 "A" = "A";
@@ -759,7 +735,6 @@
 "Skin imported" = "皮肤已导入";
 "Import failed" = "导入失败";
 "Ignored inputs: %@" = "忽略的输入：%@";
-"Not available on this device" = "此设备不可用";
 "Identifier" = "标识符";
 "Source" = "来源";
 "Imported" = "导入时间";

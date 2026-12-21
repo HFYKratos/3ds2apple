@@ -1443,10 +1443,11 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1162 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1137 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
-tables, from 1361 to 1162; the Azahar alignment adds three Large-screen-proportion
-keys, and the skin/preview/edit changes needed no new keys). `perf-selfcheck` and
+tables 1361 -> 1162, and the 0.6.4 cleanup removed the 25 evaluated pending legacy
+keys 1162 -> 1137; the Azahar alignment adds three Large-screen-proportion keys,
+and the skin/preview/edit changes needed no new keys). `perf-selfcheck` and
 `library-selfcheck` are expected to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
@@ -1486,14 +1487,16 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1162 keys each after the
-0.6.3 post-release cleanup removed 199 unreferenced legacy keys; a few legacy
-entries are kept on purpose because `perf-selfcheck`/`library-selfcheck` assert
-them in the tables (`Show FPS counter`, `Frames per second: %@`, `Game actions`,
-`Frame limiter`, `Virtual controls` and the Large-preset upper-right-corner line)
-or because SwiftUI string interpolation looks them up (`Updated %@`), and some
-unreferenced keys that still appear in README, comments, docs or tooling are
-pending a separate review. `L10n` resolves the language from
+removed is deleted from both. The current tables carry 1137 keys each: the 0.6.3
+post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), and the
+0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
+app; old Save Manager labels and the old diagnostics labels were dropped from the
+tables and the README was aligned with the actual labels/fields) and removed them
+(1162 -> 1137). Seven legacy entries are kept on purpose because
+`perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
+`Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
+Large-preset upper-right-corner line) or because SwiftUI string interpolation looks
+them up (`Updated %@`). `L10n` resolves the language from
 `Bundle.preferredLocalizations`; adding a language means adding
 `Resources/<language>.lproj/Localizable.strings` (same keys and format specifiers).
 `LocalizationStore` watches for a locale change while the app runs and rebuilds the
@@ -1658,10 +1661,11 @@ launcher deliberately gives them the same namespace.
   when it returns to the foreground.
 - The Save Manager lists every file under the selected game's data directory with
   its size and modification date.
-- **Export battery saves as a ZIP…** packs those files into a ZIP archive and opens
-  the share sheet, so a backup can go to Files, iCloud Drive or AirDrop. Paths inside
-  the archive are relative to the game's data directory.
-- **Import battery saves from a ZIP or file…** merges an archive (or one save file)
+- **Export ZIP** packs those files into a ZIP archive and opens the share sheet, so
+  a backup can go to Files, iCloud Drive or AirDrop; the per-file `…` menu also has
+  an **Export** action for one file. Paths inside the archive are relative to the
+  game's data directory.
+- **Import** opens the Files picker for a ZIP archive or one save file and merges it
   back into the game's data directory. The archive may come from this app, a desktop
   tool, or from compressing the game's folder in the Files app: the folder wrapper
   is dropped, macOS metadata entries are skipped, and both stored and deflated
@@ -1701,8 +1705,9 @@ launcher deliberately gives them the same namespace.
 - **Graphics and presentation.** The 3D can be drawn on the GPU through MoltenVK
   (the launcher's shell template embeds it); otherwise it is Zakuro's software
   PICA200 renderer. A device build that feels slow is almost always missing the
-  framework: the log says `PERFORMANCE WARNING ... draws in software`, and
-  diagnostics show `CPU render` (`renderer_software=1`). 3D stereo and frame
+  framework: the log says `PERFORMANCE WARNING ... draws in software`, and the
+  diagnostics report records `display=CGImage readback` and `renderer_software=1`.
+  3D stereo and frame
   interpolation exist in the presenter but are not exposed by the app UI. The
   readback fallback (no MoltenVK / no Vulkan device) shows every layout and
   rotation but copies both screens to the CPU each frame and is slower; its stretch
