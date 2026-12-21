@@ -49,23 +49,24 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.3 ROM-free shell IPA (release build; product tree e863bea =
-    /// 0.6.3 version + Azahar swapped custom viewports native fit + Edit a11y,
-    /// including GPU skin filters + Azahar Hybrid/global Swap wiring; 13-patch
-    /// T1_13 1b8c8718 (0013 2664 lines 3d24e4c6: skin screen filters + Azahar
-    /// Hybrid/global Swap; 0012/T1_12 2d659b8c unchanged); 0.6.3 version
-    /// build 1, GPLv3 texts; unsigned ROM-free template, empty catalog,
-    /// MoltenVK embedded; built 2026-12-19).
-    /// (CFBundleShortVersionString 0.6.3, CFBundleVersion 1, package label
-    /// 0.6.3; includes the Zakuro runtime + Local Play product integration and
+    /// Final 0.6.4 ROM-free shell IPA (release build; product tree b3410935 =
+    /// 0.6.4 version + NFC/NFP (amiibo) rewrite 0007/FFI + app-side amiibo
+    /// backups/restore/status/read-only UI + cosmetic fixes + L10n 25 cleanup
+    /// + CoreImage readback tests; 13-patch T1_13 3cee12af (0007 3144 lines
+    /// 64123b75; 0012/T1_12 c57947d3; 0013 2664 lines 3d24e4c6); 0.6.4 version
+    /// build 1, GPLv3 texts (NOTICE eeaf5345, THIRD_PARTY.md 3fec5aaf,
+    /// THIRD_PARTY_LICENSES.md eb818779); unsigned ROM-free template, empty
+    /// catalog, MoltenVK embedded; built 2026-12-21).
+    /// (CFBundleShortVersionString 0.6.4, CFBundleVersion 1, package label
+    /// 0.6.4; includes the Zakuro runtime + Local Play product integration and
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the
     /// runtime's built-in character set by default, and accepts a user-supplied
     /// console shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_465_508
-    static let pinnedTemplateSHA256 = "04f621b3221aaf3738ad5fdda33353d611f43fb962faa0098c349e36196db158"
+    static let pinnedTemplateBytes: Int64 = 8_502_759
+    static let pinnedTemplateSHA256 = "896bae093f9fda2e39d9f4a70da1140f45314231c79b7126c5db6c1ea86ebb31"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
-    static let expectedShellVersion = "0.6.3"
+    static let expectedShellVersion = "0.6.4"
     static let expectedShellBuild = "1"
 
     /// Info.plist keys the shell must keep: the Metal HUD build flag and the
