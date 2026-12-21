@@ -1,9 +1,9 @@
 # Third-party licences and GPL-3.0-or-later compliance
 
-> Last updated: 2026-12-21 (3ds2apple 0.6.3: 13-patch stack with 0012 C1 local guest
-> writeback and 0013 GPU skin filters + Azahar Hybrid/global-Swap geometry; Azahar
-> screen-layout alignment; 0012/0013 hashes, T1 trees and modification records. The
-> 0.6.1/0.6.2 records below are retained.)
+> Last updated: 2026-12-21 (3ds2apple 0.6.3: 13-group stack; group 0012 local-writeback
+> update, Azahar screen-layout alignment and group 0013 GPU filters / Hybrid + global-Swap
+> geometry; the 0.6.1/0.6.2 records in sections 2.1–2.4 remain in force; 0.6.3 records in
+> section 2.5).
 > This file is the GPLv3 compliance record for 3ds2apple. It supplements, and does not replace,
 > [`NOTICE`](NOTICE) and [`THIRD_PARTY.md`](THIRD_PARTY.md): `THIRD_PARTY.md` carries the full
 > third-party component inventory and licence texts, and `NOTICE` carries the project's legal
@@ -63,16 +63,16 @@ The port lives in the Rust module `crates/zakuro-core/src/services/uds_azahar/` 
 `session.rs` from L2a; `secure.rs` from L3), registered from
 `crates/zakuro-core/src/services/mod.rs`, plus modifications in
 `crates/zakuro-core/src/services/uds.rs` and `crates/zakuro-core/src/services/frd.rs`. It is
-maintained in the ordered **13-patch** Zakuro patch stack
-`ios/zakuro-ios/patches/0001-…-0013` (`0001–0012` are the 12-group local-wireless stack;
-`0013-hybrid-sidebar-swap.patch` is the presenter new-feature patch — Hybrid sidebar swap
-since 0.6.2, plus GPU skin filters and Azahar's swapped Hybrid/global-Swap geometry since
-0.6.3; `ios/zakuro-ios/patches/GROUPS.md` lists every patch, its files/functions and T1 tree
-hash). On 2026-12-17 the online patches were consolidated (task-65)
+maintained in the ordered **13-group** Zakuro patch stack
+`ios/zakuro-ios/patches/0001-…-0013` (`ios/zakuro-ios/patches/GROUPS.md` lists every
+group, its files/functions and T1 tree hash). Group 0012 is the Azahar/Citra-derived
+local-wireless group (its 0.6.2 record follows; 0.6.3 updates it in section 2.5.1);
+group 0013 is the project's presenter group (Hybrid sidebar swap; 0.6.3 GPU skin filters
+and Azahar Hybrid/global-Swap geometry; section 2.5.3). On 2026-12-17 the online patches were consolidated (task-65)
 from the interim 18-group form into 12 groups (main `4844ade`): 0001–0009 are unchanged;
 `0010-uds-protocol.patch` (2,070 lines, sha256 `c40ce1158653ee6b72a8ce4a72a8765e17824be4bf019edcb8ff44ecc4af9970`; the former 0010–0017; tree `2f16dc1ba1e5e01ee46abbb22b01003072ad1b5f`);
 `0011-uds-auth-identity-services.patch` (894 lines, sha256 `25aeaacdefe7cbabcc9b43f0d86bfbed4c6499bd94b8ab40db83a7ace290e3dc`; the former 0018–0024; tree `76f48352d018494dadc83cffc77be720bccb288e`); and
-`0012-azahar-localplay.patch` (6,596 lines, sha256 `fdbf3a527e77bd5510f65e2777f13e9e4e3d17525075bcf4286ee7d12d15f88c`; the former 0025–0080 plus L4-2a (former 0016), L4-2b (0017), L4-2c (0018), L4-3 (temporary 0019) and L4-4 (2026-12-17 iteration inside 0012; no new patch); round 0012 baseline tree T1_12 `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94` == temporary T1_19; L4-4 final tree T1_12 `964dfb1d97a8c15062a6e39036d4e7fd111512bb`; the pre-L4-4 5,783-line `fe2d6709e485351469ec27a8aa60e50b55a1ac1762a26a74a500c08035b7f361` 0012 stays as the round 0012 baseline/rollback evidence). Validation on the L4-4 final tree: strict 12 applied / 0 failed, roundtrip reverse→clean base and forward→T1_12, UDS 66/66, Azahar 26/26, golden 5/5, room 2/2, full 246 pass + 1 existing loader, cargo check 0; markers remain new 27 / retained 17 / gone 71 / literals 1 (`azahar-l4-4/markers-l4-4.json`, `azahar-patch-consolidation-2/markers-0012.json`). L4-4 carries two product fixes (both in `uds_azahar/session.rs`): (a) simultaneous-join Logoff targeting — NodeMap stays broadcast, while the EAPoL Logoff is sent to the new guest and each connected member (including connected spectators) but not to other guests still connecting, so a connecting guest no longer treats another guest's Logoff as its own (the golden Logoff frame bytes are unchanged); (b) full-room EAPoL half-open Auth cleanup — when Auth has been admitted to the map but EAPoL finds no slot, the half-open entry is removed so a retry after the timeout can reuse the lowest free slot. L4-4 also adds multi-node 3–16 / spectator / full-room / fuzz / long-run coverage (UDS mesh 4 and 8 players, 16-slot session/NodeMap/Logoff/795-byte beacon, spectator, 5 s timeout/room loss, Air/session fuzz, command boundaries, ~614 s offline long run; real two-device S1 is pending). The former 0013–0018 patch files were removed and remain only in git history (main `b04c6aa` and earlier; the old 80-group sequence remains in git history `c1fbe44` and old round evidence); no 0019 file was kept — the temporary `0019-azahar-l4-3-temp.patch` (2,514 lines, sha256 `949c21726d636b9d31ec49cc26f6a6f98e786db13d1c99e95aa84c8b637121b0`; T1_19 `1f0e545d…`) remains only as evidence under `azahar-l4-3/`, and 0013+ is reserved for future features. The stack was previously consolidated into 15 groups on 2026-12-16 (main `906d211`) and extended by 0016–0018 before the 2026-12-17 consolidation.
+`0012-azahar-localplay.patch` (0.6.1 figures: 6,596 lines, sha256 `fdbf3a527e77bd5510f65e2777f13e9e4e3d17525075bcf4286ee7d12d15f88c`; the former 0025–0080 plus L4-2a (former 0016), L4-2b (0017), L4-2c (0018), L4-3 (temporary 0019) and L4-4 (2026-12-17 iteration inside 0012; no new patch); round 0012 baseline tree T1_12 `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94` == temporary T1_19; L4-4 final tree T1_12 `964dfb1d97a8c15062a6e39036d4e7fd111512bb`; the pre-L4-4 5,783-line `fe2d6709e485351469ec27a8aa60e50b55a1ac1762a26a74a500c08035b7f361` 0012 stays as the round 0012 baseline/rollback evidence). Validation on the L4-4 final tree: strict 12 applied / 0 failed, roundtrip reverse→clean base and forward→T1_12, UDS 66/66, Azahar 26/26, golden 5/5, room 2/2, full 246 pass + 1 existing loader, cargo check 0; markers remain new 27 / retained 17 / gone 71 / literals 1 (`azahar-l4-4/markers-l4-4.json`, `azahar-patch-consolidation-2/markers-0012.json`). L4-4 carries two product fixes (both in `uds_azahar/session.rs`): (a) simultaneous-join Logoff targeting — NodeMap stays broadcast, while the EAPoL Logoff is sent to the new guest and each connected member (including connected spectators) but not to other guests still connecting, so a connecting guest no longer treats another guest's Logoff as its own (the golden Logoff frame bytes are unchanged); (b) full-room EAPoL half-open Auth cleanup — when Auth has been admitted to the map but EAPoL finds no slot, the half-open entry is removed so a retry after the timeout can reuse the lowest free slot. L4-4 also adds multi-node 3–16 / spectator / full-room / fuzz / long-run coverage (UDS mesh 4 and 8 players, 16-slot session/NodeMap/Logoff/795-byte beacon, spectator, 5 s timeout/room loss, Air/session fuzz, command boundaries, ~614 s offline long run; real two-device S1 is pending). The former 0013–0018 patch files were removed and remain only in git history (main `b04c6aa` and earlier; the old 80-group sequence remains in git history `c1fbe44` and old round evidence); no 0019 file was kept — the temporary `0019-azahar-l4-3-temp.patch` (2,514 lines, sha256 `949c21726d636b9d31ec49cc26f6a6f98e786db13d1c99e95aa84c8b637121b0`; T1_19 `1f0e545d…`) remains only as evidence under `azahar-l4-3/`, and 0013+ is reserved for future features. The stack was previously consolidated into 15 groups on 2026-12-16 (main `906d211`) and extended by 0016–0018 before the 2026-12-17 consolidation. 0.6.2 later updated group 0012 to 7,473 lines, sha256 `9f9e7145819304f4ade50b9ec201bc90ae6d4b365271c10690ffad468376ec10`, T1_12 `4fc4e012aff71fb06c37a04de14f425dbd55ef06` (L4-B); 0.6.3 updates it to 7,627 lines, sha256 `20f8a3f25c71768fcaf201c99b1ed4516482ed7793a8c38f1d9753feef66bd49`, T1_12 `2d659b8cdddcc3c7fadc979b9113bbb8d6c72b3d` — see section 2.5.1.
 
 The Azahar/Citra-derived layer is group **0012** (the former 0025–0080 layers plus L4-1, L4-2a/b/c and L4-3). Among other things it carries: L1–L3 (wire/beacon/identity, session/auth/EAPoL/NodeMap, SecureData/CCMP); the readiness/route iterations; the clean handshake route and P1a host-lifecycle parity (former 0078); FRD command stubs (former 0079: 0x001C `UnscrambleLocalFriendCode` and the related zero-filled success/unknown-command stubs); L4-1 command/FRD semantics and cleanup (former 0080); L4-2a wire alignment and golden fixtures (former 0016); L4-2b state convergence, mapped scan, 0x0010 without 0x88B6 and Destroy node_info (former 0017); L4-2c early guest 0x88B6 sync before c2 (former 0018); and L4-3: Azahar plaintext SecureData (LLC + SecureDataHeader + payload, seq=0), one unique Bind per channel with a raw-frame queue, PullPacket parsing/error codes, 0x0014/0x0017 semantics, Eject/Deauth/Disconnect/Destroy and guest reconnect, and removal of the READY/0x88B5/0x88B6-replay/40-112-burst/pending-air/hold-rewrite-fallback timing paths. A minimal early 0x88B6 (host EAPoL guest-joined → c2) is retained as a documented deviation (`azahar-l4-3/FINDING-early-0x88b6.md`), and `secure.rs`/`uds_ccmp` are retained as a documented extension (offline tests only, not on the active wire). Groups 0010 and 0011 are the project's own UDS protocol/authentication/identity code, not Azahar/Citra-derived. The Local Play room capacity limit (8 including the host), the redesigned Local Play settings page, the Nearby capacity refresh, the auto-start peer-probe fix and their accessibility fixes are the project's own app/room code in main (`f407cb9`, `144429c`, `50b4a17`, `68281eb`, `a353dad`, `4c978c3`), not Azahar/Citra patch layers.
 
@@ -85,10 +85,9 @@ Commits and builds: group 0015 merged in main `906d211` (2026-12-16), round tool
 - **L4-3 (temporary 0019; T1_19 `1f0e545d3b458c846b2c2cdcac307ef6e93b3c94`)**: Rust adaptation of Azahar's plaintext data plane/relay, Bind/PullPacket (0x0014/0x0017), Eject/Deauth/Disconnect/Destroy and reconnect from `nwm_uds.cpp`/`uds_data.cpp`/`uds_connection.cpp`; removal of the old timing fallbacks; minimal early 0x88B6 retained; evidence `azahar-l4-3/`.
 - **L4-4 (2026-12-17, inside 0012; T1_12 `964dfb1d…`; main `7d8825e`; round 0012-l4-4 expect `372a74a`)**: multi-node/spectator/full-room/fuzz/long-run coverage plus the two session.rs product fixes (simultaneous-join Logoff targeting and full-room half-open Auth cleanup); tests and marker audit recorded above; S1 directed Logoff and S2 reconnect verified on real devices; evidence `azahar-l4-4/`, round 0012-l4-4 build `build-mhxx-azahar-0012-l4-4/`.
 - **12-group consolidation (task-65, main `4844ade`)**: regeneration of 0010/0011/0012 by functional boundary from the final cumulative tree; round 0012 baseline T1_12 == T1_19; L4-4 later updates T1_12 to `964dfb1d…`; evidence `azahar-patch-consolidation-2/`.
-- **C1 local guest writeback (0.6.3, inside 0012, 2026-12-21; T1_12 `2d659b8c…`)**: in `finish_azahar_join` (`crates/zakuro-core/src/services/uds.rs`), after the EAPoL handshake and before the connection-completion reply, the guest writes the post-EAPoL network data (`total_nodes=2`, host MAC, member limit and the scan/join-time application data and attributes) back into the saved ConnectNetwork2 buffer (word 4) locally. This applies to `CLIENT` only; a spectator's buffer stays untouched. It replaces the removed host-pushed early 0x88B6 sync so that the guest buffer already holds the joined network when the game reads it, following Azahar's guest-side local handling of the network data on connect without a host early 0x88B6 frame. Removed: the host early 0x88B6 sync frame/trace, `host_network_sync_frame`, `last_host_appdata` and the guest 0x88B6 handler; `SetApplicationData` still only stores the application data for the next scheduled beacon (no 0x88B6 writeback). 0012 is now **7,627 lines**, sha256 `20f8a3f25c71768fcaf201c99b1ed4516482ed7793a8c38f1d9753feef66bd49`, tree T1_12 `2d659b8cdddcc3c7fadc979b9113bbb8d6c72b3d`; tests: UDS 40/40 (+4 new: no 0x88B6 on the join wire, legacy 0x88B6 ignored, spectator skips local writeback, delayed SetApplicationData keeps the scan application data), Azahar 28/28, golden 5/5, room 2/2, full core 252 pass + 1 existing loader (non-gating); strict 13/0/0; markers 32 new / 16 retained / 73 gone / 1 literal. The two-device local-wireless regressions (join/hall, both host roles, reconnect/Deauth) passed on real devices on 2026-12-20, and the A-side host-alone run passed. The 0.6.2 0012 (`9f9e7145…`, 7,473 lines, T1_12 `4fc4e012…`) and the 0.6.1 values remain as history/rollback.
-- **0013 — GPU skin filters and Azahar Hybrid/global-Swap geometry (0.6.3, 2026-12-21; T1_13 `1b8c8718…`)**: the 0.6.2 `0013-hybrid-sidebar-swap.patch` (`6393364e…`, 212 lines, T1_13 `2d0de70c…`; 0.6.2 release `3249d99b…`) is extended to **2,664 lines**, sha256 `3d24e4c62669ee4945ebadf90cc67f588e342e88195fc89e5017a1f875ce930c`, tree T1_13 `1b8c8718965ede617534e6876d7e86a3252f9155` (including two SPIR-V shader binaries). It adds: (a) **GPU skin screen filters** — eight Core Image colour filters (`CIColorControls`, `CIExposureAdjust`, `CIGammaAdjust`, `CIHueAdjust`, `CIColorMatrix`, `CIColorInvert`, `CIColorClamp`, `CIColorPolynomial`) evaluated in the Vulkan presenter with original GLSL shaders, SPIR-V binaries, a CPU golden reference and a per-frame uniform buffer; unsupported filters are skipped with explicit warnings, an empty chain keeps the original pipeline bit-for-bit, and the readback path keeps the full Core Image chain. This is the project's own implementation of Apple's documented Core Image filter semantics and contains no Azahar/Citra code; (b) **Azahar's swapped Hybrid/global-Swap geometry** (see section 2.5) in the presenter layout/place functions (`crates/zakuro-gpu/src/backend/mod.rs`, `vulkan.rs`) and the overlay ABI (`ios/ZakuroBridge.h`, `ios/zakuro-ios/src/presenter.rs`, `zk_present_layout_size_swaps`, `zk_presenter_set_screen_filters`, `zk_presenter_filter_supported`). GPU backend 37/37, presenter overlay 23/23; strict 13/0/0; markers unchanged at 32/16/73/1. GPU filters (basic and unsupported filters, restore) and the Azahar Hybrid/global-Swap geometry and touch rules passed on real devices on 2026-12-20/21.
-
-Record scope: this file records the Azahar/Citra-derived layers through **group 0012 (L4-4, the 2026-12-17 12-group consolidation and the 0.6.3 C1 local guest writeback) and the Azahar-derived screen-layout alignment / Hybrid-global-Swap geometry in 0013 and the Swift layout module (section 2.5, 0.6.3)**. Round 0012 (baseline) W2 passed on 2026-12-17 (A-only G1 62.496 s; join/hall 40 s; Disconnect/Deauth/reconnect with node2 slot reuse; capacity 14/14; auto-start 9/9), verifying the L4-3 data plane/Deauth/leave/reconnect and the task-64 auto-start fix. Round 0012-l4-4 A-only G1 passed (62.522 s), the 5-minute host-alone soak passed (300.869 s) and the short two-device S1 passed with directed Logoff (host 691 directed=14 / broadcast=0; NodeMap broadcast 33=14; guest 672=5; 40 s hall; trace 13/13); S2 passed (Disconnect → Deauth → Shutdown; host removal captured immediately; reconnect reused node2 with from_node=2 ×138, no leak; extdata unchanged). L4-5 and the final release gate were pending at the time of writing. Later changes and their records are appended here as they land.
+- **Group 0012 local guest writeback (0.6.3, inside 0012)**: a project modification to the Azahar/Citra-derived layer; see section 2.5.1.
+- **Group 0013 — GPU skin filters and Azahar Hybrid/global-Swap geometry (0.6.3)**: the project's presenter group, extended in 0.6.3; see section 2.5.3.
+Record scope: this file records the Azahar/Citra-derived layers through **group 0012 (L4-4 and the 2026-12-17 12-group consolidation)**, the **0.6.2 Android touch-overlay record (section 2.4)**, and from 0.6.3 the **group 0012 local-writeback update and the Azahar screen-layout / Hybrid geometry and group 0013 presenter work (section 2.5)**. The 0.6.2 changes to group 0012 (L4-B: EjectSpectators / UpdateNetworkAttribute / host Deauth NodeMap / Destroy 3×Deauth, 7,473-line 0012) and group 0013 (212-line Hybrid sidebar swap) were not separately recorded at the 0.6.2 release; their values are recorded in sections 2.2 and 2.5.1–2.5.3. Round 0012 (baseline) W2 passed on 2026-12-17 (A-only G1 62.496 s; join/hall 40 s; Disconnect/Deauth/reconnect with node2 slot reuse; capacity 14/14; auto-start 9/9), verifying the L4-3 data plane/Deauth/leave/reconnect and the task-64 auto-start fix. Round 0012-l4-4 A-only G1 passed (62.522 s), the 5-minute host-alone soak passed (300.869 s) and the short two-device S1 passed with directed Logoff (host 691 directed=14 / broadcast=0; NodeMap broadcast 33=14; guest 672=5; 40 s hall; trace 13/13); S2 passed (Disconnect → Deauth → Shutdown; host removal captured immediately; reconnect reused node2 with from_node=2 ×138, no leak; extdata unchanged). L4-5 and the final release gate were pending at the time of writing. Later changes and their records are appended here as they land.
 
 Modifications for 3ds2apple, as recorded in each source header, patch comment and this file:
 
@@ -96,13 +95,13 @@ Modifications for 3ds2apple, as recorded in each source header, patch comment an
 - our own room `Link` transport and Local Play room/Bonjour layer carry `WifiPacket` frames, replacing Citra's network room;
 - host/guest lifecycle, node-map/beacon/application-data ordering, FRD command stubs and L4 command/wire/lifecycle semantics implemented to match Azahar's semantics (group 0012, the former 0025–0080 plus L4-2/L4-3; groups 0010/0011 are the project's own UDS protocol/auth code);
 - C1 local guest writeback (0.6.3, group 0012): the guest's post-EAPoL network data is written locally into its saved ConnectNetwork2 buffer, following Azahar's guest-side handling instead of a host-pushed early 0x88B6 frame; the host early 0x88B6 sync and its helpers are removed;
-- Azahar screen-layout alignment and Hybrid/global-Swap geometry (0.6.3, section 2.5): an original Swift/Rust implementation of Azahar's public layout rules, defaults and swap arrangements (landscape centre / portrait top alignment, eight small-screen positions, Large Screen Proportion 1–5 default 2.25, swapped forms of Large/Single/Side by Side/Original/Portrait Default/Portrait Original/Hybrid, Hybrid sidebar swap, and the 497.78×240 swapped Hybrid box with its display-only repeated lower-screen slot);
+- Azahar screen-layout alignment and Hybrid/global-Swap geometry (0.6.3, section 2.5.2–2.5.3): an original Swift/Rust implementation of Azahar's public layout rules, defaults and swap arrangements (landscape centre / portrait top alignment, eight small-screen positions, Large Screen Proportion 1–5 default 2.25 in the app settings, swapped forms of Large/Single/Side by Side/Original/Portrait Default/Portrait Original/Hybrid, the project's 0.6.2 Hybrid sidebar swap, and the 497.78×240 swapped Hybrid box with its display-only repeated lower-screen slot);
 - GPU skin screen filters (0.6.3, 0013) are the project's own implementation of Apple's documented Core Image filter semantics (eight colour filters, original GLSL/SPIR-V shaders and Vulkan pipelines, CPU golden reference); no Azahar/Citra code is involved;
 - the Local Play room capacity limit (8 including the host), the Local Play settings UI redesign, the Nearby capacity refresh, the auto-start probe fix and their accessibility fixes are the project's own code (main commits `f407cb9`, `144429c`, `50b4a17`, `68281eb`, `a353dad`, `4c978c3`), not Azahar/Citra-derived;
 - small test helpers and diagnostics added; `secure.rs`/`uds_ccmp` retained as a documented extension (offline tests only, not on the active wire);
 - no Azahar/Citra icons, assets, UI or front-end code are used, and no Azahar/Citra source is vendored: the translated/modified code is maintained here.
 
-Every ported file keeps the upstream copyright notice (`Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project`; `Copyright 2017-2024 Citra Emulator Project / Azahar Emulator Project` where the upstream file says so), the upstream file reference, the `SPDX-License-Identifier: GPL-3.0-or-later` tag and a dated modification notice (for example `Modifications for 3ds2apple (2026-12-14): ...`). The former 0078/0079/0080 changes and the 0015–0018, temporary 0019 and 12-group consolidation L4-1/L4-2a/L4-2b/L4-2c/L4-3 steps are recorded in their patch source comments and in this file (2026-12-16/17); the 0.6.3 C1 local guest writeback is recorded in the 0012 source comments (`uds.rs`, marked `C1 (0.6.3)`) and in this file. The 0.6.3 Azahar-derived layout work is an original implementation rather than a translated port: `ios/app/Sources/AzaharScreenLayoutGeometry.swift` carries `SPDX-License-Identifier: GPL-3.0-or-later` and the upstream files/revision in its header; the swapped Hybrid/global-Swap presenter geometry in 0013 is recorded in the patch comments and in section 2.5 of this file (2026-12-21). The full GPLv3 text is in [`LICENSE`](LICENSE).
+Every ported file keeps the upstream copyright notice (`Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project`; `Copyright 2017-2024 Citra Emulator Project / Azahar Emulator Project` where the upstream file says so), the upstream file reference, the `SPDX-License-Identifier: GPL-3.0-or-later` tag and a dated modification notice (for example `Modifications for 3ds2apple (2026-12-14): ...`). The former 0078/0079/0080 changes and the 0015–0018, temporary 0019 and 12-group consolidation L4-1/L4-2a/L4-2b/L4-2c/L4-3 steps are recorded in their patch source comments and in this file (2026-12-16/17); the 0.6.3 modifications (group 0012 join-time local writeback; group 0013 presenter/layout work) are dated 2026-12-19 in the patch comments and recorded in section 2.5 of this file. The 0.6.3 Azahar-derived layout work is an original implementation rather than a translated port: `ios/app/Sources/AzaharScreenLayoutGeometry.swift` carries `SPDX-License-Identifier: GPL-3.0-or-later` and the upstream files/revision in its header; the swapped Hybrid/global-Swap presenter geometry in 0013 is recorded in section 2.5.2–2.5.3 of this file (2026-12-21). The full GPLv3 text is in [`LICENSE`](LICENSE).
 
 ### 2.3 Previous 'GPL read-only' statements
 
@@ -110,10 +109,11 @@ Before 2026-12-14, project documentation said that GPL projects (Azahar, Citra) 
 and that no GPL code or text was copied. That was true of the independent implementation at the
 time. It is superseded by the project's 2026-12-14 decision: from 0.6.1 the NWM_UDS layer is
 translated/ported from Azahar/Citra under GPL-3.0-or-later with the attribution and modification
-records in this file (extended through the 12-group consolidation, the former 0015–0019 groups, the
-L4-2a/b/c + L4-3 + L4-4 work on 2026-12-16/17, and the 0.6.3 C1 local guest writeback, screen-layout alignment and Hybrid/global-Swap geometry on 2026-12-19/21), and 3ds2apple itself is GPL-3.0-or-later. Older statements remain in git
+records in this file (extended through the 12-group consolidation, the former 0015–0019 groups,
+the L4-2a/b/c + L4-3 + L4-4 work on 2026-12-16/17, the 0.6.2 Android touch-overlay work,
+and the 0.6.3 local-writeback, screen-layout alignment and Hybrid/global-Swap geometry
+work; section 2.5), and 3ds2apple itself is GPL-3.0-or-later. Older statements remain in git
 history and in 0.6.0 and earlier release assets; do not apply them to 0.6.1 and later.
-
 ### 2.4 Azahar Android touch-overlay default layout and button components (GPL-3.0-or-later, since 0.6.2)
 
 | Upstream | Source | Revision | Licence |
@@ -157,63 +157,168 @@ attribution apply; modifications for 3ds2apple (2026-12-18): vector geometry
 and interaction reimplemented for our layout/hit-testing/accessibility. The
 internal research montage is evidence only and is not packaged.
 
-### 2.5 Azahar screen-layout alignment and Hybrid/global-Swap geometry (GPL-3.0-or-later, since 0.6.3)
+### 2.5 0.6.3 (2026-12-21): group 0012 local-writeback update, Azahar screen-layout alignment and group 0013 presenter geometry
+
+#### 2.5.1 Group 0012 local guest writeback (modification to the Azahar/Citra-derived layer)
+
+In 0.6.3 (released 2026-12-21; development change 2026-12-19, main `c4337ee`), the project
+modified group `0012-azahar-localplay.patch` in `crates/zakuro-core/src/services/uds.rs`,
+keeping the same 27 files and the same upstream translation base recorded in section 2.2.
+The change replaces the previous minimal host early-0x88B6 sync (a documented deviation
+from Azahar introduced in the earlier layers) with a local guest writeback: in
+`finish_azahar_join`, after `sync_azahar()` and before the join reply / `signal_status`,
+the post-EAPoL `uds.network` is written into the guest's saved ConnectNetwork2 network
+buffer (word 4) for CLIENT joins only (spectators keep their buffer untouched). The host
+early-0x88B6 send path and its `host early sync to=` trace, the `host_network_sync_frame`
+and `last_host_appdata` helpers, and the guest 0x88B6 handler and its
+`guest appdata synced from=` trace are removed; the new trace is
+`[uds-trace] guest network writeback game_pointer=... total=2 appdata=200 attrs=0x8000
+before_c2=true`. No timer is added and the host c2 timing is unchanged;
+`SetApplicationData` still never broadcasts 0x88B6. This is a project modification to the
+Azahar/Citra-derived layer, not new upstream code.
+
+`0012-azahar-localplay.patch` is now 7,627 lines (395,747 B), sha256
+`20f8a3f25c71768fcaf201c99b1ed4516482ed7793a8c38f1d9753feef66bd49`, with T1_12
+`2d659b8cdddcc3c7fadc979b9113bbb8d6c72b3d`. For reference, 0.6.2 shipped a 7,473-line
+0012 (sha256 `9f9e7145819304f4ade50b9ec201bc90ae6d4b365271c10690ffad468376ec10`, T1_12
+`4fc4e012aff71fb06c37a04de14f425dbd55ef06`), and the L4-4 record in section 2.2 gives
+0.6.1's 6,596-line `fdbf3a52…` / T1_12 `964dfb1d…`; those records remain as history and
+rollback values. Offline validation on the updated tree: strict 13 applied / 0 failed;
+roundtrip reverse to clean base `5ed9e349619744f5a3e1495273089427dd0b0d9a` and forward to
+T1_13 `1b8c8718965ede617534e6876d7e86a3252f9155`; UDS 40/40 (+4 tests over the 0.6.2
+36/36), Azahar 28/28, golden 5/5, room 2/2, full 252 pass + 1 existing loader,
+`cargo check -p zakuro-core` 0 warnings; markers now new 32 / retained 16 / gone 73 /
+literals 1 (the retired `host early sync to=` and `guest appdata synced from=` literals
+are absent; the new writeback literal is present; the 71 legacy gone literals stay
+absent; `pull reply bind=` 4; eject static 3). On 2026-12-19/20, two-device real-device
+join/hall verification passed with both host roles (13/13 checks each; the early-sync
+291/272/synced counters are zero; the guest local writeback occurs once per join before
+c2; the directed Logoff has no broadcast; NodeMap 33; guest 672; first 52 counter=2;
+40/112 and 40/268; 40 s hall), the guest Disconnect / Deauth / reconnect test passed (host
+removal captured immediately; the reconnect reused node slot 2 with `from_node=2`), and
+the one-device host-alone run passed.
+
+#### 2.5.2 Azahar screen-layout alignment and Hybrid / global-Swap geometry (GPL-3.0-or-later, since 0.6.3)
 
 | Upstream | Source | Revision | Licence |
 |---|---|---|---|
-| Azahar Emulator — screen layout, small-screen positions, proportion and swap rules | https://github.com/azahar-emu/azahar (`src/core/frontend/framebuffer_layout.cpp`; `src/android/app/src/main/java/org/citra/citra_emu/display/ScreenLayout.kt`; `src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/IntSetting.kt`, `FloatSetting.kt`; `src/common/settings.h`, `src/common/default_ini.h`) | `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (2026-12-17) | GPL-3.0-or-later |
+| Azahar Emulator — screen-layout rules and Android defaults | https://github.com/azahar-emu/azahar (`src/core/frontend/framebuffer_layout.cpp` and `.h`; `src/android/app/src/main/java/org/citra/citra_emu/display/ScreenLayout.kt`; `src/android/app/src/main/java/org/citra/citra_emu/display/ScreenAdjustmentUtil.kt`; `src/android/app/src/main/java/org/citra/citra_emu/features/settings/model/IntSetting.kt`, `FloatSetting.kt`; `src/android/app/src/main/java/org/citra/citra_emu/features/settings/ui/SettingsFragmentPresenter.kt`; `src/android/app/src/main/res/values/arrays.xml`, `strings.xml`; `src/common/settings.h`; `src/android/app/src/main/jni/default_ini.h`) | `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (authored 2026-12-11, committed 2026-12-17; the same pinned revision as section 2.4) | GPL-3.0-or-later (the Android `ScreenLayout.kt` file is GPLv2-or-later and is used here under GPL-3.0-or-later) |
 
-Since 0.6.3 the built-in screen-layout presets are aligned with Azahar's layout rules and
-defaults. Reference data and formulas taken from the upstream files above:
-`LargeFrameLayout` (the eight `SmallScreenPosition` placements — TopRight default=0,
-MiddleRight, BottomRight, TopLeft, MiddleLeft, BottomLeft, Above, Below — the size split
-`scale_factor`, and the fact that the global swap changes which screen is large: the
-320×240 lower screen becomes large while the upper screen scales by 1/proportion),
-`SingleFrameLayout` (single screen; swapped uses the lower screen's 320×240 4:3 slot),
-`PortraitTopFullFrameLayout` (0.8 normal, 1.25 swapped), `PortraitOriginalFrameLayout`,
-and `HybridScreenLayout` (1.8 normal, 2.25 swapped, with the additional lower-screen
-slot); the `SmallScreenPosition` and `PortraitScreenLayout` value orders in
-`ScreenLayout.kt`/`settings.h`; the Large Screen Proportion default 2.25 and range 1–5
-in `FloatSetting.kt`/`default_ini.h`; and the landscape preset cycle order
-(`[2, 1, 3, 4, 0, 5]` = Large, Single, Side by Side, Hybrid, Original, Custom).
+Since 0.6.3 the screen-layout presets and the Hybrid / global "Swap screens" geometry are
+aligned with Azahar's layout rules and defaults. Used as reference rules/data only:
+Large Screen Proportion default 2.25 (`FloatSetting.kt`, `default_ini.h`; the Android
+slider range 1 to 5, step 0.05, is from `SettingsFragmentPresenter.kt` — the generic C++
+`settings.h` default of 4.0 and range 1–16 is not the Android default used here), the
+eight small-screen positions (upper-right by default), landscape centring and portrait
+top alignment, the Large / Single / Side / Original / Portrait Default / Portrait
+Original / Hybrid arrangements and their swapped-screen forms, the landscape preset cycle
+order `[2, 1, 3, 4, 0, 5]` (Large, Single, Side by Side, Hybrid, Original, Custom) and the
+portrait cycle array `[0, 1]` (Default, Custom) from `res/values/arrays.xml` and
+`ScreenAdjustmentUtil.kt` — portrait keeps Default, Original, Custom (the Android
+`portraitValues` array currently lists only Default and Custom, which reads as an upstream
+omission) — the normal Hybrid 578 × 240 layout and the Hybrid + global Swap 497.78 × 240
+three-slot layout (left large viewport the lower screen 320 × 240; right column 177.78
+wide: upper slot 177.78 × 106.67 the upper screen, lower slot 177.78 × 133.33 the lower
+screen repeated; centred; touch only within the left large viewport under global Swap),
+and the orthogonal Hybrid sidebar swap (right-column slots exchanged, left large
+unchanged). Gap 0, aspect Default (fit) and integer scaling off match the Android
+defaults; the slider, hints and localisations are the project's own UI.
 
-Our implementation is original Swift and Rust, not copied or translated Azahar/Citra
-code:
+The implementation is our own code: Swift `ios/app/Sources/AzaharScreenLayoutGeometry.swift`
+(new; SPDX GPL-3.0-or-later; upstream reference and modification note in the header),
+together with `AppSettings.swift`, `GameView.swift`, `ContentView.swift`,
+`BuiltInScreenPreviewGeometry.swift`, `PresetScreenGeometry.swift`,
+`CustomScreenLayout.swift`, `CustomScreenLayoutValuesView.swift`,
+`PreviewScreenViewports.swift`, `SettingsPages.swift`, `HybridSidebarSwap.swift` and
+`ScreenGeometry.swift` (plus en/zh-Hans strings); Rust presenter geometry in
+`crates/zakuro-gpu/src/backend/mod.rs` (`HYBRID_SWAPPED_SCALE`, `size_with_swaps`,
+`layout_with_swaps`, `layout_size_with_swaps`, `layout_hybrid_swapped`,
+`place_hybrid_swapped`, `place_with_swaps`), with the overlay ABI in
+`ios/ZakuroBridge.h` and `ios/zakuro-ios/src/presenter.rs` (`zk_present_layout_size_swaps`;
+`touch_map_impl` uses the swapped lower-screen main viewport). No Azahar/Citra Kotlin,
+Java or C++ source is copied or translated, and no Azahar/Citra icons, images, fonts,
+layouts or other assets are copied. Modifications for 3ds2apple (2026-12-19; main
+`2c085c8`, localisation `1b0c043`/`c413d20`; presenter `5fe0f4b`; Swift wiring `36a1c2e`;
+swapped custom-viewport native-aspect fix `e863bea`): original Swift/Rust implementation
+of the layout rules, the iOS stage/content-box mapping, the three-slot readback/preview
+mirror and the project's own settings UI. Custom layouts are unchanged, and when a skin
+is active its own layout is used as before (the presets, proportion and Swap settings do
+not override it — existing behaviour); the Hybrid sidebar swap (a project-own 0.6.2
+setting) is orthogonal to the global Swap screens setting. With global Swap on, the
+sidebar swap exchanges the two right-column slots and leaves the left large screen as the
+lower screen.
 
-- `ios/app/Sources/AzaharScreenLayoutGeometry.swift` (SPDX `GPL-3.0-or-later`; new pure
-  geometry: `largeArrangement`, `sideArrangement`, `originalArrangement`,
-  `portraitTopFullWidthArrangement`, `portraitOriginalArrangement`, the corresponding
-  placements, `slotSwapApplies`, `screenViewports`, `effectiveLayout`, the proportion
-  clamp/step and the landscape cycle order).
-- `ios/app/Sources/HybridSidebarSwap.swift`, `ScreenGeometry.swift`,
-  `PresetScreenGeometry.swift`, `PreviewScreenViewports.swift`,
-  `CustomScreenLayout.swift`, `GameView.swift`, `ContentView.swift`, `AppSettings.swift`,
-  `SettingsPages.swift` and the per-game settings integrate those placements with the
-  runtime, the readback fallback, the touch map and the Built-in preview; the 0.6.2
-  Hybrid sidebar swap is kept and works orthogonally to the global Swap screens setting.
-- `crates/zakuro-gpu/src/backend/mod.rs` (`layout_with_swaps`, `layout_size_with_swaps`,
-  `place_with_swaps`, `HYBRID_SWAPPED_SCALE = 2.25`) and `ios/zakuro-ios/src/presenter.rs`
-  / `ios/ZakuroBridge.h` implement Azahar's swapped Hybrid/global-Swap geometry: box
-  497.78×240 (drawable 498×240; 240×498 rotated), centred; the left large 320×240 shows
-  the lower screen; the right column is 177.78 wide with a 106.667-high upper slot
-  (upper screen) and a 133.333-high lower slot that repeats the lower screen (display
-  only); touch follows the left large screen's lower-screen content only; the sidebar
-  swap still exchanges the two right-column slots and leaves the left large screen as
-  the lower screen either way.
+#### 2.5.3 Group 0013: project-original GPU skin-screen filters and Azahar-aligned Hybrid + global-Swap presenter geometry
 
-Modifications for 3ds2apple (2026-12-19/21): conversion of the upstream rules and
-values into this project's normalised placement model and content-box fit; landscape
-centre alignment and portrait top alignment; the Large Screen Proportion setting
-(1–5, default 2.25, step 0.05, clamped; persisted per app and reset by Reset All); the
-eight small-screen positions; a three-entry portrait cycle (Default, Original, Custom —
-Azahar's `portraitValues` lists only Default and Custom, which reads as an upstream
-oversight, so Original stays); the swapped forms of Large, Single, Side by Side,
-Original, Portrait Default and Portrait Original; and the swapped Hybrid/global-Swap
-geometry in the presenter. Custom layouts and skins are unchanged; the Hybrid sidebar
-swap (0.6.2) is project-own and orthogonal. No Azahar/Citra icons, images, fonts, UI,
-Kotlin or other source code are copied. The upstream GPL-3.0-or-later licence and
-attribution apply. The GPU skin screen filters in 0013 are not Azahar-derived (section
-2.2).
+`0013-hybrid-sidebar-swap.patch` was introduced in 0.6.2 (2026-12-19) as a project
+presenter group carrying the Hybrid sidebar-swap setting (212 lines, sha256
+`6393364ed8ed732dd6a1ac23fb0cf9f7bbe719f839387afe3a56bbac57b6632a`, 0.6.2 release T1_13
+`3249d99b431f1ae2f379442d54a8ce246da8710f`; the intermediate T1_13 after the 0.6.3 C1
+update while 0013 was still the old 212-line patch was `2d0de70c…`); the 0.6.2 record in
+this file did not cover group 0013, and it is recorded here from 0.6.3 on. In 0.6.3
+(released 2026-12-21; development 2026-12-19, main `5fe0f4b`, Swift wiring `36a1c2e`) the
+group is extended to 2,664 lines (138,196 B), sha256
+`3d24e4c62669ee4945ebadf90cc67f588e342e88195fc89e5017a1f875ce930c` (including two
+project-generated SPIR-V modules, 15,120 B and 17,376 B; binary diff), T1_13
+`1b8c8718965ede617534e6876d7e86a3252f9155`; the full 13-group stack applies on clean base
+`5ed9e349619744f5a3e1495273089427dd0b0d9a` (pinned Zakuro `14e5786`) to T1_13, with
+0001–0011 unchanged.
+
+The 0.6.3 extension contains:
+
+- **Project-original GPU skin-screen-filter code (not Azahar/Citra-derived)**:
+  `crates/zakuro-gpu/src/backend/skin_filter.rs` (new), `present_filter.frag` / `.spv`,
+  `present_stereo_filter.frag` / `.spv`, `backend/vulkan.rs`, `backend/mod.rs`, `lib.rs`,
+  and `raster/hardware.rs` (a `Debug` derive for an existing test build only); overlay
+  `ios/ZakuroBridge.h` and `ios/zakuro-ios/src/presenter.rs`
+  (`zk_presenter_set_screen_filters`, `zk_presenter_filter_supported`); Swift wiring in
+  `ios/app/Sources/ControllerSkin/SkinScreenFilterEncoding.swift`, `SkinScreenFilters.swift`,
+  `SkinValidation.swift`, `SkinStore.swift`, `ControllerSkinIntegration.swift`,
+  `ROMSession.swift`, `GameView.swift` and `DiagnosticsReport.swift`; tests. The presenter
+  applies eight supported colour filters (`CIColorControls`, `CIExposureAdjust`,
+  `CIGammaAdjust`, `CIHueAdjust`, `CIColorMatrix`, `CIColorInvert`, `CIColorClamp`,
+  `CIColorPolynomial`) in linear sRGB and encodes back to sRGB; an empty chain uses the
+  original unfiltered pipeline bit-for-bit; unsupported, malformed or over-cap entries are
+  skipped with warnings; the Core Image readback path is unchanged. The filter names and
+  semantics follow Apple's public Core Image colour-filter operations; no Azahar/Citra or
+  Apple code is copied (Core Image is the iOS system framework used by the existing
+  readback path).
+- **Azahar-aligned Hybrid + global Swap geometry and touch rules** from section 2.5.2, as
+  an original Rust/overlay/Swift implementation: the 497.78 × 240 three-slot layout,
+  centring, show-screen identity (filters and pictures follow the screen, not the slot),
+  global-Swap touch limited to the left large 320 × 240 viewport, and the orthogonal
+  sidebar swap.
+
+Modification record (2026-12-19/21): original implementation of the Azahar layout rules;
+no upstream source or assets copied. Validation on the final tree: strict 13 applied /
+0 failed; roundtrip reverse to clean base and forward to T1_13; `cargo test -p zakuro-gpu
+--lib --no-default-features --features vulkan backend::` 37/37; `cargo test -p zakuro-ios
+--lib presenter::` 23/23; gpu full 243 passed / 4 ignored; gpu check 0 errors and 5
+pre-existing warnings; generated SPIR-V re-validated and byte-identical to the committed
+modules.
+
+#### 2.5.4 0.6.3 release record and verification scope
+
+The 0.6.3 release (2026-12-21) ships the 13-group stack and the 0.6.3 product shell
+(sha256 `04f621b3221aaf3738ad5fdda33353d611f43fb962faa0098c349e36196db158`, 8,465,508 B;
+built from product tree main `e863bea`), reused for the release; the three platform
+packages are rebuilt from this repository at tag `v0.6.3` with the updated legal texts.
+The other 0.6.3 UI/presenter changes and fixes (whole-skin full-window rendering,
+rotation auto-hide, Built-in preview and Edit-layout work, the GPU-filter Swift wiring,
+the swapped custom-viewport native-aspect fix and the build/test fixes) are the project's
+own code. Corresponding source: this repository at tag `v0.6.3` plus the GitHub source
+archive; build instructions in section 3 remain unchanged.
+
+Real-device verification of the 0.6.3 changes (2026-12-19/20, two test devices, plus
+further one-device regressions on 2026-12-21): the two-device join/hall and reconnect
+checks in section 2.5.1; the screen-layout alignment geometry (non-swapped and swapped
+Large / Single / Side / Original / Hybrid / Portrait Default / Portrait Original, eight
+positions, proportion, centring, preview and touch; measured within about 2 pt); GPU
+skin-screen filters (a filtered skin, an unsupported-filter skin with skip warnings,
+recovery to unfiltered/full-chain readback, and the filter chain following the shown
+screen under swap/Hybrid); and the Hybrid + global Swap geometry and touch (three-slot
+mirror in the presenter/readback/preview; only the left large viewport touchable under
+global Swap; sidebar swap orthogonal).
 
 ## 3. Corresponding source and build instructions (GPLv3)
 
@@ -222,12 +327,11 @@ For every release from 0.6.1 on:
 - **Corresponding source**: the complete source of the published binaries is this public
   repository, https://github.com/HFYKratos/3ds2apple, at the git tag matching the release, plus
   the GitHub-generated source archive of that tag. The Azahar/Citra-derived local-wireless and
-  related service code (group 0012 of the 12-group local-wireless stack, updated with the 0.6.3
-  C1 local guest writeback; the former 0025–0080 layers plus L4-2a/b/c, L4-3, L4-4 and C1) and
-  the Azahar-derived screen-layout alignment and Hybrid/global-Swap geometry (the 0.6.3 Swift
-  layout module and 0013) are tracked in the repository like all other source,
-  and the upstream commit, ported/modified files and modifications are recorded in sections 2
-  and 2.5.
+  related service code (group 0012 of the 13-group stack; the former 0025–0080 layers plus
+  L4-2a/b/c, L4-3, L4-4 and the 0.6.3 local-writeback update) and the Azahar screen-layout
+  rules / Hybrid + global-Swap geometry (group 0013 and the Swift app, section 2.5) are
+  tracked in the repository like all other source, and the upstream commit, ported/modified
+  files and modifications are recorded in section 2.5.
 - **Build instructions** (no credentials or private components are required):
   - `CONTRIBUTING.md` (development and release rules), `scripts/README.md` and the launcher
     READMEs (`launcher/windows`, `launcher/macos`, `launcher/linux`) for building the launchers and
@@ -235,7 +339,7 @@ For every release from 0.6.1 on:
   - `ios/app/README.md` for the iOS app. The runtime is built by `scripts/build-zakuro-ios.sh` (or
     `scripts/build-linked-ios-lib.sh`), which fetches pinned Zakuro `14e5786` and applies
     `ios/zakuro-ios/patches/*.patch` in order through `scripts/lib/zakuro-patches.sh`;
-    `ios/zakuro-ios/patches/GROUPS.md` lists all 13 patches (0001–0012 are the 12-group local-wireless stack: 0001–0009 the original functional groups, 0010/0011 the project's own UDS protocol/auth groups and 0012 the Azahar/Citra-derived local-wireless group, the former 0025–0080 plus L4-2/L4-3/L4-4/C1; 0013 is the presenter new-feature patch: Hybrid sidebar swap, GPU skin filters and Azahar's swapped Hybrid/global-Swap geometry) and their T1 tree hashes; release builds set
+    `ios/zakuro-ios/patches/GROUPS.md` lists all 13 groups (0001–0009 are the original functional groups, 0010/0011 are the project's own UDS protocol/auth groups, 0012 is the Azahar/Citra-derived local-wireless group — the former 0025–0080 plus L4-2/L4-3/L4-4 and the 0.6.3 local-writeback update — and 0013 is the project's presenter group, containing the project-original GPU skin filters and the Azahar-aligned Hybrid/global-Swap geometry) and their T1 tree hashes; release builds set
     `ZAKURO_STRICT_PATCHES=1` so a patch failure is fatal;
   - `scripts/release/assemble-release.sh` and `scripts/release/verify-release.sh` for the release
     packaging and checking pipeline.
@@ -269,9 +373,8 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 
 | Component | Licence | Notes |
 |---|---|---|
-| Azahar Emulator / Citra Emulator Project (NWM_UDS) | GPL-3.0-or-later | Translated/ported since 0.6.1 (group 0012 of the 12-group local-wireless stack, the former 0025–0080 layers plus L4-1, L4-2a/b/c, L4-3, L4-4 and the 0.6.3 C1 local guest writeback); attribution and modifications in section 2 |
-| Azahar Emulator (Android touch-overlay defaults) | GPL-3.0-or-later | Default on-screen control set/layout data since 0.6.2; attribution and modifications in section 2.4; no assets copied |
-| Azahar Emulator (screen-layout presets, proportion and swap geometry) | GPL-3.0-or-later | Layout rules, defaults and swapped arrangements since 0.6.3 (Swift layout module and 0013 presenter geometry); attribution and modifications in section 2.5; no source or assets copied |
+| Azahar Emulator / Citra Emulator Project (NWM_UDS) | GPL-3.0-or-later | Translated/ported since 0.6.1 (group 0012 of the 13-group stack, the former 0025–0080 layers plus L4-1, L4-2a/b/c, L4-3 and L4-4; 0.6.3: group 0012 local-writeback update, section 2.5.1); attribution and modifications in section 2 |
+| Azahar Emulator (Android touch-overlay defaults; screen layout and Hybrid geometry) | GPL-3.0-or-later (Android `ScreenLayout.kt` GPLv2-or-later, used under GPL-3.0-or-later) | Default on-screen control set/layout data and vector button components since 0.6.2; screen-layout presets and Hybrid / global-Swap geometry since 0.6.3 (Swift layout module and group 0013 presenter geometry); attribution and modifications in sections 2.4 and 2.5.2–2.5.3; no code or assets copied |
 | Zakuro | MIT | HLE runtime and PICA200 renderer patches |
 | 3dsrecomp | MIT (declared in Cargo.toml) | Build tool only; pinned revision; not vendored |
 | MoltenVK 1.4.2 | Apache-2.0 | Unmodified framework; licence text at `licenses/Apache-2.0.txt` and in `THIRD_PARTY.md` |
@@ -290,20 +393,20 @@ to this repository; their licence texts and source links are kept in `licenses/`
 
 ## 6. GPLv3 compliance checklist
 
-- **Licence text and notices (GPLv3 §4/§5)**: root `LICENSE` is the full GPLv3 text; source files
+- **Licence text and notices (GPLv3 `4/`5)**: root `LICENSE` is the full GPLv3 text; source files
   carry SPDX identifiers and copyright/modification notices; packages include `LICENSE`, `NOTICE`,
   `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`.
-- **Conveying source (§6)**: releasing binaries from a tag of this public repository provides the
+- **Conveying source (`6)**: releasing binaries from a tag of this public repository provides the
   corresponding source (repository + tag + GitHub source archive); build instructions are listed
   in section 3; no private components are needed.
-- **Modification notices (§5a)**: each ported file states the upstream file, copyright, the fact
+- **Modification notices (`5a)**: each ported file states the upstream file, copyright, the fact
   that it was modified and the date; each layer (including the former 0078/0079/0080 and the
   0015–0018, temporary 0019, L4-4 and 12-group consolidation L4-1/L4-2a/L4-2b/L4-2c/L4-3/L4-4 steps) records its upstream references and modifications in the patch
-  source comments and in section 2 of this file (2026-12-16); the 0.6.3 C1 local guest
-  writeback is recorded in the 0012 source comments and the Azahar screen-layout alignment and
-  Hybrid/global-Swap geometry are recorded in the Swift layout header, the 0013 patch comments
-  and section 2.5 (2026-12-21); this file records the modification classes.
-- **No added restrictions (§7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
+  source comments and in section 2 of this file (2026-12-16); the 0.6.3 group 0012
+  local-writeback update, the Azahar screen-layout alignment and the group 0013 presenter/filter
+  work are recorded in the patch comments, the Swift layout header and section 2.5
+  (2026-12-19/21); this file records the modification classes.
+- **No added restrictions (`7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
 - **Trademarks**: 3ds2apple is not affiliated with, endorsed by or sponsored by Nintendo; no
   Nintendo ROMs, keys, BIOS, system files, fonts or game assets are distributed.
 - **Third-party licences preserved**: all existing third-party licence texts and source links
