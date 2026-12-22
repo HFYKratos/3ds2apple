@@ -453,15 +453,18 @@ master-key derivation, AES-128-CTR data encryption and decryption, HMAC-SHA256 t
 signatures and HMAC-SHA256 DRBG key-derivation sequences.
 
 **Our implementation.** 0.6.5 updates Zakuro patch group **0007-amiibo-nfc.patch**
-(`ios/zakuro-ios/patches/0007-amiibo-nfc.patch`): 4179 lines, 190290 B,
+(`ios/zakuro-ios/patches/0007-amiibo-nfc.patch`): 4,179 lines, 190,290 B,
 sha256 `ba1f471980409afc7ebe9f770adfc1028b9f428bd123f851811f89e4f4db00fe` (0.6.4: 3,144 lines, 143,218 B, sha256
 `64123b753f5756cb6001f3123b8e94d4e252582fb075d20a43342eb9daadaffc`, kept as history).
-`crates/zakuro-core/src/amiibo.rs` and `crates/zakuro-core/src/services/nfc.rs` remain an
-independent Rust implementation; no Azahar/Citra C++ or amiitool C source is copied. The
-crypto is self-contained Rust: AES-128-CTR data encryption and decryption, HMAC-SHA256
-tag/data signatures and HMAC-SHA256 DRBG key derivation are implemented by the project; no
-new third-party crates are added and `Cargo.toml` is unchanged (the existing `sha2`
-dependency is used only as before). The overlay `ios/ZakuroBridge.h`,
+0.6.5 adds `crates/zakuro-core/src/amiibo_crypto.rs` (a self-contained crypto module) and
+updates `crates/zakuro-core/src/amiibo.rs`; `crates/zakuro-core/src/lib.rs` adds only a
+`mod amiibo_crypto;` declaration, while `crates/zakuro-core/src/services/nfc.rs` and
+`Cargo.toml` are unchanged in 0.6.5 (the 0.6.4 independent Rust NFC/NFP implementation in
+`amiibo.rs`/`services/nfc.rs` remains the base). No Azahar/Citra C++ or amiitool C source is
+copied. The crypto is self-contained Rust: AES-128-CTR data encryption and decryption,
+HMAC-SHA256 tag/data signatures and HMAC-SHA256 DRBG key derivation are implemented by the
+project; no new third-party crates are added and `Cargo.toml` is unchanged (the existing
+`sha2` crate provides SHA-256/HMAC hashing; the dependency set is unchanged). The overlay `ios/ZakuroBridge.h`,
 `ios/zakuro-ios/src/lib.rs`, `ios/zakuro-ios/src/settings.rs` and
 `ios/zakuro-ios/README.md` expose the new user-key/retail-encrypted FFI and the additive
 `zk_set_tilt` entry point; the app-side Amiibo key management and Motion pages are the
@@ -489,8 +492,8 @@ Restore/Format through the app flows; read-only fallback without keys; status fi
 that preserves previously loaded keys and tag. 0.6.5 also adds the additive `zk_set_tilt`
 overlay entry point (consume-once thread-local 2-axis tilt, clamped to ±π/2) used by the
 app's Motion page; it changes no Zakuro HID contract, adds no new patch group and carries
-no new licence obligation. The 0.6.5 patch also keeps the existing `sha2` dependency for
-the generated-UID path.
+no new licence obligation. The 0.6.5 patch adds no dependency: the existing `sha2` crate is used for SHA-256/HMAC
+hashing (including the generated-UID path), and `Cargo.toml` is unchanged.
 
 **Licence.** The Azahar reference files are GPLv2-or-later (amiibo_crypto, with portions
 2017 socram8888/amiitool MIT; key.h) and GPLv3-or-later (key.cpp); 3ds2apple is

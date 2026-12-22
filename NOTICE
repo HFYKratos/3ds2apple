@@ -241,10 +241,11 @@ reference only.
 
 User-supplied NFC key support (GPL-3.0-or-later, 2026-12-22; 0.6.5). 0.6.5 extends the
 independent Rust NFC/NFP implementation (Zakuro patch group 0007-amiibo-nfc.patch,
-4179 lines, 190290 B, sha256 ba1f471980409afc7ebe9f770adfc1028b9f428bd123f851811f89e4f4db00fe) with user-supplied NFC key
+4,179 lines, 190,290 B, sha256 ba1f471980409afc7ebe9f770adfc1028b9f428bd123f851811f89e4f4db00fe) with user-supplied NFC key
 support: AES-128-CTR data encryption and decryption, HMAC-SHA256 tag/data signatures and
 HMAC-SHA256 DRBG key derivation are implemented by the project in Rust. No new
-third-party crates are added; the existing sha2 dependency is used only as before.
+third-party crates are added; the existing sha2 crate provides SHA-256/HMAC hashing and
+Cargo.toml is unchanged.
 The format and algorithm semantics follow the public 3dbrew documentation and the
 behaviour of the MIT-licensed amiitool (https://github.com/socram8888/amiitool;
 keygen.c, drbg.c and amiibo.c; Copyright 2015-2017 Marcos Del Sol Vives, Copyright 2016
