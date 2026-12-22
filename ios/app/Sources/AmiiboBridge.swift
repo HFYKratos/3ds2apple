@@ -15,6 +15,12 @@
 //    int32_t zk_amiibo_read_only(void);   // 1 = encrypted retail dump without keys
 //    const char *zk_amiibo_status(void);   // JSON snapshot, "{}" when nothing is loaded
 //    int32_t zk_amiibo_format(void);       // format + write back; -1 on failure/read-only
+//    int32_t zk_amiibo_set_keys_path(const char *path); // 0.6.5 user keys (160 B
+//                                         // amiitool key_retail.bin); -1 + error
+//    int32_t zk_amiibo_clear_keys(void);   // remove keys; 0
+//  zk_amiibo_status() always returns an object: with no tag loaded it carries
+//  {loaded:false, keys_loaded, encrypted_rw, keys_error}; with a tag it also
+//  has the 0.6.4 fields and keys_*; mode adds "retail-encrypted" with keys.
 //  (zk_amiibo_restore() exists in the runtime but the app restores from its file
 //   backup and reloads with zk_set_amiibo_path, so it does not wrap it.)
 //
@@ -55,6 +61,22 @@ enum AmiiboBridge {
     /// the runtime's reason otherwise (read-only tags are refused).
     static func format() -> String? {
         zk_amiibo_format() == 0 ? nil : lastErrorMessage()
+    }
+
+    /// Loads the user's 160-byte amiitool retail key file (validated by the
+    /// runtime); nil on success, the runtime's reason otherwise. A failure
+    /// keeps the previous keys and tag untouched.
+    static func setKeysPath(_ path: String) -> String? {
+        let result = path.withCString { pointer in
+            zk_amiibo_set_keys_path(pointer)
+        }
+        return result == 0 ? nil : lastErrorMessage()
+    }
+
+    /// Removes the runtime keys (the current encrypted tag falls back to the
+    /// read-only generic mode); nil on success.
+    static func clearKeys() -> String? {
+        zk_amiibo_clear_keys() == 0 ? nil : lastErrorMessage()
     }
 
     /// zk_last_error() on the calling thread, copied immediately.

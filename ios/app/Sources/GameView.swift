@@ -131,7 +131,9 @@ struct GameView: View {
                         onRemoveAmiibo: { model.removeAmiibo() },
                         onRestoreAmiiboBackup: { model.restoreAmiiboBackup() },
                         onFormatAmiibo: { model.formatAmiibo() },
-                        onAmiiboAppear: { model.refreshAmiiboRuntimeState() },
+                        onAmiiboAppear: { model.onAmiiboPageAppear() },
+                        onImportAmiiboKeys: { model.importAmiiboKeys($0) },
+                        onRemoveAmiiboKeys: { model.removeAmiiboKeys() },
                         amiiboFileName: model.amiiboFileName,
                         amiiboReadOnly: model.amiiboReadOnly,
                         amiiboBackupAvailable: model.amiiboBackupAvailable,
@@ -199,11 +201,19 @@ struct GameView: View {
                     beginControlEditing(isLandscape: isLandscape)
                 }
                 UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+                syncMotionSuppression()
             }
             .onChange(of: isLandscape) { newValue in
                 syncPresentedLayout(newValue)
                 skinControlsDirectionDidChange(isLandscape: newValue)
+                syncMotionSuppression()
             }
+            .onChange(of: isMenuPresented) { _ in syncMotionSuppression() }
+            .onChange(of: isEditingControls) { _ in syncMotionSuppression() }
+            .onChange(of: scenePhase) { _ in syncMotionSuppression() }
+            .onChange(of: isConfirmationPresented) { _ in syncMotionSuppression() }
+            .onChange(of: sheet?.id) { _ in syncMotionSuppression() }
+            .onChange(of: isLoaded) { _ in syncMotionSuppression() }
             .onReceive(NotificationCenter.default.publisher(
                 for: UIDevice.orientationDidChangeNotification
             )) { _ in
@@ -322,6 +332,9 @@ struct GameView: View {
                     AppOrientation.endOverride()
                 }
                 UIDevice.current.endGeneratingDeviceOrientationNotifications()
+                // Leaving the game view always stops the tilt source; the next
+                // game's onAppear re-syncs the suppression from its live state.
+                model.setMotionSuppressed(true)
             }
         }
         .sheet(item: $sheet) { presentedSheet in
@@ -504,6 +517,24 @@ struct GameView: View {
                     }
                     .frame(width: stageW, height: stageH)
                     .position(x: stage.midX, y: stage.midY)
+                }
+
+                // 0.6.5 app-only touch tilt pad: 96 pt circle at the top centre
+                // of the full window (portrait y = safeTop + 64, landscape y =
+                // safeTop + 56). It sits above the skin/controls and below the
+                // in-game menu, keyboard and privacy cover (which live in the
+                // outer ZStack); touches outside the circle pass through. It is
+                // not part of ControlLayout or the control editor (Edit a11y
+                // stays 16) and is hidden while editing.
+                if showsMotionPad {
+                    let safeTop = GameViewDeviceMetrics.current().insets(for: orientation).top
+                    MotionTiltPadView(
+                        onChanged: { dx, dy in model.setMotionPadTilt(dx: dx, dy: dy) },
+                        onReleased: { model.releaseMotionPadTilt() }
+                    )
+                    .position(x: fullSize.width / 2,
+                              y: safeTop + (isLandscape ? 56 : 64))
+                    .zIndex(6)
                 }
 
                 // The pause/FPS HUD is hidden while the controls are edited.
@@ -1853,6 +1884,27 @@ struct GameView: View {
     private var isGameInputEnabled: Bool {
         scenePhase == .active && !isMenuPresented && model.keyboardRequest == nil
             && !isEditingControls && !isConfirmationPresented && sheet == nil
+    }
+
+    /// 0.6.5 motion (2-axis tilt) suppression: the in-game menu (including the
+    /// 0.3 s before its pause lands), control editing, previews, the privacy
+    /// cover, Settings/Quick sheets, confirmation alerts and the not-loaded
+    /// state all pause the source and zero the tilt.
+    private var motionSuppressedNow: Bool {
+        isMenuPresented || isEditingControls || isPreviewingGame || scenePhase != .active
+            || sheet != nil || isConfirmationPresented || !isLoaded
+    }
+
+    private func syncMotionSuppression() {
+        model.setMotionSuppressed(motionSuppressedNow)
+    }
+
+    /// The app-only touch tilt pad: only while a game runs with motion enabled
+    /// and Touch pad as the source, and never behind a menu/keyboard/privacy
+    /// surface or while editing controls (Edit a11y stays 16).
+    private var showsMotionPad: Bool {
+        settings.motionEnabled && settings.motionSource == .touchPad
+            && isLoaded && !isPreviewingGame && isGameInputEnabled && !model.isPaused
     }
 
     private var isTouchscreenEnabled: Bool { isLoaded && isGameInputEnabled }

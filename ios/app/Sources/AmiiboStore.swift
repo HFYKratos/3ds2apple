@@ -54,6 +54,13 @@ struct AmiiboRuntimeStatus: Equatable {
     var writes: Int?
     var lastWrite: String?
     var lastWriteError: String?
+    // 0.6.5 user-supplied keys state. The runtime always includes these in
+    // zk_amiibo_status(), even with no tag loaded (then loaded=false):
+    // keys_loaded/encrypted_rw booleans and keys_error (last key-related
+    // failure, or nil).
+    var keysLoaded = false
+    var encryptedRW = false
+    var keysError: String?
 
     static let empty = AmiiboRuntimeStatus()
 
@@ -90,6 +97,9 @@ struct AmiiboRuntimeStatus: Equatable {
         status.writes = integer("writes")
         status.lastWrite = text("last_write")
         status.lastWriteError = text("last_write_error")
+        status.keysLoaded = flag("keys_loaded") ?? false
+        status.encryptedRW = flag("encrypted_rw") ?? false
+        status.keysError = text("keys_error")
         return status
     }
 }

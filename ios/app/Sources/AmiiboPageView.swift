@@ -15,6 +15,13 @@
 //  runtime status is shown below. The runtime parses the dump; the info card
 //  (name, UID, write count) displays its status JSON.
 //
+//  0.6.5 user-supplied keys: the Amiibo keys card imports a user-picked key
+//  file (staged to Documents/Amiibo/Keys/key_retail.bin after runtime
+//  validation), shows loaded/none/error state and removes keys. With keys an
+//  encrypted retail dump loads as retail-encrypted (writable, writes stay
+//  encrypted); without keys the 0.6.4 read-only fallback stays. Key bytes are
+//  never read by the app, shown, logged or uploaded.
+//
 //  The list removes the old dependency on the Files picker (automation could not
 //  reliably tap it) and the Files picker remains only for copying new dumps in.
 //  The picker is a UIDocumentPickerViewController in a sheet because SwiftUI's
@@ -50,23 +57,39 @@ struct AmiiboPageView: View {
     var readOnly: Bool = false
     /// A pre-write backup exists for the loaded dump.
     var backupAvailable: Bool = false
-    /// Runtime `zk_amiibo_status()` snapshot (name/UID/writes/last write).
+    /// Runtime `zk_amiibo_status()` snapshot (name/UID/writes/last write/keys).
     var status: AmiiboRuntimeStatus = .empty
+    /// Imports a user-picked key file (0.6.5); nil hides the Amiibo keys card.
+    var onImportKeys: ((URL) -> String?)? = nil
+    /// Removes the user-supplied keys (runtime keys + managed key file).
+    var onRemoveKeys: (() -> String?)? = nil
 
     @State private var files: [AmiiboFile] = []
-    @State private var isPickerPresented = false
+    @State private var keysFileExists = false
+    @State private var picker: PickerMode? = nil
     @State private var errorMessage: String? = nil
     @State private var noticeMessage: String? = nil
     @State private var confirmation: Confirmation? = nil
 
+    private enum PickerMode: String, Identifiable {
+        case dump
+        case keys
+
+        var id: String { rawValue }
+    }
+
     private enum Confirmation: Identifiable {
         case restore(name: String)
         case format
+        case importKeys
+        case removeKeys
 
         var id: String {
             switch self {
             case .restore(let name): return "restore-" + name
             case .format: return "format"
+            case .importKeys: return "import-keys"
+            case .removeKeys: return "remove-keys"
             }
         }
     }
@@ -91,6 +114,9 @@ struct AmiiboPageView: View {
             }
             if !files.isEmpty {
                 filesCard
+            }
+            if onImportKeys != nil || onRemoveKeys != nil {
+                keysCard
             }
             if readOnly {
                 noticeRow(icon: "lock.fill",
@@ -128,13 +154,19 @@ struct AmiiboPageView: View {
             refreshFiles()
             onRefresh()
         }
-        .sheet(isPresented: $isPickerPresented) {
+        .sheet(item: $picker) { mode in
             AmiiboDocumentPicker(
+                contentTypes: mode == .keys
+                    ? [UTType.data]
+                    : [UTType(filenameExtension: "bin") ?? UTType.data],
                 onPick: { url in
-                    isPickerPresented = false
-                    importPicked(url)
+                    picker = nil
+                    switch mode {
+                    case .dump: importPicked(url)
+                    case .keys: importKeysPicked(url)
+                    }
                 },
-                onCancel: { isPickerPresented = false }
+                onCancel: { picker = nil }
             )
             .ignoresSafeArea()
         }
@@ -154,6 +186,20 @@ struct AmiiboPageView: View {
                     primaryButton: .destructive(Text(L10n.tr("Format"))) { formatAmiibo() },
                     secondaryButton: .cancel(Text(L10n.tr("Cancel")))
                 )
+            case .importKeys:
+                return Alert(
+                    title: Text(L10n.tr("Import amiibo keys?")),
+                    message: Text(L10n.tr("Importing keys reloads the loaded dump from its file and discards changes that were not written back yet. The key file is stored at Documents/Amiibo/Keys/key_retail.bin and is never uploaded.")),
+                    primaryButton: .default(Text(L10n.tr("Import"))) { picker = .keys },
+                    secondaryButton: .cancel(Text(L10n.tr("Cancel")))
+                )
+            case .removeKeys:
+                return Alert(
+                    title: Text(L10n.tr("Remove amiibo keys?")),
+                    message: Text(L10n.tr("Clears the runtime keys and removes key_retail.bin from Documents/Amiibo/Keys. The loaded encrypted dump is reloaded from its file (unsaved changes are discarded) and loads read-only again. Save a copy of the key file first if you need it.")),
+                    primaryButton: .destructive(Text(L10n.tr("Remove"))) { removeKeys() },
+                    secondaryButton: .cancel(Text(L10n.tr("Cancel")))
+                )
             }
         }
         .accessibilityIdentifier("amiibo-page")
@@ -169,7 +215,7 @@ struct AmiiboPageView: View {
                       identifier: "amiibo-load") {
                 errorMessage = nil
                 noticeMessage = nil
-                isPickerPresented = true
+                picker = .dump
             }
             if loadedName != nil {
                 rowDivider
@@ -258,6 +304,96 @@ struct AmiiboPageView: View {
         .accessibilityIdentifier("amiibo-file-" + file.name)
     }
 
+    /// 0.6.5 user-supplied keys: loaded/none/error status, Import/Replace and
+    /// Remove actions, and a note that key files stay local and are never logged
+    /// or uploaded. Only rendered when the runtime supports keys (0.6.5+).
+    private var keysCard: some View {
+        card {
+            HStack(spacing: SettingsStyle.iconTitleSpacing) {
+                iconTile("key.fill", tint: tintGreen)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("Amiibo keys"))
+                        .font(.body)
+                        .foregroundStyle(primaryText)
+                    Text(keysStatusText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(SettingsStyle.explanationLineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, rowHorizontalPadding)
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("amiibo-keys-status")
+            if let keysError = status.keysError, !keysError.isEmpty {
+                rowDivider
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(accentRed)
+                        .accessibilityHidden(true)
+                    Text(L10n.format("Amiibo keys error: %@", keysError))
+                        .font(.footnote)
+                        .foregroundStyle(accentRed)
+                        .lineLimit(SettingsStyle.explanationLineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, rowHorizontalPadding)
+                .padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("amiibo-keys-error")
+            }
+            if onImportKeys != nil {
+                rowDivider
+                actionRow(keysFileExists || status.keysLoaded ? L10n.tr("Replace keys") : L10n.tr("Import keys"),
+                          systemImage: "square.and.arrow.down",
+                          tint: tintBlue,
+                          identifier: "amiibo-keys-import") {
+                    errorMessage = nil
+                    noticeMessage = nil
+                    if loadedName != nil {
+                        confirmation = .importKeys
+                    } else {
+                        picker = .keys
+                    }
+                }
+            }
+            if onRemoveKeys != nil, status.keysLoaded || keysFileExists {
+                rowDivider
+                actionRow(L10n.tr("Remove keys"),
+                          systemImage: "trash",
+                          tint: accentRed,
+                          identifier: "amiibo-keys-remove",
+                          destructive: true) {
+                    errorMessage = nil
+                    noticeMessage = nil
+                    confirmation = .removeKeys
+                }
+            }
+            rowDivider
+            Text(L10n.tr("Keys are user-supplied and stored at Documents/Amiibo/Keys/key_retail.bin. They are never bundled, downloaded, logged or uploaded. With keys, an encrypted retail dump reads and writes in full (writes stay encrypted); without keys it stays read-only."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(SettingsStyle.explanationLineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, rowHorizontalPadding)
+                .padding(.vertical, 9)
+                .accessibilityIdentifier("amiibo-keys-note")
+        }
+    }
+
+    private var keysStatusText: String {
+        if status.keysLoaded {
+            return L10n.format("Keys loaded (%@): encrypted retail dumps can be read and written; writes stay encrypted.", AmiiboKeysStore.managedFileName)
+        }
+        if keysFileExists {
+            return L10n.tr("A key file is present in Documents/Amiibo/Keys but is not loaded.")
+        }
+        return L10n.tr("No keys loaded: encrypted retail dumps are read-only.")
+    }
+
     private func infoRow(_ title: String, value: String, identifier: String) -> some View {
         HStack(spacing: 12) {
             Text(title)
@@ -297,6 +433,35 @@ struct AmiiboPageView: View {
 
     private func refreshFiles() {
         files = AmiiboStore.availableFiles(documents: StorageInspector.documentsURL)
+        keysFileExists = AmiiboKeysStore.managedKeyExists(documents: StorageInspector.documentsURL)
+    }
+
+    /// Imports the picked key file; the runtime validates and stages it before
+    /// it becomes key_retail.bin (a bad file never replaces a good key file).
+    private func importKeysPicked(_ url: URL) {
+        guard let onImportKeys else { return }
+        if let error = onImportKeys(url) {
+            errorMessage = error
+            noticeMessage = nil
+        } else {
+            errorMessage = nil
+            noticeMessage = L10n.tr("Amiibo keys loaded.")
+        }
+        onRefresh()
+        refreshFiles()
+    }
+
+    private func removeKeys() {
+        guard let onRemoveKeys else { return }
+        if let error = onRemoveKeys() {
+            errorMessage = error
+            noticeMessage = nil
+        } else {
+            errorMessage = nil
+            noticeMessage = L10n.tr("Amiibo keys removed.")
+        }
+        onRefresh()
+        refreshFiles()
     }
 
     /// Copies the picked file into Documents/Amiibo; the list row is what loads
@@ -428,6 +593,9 @@ struct AmiiboPageView: View {
 /// (SwiftUI's fileImporter did not present from the game menu's overlay), and
 /// both picking and cancelling report back so the sheet always closes.
 private struct AmiiboDocumentPicker: UIViewControllerRepresentable {
+    /// Content types the picker accepts: dumps use .bin, keys accept any file
+    /// (the runtime validates the 160-byte key file format).
+    let contentTypes: [UTType]
     let onPick: (URL) -> Void
     let onCancel: () -> Void
 
@@ -437,7 +605,7 @@ private struct AmiiboDocumentPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [UTType(filenameExtension: "bin") ?? .data],
+            forOpeningContentTypes: contentTypes,
             asCopy: true
         )
         picker.delegate = context.coordinator

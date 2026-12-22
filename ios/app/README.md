@@ -1421,14 +1421,16 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.4 development tree: **SettingsModelTests 114**,
+Expected counts for the current 0.6.5 development tree: **SettingsModelTests 114**,
 **ControlLayoutTests 22**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
 **ControllerSkinArtworkTests 45** (301 checks; the Skin suite gained 17 CoreImage
 readback-filter tests for `SkinScreenFilters.applied`/`mappedValue` on top of the
 0.6.3 support-list/JSON test, and ControlLayoutTests gained 2 skin Quick-chip
 suppression tests for the custom+skin dedupe; SettingsModelTests carries the 11
 Azahar alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap
-tests). The
+tests). **MotionTiltTests 13** covers the 0.6.5 two-axis tilt math (pipeline,
+deadzone/sensitivity/clamp/invert, touch-pad geometry, CoreMotion mapping and
+recenter, hard clamp, settings ranges and `InputState` tilt/clear paths). The
 runners compile the pure source files listed in each
 `run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
 update the relevant runner list (and any stubs) so the host suites stay buildable.
@@ -1436,9 +1438,12 @@ update the relevant runner list (and any stubs) so the host suites stay buildabl
 (CoreImage/CoreGraphics only) and runs the readback-filter tests in
 `SkinScreenFilterApplyTests.swift` on the macOS build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
-`FreeRunPacerTests`, `BundledGameDataTests` and `AmiiboTests` (13 checks: file
-names/list/import, pre-write backups, restore, removal and the runtime status JSON
-parser; each with its own `run.sh`).
+`FreeRunPacerTests`, `BundledGameDataTests`, `MotionTiltTests` (13 checks: the
+two-axis tilt pipeline, touch-pad math, CoreMotion mapping/recenter and
+`InputState` tilt/clear paths) and `AmiiboTests` (16 checks: file
+names/list/import, pre-write backups, restore, removal, the runtime status JSON
+parser and the user-supplied key store/stage/install/remove; each with its own
+`run.sh`).
 `SettingsModelTests` covers the screen/preview/control geometry
 (`AzaharScreenLayoutGeometry` — Large proportion/clamp, eight positions, swapped
 forms, cycle order and preview alignment — plus `GameViewGeometry`,
@@ -1459,11 +1464,12 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1158 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1219 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
 tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
-1162 -> 1137, and the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158; the
-Azahar alignment adds three Large-screen-proportion keys, and the skin/preview/edit
+1162 -> 1137, the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158, and the
+0.6.5 motion/amiibo-keys UI added 61 symmetric keys 1158 -> 1219; the Azahar
+alignment adds three Large-screen-proportion keys, and the skin/preview/edit
 changes needed no new keys). `perf-selfcheck` and `library-selfcheck` are expected
 to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
@@ -1504,12 +1510,14 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1158 keys each: the 0.6.3
+removed is deleted from both. The current tables carry 1219 keys each: the 0.6.3
 post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
 0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
 app; old Save Manager labels and the old diagnostics labels were dropped from the
 tables and the README was aligned with the actual labels/fields) and removed them
-(1162 -> 1137), and the 0.6.4 Amiibo page added 21 symmetric keys (1137 -> 1158).
+(1162 -> 1137), the 0.6.4 Amiibo page added 21 symmetric keys (1137 -> 1158), and
+the 0.6.5 motion page and user-supplied amiibo keys card added 61 symmetric keys
+(1158 -> 1219).
 Seven legacy entries are kept on purpose because
 `perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
 `Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
@@ -1718,6 +1726,80 @@ launcher deliberately gives them the same namespace.
   refuses a state from another game or runtime version without touching the running
   console.
 
+## Motion (two-axis tilt)
+
+0.6.5 adds an optional, off-by-default **two-axis tilt** input (no yaw/heading or
+turning): the app feeds a tilt vector (x = toward the screen right, y = toward
+the screen down, radians) into the runtime's 3DS motion state, which turns it
+into the emulated accelerometer/gyroscope samples. It is not a three-axis gyro
+and does not enable motion aiming; three-axis motion is planned for a later
+version. **No game with tilt controls is verified in this build**; check the
+simulated values with the Settings status row and the log.
+
+- **Settings → Motion** (`settings-category-motion`): `motion-enable` (default
+  **Off**); `motion-source` — **Device motion** (default, CoreMotion) or **Touch
+  pad**; `motion-status` (Off / Waiting for game / Active: Device motion / Active:
+  Touch pad / Permission denied or no data / Unavailable on this device);
+  `motion-tilt` (read-only x / y degrees; opening Settings pauses play so it
+  reads 0 there — live values are in the log); `motion-recenter` (Device motion
+  only, enabled while a game runs); shaping: `motion-sensitivity` 0.5–2.0
+  (default 1.0), `motion-tilt-clamp` 15–90° (default 45°), `motion-deadzone`
+  0–10° (default 3°), `motion-invert-x`, `motion-invert-y`. Reset All Settings
+  restores the defaults; values persist in `UI.motion*`.
+- **Shaping pipeline** (shared by every source): raw degrees → radial deadzone →
+  `min((r − deadzone) × sensitivity, clamp) / r` scale → invert X/Y → radians with
+  a hard ±π/2 clamp. Deadzone and clamp are radial, so the tilt direction is kept.
+- **Device motion** (CoreMotion): `CMMotionManager` deviceMotion at 60 Hz; only
+  `deviceMotion.gravity` is read (`rawX = atan2(sx, sy)`, `rawY = atan2(−sz, sy)`
+  in degrees; screen-space gravity: portrait `sx = g.x, sy = −g.y, sz = g.z`;
+  landscape with the home button on the right `sx = −g.y, sy = −g.x`; home button
+  on the left `sx = g.y, sy = g.x`). The device's physical orientation selects the
+  mapping (`UIDevice.current.orientation`; face-up/down keeps the last one).
+  Entering a game, changing direction and resuming from the menu, control editor,
+  keyboard, privacy cover or background capture the current pose as level;
+  **Recenter** does it on demand while playing. `NSMotionUsageDescription` is set
+  (en/zh: local two-axis tilt simulation only, never recorded or uploaded; no
+  location is requested). On iOS 16 `CMMotionManager` deviceMotion may not show a
+  system permission prompt; if access is denied or no sample arrives within
+  1.5 s the state becomes `Permission denied or no data` (`state=no-data` in the
+  log), tilt stays zero and the source is **not** switched silently — pick Touch
+  pad. `isDeviceMotionAvailable == false` (simulator) shows `Unavailable on this
+  device`. On-device tilt direction is covered by the pure vectors and code
+  review when physical tilting is not possible; device results are recorded in
+  the QA evidence.
+- **Touch pad** (`motion-pad`): an app-only 96 pt circle at the top centre of the
+  game window (portrait centre y = safe top + 64, landscape safe top + 56; on the
+  test iPhone portrait (187.5, 108), landscape (406, 56)). It appears only while
+  motion is enabled, the source is Touch pad, a game is running and no
+  menu/editor/keyboard/privacy cover/background is up; touches outside the circle
+  pass through and only the first finger is tracked. A 36 pt drag radius maps to
+  raw ±90°; releasing, cancelling or pausing recentres immediately. It is **not**
+  part of `ControlLayout`, `ControlEditGeometry`, Toggle controls or `control-*`;
+  the control editor hides it and keeps its 16 `control-edit-*` accessibility
+  elements, and the library/preview path does not show it.
+- **When motion runs and zeroing**: only while a game is loaded and running,
+  motion is enabled, the app is active, and no in-game menu (including the 0.3 s
+  before its pause lands), control editor, confirmation/settings sheet, 3DS
+  software keyboard, privacy cover or background state holds the screen. Every
+  such path stops sampling, zeroes the `InputState` tilt and calls
+  `zk_set_tilt(system, 0, 0)` on the runtime queue; play resumes with a fresh
+  auto-recenter, so resuming never jumps. Pausing while a tilt was nonzero logs a
+  `tilt_x=+0.0 tilt_y=+0.0` state line.
+- **FFI**: `zk_set_tilt(system, tiltX, tiltY)` is additive and is called on the
+  runtime serial queue immediately before `zk_set_cstick`/`zk_set_input` in both
+  the normal and fast-forward frame paths. It is thread-local and consume-once
+  (`zk_set_input` reads it into `InputState.tilt` and resets it to zero), so an
+  interrupted frame fails safe to level; non-finite axes become 0 and each axis is
+  clamped to ±π/2. No Zakuro HID change, no new patch and no yaw.
+- **Logs and diagnostics**: `[3ds2apple] motion: source=… state=… tilt_x=+0.0
+  tilt_y=+0.0 deg` — one line per state change (off / waiting / active / no-data
+  / unavailable) and at most one summary line per second while active; direction
+  changes log `motion: orientation=… (auto-recentered)`, and Recenter logs
+  `recentered`. Only tilt degrees, source and state are logged/exported — never
+  gravity, attitude, quaternions or rotation rates. Diagnostics adds
+  `motion_enabled=`, `motion_source=`, `motion_status=`, `motion_active=`,
+  `motion_tilt_x_deg=`, `motion_tilt_y_deg=`.
+
 ## Amiibo
 
 The in-game menu's **Amiibo** page manages the tag the running title sees: the
@@ -1734,6 +1816,23 @@ files.
 - **Load** (`amiibo-load`) opens the Files picker and copies a picked `.bin` into the folder
   (sanitized name; an existing same-name file is replaced). It does not apply the
   tag; the list row does.
+- **User-supplied NFC keys (0.6.5).** `Documents/Amiibo/Keys/key_retail.bin` is a
+  user-supplied 160-byte amiitool retail key file (two 80-byte blocks). The app
+  never bundles, downloads, generates, logs or uploads keys and never reads
+  other key files (`keys.bin`, `key_retail_cmd.bin`): the user imports the file
+  with the Amiibo page's **Import keys** (`amiibo-keys-import`) picker or drops
+  it into `Documents/Amiibo/Keys/` and reopens the page. Import stages the file
+  in `Keys/`, lets the runtime validate it (`zk_amiibo_set_keys_path`), and only
+  then installs it as `key_retail.bin`; a bad file never replaces a good one and
+  leaves the previous keys and tag unchanged. The **Amiibo keys** card
+  (`amiibo-keys-status`, with `amiibo-keys-error` for the runtime's last key
+  error) shows loaded/none; **Remove keys** (`amiibo-keys-remove`) confirms,
+  clears the runtime keys (`zk_amiibo_clear_keys`) and deletes the managed key
+  file. A `key_retail.bin` placed through the Files app is loaded when the page
+  opens while no keys are loaded; a key file is never reloaded over already
+  loaded keys on page open (use **Replace keys**; replacing or removing keys
+  reloads the loaded encrypted tag and discards changes that were not written
+  back yet).
 - **Remove amiibo** (`amiibo-remove`) unloads the active tag from the runtime and forgets the
   selection; the dump and its backup stay on disk (delete files from the Files app
   or with the launcher). The next launch does not auto-apply the unloaded dump
@@ -1760,22 +1859,38 @@ files.
   `amiibo-write-error`: `The last write was not saved: …` with the runtime's
   reason; the in-memory tag
   change stays for the session and the game received the NFC failure code. The
-  diagnostics report records `amiibo=`, `amiibo_read_only=` and
-  `amiibo_status=`.
-- **Write-back and read-only encrypted dumps.** When a title flushes the tag
-  (UpdateStoredAmiiboData / nfc:m writes, including app-area, register info and
-  Format), the runtime writes the 540-byte plaintext atomically back to the loaded
-  `.bin` (plain stays plain). Encrypted retail dumps are served in a generic
-  read-only mode without keys: the title can see the character, game writes apply
-  in memory for the session only and are not saved; the page shows the read-only
-  note (`amiibo-read-only`). The app never reads or stores NFC keys and has no key
-  input; full read/write of encrypted retail dumps with user-supplied keys is a
-  future decision, not part of this version.
+  diagnostics report records `amiibo=`, `amiibo_read_only=`, `amiibo_status=`,
+  `amiibo_keys=` (loaded key file name or none) and `amiibo_encrypted_rw=`; the
+  raw status JSON also carries `keys_loaded`/`encrypted_rw`/`keys_error` (never
+  key bytes), including with no tag loaded.
+- **Write-back, keys and read-only encrypted dumps.** When a title flushes the
+  tag (UpdateStoredAmiiboData / nfc:m writes, including app-area, register info
+  and Format), the runtime writes the 540-byte dump atomically back to the loaded
+  `.bin` (a plain dump stays plain). A retail encrypted dump with **user-supplied
+  keys** that pass the runtime's HMAC check loads as `retail-encrypted`
+  (read-only false): the runtime decrypts it in memory and re-encrypts the
+  540 bytes on every write-back, so the on-disk file stays encrypted; backups are
+  copies of the encrypted bytes and Restore backup replaces the working file then
+  reloads it (file-level). A wrong key or corrupted dump fails the load with the
+  runtime's `HMAC check failed` error (shown in `amiibo-error`/`amiibo-keys-error`)
+  and keeps the previous tag and file — there is no silent read-only fallback for
+  a dump the user explicitly selected. **Without keys** (or after Remove keys) the
+  same encrypted retail dump uses the 0.6.4 generic read-only fallback
+  (`retail-read-only`): the title sees the character, game writes apply in memory
+  for the session only and are not saved, the file is unchanged, Format is hidden
+  and the page shows the read-only note (`amiibo-read-only`); Restore backup stays
+  available as a file-level restore. The app never parses or displays key bytes;
+  crypto (AES-128-CTR tag data, HMAC-SHA256 tag/data signatures and key
+  derivation) is the runtime's own independent implementation, and key
+  validation/status comes from the runtime (`zk_amiibo_status()`).
 - **Errors.** Unreadable or wrong-size files, invalid dumps, a missing or
   wrong-size backup, backup/restore failures and runtime refusals are shown in
   `amiibo-error` (the runtime's `zk_last_error()` text is passed through); they
-  never replace the previously loaded tag. `AmiiboTests` covers the
-  backup/restore/import/list/status parser on the host; the runtime's NFC/Flush
+  never replace the previously loaded tag. Key-file problems (unreadable/empty/
+  wrong-size or bad-format key, wrong key for a dump) are shown in `amiibo-error`
+  and `amiibo-keys-error`; a failed import keeps the old key file and runtime
+  keys. `AmiiboTests` covers the backup/restore/import/list/status parser and the
+  key store/stage/install/remove on the host; the runtime's NFC/Flush/crypto
   behaviour is covered by its own host tests and QA device runs.
 ## Known limitations
 
@@ -1891,14 +2006,32 @@ files.
   game is released or the app backgrounds. Picture-based cameras apply from the next
   game load. Nothing is uploaded.
 - **Amiibo.** The app bundles no NFC keys, tags or crypto; it only manages the
-  user's own dumps. Encrypted retail dumps run in a generic read-only mode without
-  keys (the character is visible; game writes apply in memory only and are not
-  saved); full read/write of retail dumps needs user-supplied NFC keys, which is
-  not part of this version. A wumiibo identity-only dump has no stored settings or
-  app data: the runtime generates a random UID and leaves appdata/settings empty
-  for a title to set up. One tag is active at a time (several dumps can stay in
-  `Documents/Amiibo` and be switched); write-back is atomic to the loaded `.bin`, a
-  backup is created on first load, and a re-import refreshes it.
+  user's own dumps and the user's own key file (`Documents/Amiibo/Keys/
+  key_retail.bin`, 160-byte amiitool format; never downloaded, logged or
+  uploaded). With valid user-supplied keys, an encrypted retail dump reads and
+  writes in full and write-back keeps it encrypted; without keys it stays in the
+  generic read-only fallback (character visible; writes memory-only; file
+  unchanged; Format hidden). A wrong key or corrupted dump fails with the
+  runtime's error and keeps the previous tag; it is not silently downgraded.
+  Retail keys are not bundled and no key source is provided. A wumiibo
+  identity-only dump has no stored settings or app data: the runtime generates a
+  random UID and leaves appdata/settings empty for a title to set up. One tag is
+  active at a time (several dumps can stay in `Documents/Amiibo` and be switched);
+  write-back is atomic to the loaded `.bin`, a backup is created on first load,
+  and a re-import refreshes it.
+- **Motion (two-axis tilt).** 0.6.5 motion is two-axis tilt only: there is no
+  yaw/heading and no motion aiming (three-axis motion is planned for a later
+  version); controller motion is not implemented in 0.6.5. No game with tilt
+  controls is verified in this build, so validation covers the settings, the
+  touch pad, the sensor path (where physical tilting is possible), FFI/host tests,
+  zeroing paths and logs/diagnostics — not in-game motion effects. CoreMotion
+  device motion may not show a system permission prompt on iOS 16; if access is
+  denied or no data arrives within 1.5 s, tilt stays zero and the source is not
+  switched silently. The touch pad covers the top-centre ~96 pt of the picture
+  only while the source is Touch pad (off by default) and is not part of the
+  control layout or editor (Edit keeps 16 accessibility elements). Device motion
+  is unavailable on the Simulator; battery/thermal impact of 60 Hz sampling in
+  real titles has not been quantified.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
@@ -1964,7 +2097,11 @@ with maintainers/QA when asked.
   `virtual_controls_hidden_portrait=`/`_landscape=`, `control_size_scales=`,
   `control_layout_mode=`, control-profile versions, `touch_controls=`,
   `controls_opacity=`, `haptics=`, `playback_speed=`, `playback_speed_effective=`,
-  `playback_speed_auto_reduced=`, `screen_rotation=`, `system_metal_hud*=`; AOT
+  `playback_speed_auto_reduced=`, `screen_rotation=`,
+  `motion_enabled=`, `motion_source=`, `motion_status=`, `motion_active=`,
+  `motion_tilt_x_deg=`, `motion_tilt_y_deg=` (tilt only — never raw sensor
+  values), `amiibo=`, `amiibo_read_only=`, `amiibo_status=`, `amiibo_keys=`,
+  `amiibo_encrypted_rw=` (keys state/names — never key bytes), `system_metal_hud*=`; AOT
   proof (`aot_diagnostics=`, `aot_linked_code=`, `aot_recompiled=`,
   `aot_recompiled_status=`, `aot_pack=`, coverage/interpreted/fallbacks); renderer
   (`metal_moltenvk_embedded=`, `metal_hud_enabled=`, `renderer_software=`,
@@ -2147,7 +2284,7 @@ up new files). Key groups:
 | Controls / edit | `ControlLayout.swift` (profiles, placements, margins, `dpadGroup`, migration), `AzaharControlDefaults.swift` (Azahar table), `AzaharControlVisuals.swift` (vector metrics/styles), `ControlLayoutSupport.swift`, `ControlMarginLayout.swift` (safe-area Quick anchors), `MarginQuickControlsView.swift` (full-window anchored Quick layer), `VirtualControlsView.swift` (runtime overlay, `showsOnlySettings`), `VirtualControlTouchMath.swift` (D-pad/analog math), `TouchCaptureView.swift` (UIKit touch capture), `ControlsAutoHidePolicy.swift` (auto-hide transitions incl. rotation), `ControlOptionsViews.swift` (visibility/size/opacity sheets), `InGameControlEditOverlay.swift` (full-window editor), `ControlEditGeometry.swift` (runtime-container/Quick-anchor/edit geometry), legacy `ControlLayoutEditorView.swift` / `ControlLayoutSettingsView.swift` (unlinked; old screenshot hooks). |
 | Controller input | `GameControllerInput.swift` (GameController bridge, layout detection, mapping, deadzone, hotkeys, Combo/HOME, lifecycle release), `ControllerFaceLayout.swift` (Auto/Nintendo/Xbox), `ControllerMappingStore.swift` (persisted mapping/hotkeys/face layout), `ControllerGamepadSettingsPage.swift`. |
 | Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters, `SkinScreenFilterEncoding.swift` for the GPU filter support list and JSON chain), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift` (readback Core Image chain), `SkinManagementRouter.swift`. |
-| System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboPageView.swift`, `CheatBridge.swift`, `CheatManager.swift`, `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
+| System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboKeysStore.swift`, `AmiiboPageView.swift`, `MotionTilt.swift`, `MotionBridge.swift`, `CoreMotionTiltSource.swift`, `MotionTiltPadView.swift`, `MotionSettingsPage.swift`, `CheatBridge.swift`, `CheatManager.swift`, `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
 | Local Play | `LocalPlayView.swift`, `LocalPlayModel.swift`, `LocalPlayCoordinator.swift`, `LocalPlayDiscovery.swift`, `LocalPlayElection.swift`, `LocalPlayAutoLaunch.swift`, `LocalPlayP2PAutoLaunch.swift`, `LocalPlayP2PSpike.swift`, `LocalPlayLanRoute.swift`, `LocalPlayInterface.swift`, `LocalPlayErrorMessage.swift`, `LocalPlayDiagnosticsExtras.swift`, `SystemSettingsBridge` helpers (Bonjour/TCP room + translated NWM_UDS in the Zakuro runtime). |
 | Performance / GPU | `PerformanceOverlayView.swift`, `PerformanceMetrics.swift`, `AdvancedGraphics.swift` (six switches), `MoltenVKTuning.swift` (profiles/env), `GraphicsWarmUp.swift` (pipeline-cache stats; first-load warm-up types unreachable), `MetalScreenView.swift`. |
 | Keyboard / localization / shared | `KeyboardRequest.swift`, `KeyboardOverlayView.swift`, `Localization.swift` (`L10n`, language resolution, locale observer), `ShareSheet.swift`, `Resources/en.lproj/Localizable.strings`, `Resources/zh-Hans.lproj/Localizable.strings`. |
