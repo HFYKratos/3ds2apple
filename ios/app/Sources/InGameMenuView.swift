@@ -58,15 +58,18 @@ struct InGameMenuView: View {
     let dlcWarning: String?
     /// Amiibo page: imports a picked .bin (copy only), loads one of the files
     /// already in Documents/Amiibo, unloads the active tag (the dump and its
-    /// backup stay), restores the pre-write backup, formats the loaded tag
-    /// (optional runtime FFI), and the loaded file/read-only/backup/status state
-    /// for the list's checkmark and info card.
+    /// backup stay), restores the pre-write backup, formats the loaded tag,
+    /// imports/removes user-supplied NFC keys (0.6.5), and the loaded
+    /// file/read-only/backup/status state for the list's checkmark, info and
+    /// keys cards.
     let onImportAmiibo: (URL) -> String?
     let onSelectAmiibo: (URL) -> String?
     let onRemoveAmiibo: () -> String?
     let onRestoreAmiiboBackup: () -> String?
     let onFormatAmiibo: (() -> String?)?
     let onAmiiboAppear: () -> Void
+    let onImportAmiiboKeys: (URL) -> String?
+    let onRemoveAmiiboKeys: () -> String?
     let amiiboFileName: String?
     let amiiboReadOnly: Bool
     let amiiboBackupAvailable: Bool
@@ -434,7 +437,9 @@ struct InGameMenuView: View {
                            loadedName: amiiboFileName,
                            readOnly: amiiboReadOnly,
                            backupAvailable: amiiboBackupAvailable,
-                           status: amiiboStatus)
+                           status: amiiboStatus,
+                           onImportKeys: onImportAmiiboKeys,
+                           onRemoveKeys: onRemoveAmiiboKeys)
         }
     }
 

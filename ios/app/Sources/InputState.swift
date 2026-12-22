@@ -42,6 +42,11 @@ struct InputSnapshot {
     /// zk_set_cstick() (the older zk_set_input() call has no C-stick parameter).
     var cStickX: Float = 0
     var cStickY: Float = 0
+    /// 2-axis motion tilt in radians (0.6.5): +x toward the screen right,
+    /// +y toward the screen down; (0, 0) is level. Pushed with zk_set_tilt()
+    /// before zk_set_input() on the runtime queue; no yaw is produced.
+    var tiltX: Float = 0
+    var tiltY: Float = 0
     /// Touchscreen contact in lower-screen pixels.
     var touch: Bool = false
     var touchX: UInt16 = 0
@@ -62,6 +67,10 @@ final class InputState {
     /// Right thumbstick, forwarded as the C-stick (0 when there is none).
     private var controllerCStickX: Float = 0
     private var controllerCStickY: Float = 0
+    /// 2-axis motion tilt in radians (+x right, +y down); zero when no motion
+    /// source is active or after any paused/background/stop clear.
+    private var motionTiltX: Float = 0
+    private var motionTiltY: Float = 0
     /// On-screen Circle Pad / C-stick vectors, -1.0 ... 1.0.
     private var overlayStickX: Float = 0
     private var overlayStickY: Float = 0
@@ -96,6 +105,10 @@ final class InputState {
         overlayCStickY = 0
         touchX = nil
         touchY = nil
+        // Paused/background/stop paths clear the overlay and must never leave
+        // a stale motion tilt behind.
+        motionTiltX = 0
+        motionTiltY = 0
     }
 
     /// The on-screen Circle Pad vector, -1.0 ... 1.0 (0,0 on release). This is
@@ -157,6 +170,24 @@ final class InputState {
         touchY = y
     }
 
+    /// Sets the 2-axis motion tilt in radians (+x screen right, +y screen
+    /// down). Non-finite axes become 0; each axis is hard-clamped to +-pi/2.
+    func setMotionTilt(x: Double, y: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        let limit = Float.pi / 2
+        motionTiltX = x.isFinite ? min(max(Float(x), -limit), limit) : 0
+        motionTiltY = y.isFinite ? min(max(Float(y), -limit), limit) : 0
+    }
+
+    /// Clears only the motion tilt (source switch, recenter, leaving the game).
+    func clearMotionTilt() {
+        lock.lock()
+        defer { lock.unlock() }
+        motionTiltX = 0
+        motionTiltY = 0
+    }
+
     /// Clears every source.
     func clearAll() {
         lock.lock()
@@ -171,6 +202,8 @@ final class InputState {
         overlayStickY = 0
         overlayCStickX = 0
         overlayCStickY = 0
+        motionTiltX = 0
+        motionTiltY = 0
         touchX = nil
         touchY = nil
     }
@@ -190,6 +223,8 @@ final class InputState {
         snapshot.circleY = Self.merge(overlayStickY, controllerStickY)
         snapshot.cStickX = Self.merge(overlayCStickX, controllerCStickX)
         snapshot.cStickY = Self.merge(overlayCStickY, controllerCStickY)
+        snapshot.tiltX = motionTiltX
+        snapshot.tiltY = motionTiltY
         if let touchX, let touchY {
             snapshot.touch = true
             snapshot.touchX = touchX

@@ -255,4 +255,92 @@ func runAmiiboStoreTests() {
         tests.expect(numeric.writes == 0)
         tests.expect(!numeric.persisted)
     }
+
+    // MARK: User-supplied keys (0.6.5)
+
+    tests.test("AmiiboRuntimeStatus.parse: keys fields with a tag, without a tag and with a key error") {
+        let withKeys = AmiiboRuntimeStatus.parse("{\"loaded\":true,\"mode\":\"retail-encrypted\",\"read_only\":false,\"uid\":\"0A0B0C850E0F10\",\"name\":\"QA-TILT-06\",\"keys_loaded\":true,\"encrypted_rw\":true,\"keys_error\":null}")
+        tests.expect(withKeys.loaded)
+        tests.expectEqual(withKeys.mode, "retail-encrypted")
+        tests.expect(!withKeys.readOnly)
+        tests.expect(withKeys.keysLoaded)
+        tests.expect(withKeys.encryptedRW)
+        tests.expect(withKeys.keysError == nil)
+        tests.expectEqual(withKeys.uid, "0A0B0C850E0F10")
+
+        // No tag: the runtime still returns an object carrying the keys state.
+        let noTag = AmiiboRuntimeStatus.parse("{\"loaded\":false,\"keys_loaded\":true,\"encrypted_rw\":true,\"keys_error\":null}")
+        tests.expect(!noTag.loaded)
+        tests.expect(noTag.keysLoaded)
+        tests.expect(noTag.encryptedRW)
+        tests.expect(noTag.keysError == nil)
+        tests.expect(noTag.name == nil && noTag.uid == nil)
+
+        let failed = AmiiboRuntimeStatus.parse("{\"loaded\":false,\"keys_loaded\":false,\"encrypted_rw\":false,\"keys_error\":\"not a 160-byte amiitool retail key file\"}")
+        tests.expect(!failed.loaded && !failed.keysLoaded && !failed.encryptedRW)
+        tests.expectEqual(failed.keysError, "not a 160-byte amiitool retail key file")
+
+        // The 0.6.4 payload without keys fields keeps the defaults (none loaded).
+        let legacy = AmiiboRuntimeStatus.parse("{\"loaded\":true,\"mode\":\"plain\",\"read_only\":false}")
+        tests.expect(legacy.loaded && !legacy.keysLoaded && !legacy.encryptedRW && legacy.keysError == nil)
+        tests.expectEqual(AmiiboRuntimeStatus.parse("{}"), .empty)
+    }
+
+    tests.test("AmiiboKeysStore: managed key path, staged import, install and remove") {
+        let documents = AmiiboFixtures.makeDocuments()
+        defer { AmiiboFixtures.cleanUp(documents) }
+        let expected = Array(repeating: UInt8(0x5A), count: AmiiboKeysStore.expectedKeyBytes)
+        let keyData = Data(expected)
+
+        tests.expectEqual(AmiiboKeysStore.expectedKeyBytes, 160)
+        tests.expectEqual(AmiiboKeysStore.managedFileName, "key_retail.bin")
+        tests.expectEqual(AmiiboKeysStore.managedKeyURL(documents: documents).path,
+                          AmiiboFixtures.amiiboFolder(documents).appendingPathComponent("Keys").appendingPathComponent("key_retail.bin").path)
+        tests.expect(!AmiiboKeysStore.managedKeyExists(documents: documents))
+        tests.expect(AmiiboKeysStore.managedKeyBytes(documents: documents) == nil)
+
+        // Staging writes a temporary incoming file; it is not the managed key yet.
+        let staged: URL
+        switch AmiiboKeysStore.stageKeyData(keyData, documents: documents) {
+        case .failure(let error): return tests.fail("staging failed: \(error.message)")
+        case .success(let url): staged = url
+        }
+        tests.expect(FileManager.default.fileExists(atPath: staged.path))
+        tests.expectEqual(staged.deletingLastPathComponent().lastPathComponent, "Keys")
+        tests.expect(!AmiiboKeysStore.managedKeyExists(documents: documents))
+
+        // Installing moves the accepted bytes into key_retail.bin and removes the stage.
+        tests.expect(AmiiboKeysStore.installStagedKey(staged, documents: documents) == nil)
+        tests.expect(AmiiboKeysStore.managedKeyExists(documents: documents))
+        tests.expectEqual(AmiiboKeysStore.managedKeyBytes(documents: documents), 160)
+        tests.expect(AmiiboFixtures.bytes(at: AmiiboKeysStore.managedKeyURL(documents: documents)) == keyData)
+        tests.expect(!FileManager.default.fileExists(atPath: staged.path))
+
+        // Removing deletes the managed key; a second remove is a no-op.
+        tests.expect(AmiiboKeysStore.removeManagedKey(documents: documents) == nil)
+        tests.expect(!AmiiboKeysStore.managedKeyExists(documents: documents))
+        tests.expect(AmiiboKeysStore.removeManagedKey(documents: documents) == nil)
+    }
+
+    tests.test("AmiiboKeysStore: a missing staged file fails install without touching the managed key") {
+        let documents = AmiiboFixtures.makeDocuments()
+        defer { AmiiboFixtures.cleanUp(documents) }
+        let oldKey = Data(Array(repeating: UInt8(0x11), count: AmiiboKeysStore.expectedKeyBytes))
+        let oldStaged: URL
+        switch AmiiboKeysStore.stageKeyData(oldKey, documents: documents) {
+        case .failure(let error): return tests.fail("staging old key failed: \(error.message)")
+        case .success(let url): oldStaged = url
+        }
+        tests.expect(AmiiboKeysStore.installStagedKey(oldStaged, documents: documents) == nil)
+        let managed = AmiiboKeysStore.managedKeyURL(documents: documents)
+        tests.expect(AmiiboFixtures.bytes(at: managed) == oldKey)
+
+        // A staged file that vanished before install must not replace the old key.
+        let missingStage = AmiiboKeysStore.keysFolderURL(documents: documents)
+            .appendingPathComponent("incoming-missing.bin")
+        let error = AmiiboKeysStore.installStagedKey(missingStage, documents: documents)
+        tests.expect(error != nil)
+        tests.expect(AmiiboFixtures.bytes(at: managed) == oldKey, "the previous key file stays in place")
+        tests.expectEqual(AmiiboKeysStore.managedKeyBytes(documents: documents), 160)
+    }
 }

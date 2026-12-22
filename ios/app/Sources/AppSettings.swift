@@ -929,6 +929,24 @@ final class AppSettings: ObservableObject {
     /// reloaded for it).
     @Published var new3DSMode: Bool
 
+    // MARK: Motion (2-axis tilt, 0.6.5)
+
+    /// Master switch for the app's 2-axis tilt input (no yaw). Default off;
+    /// the sources only sample while a game runs and the app is active.
+    @Published var motionEnabled: Bool
+    /// Where the tilt comes from: device motion (CoreMotion, default) or the
+    /// app-only touch tilt pad.
+    @Published var motionSource: MotionSource
+    /// Raw-tilt gain, 0.5...2.0 (default 1.0).
+    @Published var motionSensitivity: Double
+    /// Maximum output tilt in degrees, 15...90 (default 45).
+    @Published var motionTiltClamp: Double
+    /// Radial deadzone in degrees, 0...10 (default 3).
+    @Published var motionDeadzone: Double
+    /// Flip the final sign of the X / Y tilt (all sources, including the pad).
+    @Published var motionInvertX: Bool
+    @Published var motionInvertY: Bool
+
     /// Console profile (System page): user name, MAC address, play
     /// coins and hourly steps. All are applied by the next load; the device ID
     /// is read-only and comes from the runtime (zk_console_id).
@@ -1461,6 +1479,22 @@ final class AppSettings: ObservableObject {
         let storedAmiiboName = defaults.string(forKey: Keys.amiiboFileName)
         amiiboFileName = (storedAmiiboName?.isEmpty == false) ? storedAmiiboName : nil
         amiiboSelectionCleared = Self.bool(defaults, Keys.amiiboSelectionCleared, fallback: false)
+        // Motion (2-axis tilt, 0.6.5): off by default. The source string falls
+        // back to CoreMotion when missing/unknown; every number is clamped to
+        // its range (a corrupt or out-of-range stored value cannot reach the
+        // tilt pipeline).
+        motionEnabled = Self.bool(defaults, Keys.motionEnabled, fallback: MotionTiltDefaults.enabled)
+        motionSource = defaults.string(forKey: Keys.motionSource)
+            .flatMap(MotionSource.init(rawValue:)) ?? MotionTiltDefaults.source
+        motionSensitivity = (defaults.object(forKey: Keys.motionSensitivity) as? Double)
+            ?? MotionTiltDefaults.sensitivity
+        motionTiltClamp = (defaults.object(forKey: Keys.motionTiltClamp) as? Double)
+            ?? MotionTiltDefaults.tiltClampDegrees
+        motionDeadzone = (defaults.object(forKey: Keys.motionDeadzone) as? Double)
+            ?? MotionTiltDefaults.deadzoneDegrees
+        motionInvertX = Self.bool(defaults, Keys.motionInvertX, fallback: MotionTiltDefaults.invertX)
+        motionInvertY = Self.bool(defaults, Keys.motionInvertY, fallback: MotionTiltDefaults.invertY)
+        sanitizeMotionSettings()
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
@@ -1606,6 +1640,14 @@ final class AppSettings: ObservableObject {
             defaults.removeObject(forKey: Keys.amiiboFileName)
         }
         defaults.set(amiiboSelectionCleared, forKey: Keys.amiiboSelectionCleared)
+        sanitizeMotionSettings()
+        defaults.set(motionEnabled, forKey: Keys.motionEnabled)
+        defaults.set(motionSource.rawValue, forKey: Keys.motionSource)
+        defaults.set(motionSensitivity, forKey: Keys.motionSensitivity)
+        defaults.set(motionTiltClamp, forKey: Keys.motionTiltClamp)
+        defaults.set(motionDeadzone, forKey: Keys.motionDeadzone)
+        defaults.set(motionInvertX, forKey: Keys.motionInvertX)
+        defaults.set(motionInvertY, forKey: Keys.motionInvertY)
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
         defaults.set(macAddress, forKey: Keys.macAddress)
@@ -2331,6 +2373,14 @@ final class AppSettings: ObservableObject {
         /// Amiibo page: the active tag was explicitly unloaded (do not auto-load
         /// the first dump on the next game load).
         static let amiiboSelectionCleared = "UI.amiiboSelectionCleared"
+        /// Motion (2-axis tilt, 0.6.5): switch, source and shaping.
+        static let motionEnabled = "UI.motionEnabled"
+        static let motionSource = "UI.motionSource"
+        static let motionSensitivity = "UI.motionSensitivity"
+        static let motionTiltClamp = "UI.motionTiltClamp"
+        static let motionDeadzone = "UI.motionDeadzone"
+        static let motionInvertX = "UI.motionInvertX"
+        static let motionInvertY = "UI.motionInvertY"
         /// New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
         /// Console profile (next game load).
@@ -2388,6 +2438,29 @@ final class AppSettings: ObservableObject {
     }
 
     // MARK: - Helpers
+
+    // MARK: - Motion (2-axis tilt)
+
+    /// The current motion settings as the pure value the tilt math consumes.
+    /// Out-of-range numbers are clamped by `MotionTiltSettings.sanitized()`.
+    var motionTiltSettings: MotionTiltSettings {
+        MotionTiltSettings(enabled: motionEnabled,
+                           source: motionSource,
+                           sensitivity: motionSensitivity,
+                           tiltClampDegrees: motionTiltClamp,
+                           deadzoneDegrees: motionDeadzone,
+                           invertX: motionInvertX,
+                           invertY: motionInvertY).sanitized()
+    }
+
+    /// Clamps the stored motion numbers into their documented ranges (called
+    /// on load and before persisting; never touches the switch/source/inverts).
+    func sanitizeMotionSettings() {
+        let clean = motionTiltSettings
+        motionSensitivity = clean.sensitivity
+        motionTiltClamp = clean.tiltClampDegrees
+        motionDeadzone = clean.deadzoneDegrees
+    }
 
     private static func bool(_ defaults: UserDefaults, _ key: String, fallback: Bool) -> Bool {
         guard defaults.object(forKey: key) != nil else { return fallback }

@@ -63,6 +63,9 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     /// The emulated cameras' picture source (reference menu order).
     case camera
     case gamepad
+    /// 0.6.5 two-axis motion tilt (CoreMotion device tilt or the app-only touch
+    /// pad): switch, source, sensitivity/clamp/deadzone/invert, recenter, status.
+    case motion
     /// Local Play (experimental) product page. The page itself is a
     /// product feature; the echo/auto diagnostics stay behind the diag build
     /// flag and have no UI entry (headless -autoRoom* runs only).
@@ -85,6 +88,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return L10n.tr("System")
         case .camera: return L10n.tr("Camera")
         case .gamepad: return L10n.tr("Gamepad")
+        case .motion: return L10n.tr("Motion")
         case .localPlay: return L10n.tr("Local Play (Experimental)")
         case .skin: return L10n.tr("Skin management")
         case .graphics: return L10n.tr("Graphics")
@@ -102,6 +106,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return "iphone"
         case .camera: return "camera.fill"
         case .gamepad: return "gamecontroller.fill"
+        case .motion: return "gyroscope"
         case .localPlay: return "antenna.radiowaves.left.and.right"
         case .skin: return "paintpalette.fill"
         case .graphics: return "square.grid.2x2.fill"
@@ -119,6 +124,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return .blue
         case .camera: return .red
         case .gamepad: return .green
+        case .motion: return .mint
         case .localPlay: return .green
         case .skin: return .cyan
         case .graphics: return .purple
@@ -150,6 +156,10 @@ struct SettingsCategoryPage: View {
                 // The whole gamepad page is the
                 // ios-controls component; this is the only entry point.
                 ControllerGamepadSettingsPage(settings: settings)
+            case .motion:
+                // 0.6.5: two-axis tilt (CoreMotion device motion or the app-only
+                // touch pad); no yaw, no controller motion (P2 deferred).
+                MotionSettingsPage(settings: settings, model: model)
             case .localPlay:
                 // The product Local Play page (Current room, Create a
                 // room, Nearby rooms, permission and error cards). There is no

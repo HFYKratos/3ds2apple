@@ -457,6 +457,32 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// Merged on-screen + hardware-controller input, read once per frame.
     private let inputState = InputState()
+    // MARK: 0.6.5 motion (2-axis tilt) state - main queue only
+
+    /// CoreMotion device-motion source; callbacks arrive on the main queue.
+    private let motionCoreMotion = CoreMotionTiltSource()
+    /// GameView suppresses motion while the in-game menu, the control editor,
+    /// a preview or the privacy cover is up (the menu's pause lands 0.3 s after
+    /// the animation starts; the privacy cover never pauses the runtime).
+    private var motionSuppressed = true
+    private var motionRuntimeStatus: MotionRuntimeStatus = .off
+    /// Last tilt sent to InputState/FFI, radians (+x right, +y down).
+    private var motionLastTilt = MotionTiltVector.zero
+    /// Last raw device tilt (degrees, before recenter) for manual recenter.
+    private var motionLastRawDevice = MotionTiltVector.zero
+    /// Recenter zero in raw degrees (CoreMotion only).
+    private var motionRecenteredRaw = MotionTiltVector.zero
+    /// Capture the current pose as zero on the next CoreMotion sample (start,
+    /// resume from pause/menu/keyboard/privacy/background/editor, orientation
+    /// change): prevents a jump when play resumes.
+    private var motionNeedsAutoRecenter = true
+    private var motionOrientation: MotionDeviceOrientation = .portrait
+    private var motionHasOrientation = false
+    private var motionSourceIsRunning = false
+    /// At most one tilt summary line per second while a source is active.
+    private var motionLogTimer: Timer?
+    private var motionLastLogAt: TimeInterval = 0
+    private var motionLastLoggedSource: MotionSource?
     /// Hardware controller bridge; created by `startControllerSupport()`.
     private var controllerManager: GameControllerManager?
     /// The mapping store is set before the controller
@@ -585,6 +611,14 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // The in-game Cheats page reads/toggles the runtime's list through
         // CheatRuntime; its handlers run the runtime queue (see the block below).
         configureCheatRuntime()
+        // 0.6.5 motion (2-axis tilt): CoreMotion callbacks arrive on the main
+        // queue; ROMSession maps gravity, recenters and feeds InputState.
+        motionCoreMotion.onGravity = { [weak self] gx, gy, gz in
+            self?.handleCoreMotionGravity(gx, gy, gz)
+        }
+        motionCoreMotion.onStateChange = { [weak self] state in
+            self?.handleCoreMotionStateChange(state)
+        }
         // A recovery snapshot left by a session the system jettisoned while in
         // the background: the home page offers to continue it.
         backgroundSnapshot = SaveStateSupport.pendingBackgroundSnapshot()
@@ -604,6 +638,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // handle destroyed below (I3-T9).
         freeRunState.stop()
         controllerManager?.stop()
+        motionLogTimer?.invalidate()
+        motionCoreMotion.stop()
         audioOutput.stopEngine()
         // The display link lives on the main run loop; invalidate it there.
         // Capturing the link (not `self`) keeps this valid after deallocation.
@@ -794,6 +830,16 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         stopAudio()
         inputState.clearAll()
         isPaused = false
+        // Motion starts only after a GameView appears and the runtime is loaded;
+        // the previous session's source/tilt is stopped here.
+        motionSuppressed = true
+        updateMotionRuntime()
+        // 0.6.5: user keys in Documents/Amiibo/Keys/key_retail.bin are loaded
+        // before the runtime's launch auto-loads the remembered dump, so an
+        // encrypted retail dump starts writable without opening the Amiibo page
+        // first. If the key file is gone, the runtime keys are cleared so a new
+        // session reflects what is on disk.
+        preloadAmiiboKeysForLaunch()
         warmUp = GraphicsWarmUpStatus()
         setPhase(.starting(name: game.title))
         // Read the System/Graphics settings and decode the camera
@@ -959,6 +1005,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         stopAudio()
         inputState.clearAll()
         isPaused = false
+        motionSuppressed = true
+        updateMotionRuntime()
         // An explicit exit ends the interrupted session too: its recovery
         // snapshot must not be offered again.
         backgroundSuspended = false
@@ -1041,6 +1089,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// process (`SaveStateSupport.captureBackgroundSnapshot`).
     func suspendForBackground() {
         guard !backgroundSuspended else { return }
+        defer { updateMotionRuntime() }
         backgroundSuspended = true
         // Never capture while the app is in the background.
         cameraCapture.stop()
@@ -1651,6 +1700,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// session without re-loading the game.
     func pauseForMenu() {
         guard !isPaused, case .loaded = phase else { return }
+        defer { updateMotionRuntime() }
         isPaused = true
         inputState.clearAll()
         // The menu can stay open for minutes; record the pause so the frame
@@ -1687,6 +1737,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // Nothing runs while the app is in the background; the menu's resume
         // takes effect on the return to the active scene.
         guard !backgroundSuspended else { return }
+        defer { updateMotionRuntime() }
         isPaused = false
         // Close the recorded pause before the loop is restarted: the restart
         // resets every timing baseline, so the pause only counts in the
@@ -1702,7 +1753,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// directory is passed to the new runtime.
     func resetRuntime() {
         guard case .loaded = phase, let game = currentGame else { return }
+        defer { updateMotionRuntime() }
         AppLog.log("[3ds2apple] runtime reset requested")
+        motionSuppressed = true
+        stopMotionSource()
+        setMotionRuntimeStatus(currentMotionSettings().enabled ? .waiting : .off,
+                               source: currentMotionSettings().source)
         isPaused = false
         stopFrameLoop()
         stopAudio()
@@ -1741,6 +1797,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     func suspendForStateWork() -> Bool {
         guard !isPaused else { return false }
         guard case .loaded = phase else { return false }
+        defer { updateMotionRuntime() }
         isPaused = true
         inputState.clearAll()
         framePauseClock.pause(at: FrameClock.now())
@@ -1755,6 +1812,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     func resumeAfterStateWork(_ suspended: Bool) {
         guard suspended else { return }
         guard case .loaded = phase, let game = currentGame else { return }
+        defer { updateMotionRuntime() }
         isPaused = false
         guard !backgroundSuspended else {
             // The app moved to the background while the state was serialized:
@@ -1781,6 +1839,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     func pauseForInactiveScene() {
         guard case .loaded = phase, !isPaused, keyboardRequest == nil,
               !scenePauseActive, !backgroundSuspended else { return }
+        defer { updateMotionRuntime() }
         scenePauseActive = true
         inputState.clearAll()
         framePauseClock.pause(at: FrameClock.now())
@@ -1795,6 +1854,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// resetting them. The same path returns from the background: the
     /// runtime was kept, so the game simply continues here.
     func resumeAfterInactiveScene() {
+        defer { updateMotionRuntime() }
         let returnedFromBackground = backgroundSuspended
         backgroundSuspended = false
         if returnedFromBackground {
@@ -1974,10 +2034,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         AppSettings.shared.amiiboFileName = nil
         AppSettings.shared.amiiboSelectionCleared = true
         AppSettings.shared.persist()
-        amiiboReadOnly = false
-        amiiboRuntimeStatus = .empty
-        amiiboStatusLine = "{}"
-        refreshAmiiboBackupAvailability()
+        // Refresh from the runtime: the tag is gone but the keys fields in the
+        // status JSON (and the backup flag) still describe the current state.
+        refreshAmiiboRuntimeState()
         AppLog.log("[3ds2apple] amiibo: unloaded (dump and backup kept)")
         return nil
     }
@@ -2006,22 +2065,23 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// the main queue (page appear, load/restore/format, after a launch); the FFI
     /// is read on the runtime queue like the other amiibo calls.
     func refreshAmiiboRuntimeState() {
-        guard let name = amiiboFileName else {
-            amiiboBackupAvailable = false
-            amiiboReadOnly = false
-            amiiboRuntimeStatus = .empty
-            amiiboStatusLine = "{}"
-            return
-        }
+        // zk_amiibo_status() always returns an object: even with no tag loaded
+        // it carries the user-keys state (keys_loaded/encrypted_rw/keys_error),
+        // so always query it - the Amiibo page's keys card reads it without a tag.
         let snapshot = runtimeQueue.sync { (AmiiboBridge.readOnly(), AmiiboBridge.statusJSON()) }
         let parsed = AmiiboRuntimeStatus.parse(snapshot.1)
         amiiboStatusLine = snapshot.1
         amiiboRuntimeStatus = parsed
-        amiiboReadOnly = snapshot.0 || parsed.readOnly
-        amiiboBackupAvailable = AmiiboStore.backupExists(named: name, documents: documentsDirectory)
-        AppLog.log("[3ds2apple] amiibo: status read_only=%d last_write=%@ writes=%@",
-                   amiiboReadOnly ? 1 : 0, parsed.lastWrite ?? "-",
-                   parsed.writes.map { String($0) } ?? "-")
+        if let name = amiiboFileName {
+            amiiboReadOnly = snapshot.0 || parsed.readOnly
+            amiiboBackupAvailable = AmiiboStore.backupExists(named: name, documents: documentsDirectory)
+        } else {
+            amiiboReadOnly = false
+            amiiboBackupAvailable = false
+        }
+        AppLog.log("[3ds2apple] amiibo: status read_only=%d keys_loaded=%d encrypted_rw=%d last_write=%@ writes=%@",
+                   amiiboReadOnly ? 1 : 0, parsed.keysLoaded ? 1 : 0, parsed.encryptedRW ? 1 : 0,
+                   parsed.lastWrite ?? "-", parsed.writes.map { String($0) } ?? "-")
     }
 
     /// Asks the runtime to format the loaded tag (clear its application area
@@ -2061,6 +2121,411 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     private func clearAmiiboOnRuntime() -> String? {
         runtimeQueue.sync { AmiiboBridge.clear() }
+    }
+
+    // MARK: - Amiibo user-supplied keys (0.6.5; runtime validates and does crypto)
+
+    /// Loads the managed key file before a game launch so the runtime's launch
+    /// auto-load sees the user keys (an encrypted dump beside a valid key file
+    /// loads retail-encrypted instead of the read-only fallback). A missing key
+    /// file clears stale runtime keys from a previous session. Errors are logged
+    /// (never key bytes) and surface later in status.keysError.
+    private func preloadAmiiboKeysForLaunch() {
+        let documents = documentsDirectory
+        if AmiiboKeysStore.managedKeyExists(documents: documents) {
+            let url = AmiiboKeysStore.managedKeyURL(documents: documents)
+            let error = runtimeQueue.sync { AmiiboBridge.setKeysPath(url.path) }
+            if let error {
+                AppLog.log("[3ds2apple] amiibo: key file not loaded before launch: %@", error)
+            } else {
+                AppLog.log("[3ds2apple] amiibo: keys loaded from %@ before launch", AmiiboKeysStore.managedFileName)
+            }
+        } else if amiiboRuntimeStatus.keysLoaded {
+            _ = runtimeQueue.sync { AmiiboBridge.clearKeys() }
+        }
+    }
+
+    /// Called when the Amiibo page opens: loads a key file the user dropped into
+    /// Documents/Amiibo/Keys while no keys are loaded yet, then refreshes state.
+    func onAmiiboPageAppear() {
+        syncAmiiboKeysFromDisk()
+        refreshAmiiboRuntimeState()
+    }
+
+    /// Loads Documents/Amiibo/Keys/key_retail.bin when it exists and the runtime
+    /// has no keys loaded yet (the user may have placed the file through the
+    /// Files app). It never reloads over already loaded keys, so opening the
+    /// page cannot discard an encrypted tag's unwritten changes; Replace keys
+    /// is the explicit path for that. Runtime errors are shown via
+    /// status.keysError and logged (never the key bytes).
+    private func syncAmiiboKeysFromDisk() {
+        guard AmiiboKeysStore.managedKeyExists(documents: documentsDirectory),
+              !amiiboRuntimeStatus.keysLoaded else { return }
+        let url = AmiiboKeysStore.managedKeyURL(documents: documentsDirectory)
+        let error = runtimeQueue.sync { AmiiboBridge.setKeysPath(url.path) }
+        if let error {
+            AppLog.log("[3ds2apple] amiibo: key file not loaded: %@", error)
+        } else {
+            AppLog.log("[3ds2apple] amiibo: keys loaded from %@", AmiiboKeysStore.managedFileName)
+        }
+    }
+
+    /// Imports a user-picked key file: stage in Keys/ -> runtime validation
+    /// (zk_amiibo_set_keys_path) -> install as key_retail.bin. A bad file never
+    /// replaces a good key file and leaves the runtime's previous keys and tag
+    /// untouched. Returns a user-facing error, nil on success. Key bytes are
+    /// never logged or stored in diagnostics.
+    func importAmiiboKeys(_ url: URL) -> String? {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { url.stopAccessingSecurityScopedResource() }
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            return L10n.tr("Could not read the picked key file.")
+        }
+        if data.isEmpty {
+            return L10n.tr("The key file is empty; a 160-byte amiitool key_retail.bin is expected.")
+        }
+        let staged: URL
+        switch AmiiboKeysStore.stageKeyData(data, documents: documentsDirectory) {
+        case .failure(let error):
+            return error.message
+        case .success(let url):
+            staged = url
+        }
+        let runtimeError = runtimeQueue.sync { AmiiboBridge.setKeysPath(staged.path) }
+        if let runtimeError {
+            AmiiboKeysStore.discardStagedKey(staged)
+            refreshAmiiboRuntimeState()
+            return runtimeError
+        }
+        if let installError = AmiiboKeysStore.installStagedKey(staged, documents: documentsDirectory) {
+            // The runtime accepted the staged file but the managed copy could
+            // not be installed: clear the runtime keys so the displayed state
+            // matches what is stored on disk.
+            _ = runtimeQueue.sync { AmiiboBridge.clearKeys() }
+            refreshAmiiboRuntimeState()
+            return installError
+        }
+        refreshAmiiboRuntimeState()
+        AppLog.log("[3ds2apple] amiibo: keys imported %@ (%ld bytes)", AmiiboKeysStore.managedFileName, data.count)
+        return nil
+    }
+
+    /// Removes the user's keys: clears the runtime keys and deletes the managed
+    /// key file. A loaded encrypted tag is reloaded from its raw encrypted bytes
+    /// and falls back to the read-only generic mode (unsaved in-memory changes
+    /// are discarded; the dump and its backup are untouched). Returns a
+    /// user-facing error, nil on success.
+    func removeAmiiboKeys() -> String? {
+        let clearError = runtimeQueue.sync { AmiiboBridge.clearKeys() }
+        if let clearError {
+            refreshAmiiboRuntimeState()
+            return clearError
+        }
+        if let removeError = AmiiboKeysStore.removeManagedKey(documents: documentsDirectory) {
+            refreshAmiiboRuntimeState()
+            return removeError
+        }
+        refreshAmiiboRuntimeState()
+        AppLog.log("[3ds2apple] amiibo: keys removed (%@); encrypted retail dumps load read-only again",
+                   AmiiboKeysStore.managedFileName)
+        return nil
+    }
+
+    // MARK: - Motion (2-axis tilt, 0.6.5; no yaw)
+
+    /// Snapshot for Settings -> Motion and the diagnostics report. Main queue.
+    func motionStatusSnapshot() -> MotionStatusSnapshot {
+        let settings = currentMotionSettings()
+        return MotionStatusSnapshot(enabled: settings.enabled,
+                                    source: settings.source,
+                                    status: motionRuntimeStatus,
+                                    tilt: motionLastTilt)
+    }
+
+    /// Settings -> Motion changed the master switch or the source: stop the old
+    /// source, clear the tilt and restart according to the new settings.
+    func motionSettingsChanged() {
+        stopMotionSource()
+        motionNeedsAutoRecenter = true
+        motionHasOrientation = false
+        updateMotionRuntime()
+    }
+
+    /// GameView suppresses motion while the in-game menu, the control editor, a
+    /// preview or the privacy cover is up. The menu's runtime pause lands 0.3 s
+    /// after its animation starts, so this also covers that window.
+    func setMotionSuppressed(_ suppressed: Bool) {
+        guard motionSuppressed != suppressed else { return }
+        motionSuppressed = suppressed
+        updateMotionRuntime()
+    }
+
+    /// Touch tilt pad drag: dx/dy are the finger offset in points from the pad
+    /// centre (right/down positive). Runs on the main queue from the pad view.
+    func setMotionPadTilt(dx: Double, dy: Double) {
+        let settings = currentMotionSettings()
+        guard settings.enabled, settings.source == .touchPad, motionShouldRun else {
+            releaseMotionPadTilt()
+            return
+        }
+        let tilt = MotionTiltMath.padTilt(dx: dx, dy: dy, settings: settings)
+        motionLastTilt = tilt
+        inputState.setMotionTilt(x: tilt.x, y: tilt.y)
+        setMotionRuntimeStatus(.active, source: .touchPad)
+        logMotionTiltIfDue()
+    }
+
+    /// The tilt pad was released, cancelled or hidden: tilt returns to zero at
+    /// once; the next periodic summary line (at most one per second) shows 0.
+    func releaseMotionPadTilt() {
+        guard motionRuntimeStatus == .active, currentMotionSettings().source == .touchPad else { return }
+        inputState.clearMotionTilt()
+        motionLastTilt = .zero
+        zeroMotionTiltOnRuntime()
+        logMotionTiltIfDue()
+    }
+
+    /// Settings -> Motion Recenter: captures the current device pose as level.
+    /// Available only while a game runs with Device motion; a no-op otherwise.
+    func recenterMotionTilt() {
+        guard motionRuntimeStatus == .active, currentMotionSettings().source == .coreMotion else { return }
+        motionRecenteredRaw = motionLastRawDevice
+        motionNeedsAutoRecenter = false
+        inputState.clearMotionTilt()
+        motionLastTilt = .zero
+        motionLastLogAt = ProcessInfo.processInfo.systemUptime
+        AppLog.log("[3ds2apple] motion: source=coreMotion state=active recentered tilt_x=+0.0 tilt_y=+0.0 deg")
+    }
+
+    // MARK: Motion internals (main queue)
+
+    private func currentMotionSettings() -> MotionTiltSettings {
+        AppSettings.shared.motionTiltSettings
+    }
+
+    /// Motion samples only while a game is loaded and actually running, the app
+    /// is active and no menu/editor/keyboard/privacy surface owns the screen.
+    private var motionShouldRun: Bool {
+        guard case .loaded = phase else { return false }
+        guard AppSettings.shared.motionEnabled else { return false }
+        return !isPaused && keyboardRequest == nil && !backgroundSuspended
+            && !scenePauseActive && !motionSuppressed
+    }
+
+    /// Reconciles the running source and status with the current settings and
+    /// lifecycle gates. Idempotent; every pause/resume/keyboard/background/
+    /// load/suppression/settings transition calls it on the main queue.
+    private func updateMotionRuntime() {
+        let settings = currentMotionSettings()
+        guard settings.enabled else {
+            stopMotionSource()
+            setMotionRuntimeStatus(.off, source: settings.source)
+            return
+        }
+        guard motionShouldRun else {
+            stopMotionSource()
+            setMotionRuntimeStatus(motionWaitingStatus(for: settings), source: settings.source)
+            return
+        }
+        switch settings.source {
+        case .touchPad:
+            // The pad itself is driven by setMotionPadTilt; while the game runs
+            // the source is active and the summary timer reports the tilt.
+            stopCoreMotionOnly()
+            startMotionLogTimerIfNeeded()
+            setMotionRuntimeStatus(.active, source: .touchPad)
+        case .coreMotion:
+            guard motionCoreMotion.isAvailable else {
+                stopMotionSource()
+                setMotionRuntimeStatus(.unavailable, source: .coreMotion)
+                return
+            }
+            guard !motionSourceIsRunning else { return }
+            motionSourceIsRunning = true
+            motionNeedsAutoRecenter = true
+            motionHasOrientation = false
+            motionLastRawDevice = .zero
+            setMotionRuntimeStatus(.waiting, source: .coreMotion)
+            motionCoreMotion.start()
+        }
+    }
+
+    /// The status shown when motion is enabled but not sampling: a previously
+    /// failed CoreMotion start keeps its denial/unavailable state; otherwise the
+    /// page says it is waiting for a running game.
+    private func motionWaitingStatus(for settings: MotionTiltSettings) -> MotionRuntimeStatus {
+        if settings.source == .coreMotion {
+            if !motionCoreMotion.isAvailable { return .unavailable }
+            if motionCoreMotion.state == .noData { return .noData }
+        }
+        return .waiting
+    }
+
+    /// Stops CoreMotion + the summary timer and clears every tilt value. The
+    /// runtime's thread-local FFI slot is zeroed on the runtime queue as well.
+    private func stopMotionSource() {
+        motionCoreMotion.stop()
+        motionSourceIsRunning = false
+        stopMotionLogTimer()
+        inputState.clearMotionTilt()
+        motionLastTilt = .zero
+        motionLastRawDevice = .zero
+        motionNeedsAutoRecenter = true
+        motionHasOrientation = false
+        zeroMotionTiltOnRuntime()
+    }
+
+    /// Stops CoreMotion only (switching to the pad); the pad owns the tilt.
+    private func stopCoreMotionOnly() {
+        guard motionSourceIsRunning || motionCoreMotion.state != .idle else { return }
+        motionCoreMotion.stop()
+        motionSourceIsRunning = false
+        motionNeedsAutoRecenter = true
+        motionHasOrientation = false
+        motionLastRawDevice = .zero
+    }
+
+    /// CoreMotion gravity callback (main queue): screen mapping, auto/manual
+    /// recenter, shared pipeline, InputState update and throttled summary log.
+    /// Only gravity is consumed; attitude/rotationRate are never read.
+    private func handleCoreMotionGravity(_ gx: Double, _ gy: Double, _ gz: Double) {
+        let settings = currentMotionSettings()
+        guard settings.enabled, settings.source == .coreMotion, motionShouldRun else { return }
+        let orientation = currentMotionOrientation()
+        let raw = MotionTiltMath.deviceRawTiltDegrees(gravityX: gx, gravityY: gy, gravityZ: gz,
+                                                      orientation: orientation)
+        guard raw.x.isFinite, raw.y.isFinite else { return }
+        if !motionHasOrientation || orientation != motionOrientation {
+            // First sample after start/resume or a direction change: the current
+            // pose becomes level, so resuming never jumps.
+            motionHasOrientation = true
+            motionOrientation = orientation
+            motionRecenteredRaw = raw
+            motionNeedsAutoRecenter = false
+            AppLog.log("[3ds2apple] motion: orientation=%@ (auto-recentered)", orientation.rawValue)
+        } else if motionNeedsAutoRecenter {
+            motionRecenteredRaw = raw
+            motionNeedsAutoRecenter = false
+        }
+        motionLastRawDevice = raw
+        let adjusted = MotionTiltMath.recenteredRawDegrees(rawX: raw.x, rawY: raw.y,
+                                                          zeroX: motionRecenteredRaw.x,
+                                                          zeroY: motionRecenteredRaw.y)
+        let tilt = MotionTiltMath.process(rawX: adjusted.x, rawY: adjusted.y, settings: settings)
+        motionLastTilt = tilt
+        inputState.setMotionTilt(x: tilt.x, y: tilt.y)
+        logMotionTiltIfDue()
+    }
+
+    /// CoreMotion sensor state changes (main queue).
+    private func handleCoreMotionStateChange(_ state: CoreMotionTiltSource.State) {
+        let settings = currentMotionSettings()
+        guard settings.enabled, settings.source == .coreMotion else { return }
+        switch state {
+        case .idle:
+            break
+        case .waiting:
+            setMotionRuntimeStatus(.waiting, source: .coreMotion)
+        case .active:
+            startMotionLogTimerIfNeeded()
+            setMotionRuntimeStatus(.active, source: .coreMotion)
+        case .unavailable:
+            stopMotionLogTimer()
+            inputState.clearMotionTilt()
+            motionLastTilt = .zero
+            motionSourceIsRunning = false
+            zeroMotionTiltOnRuntime()
+            setMotionRuntimeStatus(.unavailable, source: .coreMotion)
+        case .noData:
+            // No first sample within 1.5 s (permission denied or no sensor
+            // data): stay on the selected source with tilt zero; never switch
+            // to the pad silently.
+            stopMotionLogTimer()
+            inputState.clearMotionTilt()
+            motionLastTilt = .zero
+            zeroMotionTiltOnRuntime()
+            setMotionRuntimeStatus(.noData, source: .coreMotion)
+        }
+    }
+
+    /// The device's physical orientation for the CoreMotion screen mapping:
+    /// landscape with the home button/sensor bar on the right uses the
+    /// landscapeHomeRight mapping, on the left landscapeHomeLeft. Face-up/down
+    /// keeps the last known orientation (portrait before the first sample).
+    private func currentMotionOrientation() -> MotionDeviceOrientation {
+        switch UIDevice.current.orientation {
+        case .portrait, .portraitUpsideDown:
+            return .portrait
+        case .landscapeLeft:
+            return .landscapeHomeRight
+        case .landscapeRight:
+            return .landscapeHomeLeft
+        default:
+            return motionHasOrientation ? motionOrientation : .portrait
+        }
+    }
+
+    /// Logs the current tilt at most once per second while a source is active.
+    private func logMotionTiltIfDue() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - motionLastLogAt >= 1.0 else { return }
+        motionLastLogAt = now
+        let settings = currentMotionSettings()
+        AppLog.log("[3ds2apple] motion: source=%@ state=active tilt_x=%+.1f tilt_y=%+.1f deg",
+                   settings.source.rawValue,
+                   motionLastTilt.x * 180 / .pi,
+                   motionLastTilt.y * 180 / .pi)
+    }
+
+    /// Records a motion status change (and logs one line per transition, with
+    /// the current tilt so a pause/off/denied/zeroed state is visible in the log).
+    private func setMotionRuntimeStatus(_ status: MotionRuntimeStatus, source: MotionSource,
+                                        forceLog: Bool = false) {
+        let changed = motionRuntimeStatus != status || motionLastLoggedSource != source
+        motionRuntimeStatus = status
+        guard changed || forceLog else { return }
+        motionLastLoggedSource = source
+        let stateName: String
+        switch status {
+        case .active: stateName = "active"
+        case .off: stateName = "off"
+        case .waiting: stateName = "waiting"
+        case .noData: stateName = "no-data"
+        case .unavailable: stateName = "unavailable"
+        }
+        AppLog.log("[3ds2apple] motion: source=%@ state=%@ tilt_x=%+.1f tilt_y=%+.1f deg",
+                   source.rawValue, stateName,
+                   motionLastTilt.x * 180 / .pi,
+                   motionLastTilt.y * 180 / .pi)
+        motionLastLogAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// One summary line per second while a source is active, whether or not
+    /// fresh samples arrive (the pad only reports while the finger moves).
+    private func startMotionLogTimerIfNeeded() {
+        guard motionLogTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.logMotionTiltIfDue()
+        }
+        motionLogTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopMotionLogTimer() {
+        motionLogTimer?.invalidate()
+        motionLogTimer = nil
+    }
+
+    /// Explicit zero for the runtime thread-local tilt slot on the runtime queue
+    /// (same thread as zk_set_tilt/zk_set_input). Consume-once already fails
+    /// safe; this also covers a persistent FFI or an interrupted frame.
+    private func zeroMotionTiltOnRuntime() {
+        runtimeQueue.async { [weak self] in
+            guard let self, let system = self.system else { return }
+            MotionBridge.setTilt(system, 0, 0)
+        }
     }
 
     // MARK: - Background recovery snapshot (main queue)
@@ -2918,6 +3383,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             DispatchQueue.main.async { [weak self] in
                 self?.refreshAmiiboRuntimeState()
             }
+            // 0.6.5 motion: the GameView is on screen; start sampling tilt now
+            // that the game is loaded (the source only runs while play is live).
+            self.updateMotionRuntime()
             if self.backgroundSuspended {
                 // The app moved to the background while this load was running:
                 // keep the runtime and leave the loop stopped. The return to
@@ -3304,6 +3772,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             }
         }
 
+        // 0.6.5 motion: hand this frame's 2-axis tilt to the runtime first (the
+        // FFI slot is consumed by zk_set_input on this same runtime thread).
+        MotionBridge.setTilt(system, input.tiltX, input.tiltY)
         // The C-stick is separate from zk_set_input() (the older call has no
         // C-stick parameter); it takes effect for the frame below.
         zk_set_cstick(system, input.cStickX, input.cStickY)
@@ -3421,6 +3892,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private func runFastForwardFrame(system: zk_system_t,
                                      input: InputSnapshot,
                                      frameStart: UInt64) -> Bool {
+        MotionBridge.setTilt(system, input.tiltX, input.tiltY)
         zk_set_cstick(system, input.cStickX, input.cStickY)
         zk_set_input(system, input.buttons, input.circleX, input.circleY,
                      input.touch ? 1 : 0, input.touchX, input.touchY)
@@ -3458,6 +3930,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             keyboardPauseState.set(false)
             DispatchQueue.main.async { [weak self] in
                 self?.keyboardRequest = nil
+                self?.updateMotionRuntime()
             }
             return
         }
@@ -3485,6 +3958,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             self.framePauseClock.pause(at: FrameClock.now())
             self.stopAudio()
             self.keyboardRequest = request
+            self.updateMotionRuntime()
         }
     }
 
@@ -3551,6 +4025,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// only.
     private func resumeAfterKeyboardAnswer() {
         keyboardRequest = nil
+        updateMotionRuntime()
         guard isRuntimeActive, !isPaused else { return }
         if Self.frameLoopDriver == .freeRun {
             guard let generation = freeRunState.activeGeneration() else { return }
@@ -3883,6 +4358,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             self.keyboardRequest = nil
             self.isPaused = false
             self.scenePauseActive = false
+            self.motionSuppressed = true
+            self.updateMotionRuntime()
             self.framePauseClock.forgetPendingResume()
             if let stoppedWarmUp, case .preparing = self.phase {
                 self.warmUp = stoppedWarmUp
