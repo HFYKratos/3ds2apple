@@ -1494,7 +1494,18 @@ final class AppSettings: ObservableObject {
             ?? MotionTiltDefaults.deadzoneDegrees
         motionInvertX = Self.bool(defaults, Keys.motionInvertX, fallback: MotionTiltDefaults.invertX)
         motionInvertY = Self.bool(defaults, Keys.motionInvertY, fallback: MotionTiltDefaults.invertY)
-        sanitizeMotionSettings()
+        // Clamp the motion numbers without calling an instance method: the
+        // remaining stored properties are not initialized yet here in init.
+        let motionDefaults = MotionTiltSettings(enabled: motionEnabled,
+                                                source: motionSource,
+                                                sensitivity: motionSensitivity,
+                                                tiltClampDegrees: motionTiltClamp,
+                                                deadzoneDegrees: motionDeadzone,
+                                                invertX: motionInvertX,
+                                                invertY: motionInvertY).sanitized()
+        motionSensitivity = motionDefaults.sensitivity
+        motionTiltClamp = motionDefaults.tiltClampDegrees
+        motionDeadzone = motionDefaults.deadzoneDegrees
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
