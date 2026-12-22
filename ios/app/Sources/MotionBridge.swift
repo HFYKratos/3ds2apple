@@ -20,7 +20,8 @@ import Foundation
 
 enum MotionBridge {
     /// Hands this frame's 2-axis tilt (radians) to the next zk_set_input().
-    static func setTilt(_ system: zk_system_t, x: Float, y: Float) {
+    /// The caller passes (system, tiltX, tiltY) positionally.
+    static func setTilt(_ system: zk_system_t, _ x: Float, _ y: Float) {
         zk_set_tilt(system, x, y)
     }
 }
