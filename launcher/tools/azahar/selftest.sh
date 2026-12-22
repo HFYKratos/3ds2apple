@@ -4,17 +4,17 @@
 # Checks:
 #   1. bash/python syntax
 #   2. verifier regression on existing round evidence (if present; skipped with --skip-evidence)
-#   3. plan (preflight/T1) for the current round expect (default 0013-064b1), no VM touched
+#   3. plan (preflight/T1) for the current round expect (default 0013-065b1), no VM touched
 #   4. PLUMESIGN resolution from a temporary git worktree (main-repo fallback,
 #      explicit AZAHAR_PLUMESIGN override, invalid override rejected)
 #   5. optional synthetic MHXX-only fixture (--mhxx-fixture DIR --ref-ipa FILE):
 #      pre-sign + full verify + negative marker test
 #
-# 13-group online consolidation (0.6.3; unchanged group set in 0.6.4): round number ==
-# current patch group number (current 0.6.4 expect 0013-064b1; new features start at 0014).
+# 13-group online consolidation (0.6.3; unchanged group set in 0.6.4/0.6.5): round number ==
+# current patch group number (current 0.6.5 expect 0013-065b1; new features start at 0014).
 # L4-2 expects 0015-0018-ui
 # and pre-consolidation 0073-0080 are archived under rounds/archive/ and are not
-# used by default. Defaults: evidence root is the current 0.6.4 trace
+# used by default. Defaults: evidence root is the current 0.6.5 trace
 # (AZAHAR_EVIDENCE_ROOT override; 0.6.3 trace stays available via the env override),
 # T1 refs auto-match under
 # /mnt/data/3ds2apple/toolchain/mac/t1-refs (AZAHAR_T1_REFS_ROOT override).
@@ -24,11 +24,11 @@
 #
 # Usage: selftest.sh [--round NNNN[-variant]] [--skip-plan] [--skip-evidence] \
 #          [--mhxx-fixture DIR --ref-ipa FILE]
-#   --round defaults to AZAHAR_SELFTEST_ROUND or 0013-064b1.
+#   --round defaults to AZAHAR_SELFTEST_ROUND or 0013-065b1.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace}"
-ROUND="${AZAHAR_SELFTEST_ROUND:-0013-064b1}"
+EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.5/local-play/real-game/uds-trace}"
+ROUND="${AZAHAR_SELFTEST_ROUND:-0013-065b1}"
 SKIP_PLAN=0; SKIP_EVIDENCE=0; MHXX_DIR=""; REF_IPA=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
