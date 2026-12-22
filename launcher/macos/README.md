@@ -1,25 +1,25 @@
 # 3ds2apple macOS launcher
 
 A SwiftUI macOS app for the AOT-first product flow (v2: Library -> Deploy),
-aligned with the Windows launcher (current product version **0.6.4 build 1**;
-CFBundleShortVersionString stays numeric **0.6.4**;
+aligned with the Windows launcher (current product version **0.6.5 build 1**;
+CFBundleShortVersionString stays numeric **0.6.5**;
 the 0.1.x/0.2.x records below are history).
 
-## Current status (0.6.4, 2026-12-21)
+## Current status (0.6.5, 2026-12-22)
 
 **Verified path.** The maintainers confirmed that the macOS launcher works for
 real-device use and deployment on a real Mac + iPhone (2026-12-21 user
-confirmation); the 0.6.4 launcher follows the same verified launcher path. The
-0.6.4 release asset is the published universal package
-`3ds2apple-0.6.4-macos-universal.zip`: 6,697,989 B, sha256
-`eb501a7d8e9c9f97d390b246a5ed3fabf97110845b4fda72a2ecca65aa5d42bc`, 21 entries —
+confirmation); the 0.6.5 launcher follows the same verified launcher path. The
+0.6.5 release asset is the published universal package
+`3ds2apple-0.6.5-macos-universal.zip`: 6,701,786 B, sha256
+`73ad865987a68c684808424de975f67336de9b94861e7ebe3220dbae561d9488`, 21 entries —
 `3ds2apple-launcher.app`, four licence texts at the ZIP root (`LICENSE`,
 `NOTICE`, `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`) and
-`licenses/Apache-2.0.txt` under `licenses/`. The 0.6.4 build passed the Release
+`licenses/Apache-2.0.txt` under `licenses/`. The 0.6.5 build passed the Release
 build and **287/287** launcher self-checks (in-tree and freshly extracted from the
 ZIP); it also rendered 18 mock non-game frames during the VM build (logged in
-`macos-build.log`, not archived as PNGs in the host evidence — see
-**Evidence / QA** below).
+`macos-build-0.6.5.log` and archived under `macos-frames-0.6.5/` in the host
+release evidence — see **Evidence / QA** below).
 
 Prerequisites (the release `.app` is the launcher only; it does **not** bundle
 the local AOT toolchain, `xcodegen` or the repository checkout):
@@ -443,6 +443,35 @@ Windows/Linux launcher (parity on the user-visible behaviour, Swift implementati
 
 ## Evidence / QA
 
+### launcher 0.6.5 build 1 (0.6.5 release, 2026-12-22)
+
+The 0.6.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
+`fc74e2ff00a987ecfbda406e7bf76a60030825b4`, shell `e1ac795b…`):
+
+- xcodebuild: BUILD SUCCEEDED (Release), 0 errors; universal binary
+  (x86_64 + arm64, 9,919,712-byte executable), bundle
+  com.kratos.3ds2apple.launcher, version 0.6.5 build 1.
+- embedded MoltenVK.framework: 4,822,128 bytes, sha256
+  `6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff`,
+  copied from the pinned ROM-free shell template `e1ac795b…` (0.6.5 build 1).
+- self-check: **287/287 checks passed** (exit 0), including the shell-runtime
+  identity check and the update apply/rollback matrix; the packaged app, freshly
+  extracted from the ZIP, also passed **287/287**.
+- screenshots: 18 mock non-game frames rendered during the VM build (dark + light,
+  English + Simplified Chinese); filenames and sizes are logged in
+  `macos-build-0.6.5.log` and the PNG set is archived under `macos-frames-0.6.5/`
+  in the host release evidence directory.
+- artifact: the 0.6.5 release asset `3ds2apple-0.6.5-macos-universal.zip`
+  (6,701,786 bytes, sha256
+  `73ad865987a68c684808424de975f67336de9b94861e7ebe3220dbae561d9488`, 21 entries:
+  `.app` + four licence texts at the ZIP root + `licenses/Apache-2.0.txt`, all
+  matching the repository byte-for-byte).
+- real-device use and deployment: the 0.6.5 launcher follows the verified path
+  confirmed by the maintainers on 2026-12-21 (see **Real-device deployment** below).
+- evidence: internal 0.6.5 release evidence
+  (`verification-0.6.5/release-0.6.5/`, `macos-build-0.6.5.log`, `macos-frames-0.6.5/`,
+  `3ds2apple-launcher-0.6.5-macos-app.zip`).
+
 ### launcher 0.6.4 build 1 (0.6.4 release, 2026-12-21)
 
 The 0.6.4 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
@@ -805,7 +834,7 @@ forced re-import self-heal) on the macOS VM (Xcode 26.6, headless), 2026-11-16:
 ## Real-device deployment
 
 **Status: verified.** The maintainers confirmed the macOS launcher works for
-real-device use and deployment on a real Mac + iPhone (2026-12-21); the 0.6.4
+real-device use and deployment on a real Mac + iPhone (2026-12-21); the 0.6.5
 release asset is the current verified package. The 0.1.x records above predate that
 confirmation and are kept as history only. The shared build VM has no attached
 iPhone or Apple ID signing assets, so the VM covers the Release build, the 287/287
