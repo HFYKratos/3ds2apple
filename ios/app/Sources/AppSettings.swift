@@ -1482,30 +1482,34 @@ final class AppSettings: ObservableObject {
         // Motion (2-axis tilt, 0.6.5): off by default. The source string falls
         // back to CoreMotion when missing/unknown; every number is clamped to
         // its range (a corrupt or out-of-range stored value cannot reach the
-        // tilt pipeline).
-        motionEnabled = Self.bool(defaults, Keys.motionEnabled, fallback: MotionTiltDefaults.enabled)
-        motionSource = defaults.string(forKey: Keys.motionSource)
+        // tilt pipeline). Everything is read into locals first and only then
+        // stored: Swift forbids reading `self` properties or calling instance
+        // methods before all stored properties are initialized.
+        let motionEnabledValue = Self.bool(defaults, Keys.motionEnabled, fallback: MotionTiltDefaults.enabled)
+        let motionSourceValue = defaults.string(forKey: Keys.motionSource)
             .flatMap(MotionSource.init(rawValue:)) ?? MotionTiltDefaults.source
-        motionSensitivity = (defaults.object(forKey: Keys.motionSensitivity) as? Double)
+        let motionSensitivityValue = (defaults.object(forKey: Keys.motionSensitivity) as? Double)
             ?? MotionTiltDefaults.sensitivity
-        motionTiltClamp = (defaults.object(forKey: Keys.motionTiltClamp) as? Double)
+        let motionTiltClampValue = (defaults.object(forKey: Keys.motionTiltClamp) as? Double)
             ?? MotionTiltDefaults.tiltClampDegrees
-        motionDeadzone = (defaults.object(forKey: Keys.motionDeadzone) as? Double)
+        let motionDeadzoneValue = (defaults.object(forKey: Keys.motionDeadzone) as? Double)
             ?? MotionTiltDefaults.deadzoneDegrees
-        motionInvertX = Self.bool(defaults, Keys.motionInvertX, fallback: MotionTiltDefaults.invertX)
-        motionInvertY = Self.bool(defaults, Keys.motionInvertY, fallback: MotionTiltDefaults.invertY)
-        // Clamp the motion numbers without calling an instance method: the
-        // remaining stored properties are not initialized yet here in init.
-        let motionDefaults = MotionTiltSettings(enabled: motionEnabled,
-                                                source: motionSource,
-                                                sensitivity: motionSensitivity,
-                                                tiltClampDegrees: motionTiltClamp,
-                                                deadzoneDegrees: motionDeadzone,
-                                                invertX: motionInvertX,
-                                                invertY: motionInvertY).sanitized()
-        motionSensitivity = motionDefaults.sensitivity
-        motionTiltClamp = motionDefaults.tiltClampDegrees
-        motionDeadzone = motionDefaults.deadzoneDegrees
+        let motionInvertXValue = Self.bool(defaults, Keys.motionInvertX, fallback: MotionTiltDefaults.invertX)
+        let motionInvertYValue = Self.bool(defaults, Keys.motionInvertY, fallback: MotionTiltDefaults.invertY)
+        let motionClean = MotionTiltSettings(enabled: motionEnabledValue,
+                                             source: motionSourceValue,
+                                             sensitivity: motionSensitivityValue,
+                                             tiltClampDegrees: motionTiltClampValue,
+                                             deadzoneDegrees: motionDeadzoneValue,
+                                             invertX: motionInvertXValue,
+                                             invertY: motionInvertYValue).sanitized()
+        motionEnabled = motionEnabledValue
+        motionSource = motionSourceValue
+        motionSensitivity = motionClean.sensitivity
+        motionTiltClamp = motionClean.tiltClampDegrees
+        motionDeadzone = motionClean.deadzoneDegrees
+        motionInvertX = motionInvertXValue
+        motionInvertY = motionInvertYValue
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
