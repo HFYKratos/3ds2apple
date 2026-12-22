@@ -49,24 +49,24 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.4 ROM-free shell IPA (release build; product tree b3410935 =
-    /// 0.6.4 version + NFC/NFP (amiibo) rewrite 0007/FFI + app-side amiibo
-    /// backups/restore/status/read-only UI + cosmetic fixes + L10n 25 cleanup
-    /// + CoreImage readback tests; 13-patch T1_13 3cee12af (0007 3144 lines
-    /// 64123b75; 0012/T1_12 c57947d3; 0013 2664 lines 3d24e4c6); 0.6.4 version
-    /// build 1, GPLv3 texts (NOTICE eeaf5345, THIRD_PARTY.md 3fec5aaf,
-    /// THIRD_PARTY_LICENSES.md eb818779); unsigned ROM-free template, empty
-    /// catalog, MoltenVK embedded; built 2026-12-21).
-    /// (CFBundleShortVersionString 0.6.4, CFBundleVersion 1, package label
-    /// 0.6.4; includes the Zakuro runtime + Local Play product integration and
+    /// Final 0.6.5 ROM-free shell IPA (release build; product tree 94a19a0 =
+    /// 0.6.5 version + user-supplied amiibo NFC key crypto/encrypted read-write
+    /// (0007 4179 lines ba1f4719) + app-side keys/2-axis tilt (touch pad +
+    /// CoreMotion, no yaw)/L10n + app compile fixes; 13-patch T1_13 1913811c
+    /// (0007 4179 lines ba1f4719; 0012/T1_12 bab4434b; 0013 2664 lines
+    /// 3d24e4c6); 0.6.5 version build 1, GPLv3 texts (NOTICE f6ab3e43,
+    /// THIRD_PARTY.md a25d5a23, THIRD_PARTY_LICENSES.md 35e604c2); unsigned
+    /// ROM-free template, empty catalog, MoltenVK embedded; built 2026-12-22).
+    /// (CFBundleShortVersionString 0.6.5, CFBundleVersion 1, package label
+    /// 0.6.5; includes the Zakuro runtime + Local Play product integration and
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the
     /// runtime's built-in character set by default, and accepts a user-supplied
     /// console shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_502_759
-    static let pinnedTemplateSHA256 = "896bae093f9fda2e39d9f4a70da1140f45314231c79b7126c5db6c1ea86ebb31"
+    static let pinnedTemplateBytes: Int64 = 8_605_718
+    static let pinnedTemplateSHA256 = "e1ac795bc354930ee3417780d167b0c2fdb1b4eb2f5078ec4df22a44f9918794"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
-    static let expectedShellVersion = "0.6.4"
+    static let expectedShellVersion = "0.6.5"
     static let expectedShellBuild = "1"
 
     /// Info.plist keys the shell must keep: the Metal HUD build flag and the
