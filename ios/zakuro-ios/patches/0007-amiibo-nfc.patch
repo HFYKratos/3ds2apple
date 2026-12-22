@@ -13,10 +13,10 @@ index 36dd150..f3de9d4 100644
  recomp-abi.workspace = true
 diff --git a/crates/zakuro-core/src/amiibo.rs b/crates/zakuro-core/src/amiibo.rs
 new file mode 100644
-index 0000000..d8ff795
+index 0000000..44621dd
 --- /dev/null
 +++ b/crates/zakuro-core/src/amiibo.rs
-@@ -0,0 +1,1293 @@
+@@ -0,0 +1,1632 @@
 +//! the amiibo tag a title reads through the NFC service
 +//!
 +//! Three inputs are accepted, none of which needs amiibo keys:
@@ -44,6 +44,9 @@ index 0000000..d8ff795
 +use std::io::Write as _;
 +use std::path::{Path, PathBuf};
 +use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::Arc;
++
++pub use crate::amiibo_crypto::Keys;
 +
 +/// the whole decrypted file the App hands over: 520 bytes of internal plaintext
 +/// followed by the tag's last configuration pages
@@ -102,6 +105,7 @@ index 0000000..d8ff795
 +    Plain,
 +    WumiiboIdentityOnly,
 +    RetailReadOnly,
++    RetailEncrypted,
 +}
 +
 +impl TagMode {
@@ -110,6 +114,7 @@ index 0000000..d8ff795
 +            TagMode::Plain => "plain",
 +            TagMode::WumiiboIdentityOnly => "identity-only",
 +            TagMode::RetailReadOnly => "retail-read-only",
++            TagMode::RetailEncrypted => "retail-encrypted",
 +        }
 +    }
 +}
@@ -156,6 +161,11 @@ index 0000000..d8ff795
 +    /// the App's file the tag was loaded from, the write-back target
 +    source: Option<PathBuf>,
 +    mode: TagMode,
++    /// the user keys a retail-encrypted tag was decrypted with (None otherwise)
++    keys: Option<Arc<Keys>>,
++    /// the raw encrypted retail dump when the tag came from an encrypted dump:
++    /// a key change re-decrypts it and Restore writes it back unchanged
++    raw_tag: Option<Box<[u8; TAG_SIZE]>>,
 +    read_only: bool,
 +    /// the in-memory plaintext has changes not yet written to the file
 +    dirty: bool,
@@ -590,6 +600,8 @@ index 0000000..d8ff795
 +            original_file: Box::new(dump),
 +            source,
 +            mode,
++            keys: None,
++            raw_tag: None,
 +            read_only: false,
 +            dirty: false,
 +            writes: 0,
@@ -614,11 +626,100 @@ index 0000000..d8ff795
 +            original_file: Box::new(dump),
 +            source,
 +            mode: TagMode::RetailReadOnly,
++            keys: None,
++            raw_tag: Some(Box::new(dump)),
 +            read_only: true,
 +            dirty: false,
 +            writes: 0,
 +            last_write: LastWrite::None,
 +        }
++    }
++
++    /// Builds a writable tag from a valid retail encrypted dump decrypted with
++    /// the user-supplied key set: the internal plaintext is authenticated by
++    /// both HMACs, settings/appdata are the real decrypted values and Flush
++    /// re-encrypts the 540-byte retail dump back to the file. The clear layout
++    /// checks run first; a wrong key or damaged dump fails the HMAC check.
++    pub fn new_retail_encrypted_at(
++        dump: [u8; TAG_SIZE],
++        source: Option<PathBuf>,
++        keys: Arc<Keys>,
++    ) -> Result<Tag, String> {
++        if !ntag_layout_valid_retail(&dump) {
++            return Err("not a valid encrypted retail NTAG215 amiibo dump".to_owned());
++        }
++        let mut plain = keys
++            .decode(&dump)
++            .map_err(|error| format!("could not decrypt the retail dump: {error}"))?;
++        // the page-4 constant is clear in a retail dump (tag 0x10)
++        plain[CONSTANT_AT] = 0xA5;
++        Ok(Tag {
++            plain: Box::new(plain),
++            original_plain: Box::new(plain),
++            original_file: Box::new(dump),
++            source,
++            mode: TagMode::RetailEncrypted,
++            keys: Some(keys),
++            raw_tag: Some(Box::new(dump)),
++            read_only: false,
++            dirty: false,
++            writes: 0,
++            last_write: LastWrite::None,
++        })
++    }
++
++    /// Re-evaluates a tag loaded from an encrypted retail dump with a new key
++    /// set: Some(keys) decrypts the current raw dump into a writable
++    /// retail-encrypted tag; None turns it back into the read-only generic
++    /// presentation (0.6.4 fallback). Tags not loaded from an encrypted dump
++    /// are unchanged. The load snapshot becomes the current raw dump/plaintext:
++    /// a key change reloads the tag from its persisted state and drops any
++    /// unsaved session changes (the file itself is untouched). A failed decrypt
++    /// leaves the tag unchanged.
++    pub fn reclassify_with_keys(&mut self, keys: Option<Arc<Keys>>) -> Result<(), String> {
++        let Some(raw) = self.raw_tag.clone() else {
++            return Ok(());
++        };
++        match keys {
++            Some(keys) => {
++                let mut plain = keys
++                    .decode(&raw)
++                    .map_err(|error| format!("could not decrypt the retail dump with the user keys: {error}"))?;
++                plain[CONSTANT_AT] = 0xA5;
++                self.original_file = raw.clone();
++                self.original_plain = Box::new(plain);
++                self.plain = Box::new(plain);
++                self.raw_tag = Some(raw);
++                self.mode = TagMode::RetailEncrypted;
++                self.keys = Some(keys);
++                self.read_only = false;
++            }
++            None => {
++                let plain = read_only_plain(&raw);
++                self.original_file = raw.clone();
++                self.original_plain = Box::new(plain);
++                self.plain = Box::new(plain);
++                self.raw_tag = Some(raw);
++                self.mode = TagMode::RetailReadOnly;
++                self.keys = None;
++                self.read_only = true;
++            }
++        }
++        self.dirty = false;
++        self.writes = 0;
++        self.last_write = LastWrite::None;
++        Ok(())
++    }
++
++    /// true when the tag came from an encrypted retail dump (so a key change
++    /// re-decrypts its raw bytes and Restore writes the original dump back)
++    pub fn has_encrypted_source(&self) -> bool {
++        self.raw_tag.is_some()
++    }
++
++    /// the current raw encrypted retail dump for a tag loaded from one
++    pub fn raw_tag(&self) -> Option<&[u8; TAG_SIZE]> {
++        self.raw_tag.as_deref()
 +    }
 +
 +    /// the 7-byte NFC UID from the internal UID block
@@ -739,13 +840,23 @@ index 0000000..d8ff795
 +        self.dirty = true;
 +    }
 +
-+    /// the 540-byte file a write-back stores: the current internal plaintext
-+    /// plus the configuration-page bytes the file was loaded with
-+    fn file_bytes(&self) -> [u8; TAG_SIZE] {
++    /// the 540-byte file a write-back stores: for a plaintext tag the current
++    /// internal plaintext plus the configuration-page tail it was loaded with;
++    /// for a retail-encrypted tag the re-encrypted retail dump (fresh HMACs
++    /// and AES-128-CTR over the current plaintext, same clear tail)
++    fn file_bytes(&self) -> Result<[u8; TAG_SIZE], String> {
++        if self.mode == TagMode::RetailEncrypted {
++            let Some(keys) = self.keys.as_deref() else {
++                return Err("no user NFC keys are loaded to encrypt the retail dump".to_owned());
++            };
++            let mut tail = [0u8; TAG_SIZE - INTERNAL_SIZE];
++            tail.copy_from_slice(&self.original_file[INTERNAL_SIZE..]);
++            return Ok(keys.encode(&self.plain, &tail));
++        }
 +        let mut bytes = [0u8; TAG_SIZE];
 +        bytes[..INTERNAL_SIZE].copy_from_slice(&self.plain[..]);
 +        bytes[INTERNAL_SIZE..].copy_from_slice(&self.original_file[INTERNAL_SIZE..]);
-+        bytes
++        Ok(bytes)
 +    }
 +
 +    pub(crate) fn bump_write_counter(&mut self) {
@@ -776,9 +887,26 @@ index 0000000..d8ff795
 +            self.last_write = LastWrite::Failed(message.clone());
 +            return Err(message);
 +        };
-+        let bytes = self.file_bytes();
++        let bytes = match self.file_bytes() {
++            Ok(bytes) => bytes,
++            Err(error) => {
++                self.dirty = false;
++                self.last_write = LastWrite::Failed(error.clone());
++                return Err(error);
++            }
++        };
++        if self.mode == TagMode::RetailEncrypted {
++            if let Some(keys) = self.keys.as_deref() {
++                // keep the in-memory plaintext identical to a decrypt of the
++                // dump just encoded (the HMAC fields were regenerated)
++                keys.refresh_plain_hmacs(&mut self.plain);
++            }
++        }
 +        match write_atomic(&path, &bytes) {
 +            Ok(()) => {
++                if self.mode == TagMode::RetailEncrypted {
++                    self.raw_tag = Some(Box::new(bytes));
++                }
 +                self.writes += 1;
 +                self.dirty = false;
 +                self.last_write = LastWrite::Ok;
@@ -805,12 +933,21 @@ index 0000000..d8ff795
 +        let Some(path) = self.source.clone() else {
 +            return Err("no source file to restore the amiibo into".to_owned());
 +        };
-+        let mut bytes = [0u8; TAG_SIZE];
-+        bytes[..INTERNAL_SIZE].copy_from_slice(&self.original_plain[..]);
-+        bytes[INTERNAL_SIZE..].copy_from_slice(&self.original_file[INTERNAL_SIZE..]);
++        let bytes = if self.mode == TagMode::RetailEncrypted {
++            // the original encrypted retail dump, byte for byte
++            *self.original_file.clone()
++        } else {
++            let mut bytes = [0u8; TAG_SIZE];
++            bytes[..INTERNAL_SIZE].copy_from_slice(&self.original_plain[..]);
++            bytes[INTERNAL_SIZE..].copy_from_slice(&self.original_file[INTERNAL_SIZE..]);
++            bytes
++        };
 +        match write_atomic(&path, &bytes) {
 +            Ok(()) => {
 +                self.plain = self.original_plain.clone();
++                if self.mode == TagMode::RetailEncrypted {
++                    self.raw_tag = Some(Box::new(bytes));
++                }
 +                self.dirty = false;
 +                self.writes += 1;
 +                self.last_write = LastWrite::Ok;
@@ -863,8 +1000,23 @@ index 0000000..d8ff795
 +        self.flush()
 +    }
 +
-+    /// A one-line JSON status for the App's diagnostics/UI.
++    /// A one-line JSON status for the App's diagnostics/UI. The key fields
++    /// follow the keys the tag itself uses (no user key loaded: false).
 +    pub fn status_json(&self) -> String {
++        let keys = self.keys.is_some();
++        self.status_json_with_keys(keys, keys, None)
++    }
++
++    /// Like status_json, with the runtime-wide user-key state passed in: the
++    /// App may have a valid key file loaded while this tag is plain, wumiibo or
++    /// a read-only fallback. keys_error is the last key/decrypt error text (it
++    /// never contains key bytes).
++    pub fn status_json_with_keys(
++        &self,
++        keys_loaded: bool,
++        encrypted_rw: bool,
++        keys_error: Option<&str>,
++    ) -> String {
 +        let source = match &self.source {
 +            Some(path) => format!("\"{}\"", json_escape(&path.to_string_lossy())),
 +            None => "null".to_owned(),
@@ -873,9 +1025,13 @@ index 0000000..d8ff795
 +            LastWrite::Failed(error) => format!("\"{}\"", json_escape(error)),
 +            _ => "null".to_owned(),
 +        };
++        let keys_error = match keys_error {
++            Some(error) => format!("\"{}\"", json_escape(error)),
++            None => "null".to_owned(),
++        };
 +        let uid: String = self.uid().iter().map(|byte| format!("{byte:02X}")).collect();
 +        format!(
-+            "{{\"loaded\":true,\"source\":{source},\"mode\":\"{}\",\"read_only\":{},\"uid\":\"{uid}\",\"name\":\"{}\",\"amiibo_initialized\":{},\"appdata_initialized\":{},\"app_area_id\":{},\"application_id\":{},\"write_counter\":{},\"application_write_counter\":{},\"write_date\":\"{}\",\"persisted\":{},\"writes\":{},\"last_write\":\"{}\",\"last_write_error\":{last_write_error}}}",
++            "{{\"loaded\":true,\"source\":{source},\"mode\":\"{}\",\"read_only\":{},\"uid\":\"{uid}\",\"name\":\"{}\",\"amiibo_initialized\":{},\"appdata_initialized\":{},\"app_area_id\":{},\"application_id\":{},\"write_counter\":{},\"application_write_counter\":{},\"write_date\":\"{}\",\"persisted\":{},\"writes\":{},\"last_write\":\"{}\",\"last_write_error\":{last_write_error},\"keys_loaded\":{keys_loaded},\"encrypted_rw\":{encrypted_rw},\"keys_error\":{keys_error}}}",
 +            self.mode.as_str(),
 +            self.read_only,
 +            json_escape(&self.name()),
@@ -890,6 +1046,16 @@ index 0000000..d8ff795
 +            self.writes,
 +            self.last_write.as_str(),
 +        )
++    }
++
++    /// JSON for when no tag is loaded: loaded=false plus the runtime key state
++    /// (the App can show key status before choosing a dump).
++    pub fn keys_status_json(keys_loaded: bool, encrypted_rw: bool, keys_error: Option<&str>) -> String {
++        let keys_error = match keys_error {
++            Some(error) => format!("\"{}\"", json_escape(error)),
++            None => "null".to_owned(),
++        };
++        format!("{{\"loaded\":false,\"keys_loaded\":{keys_loaded},\"encrypted_rw\":{encrypted_rw},\"keys_error\":{keys_error}}}")
 +    }
 +}
 +
@@ -1309,19 +1475,888 @@ index 0000000..d8ff795
 +    fn tag_shape_offsets() -> (usize, usize, usize, usize) {
 +        (SETTINGS_AT, APP_DATA_AT, APP_DATA_LEN, INTERNAL_SIZE)
 +    }
++
++    use std::sync::Arc;
++
++    fn synthetic_keys() -> Arc<Keys> {
++        Arc::new(
++            Keys::from_bytes(&crate::amiibo_crypto::test_support::synthetic_key_bytes())
++                .expect("synthetic test key"),
++        )
++    }
++
++    fn synthetic_encrypted() -> ([u8; TAG_SIZE], Arc<Keys>) {
++        let keys = synthetic_keys();
++        let dump = synthetic_plain();
++        let internal: [u8; INTERNAL_SIZE] = dump[..INTERNAL_SIZE].try_into().unwrap();
++        let tail: [u8; TAG_SIZE - INTERNAL_SIZE] = dump[INTERNAL_SIZE..].try_into().unwrap();
++        let encrypted = keys.encode(&internal, &tail);
++        (encrypted, keys)
++    }
++
++    #[test]
++    fn retail_encrypted_tag_decrypts_with_user_keys_and_writes_back_encrypted() {
++        let (encrypted, keys) = synthetic_encrypted();
++        let original_plain = synthetic_plain();
++        let (dir, path) = temp_dump("encrypted", &encrypted);
++        let mut tag = Tag::new_retail_encrypted_at(encrypted, Some(path.clone()), keys.clone())
++            .expect("the synthetic encrypted dump decrypts");
++        assert_eq!(tag.mode(), TagMode::RetailEncrypted);
++        assert_eq!(tag.mode().as_str(), "retail-encrypted");
++        assert!(!tag.read_only());
++        assert!(tag.has_encrypted_source());
++        assert_eq!(tag.raw_tag(), Some(&encrypted));
++        assert_eq!(tag.uid(), TEST_UID);
++        assert_eq!(tag.name(), "Test");
++        assert!(tag.amiibo_initialized());
++        assert!(tag.appdata_initialized());
++        assert_eq!(tag.write_counter(), 1);
++        assert_eq!(tag.application_write_counter(), 9);
++        assert_eq!(tag.application_area_id(), 0x1011_0E00);
++        assert_eq!(tag.application_id(), 0x0004_0000_0012_3400);
++        assert!(tag.persisted(), "a fresh encrypted tag matches its file");
++        assert_eq!(tag.writes(), 0);
++        let json = tag.status_json_with_keys(true, true, None);
++        assert!(json.contains(r#""mode":"retail-encrypted""#), "{json}");
++        assert!(json.contains(r#""read_only":false"#), "{json}");
++        assert!(json.contains(r#""keys_loaded":true"#), "{json}");
++        assert!(json.contains(r#""encrypted_rw":true"#), "{json}");
++        assert!(json.contains(r#""keys_error":null"#), "{json}");
++        assert!(json.contains(r#""persisted":true"#), "{json}");
++        assert!(json.contains(r#""write_counter":1"#), "{json}");
++
++        // Flush re-encrypts the updated plaintext: the file stays a valid
++        // encrypted retail dump, the change survives a decrypt, the clear tail
++        // is preserved and the write counter bumps in the plaintext.
++        tag.plain_mut()[APP_DATA_AT] = 0x5A;
++        tag.touch();
++        tag.flush().expect("encrypted flush");
++        let on_disk = std::fs::read(&path).unwrap();
++        assert_eq!(on_disk.len(), TAG_SIZE);
++        let on_disk_arr: [u8; TAG_SIZE] = on_disk[..].try_into().unwrap();
++        assert!(looks_encrypted_retail(&on_disk_arr), "file stays encrypted");
++        assert_ne!(on_disk, encrypted.to_vec(), "the ciphertext changed");
++        let disk_plain = keys.decode(&on_disk_arr).expect("the written file decrypts with the keys");
++        assert_eq!(disk_plain[APP_DATA_AT], 0x5A);
++        assert_eq!(disk_plain[WRITE_COUNTER_AT..WRITE_COUNTER_AT + 2], 2u16.to_be_bytes());
++        assert_eq!(&on_disk[0x208..], &encrypted[0x208..], "the clear tail is preserved");
++        assert_eq!(&disk_plain[..], &tag.plaintext().unwrap()[..], "status matches disk");
++        assert_eq!(tag.write_counter(), 2);
++        assert_eq!(tag.writes(), 1);
++        assert!(matches!(tag.last_write(), LastWrite::Ok));
++        assert_eq!(tag.raw_tag(), Some(&on_disk_arr));
++        assert!(tag.persisted());
++        assert_eq!(std::fs::read(&path).unwrap(), on_disk, "atomic write left the file as expected");
++        let _ = original_plain;
++
++        // Format clears app area + register info and still writes an encrypted
++        // dump (never plaintext); the counter bumps twice (format + flush).
++        tag.format().expect("encrypted format");
++        let formatted = std::fs::read(&path).unwrap();
++        let formatted_arr: [u8; TAG_SIZE] = formatted[..].try_into().unwrap();
++        assert!(looks_encrypted_retail(&formatted_arr));
++        let formatted_plain = keys.decode(&formatted_arr).expect("formatted file decrypts");
++        assert_eq!(formatted_plain[SETTINGS_AT], 0);
++        assert_eq!(formatted_plain[APP_DATA_AT..APP_DATA_AT + APP_DATA_LEN], [0u8; APP_DATA_LEN]);
++        assert_eq!(formatted_plain[OWNER_MII_AT..OWNER_MII_AT + 0x60], [0u8; 0x60]);
++        assert_eq!(formatted_plain[WRITE_COUNTER_AT..WRITE_COUNTER_AT + 2], 4u16.to_be_bytes());
++        assert_eq!(tag.write_counter(), 4);
++        assert_eq!(tag.name(), "");
++        assert!(!tag.amiibo_initialized());
++        assert!(!tag.appdata_initialized());
++
++        // Restore writes the original encrypted dump back byte for byte and
++        // restores the load-time plaintext.
++        tag.restore().expect("encrypted restore");
++        assert_eq!(std::fs::read(&path).unwrap(), encrypted.to_vec());
++        assert_eq!(tag.raw_tag(), Some(&encrypted));
++        assert_eq!(tag.write_counter(), 1);
++        assert_eq!(tag.name(), "Test");
++        assert_eq!(tag.application_write_counter(), 9);
++        assert_eq!(tag.plaintext().unwrap()[APP_DATA_AT], synthetic_plain()[APP_DATA_AT]);
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn encrypted_tags_reject_bad_keys_and_reclassify_atomically() {
++        let (encrypted, keys) = synthetic_encrypted();
++        let (dir, path) = temp_dump("reclass", &encrypted);
++        let mut wrong_bytes = crate::amiibo_crypto::test_support::synthetic_key_bytes();
++        wrong_bytes[0] ^= 0x01;
++        let wrong = Arc::new(Keys::from_bytes(&wrong_bytes).unwrap());
++
++        // choosing the wrong keys never silently falls back: the decrypt fails
++        let error = Tag::new_retail_encrypted_at(encrypted, Some(path.clone()), wrong.clone()).unwrap_err();
++        assert!(error.contains("HMAC check failed"), "unexpected: {error}");
++        assert_eq!(std::fs::read(&path).unwrap(), encrypted.to_vec(), "failed decrypt leaves the file alone");
++
++        // the 0.6.4 no-key fallback still loads the same dump read-only
++        let mut tag = Tag::new_retail_read_only_at(encrypted, Some(path.clone()));
++        assert_eq!(tag.mode(), TagMode::RetailReadOnly);
++        assert!(tag.read_only());
++        assert!(tag.has_encrypted_source());
++        // a wrong key change is rejected and leaves the read-only tag as it was
++        let error = tag.reclassify_with_keys(Some(wrong)).unwrap_err();
++        assert!(error.contains("HMAC check failed"), "unexpected: {error}");
++        assert_eq!(tag.mode(), TagMode::RetailReadOnly);
++        assert!(tag.read_only());
++        // the right keys upgrade the read-only tag to a writable encrypted tag
++        tag.reclassify_with_keys(Some(keys.clone())).expect("upgrade with the right keys");
++        assert_eq!(tag.mode(), TagMode::RetailEncrypted);
++        assert!(!tag.read_only());
++        assert_eq!(tag.name(), "Test");
++        assert_eq!(tag.write_counter(), 1);
++        // clearing the keys downgrades it to the generic read-only fallback
++        tag.reclassify_with_keys(None).expect("downgrade");
++        assert_eq!(tag.mode(), TagMode::RetailReadOnly);
++        assert!(tag.read_only());
++        assert_eq!(tag.name(), "amiibo");
++        // a generic read-only tag takes its fields from the clear/generic view
++        // (application area fields come from the raw bytes, as in 0.6.4)
++        let generic = read_only_plain(&encrypted);
++        assert_eq!(
++            tag.application_write_counter(),
++            be_u16(&generic[APPLICATION_WRITE_COUNTER_AT..APPLICATION_WRITE_COUNTER_AT + 2])
++        );
++        // and the right keys decrypt it again from the raw dump
++        tag.reclassify_with_keys(Some(keys)).expect("re-upgrade");
++        assert_eq!(tag.mode(), TagMode::RetailEncrypted);
++        assert_eq!(tag.name(), "Test");
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
++    #[test]
++    fn failed_encrypted_write_back_reports_failure_and_keeps_memory_state() {
++        let (encrypted, keys) = synthetic_encrypted();
++        let missing = PathBuf::from("/nonexistent-zk-dir/tag.bin");
++        let mut tag = Tag::new_retail_encrypted_at(encrypted, Some(missing), keys).unwrap();
++        tag.plain_mut()[APP_DATA_AT] = 0x77;
++        tag.touch();
++        let error = tag.flush().unwrap_err();
++        assert!(error.contains("cannot write"), "unexpected: {error}");
++        assert!(matches!(tag.last_write(), LastWrite::Failed(_)));
++        assert_eq!(tag.raw_tag(), Some(&encrypted), "the raw dump is unchanged on failure");
++        assert_eq!(tag.plaintext().unwrap()[APP_DATA_AT], 0x77, "the memory change is kept");
++        assert!(!tag.persisted());
++        let json = tag.status_json_with_keys(true, true, Some("disk full"));
++        assert!(json.contains(r#""last_write":"failed""#), "{json}");
++        assert!(json.contains(r#""last_write_error":"cannot write"#), "{json}");
++        assert!(json.contains(r#""keys_error":"disk full""#), "{json}");
++        let keys_json = Tag::keys_status_json(true, true, Some("bad key file"));
++        assert!(keys_json.contains(r#""loaded":false"#), "{keys_json}");
++        assert!(keys_json.contains(r#""keys_loaded":true"#), "{keys_json}");
++        assert!(keys_json.contains(r#""encrypted_rw":true"#), "{keys_json}");
++        assert!(keys_json.contains(r#""keys_error":"bad key file""#), "{keys_json}");
++    }
++}
+diff --git a/crates/zakuro-core/src/amiibo_crypto.rs b/crates/zakuro-core/src/amiibo_crypto.rs
+new file mode 100644
+index 0000000..8d38bef
+--- /dev/null
++++ b/crates/zakuro-core/src/amiibo_crypto.rs
+@@ -0,0 +1,689 @@
++//! Independent Rust implementation of the retail amiibo crypto used by the
++//! user's own key file: an amiitool-compatible 160-byte key_retail.bin
++//! (two 80-byte packed master-key blocks), HMAC-SHA256 DRBG key derivation,
++//! AES-128-CTR data encryption and HMAC-SHA256 tag/data signatures.
++//!
++//! The file format, the derivation recipe and the tag/internal layouts follow
++//! the public amiitool semantics (MIT; keygen.c, drbg.c, amiibo.c), which
++//! Azahar's amiibo_crypto behaviour mirrors. No C++ source, test vector or
++//! real key/dump is copied: this module was written from the public format and
++//! algorithm description and is checked against independent Python reference
++//! vectors plus NIST/RFC test vectors. No key material is ever logged, formatted
++//! or exposed by Debug; key buffers are wiped on drop.
++//!
++//! This module contains no Nintendo key material. A 160-byte key file is only
++//! read when the App explicitly asks for it; the runtime never reads keys.bin,
++//! never generates keys and never contacts the network.
++
++use sha2::{Digest, Sha256};
++use std::sync::atomic::{compiler_fence, Ordering};
++
++const TAG_SIZE: usize = 540;
++const INTERNAL_SIZE: usize = 520;
++const KEY_FILE_SIZE: usize = 160;
++const MASTER_BLOCK_SIZE: usize = 80;
++
++const ENC_START: usize = 0x2C;
++const ENC_LEN: usize = 0x188;
++const DATA_HMAC_AT: usize = 0x008;
++const TAG_HMAC_AT: usize = 0x1B4;
++const DATA_HMAC_LEN: usize = 0x20;
++const TAG_HMAC_LEN: usize = 0x20;
++const UID_AT_INTERNAL: usize = 0x1D4;
++const SALT_AT_INTERNAL: usize = 0x1E8;
++const TAIL_AT_TAG: usize = 0x208;
++const TAIL_LEN: usize = 0x14;
++
++/// Wipes a byte slice so key material does not linger in memory.
++fn wipe(bytes: &mut [u8]) {
++    for byte in bytes.iter_mut() {
++        // SAFETY: byte is a valid mutable reference into the slice.
++        unsafe { std::ptr::write_volatile(byte as *mut u8, 0) };
++    }
++    compiler_fence(Ordering::SeqCst);
++}
++
++// ---------------------------------------------------------------------------
++// AES-128 (FIPS-197): only the forward block cipher, used by CTR mode below.
++// The S-box is the public FIPS-197 constant.
++// ---------------------------------------------------------------------------
++
++const SBOX: [u8; 256] = [
++    0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
++    0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
++    0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
++    0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07, 0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75,
++    0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3, 0x29, 0xe3, 0x2f, 0x84,
++    0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58, 0xcf,
++    0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8,
++    0x51, 0xa3, 0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2,
++    0xcd, 0x0c, 0x13, 0xec, 0x5f, 0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73,
++    0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb,
++    0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79,
++    0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08,
++    0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a,
++    0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e,
++    0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
++    0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16,
++];
++
++const RCON: [u8; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
++
++fn xtime(value: u8) -> u8 {
++    if value & 0x80 != 0 {
++        (value << 1) ^ 0x1b
++    } else {
++        value << 1
++    }
++}
++
++/// Expands a 128-bit key into 11 round keys (column-major words).
++fn aes128_expand_key(key: &[u8; 16]) -> [[u8; 16]; 11] {
++    let mut words = [[0u8; 4]; 44];
++    for (i, word) in words.iter_mut().take(4).enumerate() {
++        word.copy_from_slice(&key[i * 4..i * 4 + 4]);
++    }
++    for i in 4..44 {
++        let mut temp = words[i - 1];
++        if i % 4 == 0 {
++            temp = [
++                SBOX[temp[1] as usize] ^ RCON[i / 4 - 1],
++                SBOX[temp[2] as usize],
++                SBOX[temp[3] as usize],
++                SBOX[temp[0] as usize],
++            ];
++        }
++        for j in 0..4 {
++            words[i][j] = words[i - 4][j] ^ temp[j];
++        }
++    }
++    let mut round_keys = [[0u8; 16]; 11];
++    for (round, round_key) in round_keys.iter_mut().enumerate() {
++        for word in 0..4 {
++            round_key[word * 4..word * 4 + 4].copy_from_slice(&words[round * 4 + word]);
++        }
++    }
++    round_keys
++}
++
++fn aes128_encrypt_block(round_keys: &[[u8; 16]; 11], block: &[u8; 16]) -> [u8; 16] {
++    let mut state = *block;
++    for i in 0..16 {
++        state[i] ^= round_keys[0][i];
++    }
++    for (round, round_key) in round_keys.iter().enumerate().skip(1) {
++        for byte in state.iter_mut() {
++            *byte = SBOX[*byte as usize];
++        }
++        // ShiftRows (column-major state: byte index = column * 4 + row).
++        let shifted = [
++            state[0], state[5], state[10], state[15],
++            state[4], state[9], state[14], state[3],
++            state[8], state[13], state[2], state[7],
++            state[12], state[1], state[6], state[11],
++        ];
++        state = shifted;
++        if round != 10 {
++            let mut mixed = [0u8; 16];
++            for column in 0..4 {
++                let a = [
++                    state[column * 4],
++                    state[column * 4 + 1],
++                    state[column * 4 + 2],
++                    state[column * 4 + 3],
++                ];
++                let t = a[0] ^ a[1] ^ a[2] ^ a[3];
++                mixed[column * 4] = a[0] ^ t ^ xtime(a[0] ^ a[1]);
++                mixed[column * 4 + 1] = a[1] ^ t ^ xtime(a[1] ^ a[2]);
++                mixed[column * 4 + 2] = a[2] ^ t ^ xtime(a[2] ^ a[3]);
++                mixed[column * 4 + 3] = a[3] ^ t ^ xtime(a[3] ^ a[0]);
++            }
++            state = mixed;
++        }
++        for i in 0..16 {
++            state[i] ^= round_key[i];
++        }
++    }
++    state
++}
++
++fn increment_counter(counter: &mut [u8; 16]) {
++    for byte in counter.iter_mut().rev() {
++        *byte = byte.wrapping_add(1);
++        if *byte != 0 {
++            break;
++        }
++    }
++}
++
++/// AES-128-CTR (initial counter block = IV, 128-bit big-endian increment).
++fn aes128_ctr_xor(key: &[u8; 16], iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
++    let round_keys = aes128_expand_key(key);
++    let mut counter = *iv;
++    let mut out = Vec::with_capacity(data.len());
++    for chunk in data.chunks(16) {
++        let keystream = aes128_encrypt_block(&round_keys, &counter);
++        for (i, byte) in chunk.iter().enumerate() {
++            out.push(byte ^ keystream[i]);
++        }
++        increment_counter(&mut counter);
++    }
++    // Wipe the expanded key schedule copy.
++    let mut keys_bytes = [0u8; 176];
++    for (r, row) in round_keys.iter().enumerate() {
++        keys_bytes[r * 16..r * 16 + 16].copy_from_slice(row);
++    }
++    wipe(&mut keys_bytes);
++    out
++}
++
++// ---------------------------------------------------------------------------
++// HMAC-SHA256 (RFC 2104) over the existing sha2 dependency.
++// ---------------------------------------------------------------------------
++
++fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
++    let mut key_block = [0u8; 64];
++    if key.len() > 64 {
++        let mut hasher = Sha256::new();
++        hasher.update(key);
++        key_block[..32].copy_from_slice(&hasher.finalize());
++    } else {
++        key_block[..key.len()].copy_from_slice(key);
++    }
++    let mut inner_pad = [0x36u8; 64];
++    let mut outer_pad = [0x5cu8; 64];
++    for i in 0..64 {
++        inner_pad[i] ^= key_block[i];
++        outer_pad[i] ^= key_block[i];
++    }
++    let mut inner = Sha256::new();
++    inner.update(inner_pad);
++    inner.update(data);
++    let inner_hash = inner.finalize();
++    let mut outer = Sha256::new();
++    outer.update(outer_pad);
++    outer.update(inner_hash);
++    let result: [u8; 32] = outer.finalize().into();
++    wipe(&mut key_block);
++    wipe(&mut inner_pad);
++    wipe(&mut outer_pad);
++    result
++}
++
++fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
++    if a.len() != b.len() {
++        return false;
++    }
++    let mut diff = 0u8;
++    for (x, y) in a.iter().zip(b.iter()) {
++        diff |= x ^ y;
++    }
++    diff == 0
++}
++
++// ---------------------------------------------------------------------------
++// Key file (amiitool-compatible 160-byte key_retail.bin) and key derivation.
++// ---------------------------------------------------------------------------
++
++/// One 80-byte packed master-key block:
++/// hmac_key[16] + type_string[14] + rfu(1) + magic_bytes_size(1) +
++/// magic_bytes[16] + xor_pad[32].
++struct MasterKeys {
++    hmac_key: [u8; 16],
++    type_bytes: [u8; 14],
++    type_len: usize,
++    magic_size: usize,
++    magic: [u8; 16],
++    xor_pad: [u8; 32],
++}
++
++impl Drop for MasterKeys {
++    fn drop(&mut self) {
++        wipe(&mut self.hmac_key);
++        wipe(&mut self.type_bytes);
++        wipe(&mut self.magic);
++        wipe(&mut self.xor_pad);
++    }
++}
++
++/// A parsed user-supplied retail key set: the data (unfixed infos) and tag
++/// (locked secret) master-key blocks. Never formatted/logged; wiped on drop.
++pub struct Keys {
++    data: MasterKeys,
++    tag: MasterKeys,
++}
++
++impl std::fmt::Debug for Keys {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("Keys(<redacted>)")
++    }
++}
++
++fn parse_master(block: &[u8], index: usize, expected: &[u8]) -> Result<MasterKeys, String> {
++    if block.len() < MASTER_BLOCK_SIZE {
++        return Err(format!("block {index} is {} bytes, not 80", block.len()));
++    }
++    let mut hmac_key = [0u8; 16];
++    hmac_key.copy_from_slice(&block[0..16]);
++    let type_string = &block[16..30];
++    let magic_size = block[31] as usize;
++    if magic_size > 16 {
++        wipe(&mut hmac_key);
++        return Err(format!("block {index} magic_bytes_size {magic_size} exceeds 16"));
++    }
++    let Some(nul) = type_string.iter().position(|&byte| byte == 0) else {
++        wipe(&mut hmac_key);
++        return Err(format!(
++            "block {index} type string is not NUL-terminated within 14 bytes"
++        ));
++    };
++    if nul == 0 || &type_string[..nul] != expected {
++        wipe(&mut hmac_key);
++        return Err(format!(
++            "block {index} type string is not {:?}",
++            String::from_utf8_lossy(expected)
++        ));
++    }
++    let mut type_bytes = [0u8; 14];
++    type_bytes[..nul + 1].copy_from_slice(&type_string[..nul + 1]);
++    let mut magic = [0u8; 16];
++    magic[..magic_size].copy_from_slice(&block[32..32 + magic_size]);
++    let mut xor_pad = [0u8; 32];
++    xor_pad.copy_from_slice(&block[48..80]);
++    Ok(MasterKeys {
++        hmac_key,
++        type_bytes,
++        type_len: nul + 1,
++        magic_size,
++        magic,
++        xor_pad,
++    })
++}
++
++impl Keys {
++    /// Parses a 160-byte amiitool-compatible retail key file (two packed
++    /// 80-byte master-key blocks). The accepted form is the retail
++    /// key_retail.bin: block 0 type "unfixed infos", block 1 type
++    /// "locked secret", each NUL-terminated within its 14-byte field and
++    /// magic_bytes_size at most 16. Error messages never include key bytes.
++    pub fn from_bytes(file: &[u8]) -> Result<Keys, String> {
++        if file.len() != KEY_FILE_SIZE {
++            return Err(format!(
++                "expected a 160-byte amiitool retail key_retail.bin, got {} bytes",
++                file.len()
++            ));
++        }
++        let data = parse_master(&file[0..80], 0, b"unfixed infos")?;
++        let tag = match parse_master(&file[80..160], 1, b"locked secret") {
++            Ok(tag) => tag,
++            Err(error) => {
++                drop(data);
++                return Err(error);
++            }
++        };
++        Ok(Keys { data, tag })
++    }
++
++    /// Decrypts a 540-byte retail encrypted dump and checks both HMACs; returns
++    /// the 520-byte internal plaintext (with the regenerated canonical HMAC
++    /// fields). A wrong key or damaged ciphertext fails the HMAC check.
++    pub fn decode(&self, dump: &[u8; TAG_SIZE]) -> Result<[u8; INTERNAL_SIZE], String> {
++        let internal = tag_to_internal(dump);
++        let seed = base_seed(&internal);
++        let data_keys = derive(&self.data, &seed);
++        let tag_keys = derive(&self.tag, &seed);
++
++        let decrypted = aes128_ctr_xor(
++            &data_keys.aes_key,
++            &data_keys.aes_iv,
++            &internal[ENC_START..ENC_START + ENC_LEN],
++        );
++        let mut plain = internal;
++        plain[ENC_START..ENC_START + ENC_LEN].copy_from_slice(&decrypted);
++
++        // Tag HMAC over the identity/model/salt block, then the data HMAC over
++        // the plaintext body + the generated tag HMAC + the identity block.
++        let tag_hmac = hmac_sha256(&tag_keys.hmac_key, &plain[UID_AT_INTERNAL..TAIL_AT_TAG]);
++        let mut data_input = Vec::with_capacity(0x18B + 32 + 0x34);
++        data_input.extend_from_slice(&plain[0x29..TAG_HMAC_AT]);
++        data_input.extend_from_slice(&tag_hmac);
++        data_input.extend_from_slice(&plain[UID_AT_INTERNAL..TAIL_AT_TAG]);
++        let data_hmac = hmac_sha256(&data_keys.hmac_key, &data_input);
++
++        let tag_ok = constant_time_eq(&tag_hmac, &internal[TAG_HMAC_AT..TAG_HMAC_AT + TAG_HMAC_LEN]);
++        let data_ok = constant_time_eq(&data_hmac, &internal[DATA_HMAC_AT..DATA_HMAC_AT + DATA_HMAC_LEN]);
++        if !(tag_ok && data_ok) {
++            wipe(&mut plain);
++            return Err("HMAC check failed (wrong keys or corrupted dump)".to_owned());
++        }
++        plain[DATA_HMAC_AT..DATA_HMAC_AT + DATA_HMAC_LEN].copy_from_slice(&data_hmac);
++        plain[TAG_HMAC_AT..TAG_HMAC_AT + TAG_HMAC_LEN].copy_from_slice(&tag_hmac);
++        Ok(plain)
++    }
++
++    /// Rewrites the plaintext's tag/data HMAC fields with the signatures the
++    /// current plaintext and key set produce. The HMAC fields are not inputs to
++    /// the signatures, so this can be done before or after encoding: it keeps
++    /// the in-memory plaintext identical to what a decrypt of the written dump
++    /// returns.
++    pub fn refresh_plain_hmacs(&self, plain: &mut [u8; INTERNAL_SIZE]) {
++        let seed = base_seed(plain);
++        let data_keys = derive(&self.data, &seed);
++        let tag_keys = derive(&self.tag, &seed);
++        let tag_hmac = hmac_sha256(&tag_keys.hmac_key, &plain[UID_AT_INTERNAL..TAIL_AT_TAG]);
++        let mut data_input = Vec::with_capacity(0x18B + 32 + 0x34);
++        data_input.extend_from_slice(&plain[0x29..TAG_HMAC_AT]);
++        data_input.extend_from_slice(&tag_hmac);
++        data_input.extend_from_slice(&plain[UID_AT_INTERNAL..TAIL_AT_TAG]);
++        let data_hmac = hmac_sha256(&data_keys.hmac_key, &data_input);
++        plain[DATA_HMAC_AT..DATA_HMAC_AT + DATA_HMAC_LEN].copy_from_slice(&data_hmac);
++        plain[TAG_HMAC_AT..TAG_HMAC_AT + TAG_HMAC_LEN].copy_from_slice(&tag_hmac);
++    }
++
++    /// Encrypts the 520-byte internal plaintext + the 20-byte clear tag tail
++    /// into a 540-byte retail encrypted dump (regenerating both HMACs and the
++    /// AES-128-CTR ciphertext).
++    pub fn encode(&self, plain: &[u8; INTERNAL_SIZE], tail: &[u8; TAIL_LEN]) -> [u8; TAG_SIZE] {
++        let seed = base_seed(plain);
++        let data_keys = derive(&self.data, &seed);
++        let tag_keys = derive(&self.tag, &seed);
++
++        let tag_hmac = hmac_sha256(&tag_keys.hmac_key, &plain[UID_AT_INTERNAL..TAIL_AT_TAG]);
++        let mut data_input = Vec::with_capacity(0x18B + 32 + 0x34);
++        data_input.extend_from_slice(&plain[0x29..TAG_HMAC_AT]);
++        data_input.extend_from_slice(&tag_hmac);
++        data_input.extend_from_slice(&plain[UID_AT_INTERNAL..TAIL_AT_TAG]);
++        let data_hmac = hmac_sha256(&data_keys.hmac_key, &data_input);
++
++        let mut cipher = *plain;
++        cipher[DATA_HMAC_AT..DATA_HMAC_AT + DATA_HMAC_LEN].copy_from_slice(&data_hmac);
++        cipher[TAG_HMAC_AT..TAG_HMAC_AT + TAG_HMAC_LEN].copy_from_slice(&tag_hmac);
++        let encrypted = aes128_ctr_xor(
++            &data_keys.aes_key,
++            &data_keys.aes_iv,
++            &plain[ENC_START..ENC_START + ENC_LEN],
++        );
++        cipher[ENC_START..ENC_START + ENC_LEN].copy_from_slice(&encrypted);
++        internal_to_tag(&cipher, tail)
++    }
++}
++
++/// The derived per-dump keys: AES key/IV and HMAC key for one master block.
++struct DerivedKeys {
++    aes_key: [u8; 16],
++    aes_iv: [u8; 16],
++    hmac_key: [u8; 16],
++}
++
++impl Drop for DerivedKeys {
++    fn drop(&mut self) {
++        wipe(&mut self.aes_key);
++        wipe(&mut self.aes_iv);
++        wipe(&mut self.hmac_key);
++    }
++}
++
++fn base_seed(internal: &[u8; INTERNAL_SIZE]) -> [u8; 64] {
++    let mut seed = [0u8; 64];
++    seed[0..2].copy_from_slice(&internal[0x29..0x2B]); // write counter, big endian
++    // bytes 2..0x10 stay zero
++    seed[0x10..0x18].copy_from_slice(&internal[UID_AT_INTERNAL..UID_AT_INTERNAL + 8]);
++    seed[0x18..0x20].copy_from_slice(&internal[UID_AT_INTERNAL..UID_AT_INTERNAL + 8]);
++    seed[0x20..0x40].copy_from_slice(&internal[SALT_AT_INTERNAL..SALT_AT_INTERNAL + 32]);
++    seed
++}
++
++/// HMAC-SHA256 DRBG deriving (aes_key, aes_iv, hmac_key) for one master block:
++/// out0 = HMAC(master.hmac_key, 0x0000 || prepared_seed),
++/// out1 = HMAC(master.hmac_key, 0x0001 || prepared_seed); the first 48 bytes
++/// (out0, then the first 16 of out1) split into aes key, aes IV and HMAC key.
++fn derive(master: &MasterKeys, seed: &[u8; 64]) -> DerivedKeys {
++    let mut prepared = Vec::with_capacity(96);
++    prepared.extend_from_slice(&master.type_bytes[..master.type_len]);
++    let leading = 16 - master.magic_size;
++    prepared.extend_from_slice(&seed[..leading]);
++    prepared.extend_from_slice(&master.magic[..master.magic_size]);
++    prepared.extend_from_slice(&seed[0x10..0x20]);
++    for i in 0..32 {
++        prepared.push(seed[0x20 + i] ^ master.xor_pad[i]);
++    }
++    let mut message = Vec::with_capacity(2 + prepared.len());
++    message.extend_from_slice(&[0x00, 0x00]);
++    message.extend_from_slice(&prepared);
++    let out0 = hmac_sha256(&master.hmac_key, &message);
++    message[0] = 0x00;
++    message[1] = 0x01;
++    let out1 = hmac_sha256(&master.hmac_key, &message);
++    wipe(&mut prepared);
++    wipe(&mut message);
++    let mut derived = DerivedKeys {
++        aes_key: [0u8; 16],
++        aes_iv: [0u8; 16],
++        hmac_key: [0u8; 16],
++    };
++    derived.aes_key.copy_from_slice(&out0[0..16]);
++    derived.aes_iv.copy_from_slice(&out0[16..32]);
++    derived.hmac_key.copy_from_slice(&out1[0..16]);
++    let mut out0 = out0;
++    let mut out1 = out1;
++    wipe(&mut out0);
++    wipe(&mut out1);
++    derived
++}
++
++/// The internal (520-byte) plaintext layout to the retail tag (540-byte)
++/// layout mapping; offsets mirror the public amiibo tag layout.
++fn tag_to_internal(tag: &[u8; TAG_SIZE]) -> [u8; INTERNAL_SIZE] {
++    let mut internal = [0u8; INTERNAL_SIZE];
++    internal[0x000..0x008].copy_from_slice(&tag[0x008..0x010]);
++    internal[0x008..0x028].copy_from_slice(&tag[0x080..0x0A0]);
++    internal[0x028..0x04C].copy_from_slice(&tag[0x010..0x034]);
++    internal[0x04C..0x1B4].copy_from_slice(&tag[0x0A0..0x208]);
++    internal[0x1B4..0x1D4].copy_from_slice(&tag[0x034..0x054]);
++    internal[0x1D4..0x1DC].copy_from_slice(&tag[0x000..0x008]);
++    internal[0x1DC..0x208].copy_from_slice(&tag[0x054..0x080]);
++    internal
++}
++
++fn internal_to_tag(internal: &[u8; INTERNAL_SIZE], tail: &[u8; TAIL_LEN]) -> [u8; TAG_SIZE] {
++    let mut tag = [0u8; TAG_SIZE];
++    tag[0x008..0x010].copy_from_slice(&internal[0x000..0x008]);
++    tag[0x080..0x0A0].copy_from_slice(&internal[0x008..0x028]);
++    tag[0x010..0x034].copy_from_slice(&internal[0x028..0x04C]);
++    tag[0x0A0..0x208].copy_from_slice(&internal[0x04C..0x1B4]);
++    tag[0x034..0x054].copy_from_slice(&internal[0x1B4..0x1D4]);
++    tag[0x000..0x008].copy_from_slice(&internal[0x1D4..0x1DC]);
++    tag[0x054..0x080].copy_from_slice(&internal[0x1DC..0x208]);
++    tag[TAIL_AT_TAG..TAIL_AT_TAG + TAIL_LEN].copy_from_slice(tail);
++    tag
++}
++
++#[cfg(test)]
++pub(crate) mod test_support {
++    /// TEST-ONLY synthetic 160-byte key file: real type strings and magic
++    /// sizes (14 data / 16 tag), synthetic HMAC keys / magic bytes / XOR pads.
++    /// Never a real retail key; publicly documented so QA can regenerate it.
++    pub(crate) fn synthetic_key_bytes() -> [u8; 160] {
++        let mut out = [0u8; 160];
++        for (block, type_string, hmac_start, magic_start, pad_start, magic_size) in [
++            (0usize, b"unfixed infos", 0x10u8, 0x30u8, 0x50u8, 14usize),
++            (1usize, b"locked secret", 0x11u8, 0x31u8, 0x51u8, 16usize),
++        ] {
++            let base = block * 80;
++            for i in 0..16 {
++                out[base + i] = hmac_start.wrapping_add(i as u8);
++            }
++            out[base + 16..base + 16 + type_string.len()].copy_from_slice(type_string);
++            out[base + 16 + type_string.len()] = 0;
++            out[base + 31] = magic_size as u8;
++            // the full 16-byte magic field is filled in the vector file (the
++            // parser only reads magic_size bytes; the tail is ignored)
++            for i in 0..16 {
++                out[base + 32 + i] = magic_start.wrapping_add(i as u8);
++            }
++            for i in 0..32 {
++                out[base + 48 + i] = pad_start.wrapping_add(i as u8);
++            }
++        }
++        out
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::test_support::synthetic_key_bytes;
++    use super::*;
++
++    fn unhex(text: &str) -> Vec<u8> {
++        let bytes = text.as_bytes();
++        let mut out = Vec::with_capacity(bytes.len() / 2);
++        for pair in bytes.chunks(2) {
++            let hi = (pair[0] as char).to_digit(16).expect("hex") as u8;
++            let lo = (pair[1] as char).to_digit(16).expect("hex") as u8;
++            out.push((hi << 4) | lo);
++        }
++        out
++    }
++
++    fn hex(bytes: &[u8]) -> String {
++        let mut out = String::with_capacity(bytes.len() * 2);
++        for byte in bytes {
++            out.push_str(&format!("{byte:02x}"));
++        }
++        out
++    }
++
++    fn sha256_hex(bytes: &[u8]) -> String {
++        let mut hasher = Sha256::new();
++        hasher.update(bytes);
++        hex(&hasher.finalize())
++    }
++
++    fn synthetic_plain_internal() -> [u8; INTERNAL_SIZE] {
++        let dump = crate::amiibo::test_support::synthetic_plain();
++        let mut plain = [0u8; INTERNAL_SIZE];
++        plain.copy_from_slice(&dump[..INTERNAL_SIZE]);
++        plain
++    }
++
++    fn synthetic_tail() -> [u8; TAIL_LEN] {
++        let dump = crate::amiibo::test_support::synthetic_plain();
++        let mut tail = [0u8; TAIL_LEN];
++        tail.copy_from_slice(&dump[INTERNAL_SIZE..]);
++        tail
++    }
++
++    #[test]
++    fn aes128_matches_fips_197() {
++        let key: [u8; 16] = unhex("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
++        let block: [u8; 16] = unhex("00112233445566778899aabbccddeeff").try_into().unwrap();
++        let round_keys = aes128_expand_key(&key);
++        let cipher = aes128_encrypt_block(&round_keys, &block);
++        assert_eq!(hex(&cipher), "69c4e0d86a7b0430d8cdb78070b4c55a");
++    }
++
++    #[test]
++    fn aes128_ctr_matches_sp800_38a() {
++        let key: [u8; 16] = unhex("2b7e151628aed2a6abf7158809cf4f3c").try_into().unwrap();
++        let iv: [u8; 16] = unhex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff").try_into().unwrap();
++        let plain = unhex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
++        let out = aes128_ctr_xor(&key, &iv, &plain);
++        assert_eq!(hex(&out), "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff");
++    }
++
++    #[test]
++    fn hmac_sha256_matches_rfc_4231() {
++        assert_eq!(
++            hex(&hmac_sha256(&[0x0b; 20], b"Hi There")),
++            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
++        );
++        assert_eq!(
++            hex(&hmac_sha256(b"Jefe", b"what do ya want for nothing?")),
++            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
++        );
++    }
++
++    #[test]
++    fn synthetic_key_derivation_and_dump_match_the_independent_vector() {
++        // Expected values came from an independently written Python reference
++        // (verification-0.6.5/amiibo/tools/amiibo_crypto_ref.py).
++        let key_bytes = synthetic_key_bytes();
++        assert_eq!(sha256_hex(&key_bytes), "ac9e0db6580fbb002e92b5364eb9771f2b29af43e91519d416fb4e15a8703c8f");
++        let keys = Keys::from_bytes(&key_bytes).expect("synthetic key parses");
++        let plain = synthetic_plain_internal();
++        let tail = synthetic_tail();
++        let seed = base_seed(&plain);
++        assert_eq!(hex(&seed), "0001000000000000000000000000000001020388040506070102038804050607cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c39465360");
++        let data_keys = derive(&keys.data, &seed);
++        assert_eq!(hex(&data_keys.aes_key), "e0f1d792401699fd6bd905a2726f72a4");
++        assert_eq!(hex(&data_keys.aes_iv), "926db733c8f4a50f5ee6f8dbe4ed56f5");
++        assert_eq!(hex(&data_keys.hmac_key), "6a90e10fe6ff9b7283cfa77f7f38f5cb");
++        let tag_keys = derive(&keys.tag, &seed);
++        assert_eq!(hex(&tag_keys.aes_key), "0f71ded99db095f845f3b8323e26b4e6");
++        assert_eq!(hex(&tag_keys.aes_iv), "b97686ff8f557e981f6cef73f1ede9bb");
++        assert_eq!(hex(&tag_keys.hmac_key), "700b8a1d33bf7c0ef73ced0c9d3c4fd5");
++        let encrypted = keys.encode(&plain, &tail);
++        assert_eq!(sha256_hex(&encrypted), "1008e83e7d99f29ba390500153869840120ce7234f8cfdfcbc48e560c7f1733b");
++        assert_eq!(&encrypted[..20], &unhex("010203880405060700000fe0f110ffeea5000103")[..]);
++        assert_eq!(encrypted[0x14], 0x63, "the first ciphertext byte starts at 0x14");
++        assert_eq!(&encrypted[0x208..], &unhex("01000f00000000045f000000acadaeafb0b1b2b3")[..]);
++        let decoded = keys.decode(&encrypted).expect("decode round trip");
++        assert_eq!(sha256_hex(&decoded), "014cdce392925bb91123c94b93675c699ab8ee1086ace5625c6b90c55914e8ff");
++        assert_eq!(&decoded[0x008..0x028], &unhex("084f1567e64c6aa5b02b5d3b695b7a565b29e420b773ebc5337f3fb4df6ad617")[..]);
++        assert_eq!(&decoded[0x1B4..0x1D4], &unhex("e15fb0297d9daa59c9ccb445866773b2c5ae04cf6bcb718e55023b94dd43865b")[..]);
++        assert_eq!(keys.encode(&decoded, &tail), encrypted, "decode then encode is canonical");
++    }
++
++    #[test]
++    fn wrong_key_and_tampered_dump_fail_the_hmac_check() {
++        let keys = Keys::from_bytes(&synthetic_key_bytes()).unwrap();
++        let plain = synthetic_plain_internal();
++        let tail = synthetic_tail();
++        let encrypted = keys.encode(&plain, &tail);
++
++        let mut wrong_bytes = synthetic_key_bytes();
++        wrong_bytes[0] ^= 0x01;
++        let wrong = Keys::from_bytes(&wrong_bytes).unwrap();
++        let error = wrong.decode(&encrypted).unwrap_err();
++        assert!(error.contains("HMAC check failed"), "unexpected: {error}");
++
++        let mut tampered = encrypted;
++        tampered[0x100] ^= 0x01;
++        assert!(keys.decode(&tampered).unwrap_err().contains("HMAC check failed"));
++        let mut tampered_hmac = encrypted;
++        tampered_hmac[0x1B4] ^= 0x01;
++        assert!(keys.decode(&tampered_hmac).unwrap_err().contains("HMAC check failed"));
++        let mut tampered_tail = encrypted;
++        tampered_tail[0x209] ^= 0x01; // clear tail is not covered by the HMACs
++        assert!(keys.decode(&tampered_tail).is_ok());
++    }
++
++    #[test]
++    fn key_file_validation_is_strict_and_never_leaks_bytes() {
++        let good = synthetic_key_bytes();
++        assert!(Keys::from_bytes(&good).is_ok());
++        assert!(Keys::from_bytes(&good[..159]).unwrap_err().contains("160-byte"));
++        assert!(Keys::from_bytes(&[0u8; 161]).unwrap_err().contains("160-byte"));
++        // type strings
++        let mut wrong_type = good;
++        wrong_type[16] = b'X';
++        assert!(Keys::from_bytes(&wrong_type).unwrap_err().contains("type string"));
++        // missing NUL within the 14-byte type field
++        let mut no_nul = good;
++        for byte in &mut no_nul[16..30] {
++            *byte = b'A';
++        }
++        assert!(Keys::from_bytes(&no_nul).unwrap_err().contains("NUL-terminated"));
++        // magic size > 16
++        let mut magic_size = good;
++        magic_size[31] = 17;
++        assert!(Keys::from_bytes(&magic_size).unwrap_err().contains("magic_bytes_size"));
++        // tag block type mismatch
++        let mut tag_type = good;
++        tag_type[80 + 16] = b'X';
++        assert!(Keys::from_bytes(&tag_type).unwrap_err().contains("block 1"));
++        // error strings never contain key material
++        let secret_hex = hex(&good[0..16]);
++        assert!(!Keys::from_bytes(&magic_size).unwrap_err().contains(&secret_hex));
++    }
 +}
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
-index 02161cc..6961aa7 100644
+index 02161cc..a6f29e2 100644
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  //! the emulated console, cpu, memory, HLE kernel and services, GPU, and the loop driving them all
  
 +pub mod amiibo;
++mod amiibo_crypto;
  pub mod camera;
  pub mod cheats;
  pub mod enhancements;
-@@ -38,6 +39,9 @@ use services::ServiceState;
+@@ -38,6 +40,9 @@ use services::ServiceState;
  pub struct Config {
      pub model: ConsoleModel,
      pub new3ds: bool,
@@ -1331,7 +2366,7 @@ index 02161cc..6961aa7 100644
      /// 0 is japan, 1 usa, 2 europe; the loader puts the region of the title's product code in here
      pub region: u8,
      /// a region the app picked, which beats the one the title's product code gives; the loader applies it
-@@ -102,6 +106,7 @@ impl Default for Config {
+@@ -102,6 +107,7 @@ impl Default for Config {
          Config {
              model: ConsoleModel::Old3ds,
              new3ds: false,
