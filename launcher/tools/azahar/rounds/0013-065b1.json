@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0013-065b1",
   "mode": "mhxx",
-  "base_commit": "fcd98da0bad87d231972a58aaac7ee6227d3f68b",
+  "base_commit": "a429125770c8f141570788f2ed0f7002c6e58ce7",
   "date_utc": "2026-12-22",
   "patch": {
     "file": "ios/zakuro-ios/patches/0013-hybrid-sidebar-swap.patch",
@@ -158,7 +158,7 @@
     "Build 1 (0.6.5, base __PRODU; task-32/33/34): amiibo user-supplied NFC keys full read/write (user key file import/status/remove; encrypted retail dump decrypt/read/write/write-back; no key -> retail read-only fallback; backups/Restore/Format/errors/diagnostics); gyro 2-axis tilt only (P0 touch tilt pad + P1 CoreMotion; no yaw; setting default Off; axis mapping/clamp/deadzone/invert/recenter/pause-clear; no Edit/a11y count change); L10n additions; 0.6.4 regression (cosmetic/Edit/Cancel, custom+skin, Hybrid/Large, 5 filters, Local Play, library/update/rollback, long-run)."
   ],
   "marker_notes": [
-    "round 0013-065b1 (0.6.5 build 1, base fcd98da0bad87d231972a58aaac7ee6227d3f68b): 0007-amiibo-nfc.patch updated for task-32 (user NFC keys read/write + tilt overlay/FFI; see GROUPS/round); 0001-0006/0008-0013 unchanged (0012 20f8a3f2.../7,627 lines; 0013 3d24e4c6.../2,664 lines/138,196 B); 13 patches total; T1_9..T1_13 recomputed from merged main (fill from compute-t1-boundaries.sh). Markers expected 32/16/73/1: new 0007 shares no listed marker literals (122 markers); verify on signed IPA; any diff reported to gpu/Lead first."
+    "round 0013-065b1 (0.6.5 build 1, base a429125770c8f141570788f2ed0f7002c6e58ce7): 0007-amiibo-nfc.patch updated for task-32 (user NFC keys read/write + tilt overlay/FFI; see GROUPS/round); 0001-0006/0008-0013 unchanged (0012 20f8a3f2.../7,627 lines; 0013 3d24e4c6.../2,664 lines/138,196 B); 13 patches total; T1_9..T1_13 recomputed from merged main (fill from compute-t1-boundaries.sh). Markers expected 32/16/73/1: new 0007 shares no listed marker literals (122 markers); verify on signed IPA; any diff reported to gpu/Lead first."
   ],
   "comment": "0.6.5 build 1; 0.6.4 final round 0013-064b1 and 0.6.3 round 0013-063b1 kept as read-only history; ref IPA at verification-0.6.4/ref-0.6.3 (0.6.3 build2 signed offline re-sign, profile valid to 2026-12-26 08:55:24Z).",
   "version": "0.6.5",
