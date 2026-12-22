@@ -188,6 +188,12 @@ thread_local! {
     /// signature (existing apps call it without one); `zk_set_cstick` stores
     /// the vector here and `zk_set_input` copies it into the pushed state.
     static C_STICK: Cell<(f32, f32)> = Cell::new((0.0, 0.0));
+    /// Two-axis console tilt (roll/pitch, radians; +x toward the screen's right,
+    /// +y toward its bottom) for the next `zk_set_input` on this thread.
+    /// `zk_set_tilt` stores it and `zk_set_input` consumes it once (resetting to
+    /// upright), so a paused/missing motion source falls back to level. The
+    /// 0.6.5 tilt model has no yaw (2 axes only, Zakuro HID unchanged).
+    static C_TILT: Cell<(f32, f32)> = Cell::new((0.0, 0.0));
     /// Last text [`zk_recompiled_status`] or [`zk_profiler_hot_spots`] returned
     /// on the current thread. Kept apart from `LAST_ERROR` so those calls never
     /// disturb the error contract.
@@ -1933,8 +1939,31 @@ pub extern "C" fn zk_last_audio_take_micros() -> u64 {
     perf::last_audio_take_micros()
 }
 
+/// The console's two-axis tilt limit: +/-90 degrees (pi/2 radians) per axis.
+const TILT_LIMIT: f32 = std::f32::consts::FRAC_PI_2;
+
+fn sanitize_tilt(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(-TILT_LIMIT, TILT_LIMIT)
+    } else {
+        0.0
+    }
+}
+
+/// Consumes the pending tilt for this frame (returns upright [0, 0] after a
+/// value was taken, so a missing `zk_set_tilt` call cannot leave a stale tilt).
+fn take_tilt() -> [f32; 2] {
+    C_TILT.with(|slot| {
+        let value = slot.get();
+        slot.set((0.0, 0.0));
+        [sanitize_tilt(value.0), sanitize_tilt(value.1)]
+    })
+}
+
 /// Buttons use the 3DS HID bit layout (PadState). `touch` is 0/1; coordinates
-/// are in bottom-screen pixels.
+/// are in bottom-screen pixels. The console tilt sent to the HID service is
+/// the value last set with [`zk_set_tilt`] on this thread (consumed once here;
+/// upright when none was set).
 #[no_mangle]
 pub extern "C" fn zk_set_input(
     system: *mut c_void,
@@ -1952,6 +1981,7 @@ pub extern "C" fn zk_set_input(
     // `System` behind `system`.
     let system = unsafe { &mut *(system as *mut System) };
     let (c_stick_x, c_stick_y) = C_STICK.with(Cell::get);
+    let tilt = take_tilt();
     system.set_input(InputState {
         buttons: PadState::from_bits_truncate(buttons),
         circle_x,
@@ -1963,8 +1993,32 @@ pub extern "C" fn zk_set_input(
         } else {
             None
         },
-        tilt: [0.0, 0.0],
+        tilt,
     });
+}
+
+/// Sets the two-axis console tilt for the next [`zk_set_input`] call on this
+/// thread: the console's motion sensors (accelerometer/gyroscope) report this
+/// tilt through the existing Zakuro HID `InputState.tilt`; the runtime's HID
+/// model is the 2-axis roll/pitch tilt (no yaw) and needs no patch.
+///
+/// The value is stored in a thread-local slot and **consumed once** by the next
+/// `zk_set_input` on the same thread (which resets it to upright): the app calls
+/// `zk_set_tilt` immediately before each `zk_set_input`; if a frame is pushed
+/// without setting it (paused, menu, source unavailable) the console reads
+/// upright. Call `zk_set_tilt(system, 0.0, 0.0)` explicitly on pause/menu/leave.
+///
+/// `tilt_x` and `tilt_y` are radians: +x tilts toward the screen's right, +y
+/// toward the screen's bottom (the same convention as `InputState.tilt`). Each
+/// axis is clamped to +/-pi/2; NaN/Infinity becomes 0 (per axis) so a broken
+/// caller cannot poison the console. A NULL `system` is a no-op, like the other
+/// input calls.
+#[no_mangle]
+pub extern "C" fn zk_set_tilt(system: *mut c_void, tilt_x: f32, tilt_y: f32) {
+    if system.is_null() {
+        return;
+    }
+    C_TILT.with(|slot| slot.set((sanitize_tilt(tilt_x), sanitize_tilt(tilt_y))));
 }
 
 /// Sets the New 3DS C-stick vector that the next [`zk_set_input`] call on this
@@ -2903,3 +2957,66 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod tilt_tests {
+    use super::*;
+
+    fn with_system_pointer() -> *mut c_void {
+        // zk_set_tilt only checks the handle for NULL, like the other input calls
+        0x1 as *mut c_void
+    }
+
+    #[test]
+    fn tilt_defaults_upright_and_is_consumed_once() {
+        let _ = take_tilt();
+        assert_eq!(take_tilt(), [0.0, 0.0], "upright with nothing set");
+        zk_set_tilt(with_system_pointer(), 0.5, -0.25);
+        assert_eq!(take_tilt(), [0.5, -0.25], "the next frame gets the tilt");
+        assert_eq!(take_tilt(), [0.0, 0.0], "consumed once: a frame without zk_set_tilt is upright");
+        // a NULL system is a no-op and leaves a pending value alone
+        C_TILT.with(|slot| slot.set((0.3, 0.4)));
+        zk_set_tilt(std::ptr::null_mut(), 0.9, 0.9);
+        assert_eq!(take_tilt(), [0.3, 0.4], "NULL is a no-op");
+        assert_eq!(take_tilt(), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn tilt_sanitizes_and_clamps_each_axis() {
+        zk_set_tilt(with_system_pointer(), f32::NAN, f32::INFINITY);
+        assert_eq!(take_tilt(), [0.0, 0.0], "non-finite axes become 0");
+        zk_set_tilt(with_system_pointer(), 0.3, f32::NAN);
+        assert_eq!(take_tilt(), [0.3, 0.0], "one bad axis does not poison the other");
+        zk_set_tilt(with_system_pointer(), f32::NEG_INFINITY, -0.3);
+        assert_eq!(take_tilt(), [0.0, -0.3]);
+        zk_set_tilt(with_system_pointer(), 2.0, -3.0);
+        let clamped = take_tilt();
+        assert_eq!(clamped[0], TILT_LIMIT, "x clamped to +pi/2");
+        assert_eq!(clamped[1], -TILT_LIMIT, "y clamped to -pi/2");
+        zk_set_tilt(with_system_pointer(), -TILT_LIMIT, TILT_LIMIT);
+        assert_eq!(take_tilt(), [-TILT_LIMIT, TILT_LIMIT], "the limits themselves pass unchanged");
+    }
+
+    #[test]
+    fn tilt_is_thread_local_and_does_not_touch_the_cstick() {
+        let _ = take_tilt();
+        C_STICK.with(|slot| slot.set((0.25, -0.5)));
+        zk_set_tilt(with_system_pointer(), 0.6, -0.7);
+        let local = take_tilt();
+        assert_eq!(local, [0.6, -0.7]);
+        assert_eq!(C_STICK.with(Cell::get), (0.25, -0.5), "tilt and C-stick slots are separate");
+        zk_set_tilt(with_system_pointer(), 0.2, 0.1);
+        // a new thread starts upright and its tilt does not leak to this thread
+        let worker = std::thread::spawn(|| {
+            let initial = take_tilt();
+            zk_set_tilt(with_system_pointer(), 0.9, 0.8);
+            (initial, take_tilt())
+        });
+        let (initial, worker_tilt) = worker.join().expect("worker thread");
+        assert_eq!(initial, [0.0, 0.0], "a fresh thread is upright");
+        assert_eq!(worker_tilt, [0.9, 0.8]);
+        assert_eq!(take_tilt(), [0.2, 0.1], "another thread's tilt never leaks here");
+        assert_eq!(C_STICK.with(Cell::get), (0.25, -0.5));
+        C_STICK.with(|slot| slot.set((0.0, 0.0)));
+    }
+}

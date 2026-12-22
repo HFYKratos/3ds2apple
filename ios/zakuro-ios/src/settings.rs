@@ -666,6 +666,53 @@ fn with_amiibo<T>(f: impl FnOnce(&mut Option<amiibo::Tag>) -> T) -> T {
     }
 }
 
+/// The user's own retail amiibo key set: a 160-byte amiitool-compatible
+/// key_retail.bin read only when the App explicitly calls
+/// zk_amiibo_set_keys_path. Nothing auto-discovers keys, nothing reads keys.bin,
+/// no key bytes are ever logged or put in status/diagnostics, and the parsed
+/// keys wipe themselves when cleared or replaced.
+#[derive(Default)]
+struct KeyState {
+    keys: Option<Arc<amiibo::Keys>>,
+    error: Option<String>,
+}
+
+static USER_KEYS: OnceLock<Arc<Mutex<KeyState>>> = OnceLock::new();
+
+fn user_keys() -> &'static Arc<Mutex<KeyState>> {
+    USER_KEYS.get_or_init(|| Arc::new(Mutex::new(KeyState::default())))
+}
+
+/// Runs f on the user key state, recovering a poisoned lock.
+fn with_keys<T>(f: impl FnOnce(&mut KeyState) -> T) -> T {
+    let state = user_keys();
+    match state.lock() {
+        Ok(mut guard) => f(&mut guard),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+fn keys_snapshot() -> Option<Arc<amiibo::Keys>> {
+    with_keys(|state| state.keys.clone())
+}
+
+/// (keys_loaded, encrypted_rw, keys_error)
+fn keys_report() -> (bool, bool, Option<String>) {
+    with_keys(|state| {
+        let loaded = state.keys.is_some();
+        (loaded, loaded, state.error.clone())
+    })
+}
+
+/// Records a key error (never containing key bytes) and mirrors it to
+/// zk_last_error; returns -1 for the FFI entry points.
+fn keys_failure(message: String) -> i32 {
+    eprintln!("{message}");
+    with_keys(|state| state.error = Some(message.clone()));
+    crate::set_last_error(message);
+    -1
+}
+
 /// Sets the amiibo the NFC service reads: a 540-byte dump.
 /// Accepted: a full amiitool -d decrypted plaintext (the internal plaintext plus
 /// the tag's config pages), wumiibo's identity-only decrypted bin, or a valid
@@ -733,20 +780,48 @@ pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
         crate::set_last_error(message);
         return -1;
     };
+    let user_keys = keys_snapshot();
     let mut tag = match mode {
-        amiibo::TagMode::RetailReadOnly => {
-            eprintln!(
-                "zk_set_amiibo_path: {} is a retail encrypted amiibo dump; loaded read-only without keys (identity from the clear model info, generic settings; writes stay in this session and are not saved)",
-                path.display()
-            );
-            amiibo::Tag::new_retail_read_only_at(dump, Some(path.clone()))
-        }
+        amiibo::TagMode::RetailReadOnly => match user_keys {
+            Some(keys) => match amiibo::Tag::new_retail_encrypted_at(dump, Some(path.clone()), keys) {
+                Ok(tag) => {
+                    with_keys(|state| state.error = None);
+                    eprintln!(
+                        "zk_set_amiibo_path: {} is a retail encrypted amiibo dump; decrypted with the user keys (mode retail-encrypted, read-only false; writes are re-encrypted back to it on Flush)",
+                        path.display()
+                    );
+                    tag
+                }
+                Err(error) => {
+                    let message = format!(
+                        "zk_set_amiibo_path: {} is a retail encrypted amiibo dump but could not be decrypted with the user keys: {error}",
+                        path.display()
+                    );
+                    return keys_failure(message);
+                }
+            },
+            None => {
+                eprintln!(
+                    "zk_set_amiibo_path: {} is a retail encrypted amiibo dump; loaded read-only without keys (identity from the clear model info, generic settings; writes stay in this session and are not saved)",
+                    path.display()
+                );
+                amiibo::Tag::new_retail_read_only_at(dump, Some(path.clone()))
+            }
+        },
         amiibo::TagMode::WumiiboIdentityOnly => {
             eprintln!(
                 "zk_set_amiibo_path: {} is a wumiibo identity-only decrypted amiibo; it gets a random UID and zero appdata/settings",
                 path.display()
             );
             amiibo::Tag::new_decrypted_at(dump, Some(path.clone()))
+        }
+        // classify never yields retail-encrypted: it comes from decrypting with
+        // the user keys after this classification; treat it as an internal error.
+        amiibo::TagMode::RetailEncrypted => {
+            return keys_failure(format!(
+                "zk_set_amiibo_path: {} is a retail encrypted amiibo dump already in decrypted form; load the encrypted dump instead",
+                path.display()
+            ));
         }
         amiibo::TagMode::Plain => {
             eprintln!(
@@ -780,6 +855,111 @@ pub extern "C" fn zk_clear_amiibo() -> i32 {
     0
 }
 
+/// Loads the user's own retail amiibo keys from an amiitool-compatible 160-byte
+/// key_retail.bin (two packed 80-byte master-key blocks: data "unfixed infos"
+/// and tag "locked secret"). The App passes an explicit path (its
+/// Documents/Amiibo/Keys/ convention); the runtime never auto-discovers keys,
+/// never reads keys.bin or 3DS system keys, never contacts the network and never
+/// logs or returns key bytes. With keys loaded, a valid retail encrypted dump
+/// is decrypted and authenticated (HMAC-SHA256), presented writable as
+/// mode retail-encrypted and re-encrypted on Flush/Format/Restore. If a tag
+/// loaded from an encrypted dump is currently in memory, it is atomically
+/// re-evaluated with the new keys: on success it becomes writable encrypted (or
+/// stays unchanged when it came from a plaintext/wumiibo dump); on failure the
+/// previous keys and tag are kept. Returns 0, or -1 with the reason in
+/// zk_last_error (and keys_error) for a NULL/unreadable/wrong-size/malformed key
+/// file or a loaded encrypted dump that these keys cannot decrypt.
+#[no_mangle]
+pub extern "C" fn zk_amiibo_set_keys_path(path: *const std::os::raw::c_char) -> i32 {
+    if path.is_null() {
+        return keys_failure("zk_amiibo_set_keys_path: the path is NULL".to_owned());
+    }
+    // SAFETY: the caller promises a NUL-terminated string for the length of the call
+    let path = match unsafe { std::ffi::CStr::from_ptr(path) }.to_str() {
+        Ok(text) => PathBuf::from(text),
+        Err(_) => return keys_failure("zk_amiibo_set_keys_path: the path is not UTF-8".to_owned()),
+    };
+    // check the size before reading so a huge unrelated file is never slurped
+    let size = match std::fs::metadata(&path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) => {
+            return keys_failure(format!(
+                "zk_amiibo_set_keys_path: cannot read {}: {error}",
+                path.display()
+            ));
+        }
+    };
+    if size != 160 {
+        return keys_failure(format!(
+            "zk_amiibo_set_keys_path: {} is {size} bytes, not a 160-byte amiitool retail key_retail.bin",
+            path.display()
+        ));
+    }
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return keys_failure(format!(
+                "zk_amiibo_set_keys_path: cannot read {}: {error}",
+                path.display()
+            ));
+        }
+    };
+    let parsed = match amiibo::Keys::from_bytes(&bytes) {
+        Ok(keys) => keys,
+        Err(error) => {
+            return keys_failure(format!(
+                "zk_amiibo_set_keys_path: {} is not a 160-byte amiitool retail key file: {error}",
+                path.display()
+            ));
+        }
+    };
+    let keys = Arc::new(parsed);
+    // atomically re-evaluate the loaded tag from its raw encrypted dump (if any);
+    // a failure here leaves both the old keys and the old tag in place
+    let reclassified = with_amiibo(|store| match store.as_mut() {
+        Some(tag) if tag.has_encrypted_source() => {
+            Some(tag.reclassify_with_keys(Some(keys.clone())))
+        }
+        _ => None,
+    });
+    if let Some(Err(error)) = reclassified {
+        return keys_failure(format!(
+            "zk_amiibo_set_keys_path: the loaded retail dump could not be decrypted with these keys: {error}"
+        ));
+    }
+    with_keys(|state| {
+        state.keys = Some(keys);
+        state.error = None;
+    });
+    eprintln!(
+        "zk_amiibo_set_keys_path: loaded user NFC retail keys from {} (encrypted retail read/write enabled)",
+        path.display()
+    );
+    0
+}
+
+/// Removes the user's retail amiibo keys (idempotent). A tag loaded from an
+/// encrypted dump falls back to the 0.6.4 read-only generic presentation; a
+/// plaintext/wumiibo tag is unchanged. The file is never touched. Returns 0.
+#[no_mangle]
+pub extern "C" fn zk_amiibo_clear_keys() -> i32 {
+    with_keys(|state| {
+        state.keys = None;
+        state.error = None;
+    });
+    with_amiibo(|store| {
+        if let Some(tag) = store.as_mut() {
+            if tag.has_encrypted_source() {
+                if let Err(error) = tag.reclassify_with_keys(None) {
+                    eprintln!("zk_amiibo_clear_keys: could not rebuild the read-only view: {error}");
+                }
+            }
+        }
+    });
+    eprintln!("zk_amiibo_clear_keys: removed user NFC keys; encrypted retail dumps load read-only again");
+    0
+}
+
 thread_local! {
     /// The JSON zk_amiibo_status returns: owned by the library, valid until the
     /// next zk_amiibo_status call on the same thread.
@@ -796,29 +976,35 @@ pub extern "C" fn zk_amiibo_read_only() -> i32 {
 }
 
 /// A one-line JSON status of the loaded amiibo for the App's diagnostics/UI:
-/// {"loaded":true,"source":"...","mode":"plain"|"identity-only"|"retail-read-only",
+/// {"loaded":true,"source":"...","mode":"plain"|"identity-only"|"retail-read-only"|"retail-encrypted",
 ///  "read_only":false,"uid":"01020304050607","name":"...",
 ///  "amiibo_initialized":true,"appdata_initialized":true,
 ///  "app_area_id":0,"application_id":0,
 ///  "write_counter":0,"application_write_counter":0,
 ///  "write_date":"YYYY-MM-DD","persisted":true,"writes":0,
-///  "last_write":"none"|"ok"|"failed"|"skipped","last_write_error":null|"..."}
+///  "last_write":"none"|"ok"|"failed"|"skipped","last_write_error":null|"...",
+///  "keys_loaded":false,"encrypted_rw":false,"keys_error":null|"..."}
 ///
-/// With no tag loaded it returns "{}". The pointer is owned by the library and
-/// valid until the next zk_amiibo_status call on the same thread.
-/// read_only is true for a retail encrypted dump without keys; persisted is
+/// With no tag loaded it still returns the key state as
+/// {"loaded":false,"keys_loaded":...,"encrypted_rw":...,"keys_error":...}.
+/// The pointer is owned by the library and valid until the next
+/// zk_amiibo_status call on the same thread. read_only is true only for a
+/// retail encrypted dump presented without keys (mode retail-read-only); a
+/// retail-encrypted tag decrypted with user keys is writable, persisted is
 /// true when there is a source file, no unsaved in-memory change and the last
 /// write-back did not fail; writes counts successful file write-backs;
 /// last_write is "skipped" when a read-only tag's Flush kept the change in
 /// memory only, and "failed" (with last_write_error) when the file write
 /// failed (the game then gets OperationFailed from Flush and keeps the change
-/// in memory).
+/// in memory). keys_loaded/encrypted_rw reflect the user key set loaded with
+/// zk_amiibo_set_keys_path; keys_error is the last key or decrypt error text
+/// (never key bytes); it does not contain any key material.
 #[no_mangle]
 pub extern "C" fn zk_amiibo_status() -> *const std::os::raw::c_char {
-    let json = with_amiibo(|store| {
-        store
-            .as_ref()
-            .map_or_else(|| "{}".to_owned(), |tag| tag.status_json())
+    let (keys_loaded, encrypted_rw, keys_error) = keys_report();
+    let json = with_amiibo(|store| match store.as_ref() {
+        Some(tag) => tag.status_json_with_keys(keys_loaded, encrypted_rw, keys_error.as_deref()),
+        None => amiibo::Tag::keys_status_json(keys_loaded, encrypted_rw, keys_error.as_deref()),
     });
     // a NUL inside the JSON cannot come from a tag field, but never panic on
     // the FFI path
@@ -900,6 +1086,10 @@ mod tests {
         with_pending(|pending| *pending = Pending::new());
         with_cameras(|pictures| *pictures = [None, None, None]);
         with_amiibo(|store| *store = None);
+        with_keys(|state| {
+            state.keys = None;
+            state.error = None;
+        });
     }
 
     /// Folds the pending settings into a fresh Config, the way a load does.
@@ -1304,7 +1494,65 @@ mod tests {
         dump
     }
 
-    /// a decrypted dump loads with no key handling at all and clearing removes it
+    /// TEST-ONLY 160-byte amiitool retail key_retail.bin, matching the core
+    /// test vector (synthetic keys, real type strings and magic sizes).
+    fn synthetic_key_bytes() -> [u8; 160] {
+        let mut out = [0u8; 160];
+        for (block, type_string, hmac_start, magic_start, pad_start, magic_size) in [
+            (0usize, b"unfixed infos", 0x10u8, 0x30u8, 0x50u8, 14usize),
+            (1usize, b"locked secret", 0x11u8, 0x31u8, 0x51u8, 16usize),
+        ] {
+            let base = block * 80;
+            for i in 0..16 {
+                out[base + i] = hmac_start.wrapping_add(i as u8);
+            }
+            out[base + 16..base + 16 + type_string.len()].copy_from_slice(type_string);
+            out[base + 16 + type_string.len()] = 0;
+            out[base + 31] = magic_size as u8;
+            for i in 0..16 {
+                out[base + 32 + i] = magic_start.wrapping_add(i as u8);
+            }
+            for i in 0..32 {
+                out[base + 48 + i] = pad_start.wrapping_add(i as u8);
+            }
+        }
+        out
+    }
+
+    fn synthetic_keys() -> std::sync::Arc<amiibo::Keys> {
+        std::sync::Arc::new(amiibo::Keys::from_bytes(&synthetic_key_bytes()).expect("test key"))
+    }
+
+    /// a synthetic retail encrypted dump with valid clear NTAG215 fields for
+    /// the fixed test UID and model info (built from synthetic_plain_dump)
+    fn synthetic_encrypted_dump() -> [u8; amiibo::TAG_SIZE] {
+        let dump = synthetic_plain_dump();
+        let mut internal = [0u8; amiibo::INTERNAL_SIZE];
+        internal.copy_from_slice(&dump[..amiibo::INTERNAL_SIZE]);
+        let mut tail = [0u8; amiibo::TAG_SIZE - amiibo::INTERNAL_SIZE];
+        tail.copy_from_slice(&dump[amiibo::INTERNAL_SIZE..]);
+        let uid = [0x01u8, 0x02, 0x03, 0x88, 0x04, 0x05, 0x06];
+        let nid = 0x07u8;
+        internal[0x00] = uid[4] ^ uid[5] ^ uid[6] ^ nid;
+        internal[0x01] = 0;
+        internal[0x02..0x04].copy_from_slice(&0xE00Fu16.to_le_bytes());
+        internal[0x04..0x08].copy_from_slice(&0xEEFF_10F1u32.to_le_bytes());
+        internal[amiibo::UID_AT..amiibo::UID_AT + 7].copy_from_slice(&uid);
+        internal[amiibo::UID_AT + 7] = nid;
+        internal[0x1DC..0x1E4].copy_from_slice(&[0x12, 0x34, 0x05, 0x06, 0x00, 0x07, 0x08, 0x02]);
+        tail[0..4].copy_from_slice(&0x000F_0001u32.to_le_bytes());
+        tail[4..8].copy_from_slice(&0x0400_0000u32.to_le_bytes());
+        tail[8..12].copy_from_slice(&0x5Fu32.to_le_bytes());
+        synthetic_keys().encode(&internal, &tail)
+    }
+
+    fn write_key_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+/// a decrypted dump loads with no key handling at all and clearing removes it
     #[test]
     fn decrypted_amiibo_dumps_load_and_clear() {
         let _guard = test_lock();
@@ -1332,7 +1580,11 @@ mod tests {
         assert_eq!(zk_clear_amiibo(), 0);
         assert!(with_amiibo(|store| store.is_none()), "cleared live");
         assert_eq!(zk_amiibo_read_only(), 0);
-        assert_eq!(status_text(), "{}", "no tag loaded is an empty JSON object");
+        assert_eq!(
+            status_text(),
+            r#"{"loaded":false,"keys_loaded":false,"encrypted_rw":false,"keys_error":null}"#,
+            "no tag loaded still reports the key state"
+        );
         let _ = std::fs::remove_dir_all(&dir);
         reset();
     }
@@ -1369,7 +1621,10 @@ mod tests {
         assert_eq!(std::fs::read(&dump).unwrap(), original.to_vec(), "the retail file is untouched");
         assert_eq!(zk_clear_amiibo(), 0);
         assert_eq!(zk_amiibo_read_only(), 0);
-        assert_eq!(status_text(), "{}");
+        assert_eq!(
+            status_text(),
+            r#"{"loaded":false,"keys_loaded":false,"encrypted_rw":false,"keys_error":null}"#
+        );
         let _ = std::fs::remove_dir_all(&dir);
         reset();
     }
@@ -1521,6 +1776,206 @@ mod tests {
             assert!(with_amiibo(|store| store.is_none()), "no tag loaded on refusal");
         }
 
+        let _ = std::fs::remove_dir_all(&dir);
+        reset();
+    }
+    /// user keys loaded through the FFI: an encrypted retail dump decrypts
+    /// writable, Format writes an encrypted dump, Restore puts the original
+    /// ciphertext back, clearing keys downgrades to read-only and a wrong key
+    /// change is refused without dropping the old keys or tag.
+    #[test]
+    fn keys_load_encrypted_dump_format_restore_and_clear() {
+        let _guard = test_lock();
+        reset();
+        assert_eq!(zk_amiibo_clear_keys(), 0);
+        assert_eq!(zk_clear_amiibo(), 0);
+        let dir = std::env::temp_dir().join(format!("zk-amiibo-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        // NULL / bad key files never install keys and report an error without bytes
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_set_keys_path(std::ptr::null()), -1);
+        assert!(last_error().unwrap_or_default().contains("path is NULL"));
+        let short = write_key_file(&dir, "short.bin", &[0u8; 159]);
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_set_keys_path(c_path(&short).as_ptr()), -1);
+        let message = last_error().unwrap_or_default();
+        assert!(message.contains("is 159 bytes, not a 160-byte amiitool retail key_retail.bin"), "{message}");
+        let mut bad = synthetic_key_bytes();
+        bad[31] = 17;
+        let bad_path = write_key_file(&dir, "bad.bin", &bad);
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_set_keys_path(c_path(&bad_path).as_ptr()), -1);
+        let message = last_error().unwrap_or_default();
+        assert!(message.contains("is not a 160-byte amiitool retail key file"), "{message}");
+        assert!(message.contains("magic_bytes_size"), "{message}");
+        assert!(!message.contains("10111213"), "errors never contain key bytes: {message}");
+        let bad_status = status_text();
+        assert!(bad_status.contains(r#""loaded":false"#), "{bad_status}");
+        assert!(bad_status.contains(r#""keys_loaded":false"#), "{bad_status}");
+        assert!(bad_status.contains(r#""encrypted_rw":false"#), "{bad_status}");
+        assert!(bad_status.contains(r#""keys_error":"zk_amiibo_set_keys_path:"#), "{bad_status}");
+        assert!(bad_status.contains("not a 160-byte amiitool retail key file"), "{bad_status}");
+        assert!(!bad_status.contains("10111213"), "status never contains key bytes: {bad_status}");
+
+        // the valid key file loads; with no tag the status still reports key state
+        let key_path = write_key_file(&dir, "key_retail.bin", &synthetic_key_bytes());
+        assert_eq!(zk_amiibo_set_keys_path(c_path(&key_path).as_ptr()), 0, "{}", last_error().unwrap_or_default());
+        let status = status_text();
+        assert!(status.contains(r#""loaded":false"#), "{status}");
+        assert!(status.contains(r#""keys_loaded":true"#), "{status}");
+        assert!(status.contains(r#""encrypted_rw":true"#), "{status}");
+        assert!(status.contains(r#""keys_error":null"#), "{status}");
+        assert_eq!(zk_amiibo_read_only(), 0);
+
+        // loading a valid encrypted dump decrypts it writable
+        let encrypted = synthetic_encrypted_dump();
+        let dump = dir.join("retail.bin");
+        std::fs::write(&dump, encrypted).unwrap();
+        assert_eq!(zk_set_amiibo_path(c_path(&dump).as_ptr()), 0, "{}", last_error().unwrap_or_default());
+        assert_eq!(zk_amiibo_read_only(), 0, "with keys the encrypted dump is writable");
+        let status = status_text();
+        assert!(status.contains(r#""loaded":true"#), "{status}");
+        assert!(status.contains(r#""mode":"retail-encrypted""#), "{status}");
+        assert!(status.contains(r#""read_only":false"#), "{status}");
+        assert!(status.contains(r#""persisted":true"#), "{status}");
+        assert!(status.contains(r#""keys_loaded":true"#), "{status}");
+        assert!(status.contains(r#""encrypted_rw":true"#), "{status}");
+        assert!(status.contains(r#""keys_error":null"#), "{status}");
+        assert!(status.contains(r#""uid":"01020388040506""#), "{status}");
+        assert!(status.contains(r#""write_counter":1"#), "{status}");
+
+        // Format clears the app area/register info and still writes an encrypted
+        // 540-byte dump (the same keys decrypt the new ciphertext)
+        assert_eq!(zk_amiibo_format(), 0, "{}", last_error().unwrap_or_default());
+        let written = std::fs::read(&dump).unwrap();
+        assert_ne!(written, encrypted.to_vec());
+        assert_eq!(written.len(), amiibo::TAG_SIZE);
+        let written_arr: [u8; amiibo::TAG_SIZE] = written[..].try_into().unwrap();
+        let plain = synthetic_keys().decode(&written_arr).expect("formatted file stays validly encrypted");
+        assert_eq!(plain[amiibo::SETTINGS_AT], 0);
+        assert!(plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + amiibo::APP_DATA_LEN].iter().all(|&byte| byte == 0));
+        assert_eq!(u16::from_be_bytes([plain[0x29], plain[0x2A]]), 3);
+        let status = status_text();
+        assert!(status.contains(r#""mode":"retail-encrypted""#), "{status}");
+        assert!(status.contains(r#""writes":1"#), "{status}");
+        assert!(status.contains(r#""last_write":"ok""#), "{status}");
+        assert!(status.contains(r#""amiibo_initialized":false"#), "{status}");
+
+        // Restore writes the original encrypted dump back and restores the plain
+        assert_eq!(zk_amiibo_restore(), 0, "{}", last_error().unwrap_or_default());
+        assert_eq!(std::fs::read(&dump).unwrap(), encrypted.to_vec());
+        let status = status_text();
+        assert!(status.contains(r#""write_counter":1"#), "{status}");
+        assert!(status.contains(r#""writes":2"#), "{status}");
+        assert!(status.contains(r#""persisted":true"#), "{status}");
+
+        // clearing the keys downgrades the loaded tag to the read-only fallback
+        assert_eq!(zk_amiibo_clear_keys(), 0);
+        assert_eq!(zk_amiibo_read_only(), 1);
+        let status = status_text();
+        assert!(status.contains(r#""mode":"retail-read-only""#), "{status}");
+        assert!(status.contains(r#""read_only":true"#), "{status}");
+        assert!(status.contains(r#""keys_loaded":false"#), "{status}");
+        assert!(status.contains(r#""encrypted_rw":false"#), "{status}");
+        assert!(status.contains(r#""keys_error":null"#), "{status}");
+        assert_eq!(std::fs::read(&dump).unwrap(), encrypted.to_vec());
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_format(), -1);
+        assert!(last_error().unwrap_or_default().contains("read-only"));
+
+        // loading keys again re-decrypts the loaded dump automatically
+        assert_eq!(zk_amiibo_set_keys_path(c_path(&key_path).as_ptr()), 0, "{}", last_error().unwrap_or_default());
+        assert_eq!(zk_amiibo_read_only(), 0);
+        let status = status_text();
+        assert!(status.contains(r#""mode":"retail-encrypted""#), "{status}");
+        assert!(status.contains(r#""keys_loaded":true"#), "{status}");
+
+        // a format-valid but wrong key set is refused atomically: old keys and
+        // the loaded tag stay in place, and keys_error explains the failure
+        let mut wrong_bytes = synthetic_key_bytes();
+        wrong_bytes[0] ^= 0x01;
+        let wrong_path = write_key_file(&dir, "wrong.bin", &wrong_bytes);
+        crate::clear_last_error();
+        assert_eq!(zk_amiibo_set_keys_path(c_path(&wrong_path).as_ptr()), -1);
+        let message = last_error().unwrap_or_default();
+        assert!(message.contains("the loaded retail dump could not be decrypted with these keys"), "{message}");
+        assert!(message.contains("HMAC check failed"), "{message}");
+        assert!(!message.contains("10111213"), "errors never contain key bytes: {message}");
+        let status = status_text();
+        assert!(status.contains(r#""keys_loaded":true"#), "{status}");
+        assert!(status.contains(r#""encrypted_rw":true"#), "{status}");
+        assert!(status.contains(r#""mode":"retail-encrypted""#), "{status}");
+        assert!(status.contains(r#""keys_error":"zk_amiibo_set_keys_path:"#), "{status}");
+
+        assert_eq!(zk_amiibo_clear_keys(), 0);
+        assert_eq!(zk_clear_amiibo(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        reset();
+    }
+
+    /// a wrong key on an encrypted dump is an error (never a silent read-only
+    /// fallback); the previous tag stays loaded, clear fields are validated
+    /// before any key use, and no keys still gives the 0.6.4 read-only fallback.
+    #[test]
+    fn wrong_key_load_is_refused_and_keeps_the_previous_tag() {
+        let _guard = test_lock();
+        reset();
+        assert_eq!(zk_amiibo_clear_keys(), 0);
+        assert_eq!(zk_clear_amiibo(), 0);
+        let dir = std::env::temp_dir().join(format!("zk-amiibo-wrongkey-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        let plain = dir.join("plain.bin");
+        std::fs::write(&plain, synthetic_plain_dump()).unwrap();
+        assert_eq!(zk_set_amiibo_path(c_path(&plain).as_ptr()), 0, "{}", last_error().unwrap_or_default());
+
+        let mut wrong_bytes = synthetic_key_bytes();
+        wrong_bytes[0] ^= 0x01;
+        let wrong_path = write_key_file(&dir, "wrong.bin", &wrong_bytes);
+        assert_eq!(zk_amiibo_set_keys_path(c_path(&wrong_path).as_ptr()), 0);
+        assert!(status_text().contains(r#""mode":"plain""#));
+
+        let encrypted = synthetic_encrypted_dump();
+        let dump = dir.join("retail.bin");
+        std::fs::write(&dump, encrypted).unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&dump).as_ptr()), -1);
+        let message = last_error().unwrap_or_default();
+        assert!(message.contains("could not be decrypted with the user keys"), "{message}");
+        assert!(message.contains("HMAC check failed"), "{message}");
+        assert_eq!(std::fs::read(&dump).unwrap(), encrypted.to_vec(), "the file is untouched");
+        let status = status_text();
+        assert!(status.contains(r#""loaded":true"#), "{status}");
+        assert!(status.contains(r#""mode":"plain""#), "the previous plaintext tag stays loaded: {status}");
+        assert!(status.contains(r#""keys_error":"zk_set_amiibo_path:"#), "{status}");
+        assert!(with_amiibo(|store| store.as_ref().map(|tag| tag.name()).as_deref() == Some("")), "still the synthetic plain tag");
+
+        // clear fields are checked before any key attempt: an invalid 540-byte
+        // file is refused as an invalid dump, not as a key failure
+        let invalid = dir.join("invalid.bin");
+        std::fs::write(&invalid, [0u8; amiibo::TAG_SIZE]).unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&invalid).as_ptr()), -1);
+        let message = last_error().unwrap_or_default();
+        assert!(message.contains("not a"), "{message}");
+        assert!(message.contains("valid retail NTAG215 amiibo dump"), "{message}");
+        assert!(!message.contains("HMAC"), "{message}");
+
+        // clearing keys returns to the normal no-key flow: the encrypted dump
+        // then loads read-only (0.6.4 fallback), the wrong-key error is gone
+        assert_eq!(zk_amiibo_clear_keys(), 0);
+        assert_eq!(zk_set_amiibo_path(c_path(&dump).as_ptr()), 0, "{}", last_error().unwrap_or_default());
+        assert_eq!(zk_amiibo_read_only(), 1);
+        let status = status_text();
+        assert!(status.contains(r#""mode":"retail-read-only""#), "{status}");
+        assert!(status.contains(r#""keys_loaded":false"#), "{status}");
+        assert!(status.contains(r#""encrypted_rw":false"#), "{status}");
+        assert!(status.contains(r#""keys_error":null"#), "{status}");
+
+        assert_eq!(zk_clear_amiibo(), 0);
         let _ = std::fs::remove_dir_all(&dir);
         reset();
     }
