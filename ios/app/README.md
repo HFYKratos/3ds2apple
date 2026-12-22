@@ -1776,7 +1776,17 @@ simulated values with the Settings status row and the log.
   raw ±90°; releasing, cancelling or pausing recentres immediately. It is **not**
   part of `ControlLayout`, `ControlEditGeometry`, Toggle controls or `control-*`;
   the control editor hides it and keeps its 16 `control-edit-*` accessibility
-  elements, and the library/preview path does not show it.
+  elements, and the library/preview path does not show it. **0.6.5 device note:**
+  on the test device the pad's accessibility node exposes the inherited parent
+  identifier `screens` rather than `motion-pad` (`name="screens"`,
+  `label="倾斜摇杆"`, 96 x 96 pt, visible and hittable); the pad is still found
+  by its label and works. The identifier is applied before the label/hint/traits
+  modifiers, so later modifiers rebuild the element and it falls back to the
+  parent container's identifier. Planned for 0.6.6: `.accessibilityElement(children:
+  .ignore)` first, then label, hint and traits, and `.accessibilityIdentifier("motion-pad")`
+  last (or wrap the pad in a Button), matching the working `control-edit-*`
+  pattern. 0.6.5 was already pinned/locked, so the ID is a documented known
+  limitation, not a functional defect.
 - **When motion runs and zeroing**: only while a game is loaded and running,
   motion is enabled, the app is active, and no in-game menu (including the 0.3 s
   before its pause lands), control editor, confirmation/settings sheet, 3DS
@@ -2031,7 +2041,13 @@ files.
   only while the source is Touch pad (off by default) and is not part of the
   control layout or editor (Edit keeps 16 accessibility elements). Device motion
   is unavailable on the Simulator; battery/thermal impact of 60 Hz sampling in
-  real titles has not been quantified.
+  real titles has not been quantified. **Known accessibility ID limitation
+  (0.6.5):** on the test device the touch pad's accessibility node reports
+  `name="screens"` (the parent `screens` container identifier) instead of
+  `motion-pad`, with `label="倾斜摇杆"` intact; it is a modifier-order issue
+  (identifier applied before label/hint/traits), non-functional, and the fix
+  (identifier last, or a Button wrapper) is planned for 0.6.6. QA locates the
+  pad by its label in 0.6.5.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
