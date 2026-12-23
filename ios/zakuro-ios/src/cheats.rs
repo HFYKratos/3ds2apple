@@ -8,7 +8,7 @@
 //! CPU steps. This module is only the C ABI around that: it reads the text into
 //! [`System::cheats`], writes it back, lists it and switches entries on and off.
 //! Nothing here parses a code itself and nothing ticks: `zk_run_frame` keeps
-//! calling the core's run loop, so a switch made here applies from the next frame.
+//! calling the core's run loop, so a switch made here applies from the next cheat tick (every 50,000,000 emulated cycles, about 5.36 times a second; builtin enhancements still run every frame).
 //!
 //! ## The file belongs to the app
 //!
@@ -43,7 +43,7 @@
 //! at most [`ZK_CHEATS_MAX_LINES`] code lines and a file at most
 //! [`ZK_CHEATS_MAX_CHEATS`] cheats. Past that the load is refused instead of
 //! allocating without bound. The runtime also caps one cheat at 100000 executed
-//! steps per frame (upstream `MOST_STEPS`), so a looping code cannot freeze the
+//! steps per execution (upstream `MOST_STEPS`), so a looping code cannot freeze the
 //! frame loop.
 
 use std::cell::RefCell;
@@ -233,9 +233,10 @@ fn cheats_json(cheats: &[Cheat]) -> String {
         push_name_json(&mut out, &cheat.name);
         out.push_str(",\"enabled\":");
         out.push_str(if cheat.enabled { "true" } else { "false" });
+        let valid_lines = cheat.lines().iter().filter(|line| cheats::is_code(line)).count();
         out.push_str(&format!(
             ",\"lines\":{},\"invalidLines\":{}}}",
-            cheat.lines().len(),
+            valid_lines,
             invalid_lines(cheat)
         ));
     }
@@ -261,7 +262,9 @@ fn set_cheats_json(json: String) -> *const c_char {
 
 /// Loads a title's cheat file: the player's codes at `path` (UTF-8, the
 /// Citra/Azahar text) replace the ones the system has, and the enabled ones run
-/// from the next frame on.
+/// from the next cheat tick on (within about 0.19 s; player cheats run every
+/// 50,000,000 emulated cycles, about 5.36 times a second, the Azahar/Luma
+/// cadence; builtin enhancements run every frame).
 ///
 /// Returns the number of cheats loaded (0 for a file with no `[name]`
 /// section), or a negative `ZK_CHEATS_*` code with the reason in
@@ -361,11 +364,13 @@ pub extern "C" fn zk_cheats_count(system: *mut c_void) -> i32 {
 ///  schema       1, this document's shape.
 ///  name         the section's name (`[...]` in the file), cut to 256 UTF-8
 ///               bytes at a character boundary to keep the document bounded.
-///  enabled      whether the entry runs each frame (the `*citra_enabled`
+///  enabled      whether the entry runs on the cheat tick (the `*citra_enabled`
 ///               marker in the file).
-///  lines        how many `XXXXXXXX YYYYYYYY` lines the entry has.
+///  lines        how many runnable `XXXXXXXX YYYYYYYY` code lines the entry has
+///               (valid lines only; total non-note lines = lines + invalidLines).
 ///  invalidLines lines the runtime keeps and writes back but does not run
-///               (`is_code` refused them); the app can warn about them.
+///               (`is_code` refused them; // and # are not comments); the
+///               app can warn about them.
 ///
 /// The document is always within `ZK_CHEATS_JSON_MAX_BYTES`, so no copy buffer
 /// is needed. The pointer is owned by this library and stays valid until the
@@ -385,8 +390,9 @@ pub extern "C" fn zk_cheats_json(system: *mut c_void) -> *const c_char {
 }
 
 /// Turns one of the player's cheats on or off; the change applies from the next
-/// frame (the runtime calls the core's run loop at the start of every
-/// `zk_run_frame`).
+/// cheat tick (within about 0.19 s; the player's cheats run every 50,000,000
+/// emulated cycles, about 5.36 times a second, while builtin enhancements run
+/// every frame).
 ///
 /// `index` is the position in the list `zk_cheats_json` reports, i.e. the
 /// player's cheat order. 0 = done, -1 = NULL handle, -2 = no cheat at that
@@ -656,5 +662,25 @@ mod tests {
         let missing = c"/nonexistent/zakuro/cheats.txt";
         assert_eq!(zk_cheats_load(handle, missing.as_ptr()), ZK_CHEATS_READ_FAILED);
         assert!(!crate::zk_last_error().is_null(), "a failure records a reason");
+    }
+
+    /// schema-1 counts only runnable code lines in lines; malformed lines are
+    /// counted in invalidLines (total = lines + invalidLines)
+    #[test]
+    fn json_counts_runnable_lines_separately_from_invalid_ones() {
+        let parsed = parse_limited(&citra_text()).expect("the fixture is within the limits");
+        let json = cheats_json(&parsed);
+        assert!(
+            json.contains(r#"{"name":"Broken cheat","enabled":false,"lines":1,"invalidLines":1}"#),
+            "unexpected: {json}"
+        );
+        assert!(
+            json.contains(r#"{"name":"Enabled cheat","enabled":true,"lines":2,"invalidLines":0}"#),
+            "unexpected: {json}"
+        );
+        assert!(
+            json.contains(r#"{"name":"Example cheat","enabled":false,"lines":1,"invalidLines":0}"#),
+            "unexpected: {json}"
+        );
     }
 }

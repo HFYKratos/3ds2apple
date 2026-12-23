@@ -208,11 +208,11 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_save_state_copy(system, out, cap)` | Copy the measured saved state, or only report its length with `out == NULL`; returns the full byte count (a short buffer is logged), `0` on error |
 | `zk_save_state_discard(system)` | Release a measured saved state that will not be copied (tens of MiB) |
 | `zk_load_state(system, data, length)` | Restore a saved state: `0` loaded, `-1` bad handle, `-2` bad argument, `-3` refused |
-| `zk_cheats_load(system, path)` | Load a title's cheat file through the app's own path (UTF-8, the Citra/Azahar text): returns how many were loaded, `-1` bad handle, `-2` bad path, `-3` unreadable, `-4` past the limits; the enabled entries run from the next frame |
-| `zk_cheats_save(system, path)` | Write the player's cheats back in the same text (`*citra_enabled` on the enabled ones) through a temporary file and a rename: `0`/`-1`/`-2`/`-3` |
+| `zk_cheats_load(system, path)` | Load a title's cheat file through the app's own path (UTF-8, the Citra/Azahar text): returns how many were loaded, `-1` bad handle, `-2` bad path, `-3` unreadable, `-4` past the limits; the enabled entries run from the next cheat tick (every 50,000,000 emulated cycles, about 5.36 times a second, within about 0.19 s; builtin enhancements run every frame) |
+| `zk_cheats_save(system, path)` | Write the player's cheats back in the canonical Citra/Azahar text (valid code lines one space between the hex words, invalid lines trimmed as written, notes before code, blank line after each entry, LF, no BOM/NUL; `*citra_enabled` on the enabled ones) through a temporary file and a rename: `0`/`-1`/`-2`/`-3` |
 | `zk_cheats_count(system)` | How many of the player's cheats the system has; `-1` for NULL |
-| `zk_cheats_json(system)` | The player's cheats as JSON (schema 1: `name`, `enabled`, `lines`, `invalidLines`) within `ZK_CHEATS_JSON_MAX_BYTES`; library-owned thread-local pointer like `zk_keyboard_request_json` |
-| `zk_cheats_set_enabled(system, index, enabled)` | Turn entry `index` (the JSON list order) on or off, applied from the next frame: `0`/`-1`/`-2` no such index/`-3` builtin (this build carries none) |
+| `zk_cheats_json(system)` | The player's cheats as JSON (schema 1: `name`, `enabled`, `lines` = runnable code lines, `invalidLines` = preserved but not run; total non-note lines = lines + invalidLines) within `ZK_CHEATS_JSON_MAX_BYTES`; library-owned thread-local pointer like `zk_keyboard_request_json` |
+| `zk_cheats_set_enabled(system, index, enabled)` | Turn entry `index` (the JSON list order) on or off, applied at the next cheat tick (within about 0.19 s): `0`/`-1`/`-2` no such index/`-3` builtin (this build carries none) |
 | `zk_presenter_create(ui_view, width, height)` | Make a Vulkan presenter for a `UIView` whose layer is a `CAMetalLayer`; returns an opaque presenter or NULL |
 | `zk_presenter_resize(presenter, width, height)` | New drawable size in pixels (layout/rotation/render scale); the swapchain rebuilds on the next present |
 | `zk_presenter_destroy(presenter)` | Release the presenter; destroy its systems first |
@@ -404,8 +404,11 @@ A title's Action Replay / Gateway codes run through Zakuro's own cheat engine:
 `System::run_frame` calls `cheats::run` at the start of every emulated frame,
 before the CPU steps, so the ABI in [`src/cheats.rs`](src/cheats.rs) only loads,
 writes, lists and switches the player's file — there is no tick call to make and
-no frame loop to pause for a load or a toggle; a switch applies from the next
-frame.
+no frame loop to pause for a load, save or toggle. The player's enabled cheats
+run on the cheat tick: every 50,000,000 emulated cycles (about 5.36 times a
+second), the same cadence Azahar and Luma use, so a switch applies at the next
+cheat tick (within about 0.19 s); builtin enhancements (none in this build)
+still run every frame.
 
 - **The file belongs to the app.** The path is an argument, never
   `Config::data_dir`: the shell keeps `Documents/Cheats/<TITLEID>.txt`, outside
@@ -414,11 +417,19 @@ frame.
   is imported, edited and saved.
 - **Format.** The text Citra and Azahar write: `[name]` sections, `*` notes, a
   `*citra_enabled` marker and `XXXXXXXX YYYYYYYY` lines. `zk_cheats_load` uses
-  the runtime's own parser; a malformed line is kept and written back but not
-  run (`invalidLines` in the JSON), like Citra.
-- **Limits.** 256 KiB per file, 128 cheats and 1024 lines per cheat at this
-  level; the runtime additionally caps one cheat at 100000 executed steps per
-  frame, so a looping code cannot freeze the frame loop.
+  the runtime's own parser; a malformed line (including `//` and `#`, which are NOT
+  comments) is kept trimmed and written back but not run (`invalidLines` in the
+  JSON), like Citra. A valid line is 17 ASCII bytes: 8 hex digits, any one ASCII
+  separator (normally a space), 8 hex digits; write-back canonicalises it to a
+  single space (hex case kept). A leading UTF-8 BOM is ignored, NULs are dropped,
+  CRLF is accepted and written as LF, headers tolerate a missing closing `]`
+  (a header drops its first and last character, so `[abc` is `ab` and `[é` is the
+  empty name; a single `[` is not a header), notes move before the code lines, and
+  an empty file or a list with no cheats is valid (writes empty text).
+- **Limits.** 256 KiB per file, 128 cheats and 1024 non-note lines per cheat
+  (runnable and invalid lines both count) at this level; the runtime additionally
+  caps one cheat at 100000 executed steps per execution, so a looping code cannot
+  freeze the frame loop.
 - **What it does not do.** Turning an entry off does not undo the bytes it
   already wrote (Citra behaves the same). A code that patches the game's code
   has to run the affected functions in the interpreter on an AOT build, so data
@@ -832,8 +843,9 @@ truncated, damaged and foreign states, and a real save → load round trip on a
 console with no ROM loaded. They need no game either, only a few hundred MiB of
 host RAM.
 
-The cheat ABI has host tests in `src/cheats.rs`: parsing CRLF files and
-enabled markers, the file/count/line limits, the JSON escaping and its bound,
+The cheat ABI has host tests in `src/cheats.rs`: the canonical format/BOM/CRLF/
+header edges, the 50,000,000-tick cadence and savestate grid, the independent
+Azahar gateway reference vectors, parsing and enabled markers, the file/count/line limits, the JSON escaping and its bound,
 the atomic save (no `.tmp` left behind), and a `System` with no ROM loading,
 toggling, writing and reloading a file through the C functions:
 

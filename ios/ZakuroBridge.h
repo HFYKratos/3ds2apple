@@ -432,10 +432,14 @@ int32_t zk_load_state(zk_system_t system, const uint8_t *data, size_t length);
  * Save Manager archives that directory wholesale) and under the app's Files
  * sharing. No code database ships in the binary.
  *
- * The runtime runs the enabled entries once per emulated frame by itself:
+ * The runtime runs the player's enabled entries every 50,000,000 emulated
+ * cycles (about 5.36 times a second), the same cadence Azahar and Luma use:
  * zk_run_frame() calls Zakuro's frame loop, which applies them before the CPU
- * steps. There is no tick call to make and no frame to pause for a load or a
- * toggle; a change applies from the next frame. Turning an entry off does not
+ * steps when a cheat tick is due. There is no tick call to make and no frame to
+ * pause for a load, save or toggle; a change applies at the next cheat tick
+ * (within about 0.19 s), not every frame. Built-in enhancements (none in this
+ * build) still run every frame, and turning one off restores its bytes on the
+ * next frame. Turning a player entry off does not
  * put back bytes it already wrote, like Citra: the game's memory keeps what the
  * code wrote until the title overwrites it or a saved state is loaded.
  *
@@ -452,8 +456,8 @@ int32_t zk_load_state(zk_system_t system, const uint8_t *data, size_t length);
 #define ZK_CHEATS_MAX_FILE_BYTES (256u * 1024u)
 /** The most cheats one file may define. Mirrors ZK_CHEATS_MAX_CHEATS. */
 #define ZK_CHEATS_MAX_CHEATS 128u
-/** The most code lines one cheat may carry. Mirrors ZK_CHEATS_MAX_LINES. */
-#define ZK_CHEATS_MAX_LINES 1024u
+/** The most non-note lines one cheat may carry (runnable and invalid lines
+ *  both count). Mirrors ZK_CHEATS_MAX_LINES. */
 /** The largest JSON document zk_cheats_json() returns, not counting the NUL.
  *  Mirrors ZK_CHEATS_JSON_MAX_BYTES. */
 #define ZK_CHEATS_JSON_MAX_BYTES (256u * 1024u)
@@ -480,12 +484,28 @@ int32_t zk_load_state(zk_system_t system, const uint8_t *data, size_t length);
 /**
  * Loads the cheat file at @p path (UTF-8, the Citra/Azahar text) and replaces
  * the player's cheats of the running system with it; the entries marked
- * `*citra_enabled` run from the next frame. Nothing else is touched, and the
+ * `*citra_enabled` run from the next cheat tick. Nothing else is touched, and the
  * runtime keeps running: no frame loop pause is needed.
  *
  * A malformed line is kept and written back but not run (it is counted as
  * `invalidLines` by zk_cheats_json()), the same way the desktop frontend and
  * Citra treat one; a section with no line at all defines no cheat.
+ *
+ * Format (Citra/Azahar-compatible text; the same rules the app and launchers
+ * use): [name] sections (a header is the line with its first and last
+ * character dropped, so a missing closing ] is tolerated and the closing ] is
+ * added on write-back; a single "[" is not a header); * notes; the exact
+ * *citra_enabled line marks an enabled entry; any other non-empty line is a
+ * code line. A code line is exactly 17 ASCII bytes: 8 hex digits, any one
+ * ASCII separator (normally a space), 8 hex digits; it runs when valid and is
+ * canonicalised to one space on write-back (hex case kept). Malformed lines,
+ * including // and # lines (they are NOT comments), are kept trimmed and
+ * written back but not run; only * lines are notes. A leading UTF-8 BOM is
+ * ignored, NUL bytes are dropped, CRLF is accepted and written back as LF;
+ * notes are written before the code lines, a blank line follows every entry,
+ * and an empty list writes an empty file. Sections with no non-note line are
+ * dropped; an empty-name [] section or code lines before the first header are
+ * kept under the empty name.
  *
  * Returns the number of cheats loaded (0 for a file with no `[name]` section),
  * or a negative ::ZK_CHEATS_* code with the reason in zk_last_error() on the
@@ -497,9 +517,9 @@ int32_t zk_load_state(zk_system_t system, const uint8_t *data, size_t length);
 int32_t zk_cheats_load(zk_system_t system, const char *path);
 
 /**
- * Writes the player's cheats to @p path in the same text, with the
- * `*citra_enabled` marker on the entries that are on, through a sibling
- * temporary file and a rename: an interrupted save leaves the previous file
+ * Writes the player's cheats to @p path in the canonical Citra/Azahar text,
+ * with the *citra_enabled marker on the entries that are on and runnable code
+ * lines written as 8 hex digits + one space + 8 hex digits, through a sibling
  * whole. The parent directory is created when missing. Returns
  * ::ZK_CHEATS_OK, or -1/-2/-3 as zk_cheats_load(); the reason is in
  * zk_last_error() on the calling thread.
@@ -522,11 +542,15 @@ int32_t zk_cheats_count(zk_system_t system);
  *
  *  name         the section's name, cut to 256 UTF-8 bytes at a character
  *               boundary to keep the document bounded.
- *  enabled      whether the entry runs each frame (the `*citra_enabled`
- *               marker in the file).
- *  lines        how many `XXXXXXXX YYYYYYYY` lines the entry has.
- *  invalidLines lines the runtime keeps and writes back but does not run.
- *
+ *  enabled      whether the entry runs on the cheat tick (the *citra_enabled
+ *               marker in the file; the player's cheats run every 50,000,000
+ *               emulated cycles, about 5.36 times a second, the Azahar/Luma
+ *               cadence; builtin enhancements run every frame).
+ *  lines        how many runnable XXXXXXXX YYYYYYYY code lines the entry has
+ *               (valid lines only; total non-note lines = lines + invalidLines).
+ *  invalidLines lines the runtime keeps and writes back but does not run
+ *               (is_code refused them; // and # are not comments); total
+ *               non-note lines = lines + invalidLines.
  * The document is always within ::ZK_CHEATS_JSON_MAX_BYTES, so no copy buffer
  * is needed. The pointer is owned by the library and stays valid until the next
  * zk_cheats_json() call on the same thread; copy it (String(cString:) in Swift)
@@ -535,8 +559,8 @@ int32_t zk_cheats_count(zk_system_t system);
 const char *zk_cheats_json(zk_system_t system);
 
 /**
- * Turns entry @p index on (nonzero @p enabled) or off; the change applies from
- * the next frame. @p index is the list order zk_cheats_json() reports, i.e. the
+ * Turns entry @p index on (nonzero @p enabled) or off; the change applies at
+ * the next cheat tick (within about 0.19 s, the player-cheat cadence).
  * player's own cheat order.
  *
  * 0 done, ::ZK_CHEATS_BAD_HANDLE for NULL, ::ZK_CHEATS_BAD_INDEX when there is
