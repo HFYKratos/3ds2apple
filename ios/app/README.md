@@ -1846,12 +1846,14 @@ aiming. The touch pad remains two-axis and produces no yaw.
   → `min((r − deadzone) × sensitivity, clamp) / r` → invert X/Y → radians with
   ±π/2 hard clamp) applies only to this pad. It is not part of `ControlLayout`,
   `ControlEditGeometry`, Toggle controls or `control-*`; the editor hides it and
-  keeps its 16 `control-edit-*` elements. **0.6.6 fix:** the pad is now
-  `.accessibilityElement(children: .ignore)` + label + hint + traits and then
-  `.accessibilityIdentifier("motion-pad")` **last**, so its accessibility node
-  reports `name=motion-pad` (label still 倾斜摇杆 / Motion pad) instead of the
-  parent `screens` identifier; the 0.6.5 known limitation is closed (A-device XML
-  is in the QA evidence).
+  keeps its 16 `control-edit-*` elements. **0.6.6 fix (pending A-device
+  verification):** the pad is now `.accessibilityElement(children: .ignore)` +
+  label + hint + traits and then `.accessibilityIdentifier("motion-pad")`
+  **last**, so its accessibility node is expected to report `name=motion-pad`
+  (label still 倾斜摇杆 / Motion pad) instead of the parent `screens` identifier.
+  The 0.6.5 limitation is expected to be closed by this identifier order; the
+  A-device XML is a QA release gate (if `screens` still wins, the pad will be
+  wrapped in a Button/UIKit touch capture before release).
 - **Logs and diagnostics** (derived values only; the raw sensor stream —
   attitude, quaternion, per-frame samples — is never logged or exported; nothing
   is uploaded):
@@ -2206,10 +2208,12 @@ files.
   elements). Device motion is unavailable on the Simulator; battery/thermal
   impact of 60 Hz sampling in real titles has not been quantified. 0.6.5's
   Recenter row and auto-recenter were removed with the 2-axis CoreMotion source
-  (raw 3-axis has no baseline). **0.6.6 fix:** the touch pad's accessibility node
-  reports `name=motion-pad` (identifier applied last; A-device XML in QA
-  evidence), closing the 0.6.5 limitation where it exposed the parent `screens`
-  identifier.
+  (raw 3-axis has no baseline). **0.6.6 fix (pending A-device verification):**
+  the touch pad's identifier is now applied last, so its accessibility node is
+  expected to report `name=motion-pad`; the 0.6.5 limitation (parent `screens`
+  identifier) is expected to be closed, with the A-device XML recorded as a QA
+  release gate (fallback: Button/UIKit wrapper if the parent identifier still
+  wins).
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
