@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generic verifier for 3ds2apple 0.6.5 Azahar diag shell IPAs (5-game or MHXX-only).
+"""Generic verifier for 3ds2apple 0.6.6 Azahar diag shell IPAs (5-game or MHXX-only).
 
 Usage:
-  verify_uds_ipa.py --round 0013-065b1 --expect launcher/tools/azahar/rounds/0013-065b1.json --no-write
-  verify_uds_ipa.py --round 0013-065b1 --evidence-dir <evidence-dir> --no-write
+  verify_uds_ipa.py --round 0015-066b1 --expect launcher/tools/azahar/rounds/0015-066b1.json --no-write
+  verify_uds_ipa.py --round 0015-066b1 --evidence-dir <evidence-dir> --no-write
   verify_uds_ipa.py --round 0018-ui --expect rounds/archive/l4-2/0018-ui.json --no-write
   # (L4-2 0015-0018-ui and pre-consolidation 0073-0080 expects are archived; replay explicitly)
   verify_uds_ipa.py --round 0074 --expect rounds/archive/pre-consolidation/0074.json --no-write
@@ -56,12 +56,14 @@ import zipfile
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_REPO = SCRIPT_DIR.parents[2]
 _EVIDENCE_ROOT_063_BETA1 = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace")
+_EVIDENCE_ROOT_065 = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.5/local-play/real-game/uds-trace")
 _EVIDENCE_ROOT_064 = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace")
-DEFAULT_EVIDENCE_ROOT = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.5/local-play/real-game/uds-trace")
+DEFAULT_EVIDENCE_ROOT = pathlib.Path("/mnt/data/3ds2apple/verification-0.6.6/local-play/real-game/uds-trace")
 EVIDENCE_ROOTS_BY_VERSION = {
     "0.6.3": _EVIDENCE_ROOT_063_BETA1,
     "0.6.4": _EVIDENCE_ROOT_064,
-    "0.6.5": DEFAULT_EVIDENCE_ROOT,
+    "0.6.5": _EVIDENCE_ROOT_065,
+    "0.6.6": DEFAULT_EVIDENCE_ROOT,
 }
 APP = "Payload/3ds2apple.app/"
 MAIN = APP + "3ds2apple"
@@ -137,7 +139,7 @@ def env_evidence_root():
 
 def default_evidence_root(version):
     """Versioned evidence root: 0.6.3 diag evidence lives under verification-0.6.3-beta1;
-    0.6.4 -> verification-0.6.4/...; 0.6.5 -> verification-0.6.5/...; later versions use verification-<version>
+    0.6.4 -> verification-0.6.4/...; 0.6.5 -> verification-0.6.5/...; 0.6.6 -> verification-0.6.6/...; later use verification-<version>
     (old verification-0.6.1/ was removed)."""
     return EVIDENCE_ROOTS_BY_VERSION.get(str(version)) or pathlib.Path(
         "/mnt/data/3ds2apple/verification-%s/local-play/real-game/uds-trace" % version)
@@ -318,11 +320,11 @@ def main(argv=None):
     ap.add_argument("--round")
     ap.add_argument("--expect", help="expect JSON (default: rounds/<round>.json)")
     ap.add_argument("--mode", choices=["mhxx", "5game"], help="override expect mode")
-    ap.add_argument("--version", help="expected app/package version (default: expect.version or 0.6.5)")
+    ap.add_argument("--version", help="expected app/package version (default: expect.version or 0.6.6)")
     ap.add_argument("--evidence-dir", help="evidence directory (default: <root>/<mode-dir>-azahar-<round>)")
     ap.add_argument("--evidence-root", default=None,
                     help="evidence root (default: AZAHAR_EVIDENCE_ROOT or versioned; "
-                         "0.6.5 -> /mnt/data/3ds2apple/verification-0.6.5/local-play/real-game/uds-trace; "
+                         "0.6.6 -> /mnt/data/3ds2apple/verification-0.6.6/local-play/real-game/uds-trace; 0.6.5 -> verification-0.6.5/...; "
                          "0.6.4 -> /mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace; "
                          "0.6.3 -> verification-0.6.3-beta1/...)")
     ap.add_argument("--repo-root", default=str(DEFAULT_REPO))
