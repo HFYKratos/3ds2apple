@@ -167,7 +167,7 @@ use std::time::Instant;
 
 use zakuro_common::Screen;
 use zakuro_core::loader;
-use zakuro_core::services::hid::{InputState, PadState};
+use zakuro_core::services::hid::{InputState, MotionInput, PadState};
 use zakuro_core::{Config, FrameOutcome, System};
 use zakuro_gpu::SharedDevice;
 
@@ -194,6 +194,11 @@ thread_local! {
     /// upright), so a paused/missing motion source falls back to level. The
     /// 0.6.5 tilt model has no yaw (2 axes only, Zakuro HID unchanged).
     static C_TILT: Cell<(f32, f32)> = Cell::new((0.0, 0.0));
+    /// Raw three-axis motion for the next zk_set_input on this thread, in the
+    /// screen/player frame S: gravity in g and rotation rate in degrees a second
+    /// (see zk_set_motion). zk_set_motion stores it; zk_set_input consumes it
+    /// once, and None means no three-axis input (the 2-axis tilt applies).
+    static C_MOTION: Cell<Option<MotionInput>> = Cell::new(None);
     /// Last text [`zk_recompiled_status`] or [`zk_profiler_hot_spots`] returned
     /// on the current thread. Kept apart from `LAST_ERROR` so those calls never
     /// disturb the error contract.
@@ -1959,6 +1964,22 @@ fn take_tilt() -> [f32; 2] {
         [sanitize_tilt(value.0), sanitize_tilt(value.1)]
     })
 }
+/// Consumes the pending raw three-axis motion for this frame (None when the
+/// app did not call zk_set_motion since the last zk_set_input).
+fn take_motion() -> Option<MotionInput> {
+    C_MOTION.with(|slot| slot.replace(None))
+}
+
+/// Consumes both motion slots for the next zk_set_input on this thread: the
+/// raw three-axis slot and the 2-axis tilt slot. Both are reset every frame so
+/// neither can go stale; when the raw slot is Some, the runtime's HID path uses
+/// it and ignores the tilt ("motion wins").
+fn take_motion_inputs() -> (Option<MotionInput>, [f32; 2]) {
+    let motion = take_motion();
+    let tilt = take_tilt();
+    (motion, tilt)
+}
+
 
 /// Buttons use the 3DS HID bit layout (PadState). `touch` is 0/1; coordinates
 /// are in bottom-screen pixels. The console tilt sent to the HID service is
@@ -1981,7 +2002,7 @@ pub extern "C" fn zk_set_input(
     // `System` behind `system`.
     let system = unsafe { &mut *(system as *mut System) };
     let (c_stick_x, c_stick_y) = C_STICK.with(Cell::get);
-    let tilt = take_tilt();
+    let (motion, tilt) = take_motion_inputs();
     system.set_input(InputState {
         buttons: PadState::from_bits_truncate(buttons),
         circle_x,
@@ -1994,6 +2015,7 @@ pub extern "C" fn zk_set_input(
             None
         },
         tilt,
+        motion,
     });
 }
 
@@ -2020,6 +2042,52 @@ pub extern "C" fn zk_set_tilt(system: *mut c_void, tilt_x: f32, tilt_y: f32) {
     }
     C_TILT.with(|slot| slot.set((sanitize_tilt(tilt_x), sanitize_tilt(tilt_y))));
 }
+/// Sets the raw three-axis motion for the next zk_set_input call on this
+/// thread (0.6.6; additive; the 2-axis zk_set_tilt path above is unchanged).
+///
+/// Coordinates are the screen/player frame S (right-handed): +X toward the
+/// screen's right, +Y toward the top of the screen, +Z out of the screen toward
+/// the player. gravity_* is in g: a console held upright and still reads
+/// (0, -1, 0); flat with the screen up reads (0, 0, -1); its right edge down
+/// reads (+1, 0, 0). rate_* is in degrees a second, right-handed about each
+/// axis: +rate_y is yaw (the screen's front turning toward the player's right,
+/// counter-clockwise seen from above), +rate_x pitches the top toward the
+/// player, +rate_z rolls the right edge up. The runtime maps S to the console's
+/// HID body axes (+X left, +Y out of the screen, +Z toward the top) before
+/// reporting, so an upright console reaches titles as gravity (0, 0, -1) and
+/// yaw as gyro Z; the app only maps iOS deviceMotion into S (and converts
+/// rotationRate from rad/s to deg/s).
+///
+/// Each component is cleaned: NaN/Infinity becomes 0, gravity is clamped to
+/// +/-4 g and rotation rate to +/-2000 deg/s. The value is stored in a
+/// thread-local slot and consumed once by the next zk_set_input on the same
+/// thread (a frame without a fresh zk_set_motion has no 3-axis input and falls
+/// back to the 2-axis slot/upright): call it immediately before each
+/// zk_set_input; a NULL system is a no-op. When both zk_set_motion and
+/// zk_set_tilt are set for one frame, the raw 3-axis motion wins and the tilt
+/// is cleared too. The runtime does no sensitivity/deadzone/invert/recenter
+/// shaping on the 3-axis path.
+#[no_mangle]
+pub extern "C" fn zk_set_motion(
+    system: *mut c_void,
+    gravity_x: f32,
+    gravity_y: f32,
+    gravity_z: f32,
+    rate_x: f32,
+    rate_y: f32,
+    rate_z: f32,
+) {
+    if system.is_null() {
+        return;
+    }
+    C_MOTION.with(|slot| {
+        slot.set(Some(MotionInput::sanitized(
+            [gravity_x, gravity_y, gravity_z],
+            [rate_x, rate_y, rate_z],
+        )))
+    });
+}
+
 
 /// Sets the New 3DS C-stick vector that the next [`zk_set_input`] call on this
 /// thread pushes.
@@ -3017,6 +3085,77 @@ mod tilt_tests {
         assert_eq!(worker_tilt, [0.9, 0.8]);
         assert_eq!(take_tilt(), [0.2, 0.1], "another thread's tilt never leaks here");
         assert_eq!(C_STICK.with(Cell::get), (0.25, -0.5));
+        C_STICK.with(|slot| slot.set((0.0, 0.0)));
+    }
+}
+
+#[cfg(test)]
+mod motion_tests {
+    use super::*;
+
+    fn system_pointer() -> *mut c_void {
+        // zk_set_motion only checks the handle for NULL, like the other input calls
+        0x1 as *mut c_void
+    }
+
+    fn clean_motion() -> MotionInput {
+        MotionInput {
+            gravity: [0.5, -0.8660254, 0.0],
+            rotation_rate: [30.0, 90.0, -15.0],
+        }
+    }
+
+    #[test]
+    fn motion_defaults_to_none_and_is_consumed_once() {
+        let _ = take_motion();
+        assert_eq!(take_motion(), None, "no 3-axis input by default");
+        zk_set_motion(system_pointer(), 0.5, -0.8660254, 0.0, 30.0, 90.0, -15.0);
+        assert_eq!(take_motion(), Some(clean_motion()), "the next frame gets the raw S sample");
+        assert_eq!(take_motion(), None, "consumed once: a frame without zk_set_motion has none");
+        // a NULL system is a no-op and leaves a pending value alone
+        C_MOTION.with(|slot| slot.set(Some(MotionInput { gravity: [0.0, -1.0, 0.0], rotation_rate: [0.0; 3] })));
+        zk_set_motion(std::ptr::null_mut(), 0.9, 0.9, 0.9, 500.0, 500.0, 500.0);
+        assert_eq!(take_motion().map(|m| m.gravity), Some([0.0, -1.0, 0.0]), "NULL is a no-op");
+        assert_eq!(take_motion(), None);
+    }
+
+    #[test]
+    fn motion_sanitizes_and_clamps_each_component() {
+        zk_set_motion(system_pointer(), f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::NAN, f32::INFINITY, 30.0);
+        assert_eq!(take_motion(), Some(MotionInput { gravity: [0.0, 0.0, 0.0], rotation_rate: [0.0, 0.0, 30.0] }));
+        zk_set_motion(system_pointer(), 10.0, -10.0, 10.0, 5000.0, -5000.0, 5000.0);
+        let clamped = take_motion().expect("a value was set");
+        assert_eq!(clamped.gravity, [4.0, -4.0, 4.0], "gravity is clamped to +/-4 g");
+        assert_eq!(clamped.rotation_rate, [2000.0, -2000.0, 2000.0], "rate is clamped to +/-2000 deg/s");
+        zk_set_motion(system_pointer(), 0.5, -0.8660254, 0.25, 12.5, 90.0, 0.0);
+        let kept = take_motion().expect("a value was set");
+        assert_eq!(kept.gravity, [0.5, -0.8660254, 0.25], "finite values pass unchanged");
+        assert_eq!(kept.rotation_rate, [12.5, 90.0, 0.0]);
+    }
+
+    #[test]
+    fn motion_is_thread_local_and_independent_of_tilt_and_cstick() {
+        let _ = (take_motion(), take_tilt());
+        C_STICK.with(|slot| slot.set((0.25, -0.5)));
+        zk_set_tilt(system_pointer(), 0.5, 0.3);
+        zk_set_motion(system_pointer(), 0.5, -0.8660254, 0.0, 0.0, 90.0, 0.0);
+        let (motion, tilt) = take_motion_inputs();
+        assert_eq!(motion, Some(MotionInput { gravity: [0.5, -0.8660254, 0.0], rotation_rate: [0.0, 90.0, 0.0] }));
+        assert_eq!(tilt, [0.5, 0.3], "the tilt slot is consumed too and kept for the 2-axis path");
+        assert_eq!(C_STICK.with(Cell::get), (0.25, -0.5), "C-stick is untouched and persistent");
+        assert_eq!(take_motion_inputs(), (None, [0.0, 0.0]), "both slots are cleared each frame");
+
+        // a worker thread starts empty and its motion does not leak to this thread
+        zk_set_motion(system_pointer(), 0.2, -1.0, 0.0, 0.0, 5.0, 0.0);
+        let worker = std::thread::spawn(|| {
+            let initial = take_motion();
+            zk_set_motion(system_pointer(), 0.9, 0.8, 0.7, 1.0, 2.0, 3.0);
+            (initial, take_motion())
+        });
+        let (initial, worker_motion) = worker.join().expect("worker thread");
+        assert_eq!(initial, None, "a fresh thread has no 3-axis input");
+        assert_eq!(worker_motion.map(|m| m.gravity), Some([0.9, 0.8, 0.7]));
+        assert_eq!(take_motion().map(|m| m.gravity), Some([0.2, -1.0, 0.0]), "no cross-thread leak");
         C_STICK.with(|slot| slot.set((0.0, 0.0)));
     }
 }

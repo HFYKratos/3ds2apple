@@ -199,6 +199,7 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_input(system, buttons, cx, cy, touch, tx, ty)` | Push buttons, Circle Pad and touch |
 | `zk_set_cstick(system, cx, cy)` | Push the New 3DS C-stick vector that the next `zk_set_input` on the same thread carries (additive; (0, 0) releases it) |
 | `zk_set_tilt(system, tx, ty)` | Push the two-axis console tilt (radians toward the screen's right/bottom, each clamped to +/-pi/2, non-finite -> 0) that the next `zk_set_input` on the same thread consumes once (additive; a frame without it reads upright; no yaw in 0.6.5) |
+| `zk_set_motion(system, gx, gy, gz, rx, ry, rz)` | Push a raw 3-axis motion sample for the next `zk_set_input` on the same thread (0.6.6; additive): gravity in g in the screen/player frame S (+X screen right, +Y screen up, +Z out toward the player; upright (0,-1,0), flat screen-up (0,0,-1), right edge down (+1,0,0)) and rotation rate in deg/s right-handed (yaw = `ry`; +90 deg/s -> HID gyro Z +1294); each component non-finite -> 0 and clamped to +/-4 g / +/-2000 deg/s; NULL no-op; consumed once by `zk_set_input` (both motion slots are consumed each frame; when both motion and tilt are set, motion wins and tilt is cleared). The runtime maps S to the 3DS HID body axes (+X screen left, +Y out of the screen, +Z screen top) and only sanitises/clamps/quantises (no sensitivity/deadzone/invert/recenter shaping; the 2-axis `zk_set_tilt` touch-pad path and its 0.6.5 vectors are unchanged) |
 | `zk_keyboard_pending(system)` | 1 while a title waits on the 3DS software keyboard (library applet), 0 when none is open or NULL; poll after every frame |
 | `zk_keyboard_request_json(system)` | The pending request as JSON (schema 1: `hint`, `text`, `maxLength` in UTF-16 units, `buttons` left to right, `valid` rule); NULL when none. Library-owned thread-local pointer like `zk_recompiled_status`; the document is within `ZK_KEYBOARD_JSON_MAX_BYTES` |
 | `zk_answer_keyboard(system, text, button)` | Answer with UTF-8 text and the button index (0 = leftmost, last confirms): `0` answered, `-1` bad handle, `-2` bad text, `-3` no request. The title continues from the frame it waited in |
@@ -886,6 +887,7 @@ The integration tests build a synthetic game, so they need no ROM:
 
 ```bash
 cd third_party/zakuro
+cargo test -p zakuro-core --lib 'services::hid'   # 3-axis raw motion + old 2-axis vectors
 cargo test -p zakuro-ios --lib settings
 ```
 

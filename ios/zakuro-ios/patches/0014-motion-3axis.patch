@@ -1,0 +1,301 @@
+diff --git a/crates/zakuro-core/src/replay.rs b/crates/zakuro-core/src/replay.rs
+index b5f3d33..4150c53 100644
+--- a/crates/zakuro-core/src/replay.rs
++++ b/crates/zakuro-core/src/replay.rs
+@@ -84,6 +84,7 @@ impl Replay {
+                         tilt,
+                         c_stick_x: c_stick[0],
+                         c_stick_y: c_stick[1],
++                        motion: None,
+                     },
+                 ))
+             };
+@@ -126,6 +127,7 @@ mod tests {
+             tilt: [0.25, -0.5],
+             c_stick_x: -0.75,
+             c_stick_y: 1.0,
++            motion: None,
+         };
+         let mut recorder = Recorder::create(&path, 1234).unwrap();
+         for frame in 0..10 {
+diff --git a/crates/zakuro-core/src/services/hid.rs b/crates/zakuro-core/src/services/hid.rs
+index 3dba1ab..20eb2a8 100644
+--- a/crates/zakuro-core/src/services/hid.rs
++++ b/crates/zakuro-core/src/services/hid.rs
+@@ -73,6 +73,54 @@ pub struct InputState {
+     /// like dragging the mouse tilts it
+     /// the sensors report that and how fast it changes
+     pub tilt: [f32; 2],
++    /// optional raw three-axis motion input (screen/player frame); None keeps
++    /// the 2-axis tilt model above. Not part of save states: the frontend feeds
++    /// it every frame, and a restored state starts from upright until it does.
++    #[serde(skip)]
++    pub motion: Option<MotionInput>,
++}
++
++/// The largest gravity component the three-axis FFI path accepts, in g.
++pub const MAX_GRAVITY_G: f32 = 4.0;
++/// The largest rotation rate component the three-axis FFI path accepts, in
++/// degrees a second.
++pub const MAX_ROTATION_RATE_DPS: f32 = 2000.0;
++
++/// Raw three-axis motion for one frame, in the screen/player frame S:
++/// +X toward the screen's right, +Y toward the top of the screen, +Z out of
++/// the screen toward the player (right-handed).
++///
++/// gravity is in g: a console held upright and still reads (0, -1, 0); flat
++/// with the screen up reads (0, 0, -1); its right edge down reads (+1, 0, 0).
++/// rotation_rate is in degrees a second, right-handed about each axis: +rate_y
++/// is yaw (the screen's front turning toward the player's right, counter-
++/// clockwise seen from above), +rate_x pitches the top toward the player and
++/// +rate_z rolls the right edge up. The HID sensors use the console's own body
++/// axes instead: +X left, +Y out of the screen, +Z toward the top; motion
++/// converts S to those axes before reporting.
++#[derive(Debug, Clone, Copy, Default, PartialEq)]
++pub struct MotionInput {
++    pub gravity: [f32; 3],
++    pub rotation_rate: [f32; 3],
++}
++
++impl MotionInput {
++    /// Clamps each component to the FFI limits and turns non-finite values
++    /// into 0. Idempotent: the FFI stores sanitized values and the HID path
++    /// sanitizes again so a direct InputState cannot poison the sensors.
++    pub fn sanitized(gravity: [f32; 3], rotation_rate: [f32; 3]) -> MotionInput {
++        let clean = |value: f32, limit: f32| {
++            if value.is_finite() {
++                value.clamp(-limit, limit)
++            } else {
++                0.0
++            }
++        };
++        MotionInput {
++            gravity: gravity.map(|value| clean(value, MAX_GRAVITY_G)),
++            rotation_rate: rotation_rate.map(|value| clean(value, MAX_ROTATION_RATE_DPS)),
++        }
++    }
+ }
+ 
+ #[derive(Default, serde::Serialize, serde::Deserialize)]
+@@ -307,9 +355,8 @@ pub fn update(system: &mut System, input: InputState) {
+     }
+ 
+     // the sensors report the tilt and how fast it changes, tracked whether they're on or not, titles that turn one on wait for its event
+-    let (gravity, rate) = motion(&mut system.services.hid, input.tilt);
+-    let accelerometer = gravity.map(|g| (g * ONE_G).round().clamp(-32768.0, 32767.0) as i16);
+-    let gyroscope = rate.map(|r| (r * GYROSCOPE_PER_DPS).round().clamp(-32768.0, 32767.0) as i16);
++    let (gravity, rate) = motion(&mut system.services.hid, &input);
++    let (accelerometer, gyroscope) = sensor_readings(gravity, rate);
+     let hid = &system.services.hid;
+     if hid.accelerometer_users > 0 {
+         let index = (hid.accelerometer_index + 1) % ACCELEROMETER_SAMPLES;
+@@ -352,11 +399,42 @@ fn rotate(q: Quaternion, [x, y, z]: [f32; 3]) -> [f32; 3] {
+     [x, y, z]
+ }
+ 
+-/// what the accelerometer and gyroscope read w/ the console tilted like that,
+-/// gravity in g and how fast it turns in degrees a second, both the console's way round
++/// what the accelerometer and gyroscope read this frame: the raw three-axis
++/// path when input.motion is present, otherwise the 2-axis tilt model.
++///
++/// The 2-axis path stays exactly the 0.6.5 formula (tilt 0 is the console flat
++/// with its screen up, gravity down its y axis); the 3-axis path maps the
++/// screen/player frame S (+X right, +Y up, +Z out) into the console's HID axes
++/// B (+X left, +Y out of the screen, +Z toward the top):
++///     Bx = -Sx,  By = +Sz,  Bz = +Sy
++/// so an upright console reads gravity (0, 0, -1) and yaw comes out as gyro Z.
++/// The 3-axis path bypasses the orientation quaternion and clears it, so
++/// switching back to the 2-axis path starts from a clean rate baseline.
++fn motion(hid: &mut HidState, input: &InputState) -> ([f32; 3], [f32; 3]) {
++    if let Some(raw) = input.motion {
++        let motion = MotionInput::sanitized(raw.gravity, raw.rotation_rate);
++        hid.orientation = None;
++        let [gx, gy, gz] = motion.gravity;
++        let [rx, ry, rz] = motion.rotation_rate;
++        return ([-gx, gz, gy], [-rx, rz, ry]);
++    }
++    tilt_motion(hid, input.tilt)
++}
++
++/// how the accelerometer and gyroscope quantise gravity (g) and rotation rate
++/// (degrees a second) into the raw i16 samples the HID shared memory carries
++fn sensor_readings(gravity: [f32; 3], rate: [f32; 3]) -> ([i16; 3], [i16; 3]) {
++    let accelerometer = gravity.map(|g| (g * ONE_G).round().clamp(-32768.0, 32767.0) as i16);
++    let gyroscope = rate.map(|r| (r * GYROSCOPE_PER_DPS).round().clamp(-32768.0, 32767.0) as i16);
++    (accelerometer, gyroscope)
++}
++
++/// the 0.6.5 two-axis tilt model: what the accelerometer and gyroscope read w/
++/// the console tilted like that, gravity in g and how fast it turns in degrees a
++/// second, both the console's way round
+ /// the console turns about the axis across the tilt's direction and lies upright w/ gravity down its y axis,
+ /// like Citra's motion emulation, which titles were tried w/
+-fn motion(hid: &mut HidState, [x, y]: [f32; 2]) -> ([f32; 3], [f32; 3]) {
++fn tilt_motion(hid: &mut HidState, [x, y]: [f32; 2]) -> ([f32; 3], [f32; 3]) {
+     let angle = x.hypot(y);
+     let q = if angle > 0.0 {
+         let (sin, cos) = (angle / 2.0).sin_cos();
+@@ -397,7 +475,7 @@ mod tests {
+     #[test]
+     fn untilted_the_console_reads_upright_and_still() {
+         let mut hid = HidState::default();
+-        let (gravity, rate) = motion(&mut hid, [0.0, 0.0]);
++        let (gravity, rate) = tilt_motion(&mut hid, [0.0, 0.0]);
+         assert!(close(gravity, [0.0, -1.0, 0.0]));
+         assert!(close(rate, [0.0, 0.0, 0.0]));
+     }
+@@ -407,13 +485,13 @@ mod tests {
+     fn a_tilt_moves_gravity_and_holding_it_stops_the_turning() {
+         let quarter = std::f32::consts::FRAC_PI_2;
+         let mut hid = HidState::default();
+-        motion(&mut hid, [quarter, 0.0]);
+-        let (gravity, rate) = motion(&mut hid, [quarter, 0.0]);
++        tilt_motion(&mut hid, [quarter, 0.0]);
++        let (gravity, rate) = tilt_motion(&mut hid, [quarter, 0.0]);
+         assert!(close(gravity, [-1.0, 0.0, 0.0]) || close(gravity, [1.0, 0.0, 0.0]), "{gravity:?}");
+         assert!(close(rate, [0.0, 0.0, 0.0]));
+         let mut hid = HidState::default();
+-        motion(&mut hid, [0.0, quarter]);
+-        let (gravity, _) = motion(&mut hid, [0.0, quarter]);
++        tilt_motion(&mut hid, [0.0, quarter]);
++        let (gravity, _) = tilt_motion(&mut hid, [0.0, quarter]);
+         assert!(close(gravity, [0.0, 0.0, -1.0]) || close(gravity, [0.0, 0.0, 1.0]), "{gravity:?}");
+     }
+ 
+@@ -421,12 +499,122 @@ mod tests {
+     #[test]
+     fn tilting_turns_as_fast_as_the_tilt_changes() {
+         let mut hid = HidState::default();
+-        motion(&mut hid, [0.0, 0.0]);
++        tilt_motion(&mut hid, [0.0, 0.0]);
+         let step = 0.01f32;
+-        let (_, rate) = motion(&mut hid, [step, 0.0]);
++        let (_, rate) = tilt_motion(&mut hid, [step, 0.0]);
+         let expected = step.to_degrees() * SAMPLE_RATE;
+         let speed = rate.iter().map(|r| r * r).sum::<f32>().sqrt();
+         assert!((speed - expected).abs() < expected * 0.01, "{speed} against {expected}");
+         assert!(rate[0].abs() < 1e-3 && rate[1].abs() < 1e-3, "{rate:?}");
+     }
++
++    /// the 2-axis values are the same through motion() when no raw 3-axis input is present
++    #[test]
++    fn motion_without_raw_input_keeps_the_tilt_model() {
++        let mut a = HidState::default();
++        let mut b = HidState::default();
++        let tilt = [0.4, -0.3];
++        let via = motion(&mut a, &InputState { tilt, ..InputState::default() });
++        let direct = tilt_motion(&mut b, tilt);
++        assert_eq!(via, direct);
++        assert!(a.orientation.is_some(), "the 2-axis path still tracks its orientation");
++        let mut fresh = HidState::default();
++        let (gravity, rate) = motion(&mut fresh, &InputState::default());
++        assert!(close(gravity, [0.0, -1.0, 0.0]), "tilt 0 stays the flat console: {gravity:?}");
++        assert!(close(rate, [0.0, 0.0, 0.0]));
++        let (accel, gyro) = sensor_readings(gravity, rate);
++        assert_eq!(accel, [0, -512, 0]);
++        assert_eq!(gyro, [0, 0, 0]);
++    }
++
++    fn raw(gravity: [f32; 3], rate: [f32; 3]) -> InputState {
++        InputState {
++            motion: Some(MotionInput { gravity, rotation_rate: rate }),
++            ..InputState::default()
++        }
++    }
++
++    /// the screen/player frame S maps into the console's HID axis frame B:
++    /// upright is HID gravity (0,0,-1), yaw is gyro Z, roll gyro Y, pitch gyro X
++    #[test]
++    fn raw_three_axis_maps_screen_frame_to_hid_axes() {
++        // upright, still: HID gravity down -Z -> accel (0, 0, -512)
++        let mut hid = HidState::default();
++        let (gravity, rate) = motion(&mut hid, &raw([0.0, -1.0, 0.0], [0.0, 0.0, 0.0]));
++        assert!(close(gravity, [0.0, 0.0, -1.0]), "{gravity:?}");
++        assert!(close(rate, [0.0, 0.0, 0.0]), "{rate:?}");
++        assert_eq!(sensor_readings(gravity, rate), ([0, 0, -512], [0, 0, 0]));
++        assert!(hid.orientation.is_none(), "the 3-axis path never tracks a quaternion");
++
++        // flat with the screen up: HID gravity down -Y -> accel (0, -512, 0), same as 0.6.5 tilt 0
++        let (gravity, _) = motion(&mut hid, &raw([0.0, 0.0, -1.0], [0.0, 0.0, 0.0]));
++        assert!(close(gravity, [0.0, -1.0, 0.0]), "{gravity:?}");
++        assert_eq!(sensor_readings(gravity, [0.0; 3]).0, [0, -512, 0]);
++
++        // right edge down 30 degrees: S gravity (sin, -cos, 0) -> HID accel (-256, 0, -443)
++        let (gravity, _) = motion(&mut hid, &raw([0.5, -0.8660254, 0.0], [0.0, 0.0, 0.0]));
++        assert_eq!(sensor_readings(gravity, [0.0; 3]).0, [-256, 0, -443]);
++        // right edge down 90 degrees -> HID accel (-512, 0, 0), the old tilt_x = +pi/2 result
++        let (gravity, _) = motion(&mut hid, &raw([1.0, 0.0, 0.0], [0.0, 0.0, 0.0]));
++        assert_eq!(sensor_readings(gravity, [0.0; 3]).0, [-512, 0, 0]);
++        // left edge down 30 degrees -> HID accel (256, 0, -443)
++        let (gravity, _) = motion(&mut hid, &raw([-0.5, -0.8660254, 0.0], [0.0, 0.0, 0.0]));
++        assert_eq!(sensor_readings(gravity, [0.0; 3]).0, [256, 0, -443]);
++        // top edge down 90 degrees: HID gravity +Z -> accel (0, 0, 512)
++        let (gravity, _) = motion(&mut hid, &raw([0.0, 1.0, 0.0], [0.0, 0.0, 0.0]));
++        assert_eq!(sensor_readings(gravity, [0.0; 3]).0, [0, 0, 512]);
++        // screen facing down: HID gravity +Y -> accel (0, 512, 0)
++        let (gravity, _) = motion(&mut hid, &raw([0.0, 0.0, 1.0], [0.0, 0.0, 0.0]));
++        assert_eq!(sensor_readings(gravity, [0.0; 3]).0, [0, 512, 0]);
++
++        // yaw +90 deg/s about screen up (+Y) -> HID gyro Z +1294
++        let (_, rate) = motion(&mut hid, &raw([0.0, -1.0, 0.0], [0.0, 90.0, 0.0]));
++        assert_eq!(sensor_readings([0.0; 3], rate).1, [0, 0, 1294]);
++        let (_, rate) = motion(&mut hid, &raw([0.0, -1.0, 0.0], [0.0, -90.0, 0.0]));
++        assert_eq!(sensor_readings([0.0; 3], rate).1, [0, 0, -1294]);
++        // roll +30 deg/s about screen out (+Z) -> HID gyro Y +431
++        let (_, rate) = motion(&mut hid, &raw([0.0, -1.0, 0.0], [0.0, 0.0, 30.0]));
++        assert_eq!(sensor_readings([0.0; 3], rate).1, [0, 431, 0]);
++        // pitch +30 deg/s about screen right (+X), top toward the player -> HID gyro X -431
++        let (_, rate) = motion(&mut hid, &raw([0.0, -1.0, 0.0], [30.0, 0.0, 0.0]));
++        assert_eq!(sensor_readings([0.0; 3], rate).1, [-431, 0, 0]);
++    }
++
++    /// per-component limits and non-finite values are cleaned on the raw path too
++    #[test]
++    fn raw_three_axis_sanitises_and_clamps() {
++        let mut hid = HidState::default();
++        let (gravity, rate) = motion(&mut hid, &raw([10.0, -10.0, 10.0], [5000.0, -5000.0, 5000.0]));
++        assert_eq!(gravity, [-4.0, 4.0, -4.0], "S (4, -4, 4) -> HID (-4, 4, -4)");
++        let (accel, gyro) = sensor_readings(gravity, rate);
++        assert_eq!(accel, [-2048, 2048, -2048]);
++        assert_eq!(gyro, [-28750, 28750, -28750]);
++        let (gravity, rate) = motion(&mut hid, &raw([f32::NAN, f32::INFINITY, f32::NEG_INFINITY], [f32::NAN, f32::INFINITY, f32::NEG_INFINITY]));
++        assert_eq!(gravity, [0.0, 0.0, 0.0]);
++        assert_eq!(rate, [0.0, 0.0, 0.0]);
++        let (gravity, rate) = motion(&mut hid, &raw([0.5, f32::NAN, -1.0], [30.0, f32::NAN, 0.0]));
++        assert_eq!(gravity, [-0.5, -1.0, 0.0]);
++        assert_eq!(rate, [-30.0, 0.0, 0.0]);
++    }
++
++    /// raw motion wins over tilt in the same state and leaves no orientation for
++    /// the next 2-axis frame, so switching sources does not spike the gyro
++    #[test]
++    fn raw_three_axis_wins_and_resets_the_tilt_baseline() {
++        let mut hid = HidState::default();
++        let both = InputState {
++            tilt: [0.5, 0.3],
++            motion: Some(MotionInput { gravity: [0.0, -1.0, 0.0], rotation_rate: [0.0, 90.0, 0.0] }),
++            ..InputState::default()
++        };
++        let (gravity, rate) = motion(&mut hid, &both);
++        assert!(close(gravity, [0.0, 0.0, -1.0]), "raw motion wins: {gravity:?}");
++        assert!(close(rate, [0.0, 0.0, 90.0]), "{rate:?}");
++        assert!(hid.orientation.is_none());
++        // the next frame has no raw input: the 2-axis path starts from a clean
++        // orientation (rate 0 at tilt 0), not from the raw frame's state
++        let (gravity, rate) = motion(&mut hid, &InputState::default());
++        assert!(close(gravity, [0.0, -1.0, 0.0]));
++        assert!(close(rate, [0.0, 0.0, 0.0]));
++    }
+ }
+diff --git a/crates/zakuro/src/input.rs b/crates/zakuro/src/input.rs
+index 03964e1..28dc704 100644
+--- a/crates/zakuro/src/input.rs
++++ b/crates/zakuro/src/input.rs
+@@ -100,6 +100,7 @@ impl Keyboard {
+             c_stick_y: axis(c_up, c_down),
+             touch: self.touch,
+             tilt: self.tilt,
++            motion: None,
+         }
+     }
+ }

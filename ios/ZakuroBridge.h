@@ -197,7 +197,10 @@ void zk_set_cstick(zk_system_t system, float c_stick_x, float c_stick_y);
 
 /**
  * Sets the two-axis console tilt for the next zk_set_input() call on this
- * thread (0.6.5 tilt model; no yaw).
+ * thread (the 2-axis touch-pad tilt model; no yaw; unchanged in 0.6.6).
+ * For CoreMotion raw 3-axis motion (gravity + rotation rate, including yaw)
+ * call zk_set_motion() instead; when both are set for one frame the 3-axis
+ * motion wins and the tilt is consumed too.
  *
  * The runtime's HID motion sensors (accelerometer + gyroscope) are driven by
  * the existing InputState.tilt field: tilt_x/tilt_y are radians toward the
@@ -214,6 +217,43 @@ void zk_set_cstick(zk_system_t system, float c_stick_x, float c_stick_y);
  * @param tilt_y  Tilt toward the screen's bottom, radians, -pi/2 ... pi/2.
  */
 void zk_set_tilt(zk_system_t system, float tilt_x, float tilt_y);
+
+/**
+ * Sets raw three-axis motion for the next zk_set_input() call on this thread
+ * (0.6.6; additive; the 2-axis zk_set_tilt() path is unchanged).
+ *
+ * Coordinates are the screen/player frame S (right-handed): +X toward the
+ * screen's right, +Y toward the top of the screen, +Z out of the screen toward
+ * the player. gravity_* is in g: a console held upright and still reads
+ * (0, -1, 0); flat with the screen up reads (0, 0, -1); its right edge down
+ * reads (+1, 0, 0). rate_* is in degrees a second, right-handed about each
+ * axis: +rate_y is yaw (the screen turning toward the player's right,
+ * counter-clockwise seen from above), +rate_x pitches the top toward the
+ * player, +rate_z rolls the right edge up. The runtime maps S to the console's
+ * HID body axes (+X left, +Y out of the screen, +Z toward the top) before
+ * reporting: an upright console reaches titles as gravity (0, 0, -1) /
+ * accelerometer (0, 0, -512) and yaw as gyro Z (+90 deg/s -> +1294); the app
+ * only maps iOS deviceMotion into S and converts rotationRate from rad/s to
+ * deg/s (the runtime does no sensitivity/deadzone/invert/recenter shaping on
+ * this path).
+ *
+ * Each component is cleaned: NaN/Infinity becomes 0, gravity is clamped to
+ * +/-4 g and rotation rate to +/-2000 deg/s. The value is stored in a
+ * thread-local slot and consumed once by the next zk_set_input() on the same
+ * thread (a frame without a fresh call has no 3-axis input and falls back to
+ * the 2-axis slot/upright). Both motion slots are consumed each frame; when
+ * both zk_set_motion() and zk_set_tilt() are set for one frame the raw 3-axis
+ * motion wins and the tilt is cleared too. A NULL system handle is a no-op.
+ *
+ * @param gravity_x  Gravity X (screen right), g, -4 ... +4.
+ * @param gravity_y  Gravity Y (screen up), g, -4 ... +4.
+ * @param gravity_z  Gravity Z (out of screen toward the player), g, -4 ... +4.
+ * @param rate_x     Rotation rate about screen right, deg/s, -2000 ... +2000.
+ * @param rate_y     Rotation rate about screen up (yaw, right-hand), deg/s.
+ * @param rate_z     Rotation rate about out of screen (roll), deg/s.
+ */
+void zk_set_motion(zk_system_t system, float gravity_x, float gravity_y,
+                   float gravity_z, float rate_x, float rate_y, float rate_z);
 
 /* ---------------------------------------------- software keyboard (applet) -- */
 
