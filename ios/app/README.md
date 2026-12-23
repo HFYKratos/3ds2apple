@@ -1854,11 +1854,13 @@ aiming. The touch pad remains two-axis and produces no yaw.
   still reported `screens` because the identifier sat on the whole root ZStack
   and overrode descendants). Its accessibility node reports `name=motion-pad`
   (label still 倾斜摇杆 / Motion pad) instead of the parent `screens`
-  identifier, closing the 0.6.5 limitation. A-device evidence: `Button
-  name=motion-pad label=倾斜摇杆` at landscape (358, 8, 96, 96) / centre
-  (406, 56) and portrait (187.5, 108, 97, 96); 8-direction drag/release,
-  pass-through, menu pause/resume, Edit 16 + pad hidden + Cancel restore and
-  baseline restore were all re-verified (QA pad re-check 14/14 PASS).
+  identifier, closing the 0.6.5 limitation. A-device evidence (diag #4, base
+  `04c198a`, round `0015-066b1`, signed IPA `b6a091f7…` / 190,813,922 B):
+  `Button name=motion-pad label=倾斜摇杆` at landscape (358, 8, 96, 96) /
+  centre (406, 56) and portrait (187.5, 108, 97, 96); 8-direction
+  drag/clamp/deadzone/release, outside pass-through, menu waiting/resume,
+  Edit 16/16 + pad hidden + Cancel restore and baseline restore all passed
+  (QA pad re-check 14/14 PASS).
 - **Logs and diagnostics** (derived values only; the raw sensor stream —
   attitude, quaternion, per-frame samples — is never logged or exported; nothing
   is uploaded):
@@ -2224,8 +2226,9 @@ files.
   touch pad's identifier is applied last and the `screens` container covers
   only the game-content subtree (the pad is its sibling), so its accessibility
   node reports `name=motion-pad`; the 0.6.5 limitation (parent `screens`
-  identifier) is closed (A-device XML and the QA pad re-check 14/14 are in the
-  QA evidence).
+  identifier) is closed — A-device XML on diag #4 (base `04c198a`, round
+  `0015-066b1`, signed `b6a091f7…`; landscape (406, 56), portrait (187.5, 108))
+  and QA pad re-check 14/14 PASS are in the QA evidence.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
