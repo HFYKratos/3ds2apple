@@ -204,7 +204,7 @@ check "Debug page keeps the Save Manager link" contains ios/app/Sources/Settings
 check "Debug page keeps its Save Manager identifier" contains ios/app/Sources/SettingsPages.swift 'settings-save-manager'
 check "Debug page links the CPU profiler" contains ios/app/Sources/SettingsPages.swift 'CPUProfilerView(model: model)'
 check "Debug page gives the CPU profiler row an identifier" contains ios/app/Sources/SettingsPages.swift 'settings-cpu-profiler'
-check "Debug page has no diagnostics export (0.6.1)" bash -c '! grep -Fq -- "DiagnosticsExporter.write(model: model, settings: settings)" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-copy-diagnostics" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-diagnostics-hint" ios/app/Sources/SettingsPages.swift'
+check "Debug page exports diagnostics (0.6.6; supersedes the 0.6.1 removal)" bash -c 'grep -Fq -- "settings-export-diagnostics" ios/app/Sources/SettingsPages.swift && grep -Fq -- "DiagnosticsExporter.write(model: model, settings: settings)" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-copy-diagnostics" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-diagnostics-hint" ios/app/Sources/SettingsPages.swift'
 check "About category opens the product page" contains ios/app/Sources/SettingsPages.swift 'AboutView(model: model)'
 # Localization tables and docs.
 for key in '"Performance monitoring"' '"Swap screens"' '"Check for updates"' '"Turbo limit"' '"Turbo speed"' '"Default speed"' '"Other"' '"Appearance"' '"AOT status"' '"Not measured"' '"Reset All Settings"'; do
@@ -284,10 +284,18 @@ check "settings rows use the system footnote explanation style" \
   bash -c 'sed -n "/struct SettingsRowShell/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- ".font(.footnote)"'
 check "warning rows use the system footnote message style" \
   bash -c 'sed -n "/struct SettingsWarningRow/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- ".font(.footnote)"'
+# 0.6.6 adds the Diagnostics export row on the Debug page. Its explanation
+# (share-sheet behaviour + raw-sensor exclusion) is a documented exception to
+# the 96-character guideline; the exact-string guard below makes a copy change
+# revisit this allow-list.
+diagnostics_export_desc='Saves a report with the build, runtime state, motion values and the app log to Documents/Diagnostics, then opens the share sheet. Raw motion sensor data is never included.'
+check "the 0.6.6 diagnostics export description matches the documented exception" \
+  contains ios/app/Sources/SettingsPages.swift "$diagnostics_export_desc"
 long_desc="$(grep -o 'description: "[^"]*"' ios/app/Sources/SettingsPages.swift \
-  | sed 's/^description: "//; s/"$//' | awk 'length($0) > 96')"
+  | sed 's/^description: "//; s/"$//' | awk 'length($0) > 96' \
+  | grep -vFx -- "$diagnostics_export_desc" || true)"
 if [ -z "$long_desc" ]; then
-  pass "every static settings description is 96 characters or fewer"
+  pass "every other static settings description is 96 characters or fewer"
 else
   fail "settings description longer than two lines: $long_desc"
 fi

@@ -164,7 +164,7 @@ check "About row identifier" contains "${SETTINGS_PAGES}" '"settings-about"'
 check "the settings main page has the category menu" contains "${SETTINGS}" 'SettingsCategory.allCases'
 check "the settings main page uses the iOS grouped style" bash -c '! grep -Fq -- "preferredColorScheme(.dark)" ios/app/Sources/SettingsView.swift && grep -Fq -- "listStyle(.insetGrouped)" ios/app/Sources/SettingsView.swift'
 check "the Debug page keeps the Save Manager link" contains "${SETTINGS_PAGES}" 'SaveManagerView(model: model, saveStates: model.saveStates)'
-check "the Debug page no longer exports diagnostics (0.6.1)" bash -c '! grep -Fq -- "DiagnosticsExporter.write(model: model, settings: settings)" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-copy-diagnostics" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift'
+check "the Debug page exports diagnostics through the 0.6.6 row (supersedes the 0.6.1 removal)" bash -c 'grep -Fq -- "settings-export-diagnostics" ios/app/Sources/SettingsPages.swift && grep -Fq -- "DiagnosticsExporter.write(model: model, settings: settings)" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-copy-diagnostics" ios/app/Sources/SettingsPages.swift && ! grep -Fq -- "settings-export-logs" ios/app/Sources/SettingsPages.swift'
 check "the settings main page has no disclosure chevrons" bash -c '! sed -n "/private struct SettingsMainRow/,/^}/p" ios/app/Sources/SettingsView.swift | grep -Fq -- "chevron"'
 
 section '0.1.7-beta2 settings layout (task-45)'
