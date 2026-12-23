@@ -16,18 +16,29 @@
 //    0012345A 00000001
 //
 //  A section starts with "[name]"; a line after a "*" is a note, except the
-//  exact "*citra_enabled" marker that turns the cheat on for the next frame.
+//  exact "*citra_enabled" marker that turns the cheat on for the next cheat
+//  tick (the runtime runs player cheats every 50,000,000 ticks, ~5.36 Hz,
+//  within about 0.2 s; built-in enhancements stay per frame).
 //  Every other non-empty line is kept as written; only "XXXXXXXX YYYYYYYY"
 //  (8 hex digits, a separator, 8 hex digits) runs. A section with no other line
 //  defines no cheat, exactly like the runtime.
+//
+//  0.6.6: the file model mirrors the runtime parser byte for byte (gpu 0015):
+//  a leading UTF-8 BOM is dropped, lines split on LF only (a trailing CR is
+//  trimmed), a header without its closing "]" drops its last character
+//  ("[abc" -> "ab"), invalid lines are kept and counted, and the written text
+//  is canonical (LF, "[name]", optional *citra_enabled, *notes, code lines with
+//  a single-space separator, a blank line after each section). The in-game
+//  editor (CheatEditorView + the editor model below) edits the same model.
 //
 //  Limits mirror the runtime ABI (ios/ZakuroBridge.h + ios/zakuro-ios/src/cheats.rs):
 //  file <= 256 KiB, <= 128 cheats, <= 1024 lines per cheat. A load past those is
 //  refused by the runtime, so the app refuses to save such a file too and says
 //  which limit was hit.
 //
-//  Nothing here downloads or bundles codes; the Files-app import and the text
-//  editor are the only ways a file appears.
+//  Nothing here downloads or bundles codes; the Files-app import (0.6.5) and
+//  the in-game Add/Edit/Delete editor (0.6.6, Azahar ConfigureCheats-style) are
+//  the only ways a file appears.
 //
 
 import Foundation
@@ -47,6 +58,14 @@ struct CheatEntry: Identifiable, Equatable {
 
     var codeLineCount: Int { lines.reduce(0) { $0 + (CheatDocument.isCodeLine($1) ? 1 : 0) } }
     var invalidLineCount: Int { lines.count - codeLineCount }
+
+    /// Content equality ignores the per-parse `id`: two entries are the same
+    /// when their name, on-state, notes and lines match (the editor and the
+    /// tests compare documents, not view identities).
+    static func == (lhs: CheatEntry, rhs: CheatEntry) -> Bool {
+        lhs.name == rhs.name && lhs.enabled == rhs.enabled
+            && lhs.notes == rhs.notes && lhs.lines == rhs.lines
+    }
 }
 
 /// One reason a file cannot be loaded/saved: the runtime ABI's limits.
@@ -112,9 +131,14 @@ struct CheatDocument: Equatable {
             lines = []
             enabled = false
         }
-        // NUL bytes are ignored (the runtime strips them before trimming).
-        let cleaned = text.replacingOccurrences(of: "\0", with: "")
-        for rawLine in cleaned.components(separatedBy: .newlines) {
+        // 0.6.6: mirror the runtime parser exactly so import/editor and the
+        // runtime agree on every byte: remove NULs, drop a leading UTF-8 BOM
+        // (U+FEFF; otherwise a BOM-ed file becomes an initial invalid
+        // section), and split only on LF like Rust `str::lines()` (a CR before
+        // the LF, or at the end of a line, is removed by the trim).
+        var cleaned = text.replacingOccurrences(of: "\0", with: "")
+        if cleaned.hasPrefix("\u{FEFF}") { cleaned.removeFirst() }
+        for rawLine in cleaned.components(separatedBy: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.count >= 2, line.hasPrefix("[") {
                 finish()
@@ -148,7 +172,16 @@ struct CheatDocument: Equatable {
                 out += "*" + note + "\n"
             }
             for line in entry.lines {
-                out += line + "\n"
+                // 0.6.6 canonical write: a valid code line's ninth character is
+                // an ignored separator; write the conventional single space so
+                // imports/edits round-trip to the same text as the launcher.
+                // Invalid lines are kept exactly as the runtime keeps them.
+                if CheatDocument.isCodeLine(line) {
+                    let chars = Array(line)
+                    out += String(chars[0..<8]) + " " + String(chars[9..<17]) + "\n"
+                } else {
+                    out += line + "\n"
+                }
             }
             out += "\n"
         }
@@ -378,5 +411,163 @@ enum CheatFileError: LocalizedError {
         case .writeFailed(let detail):
             return L10n.format("Could not write the cheat file: %@", detail)
         }
+    }
+}
+// MARK: - In-game editor model (0.6.6)
+
+/// One cheat as the in-game editor shows it: the name, the notes as one text
+/// block (one note per line) and the code as one text block (one line per
+/// code). The on/off switch stays on the list, so the draft only carries the
+/// state through unchanged.
+struct CheatDraft: Equatable {
+    var name: String
+    var notes: String
+    var code: String
+    var enabled: Bool
+}
+
+/// What the editor's draft validates to against the runtime format and limits.
+struct CheatDraftValidation: Equatable {
+    /// The trimmed name that would be written.
+    let name: String
+    /// The notes, one per line (trailing whitespace trimmed, trailing blank
+    /// lines dropped; interior blank lines stay as empty notes, "`*`" in the
+    /// file).
+    let notes: [String]
+    /// The code lines (trimmed, blank lines dropped), kept exactly as written
+    /// so invalid lines are preserved the way the runtime keeps them.
+    let codeLines: [String]
+    /// 1-based positions of code lines that are not `XXXXXXXX YYYYYYYY`.
+    let invalidLineNumbers: [Int]
+    /// The runtime ABI's limits the resulting document would break.
+    let limitIssues: [CheatLimitIssue]
+    /// Why the draft cannot be saved at all (empty name, empty code or a
+    /// runtime limit), nil when it can. Mirrors Azahar's Save Cheat checks.
+    let blockingMessage: String?
+    /// A warning for kept lines the runtime will not run (nil when every code
+    /// line is a valid code). Saving with invalid lines asks for confirmation
+    /// in the editor, like Azahar's "ignore the error and continue?" prompt.
+    let invalidLineWarning: String?
+
+    var canSave: Bool { blockingMessage == nil }
+    var needsInvalidLineConfirmation: Bool { !invalidLineNumbers.isEmpty }
+    var invalidLineCount: Int { invalidLineNumbers.count }
+}
+
+extension CheatDocument {
+    /// The trimmed name the file/editor writes.
+    static func normalizedName(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Splits editor text into lines the way a paste of CRLF/CR/LF text should
+    /// behave (all three become LF; any other character stays in its line).
+    private static func draftTextLines(_ raw: String) -> [String] {
+        raw.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+    }
+
+    /// Editor notes text -> notes. Leading spaces after the "*" are kept (the
+    /// parser keeps them too); trailing spaces/tabs are dropped (the parser
+    /// trims them); trailing blank lines are dropped, interior blank lines
+    /// stay as empty notes ("*" lines).
+    static func normalizedNotes(_ raw: String) -> [String] {
+        var lines = draftTextLines(raw).map { line -> String in
+            var text = line
+            while let last = text.last, last == " " || last == "\t" { text.removeLast() }
+            return text
+        }
+        while let last = lines.last, last.isEmpty { lines.removeLast() }
+        return lines
+    }
+
+    /// Editor code text -> code lines. Every line is trimmed and blank lines
+    /// are dropped; invalid lines are kept as written (trimmed) so the runtime
+    /// keeps them and counts them as `invalidLines`.
+    static func normalizedCodeLines(_ raw: String) -> [String] {
+        draftTextLines(raw)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Validates a draft in the context of this document: either as a new entry
+    /// (`index == nil`) or replacing the entry at `index`. The checks follow
+    /// Azahar's Save Cheat (name required, code required) plus the runtime ABI's
+    /// limits; invalid code lines are a warning, not a block.
+    func validating(_ draft: CheatDraft, at index: Int?) -> CheatDraftValidation {
+        let name = CheatDocument.normalizedName(draft.name)
+        let notes = CheatDocument.normalizedNotes(draft.notes)
+        let codeLines = CheatDocument.normalizedCodeLines(draft.code)
+        var invalid: [Int] = []
+        for (offset, line) in codeLines.enumerated() where !CheatDocument.isCodeLine(line) {
+            invalid.append(offset + 1)
+        }
+        let candidate = applying(draft, at: index)
+        let issues = candidate.limitIssues()
+        var blocking: String?
+        if name.isEmpty {
+            blocking = L10n.tr("Please enter a cheat name.")
+        } else if codeLines.isEmpty {
+            blocking = L10n.tr("Please enter the cheat code.")
+        } else if !issues.isEmpty {
+            blocking = issues.map(\.localizedMessage).joined(separator: " ")
+        }
+        var warning: String?
+        if !invalid.isEmpty {
+            let positions = invalid.map { String($0) }.joined(separator: ", ")
+            warning = L10n.format(
+                "%ld line(s) are not valid code (line %@); they are kept but will not run.",
+                invalid.count,
+                positions
+            )
+        }
+        return CheatDraftValidation(
+            name: name,
+            notes: notes,
+            codeLines: codeLines,
+            invalidLineNumbers: invalid,
+            limitIssues: issues,
+            blockingMessage: blocking,
+            invalidLineWarning: warning
+        )
+    }
+
+    /// Applies a draft: replaces the entry at `index`, or appends a new entry
+    /// when `index == nil`. (Callers validate first; this does not enforce the
+    /// limits itself, so the candidate can be checked by `validating`.)
+    func applying(_ draft: CheatDraft, at index: Int?) -> CheatDocument {
+        let entry = CheatEntry(
+            name: CheatDocument.normalizedName(draft.name),
+            enabled: draft.enabled,
+            notes: CheatDocument.normalizedNotes(draft.notes),
+            lines: CheatDocument.normalizedCodeLines(draft.code)
+        )
+        var updated = self
+        if let index, updated.entries.indices.contains(index) {
+            updated.entries[index] = entry
+        } else {
+            updated.entries.append(entry)
+        }
+        return updated
+    }
+
+    /// Removes the entry at `index` (the Delete button in the editor); the
+    /// caller writes the resulting document, which may be empty).
+    func removingEntry(at index: Int) -> CheatDocument {
+        var updated = self
+        guard updated.entries.indices.contains(index) else { return updated }
+        updated.entries.remove(at: index)
+        return updated
+    }
+
+    /// Sets one entry's on state in memory (the list switch itself goes through
+    /// the runtime's zk_cheats_set_enabled + zk_cheats_save; this is for file
+    /// edits and tests).
+    func settingEnabled(at index: Int, enabled: Bool) -> CheatDocument {
+        var updated = self
+        guard updated.entries.indices.contains(index) else { return updated }
+        updated.entries[index].enabled = enabled
+        return updated
     }
 }

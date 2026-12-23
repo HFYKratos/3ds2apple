@@ -1050,10 +1050,39 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                     DispatchQueue.main.async { completion(.none) }
                     return
                 }
-                let snapshot = CheatBridge.snapshot(system: self.system,
-                                                   titleID: titleID,
-                                                   path: path)
+                // 0.6.6: page open re-reads the file, so a cheat file written
+                // outside the game (Files app / launcher / devpush) is picked
+                // up; toggles already save the file first.
+                let snapshot = CheatBridge.reload(system: self.system,
+                                                  titleID: titleID,
+                                                  path: path)
                 DispatchQueue.main.async { completion(snapshot) }
+            }
+        }
+        CheatRuntime.shared.saveDocumentHandler = { [weak self] titleID, path, document, completion in
+            guard let self else {
+                DispatchQueue.main.async { completion(nil, L10n.tr("The game is not running.")) }
+                return
+            }
+            self.runtimeQueue.async { [weak self] in
+                guard let self else {
+                    DispatchQueue.main.async { completion(nil, L10n.tr("The game is not running.")) }
+                    return
+                }
+                do {
+                    try CheatManager.write(document, titleID: titleID)
+                } catch {
+                    DispatchQueue.main.async { completion(nil, error.localizedDescription) }
+                    return
+                }
+                let loaded = CheatBridge.load(system: self.system, titleID: titleID, path: path)
+                if let loadError = loaded.error {
+                    var fallback = CheatBridge.snapshot(system: self.system, titleID: titleID, path: path)
+                    fallback.error = loadError
+                    DispatchQueue.main.async { completion(fallback, loadError) }
+                } else {
+                    DispatchQueue.main.async { completion(loaded, nil) }
+                }
             }
         }
         CheatRuntime.shared.toggleHandler = { [weak self] titleID, path, index, enabled, completion in
@@ -3346,7 +3375,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
         // Cheat codes: the player's own file for this title
         // (Documents/Cheats/<TITLEID>.txt). The runtime applies the enabled
-        // entries from the next frame and a missing file is not an error; the
+        // entries from the next cheat tick (~0.2 s) and a missing file is not an error; the
         // result is published with the loaded game and goes to the log.
         let cheatPath = CheatManager.fileURL(titleID: launch.entry.titleID).path
         let cheatSnapshot = CheatBridge.load(system: handle,

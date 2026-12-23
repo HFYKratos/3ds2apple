@@ -1329,3 +1329,35 @@
 "Could not store the amiibo key file." = "无法保存 amiibo 密钥文件。";
 "Could not read the imported key file." = "无法读取已导入的密钥文件。";
 "Could not remove the amiibo key file." = "无法删除 amiibo 密钥文件。";
+
+// 0.6.6 — 诊断导出
+"Diagnostics" = "诊断";
+"Export diagnostics" = "导出诊断";
+"Saves a report with the build, runtime state, motion values and the app log to Documents/Diagnostics, then opens the share sheet. Raw motion sensor data is never included." = "将构建信息、运行时状态、运动数值与应用日志保存到 Documents/Diagnostics，然后打开分享面板。报告不会包含原始运动传感器数据。";
+"Saved to %@ and opened the share sheet." = "已保存到 %@ 并打开分享面板。";
+"Opened the share sheet." = "已打开分享面板。";
+"Could not create the diagnostics report." = "无法生成诊断报告。";
+
+// 0.6.6 — 游戏内金手指编辑器
+"Add cheat" = "添加金手指";
+"Edit cheat" = "编辑金手指";
+"Cheat name" = "金手指名称";
+"Notes" = "备注";
+"Code" = "代码";
+"Optional notes, one per line" = "可选备注，每行一条";
+"XXXXXXXX YYYYYYYY, one per line" = "每行一条 XXXXXXXX YYYYYYYY";
+"The runtime runs lines of XXXXXXXX YYYYYYYY; other lines are kept but not run." = "运行时只执行 XXXXXXXX YYYYYYYY 格式的行；其它行会保留但不会执行。";
+"Please enter a cheat name." = "请输入金手指名称。";
+"Please enter the cheat code." = "请输入金手指代码。";
+"%ld line(s) are not valid code (line %@); they are kept but will not run." = "有 %ld 行不是有效代码（第 %@ 行）；这些行会保留但不会执行。";
+"Discard changes?" = "放弃更改？";
+"Your changes to this cheat have not been saved." = "您对该金手指的更改尚未保存。";
+"Keep editing" = "继续编辑";
+"Delete this cheat?" = "删除这个金手指？";
+"It is removed from this title's cheat file and the loaded cheat list, then the file is saved. This cannot be undone." = "它会从该游戏的金手指文件与已加载列表中移除并保存文件。此操作无法撤销。";
+"Save cheat?" = "保存金手指？";
+"%ld code line(s) are not valid and will not run. Save anyway?" = "有 %ld 行代码无效，不会执行。仍要保存吗？";
+"Save anyway" = "仍然保存";
+"%ld code(s) · %ld not run" = "%ld 条代码 · %ld 行未执行";
+"The cheat file could not be read." = "无法读取金手指文件。";
+"Delete cheat" = "删除金手指";

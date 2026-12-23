@@ -1417,9 +1417,19 @@ struct SoundSettingsPage: View {
 
 // MARK: - Debug
 
+/// The share-sheet payload for one diagnostics export (the report is already
+/// written to Documents/Diagnostics by DiagnosticsExporter).
+private struct DiagnosticsSharePayload: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 struct DebugSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
+
+    @State private var diagnosticsShare: DiagnosticsSharePayload?
+    @State private var diagnosticsNotice: String?
 
     var body: some View {
         SettingsPageScaffold(title: "Debug") {
@@ -1473,6 +1483,32 @@ struct DebugSettingsPage: View {
                 Text("Tools")
             }
 
+            // 0.6.6: the diagnostics export entry. DiagnosticsExporter.write
+            // builds the report (build, device, runtime state, motion fields
+            // and the app log), writes a copy to Documents/Diagnostics and
+            // returns the share-sheet file; the row then presents ShareSheet.
+            // motion_* values are tilt/gyro degrees only, never raw sensor
+            // samples.
+            Section {
+                SettingsActionRow(
+                    title: "Export diagnostics",
+                    description: "Saves a report with the build, runtime state, motion values and the app log to Documents/Diagnostics, then opens the share sheet. Raw motion sensor data is never included.",
+                    systemImage: "square.and.arrow.up",
+                    identifier: "settings-export-diagnostics"
+                ) {
+                    exportDiagnostics()
+                }
+                if let diagnosticsNotice {
+                    Text(diagnosticsNotice)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("settings-export-diagnostics-note")
+                }
+            } header: {
+                Text("Diagnostics")
+            }
+
             // The Debug page's log flush switch (the log writer
             // checks it on every line; no restart needed).
             Section {
@@ -1486,6 +1522,25 @@ struct DebugSettingsPage: View {
                 Text("Logging")
             }
         }
+        .sheet(item: $diagnosticsShare) { payload in
+            ShareSheet(items: [payload.url])
+        }
+    }
+
+    /// Builds the diagnostics report, keeps the Documents/Diagnostics copy and
+    /// opens the share sheet. The notice names the saved file so a tester can
+    /// pull it with AFC/devpush even if the share sheet is dismissed.
+    private func exportDiagnostics() {
+        guard let export = DiagnosticsExporter.write(model: model, settings: settings) else {
+            diagnosticsNotice = L10n.tr("Could not create the diagnostics report.")
+            return
+        }
+        if let path = export.documentsPath {
+            diagnosticsNotice = L10n.format("Saved to %@ and opened the share sheet.", path)
+        } else {
+            diagnosticsNotice = L10n.tr("Opened the share sheet.")
+        }
+        diagnosticsShare = DiagnosticsSharePayload(url: export.shareURL)
     }
 
     /// "99.79%" for an AOT percentage, or "Not measured" when the runtime did

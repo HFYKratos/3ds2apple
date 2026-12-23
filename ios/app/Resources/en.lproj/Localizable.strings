@@ -1331,3 +1331,35 @@
 "Could not store the amiibo key file." = "Could not store the amiibo key file.";
 "Could not read the imported key file." = "Could not read the imported key file.";
 "Could not remove the amiibo key file." = "Could not remove the amiibo key file.";
+
+// 0.6.6 — diagnostics export
+"Diagnostics" = "Diagnostics";
+"Export diagnostics" = "Export diagnostics";
+"Saves a report with the build, runtime state, motion values and the app log to Documents/Diagnostics, then opens the share sheet. Raw motion sensor data is never included." = "Saves a report with the build, runtime state, motion values and the app log to Documents/Diagnostics, then opens the share sheet. Raw motion sensor data is never included.";
+"Saved to %@ and opened the share sheet." = "Saved to %@ and opened the share sheet.";
+"Opened the share sheet." = "Opened the share sheet.";
+"Could not create the diagnostics report." = "Could not create the diagnostics report.";
+
+// 0.6.6 — in-game cheat editor
+"Add cheat" = "Add cheat";
+"Edit cheat" = "Edit cheat";
+"Cheat name" = "Cheat name";
+"Notes" = "Notes";
+"Code" = "Code";
+"Optional notes, one per line" = "Optional notes, one per line";
+"XXXXXXXX YYYYYYYY, one per line" = "XXXXXXXX YYYYYYYY, one per line";
+"The runtime runs lines of XXXXXXXX YYYYYYYY; other lines are kept but not run." = "The runtime runs lines of XXXXXXXX YYYYYYYY; other lines are kept but not run.";
+"Please enter a cheat name." = "Please enter a cheat name.";
+"Please enter the cheat code." = "Please enter the cheat code.";
+"%ld line(s) are not valid code (line %@); they are kept but will not run." = "%ld line(s) are not valid code (line %@); they are kept but will not run.";
+"Discard changes?" = "Discard changes?";
+"Your changes to this cheat have not been saved." = "Your changes to this cheat have not been saved.";
+"Keep editing" = "Keep editing";
+"Delete this cheat?" = "Delete this cheat?";
+"It is removed from this title's cheat file and the loaded cheat list, then the file is saved. This cannot be undone." = "It is removed from this title's cheat file and the loaded cheat list, then the file is saved. This cannot be undone.";
+"Save cheat?" = "Save cheat?";
+"%ld code line(s) are not valid and will not run. Save anyway?" = "%ld code line(s) are not valid and will not run. Save anyway?";
+"Save anyway" = "Save anyway";
+"%ld code(s) · %ld not run" = "%ld code(s) · %ld not run";
+"The cheat file could not be read." = "The cheat file could not be read.";
+"Delete cheat" = "Delete cheat";
