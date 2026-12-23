@@ -475,16 +475,26 @@ base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
 or pushed as a separate game. The update archive is user-supplied local data and
 is never bundled into the IPA or committed to git.
 
-## Optional cheat codes (0.5.2)
+## Optional cheat codes (0.5.2; 0.6.6 canonical/format alignment)
 
 Library cards expose **Import cheats…** / **Remove cheats** in the right-click
 menu. The user picks their own Citra/Azahar .txt; the file name must be exactly
-the card's 16-digit title ID plus .txt (<TITLEID>.txt) and the launcher validates
-UTF-8 text: [name] sections, optional *citra_enabled markers, XXXXXXXX YYYYYYYY
-code lines (notes/comments and blank lines are allowed), at most 256 KiB per
-file, 128 cheats and 1024 code lines per cheat. Invalid input is reported with a
-clear reason and nothing is stored. No codes are built in and none are enabled
-automatically.
+the card's 16-digit title ID plus .txt (<TITLEID>.txt) and the launcher parses
+UTF-8 text in the Citra/Azahar Gateway format: [name] sections, optional
+*citra_enabled markers, XXXXXXXX YYYYYYYY code lines (a code line is 17 ASCII
+characters: 8 hex, any one separator, 8 hex; valid separators are normalized to
+a single space), * notes and other lines (invalid lines are kept and counted but
+not run; // and # are not comments). Limits: at most 256 KiB per file, 128
+cheats and 1024 non-note lines per cheat (including invalid lines). Only
+non-UTF-8 input, a wrong file name or title-ID mismatch, a missing or unreadable
+source, limit violations and write failures are rejected with a clear reason;
+tolerated input is rewritten in canonical form (LF line endings, no BOM/NUL,
+notes before code, one trailing blank line per section) and archived. Importing
+keeps the file's own *citra_enabled state; the launcher does not enable a code
+on its own. No codes are built in. Editing individual cheats
+(Add/Edit/Delete/Save) is done in the in-game Cheats page on the device; to
+change the launcher archive, import/replace the file again (it replaces the
+device copy on the next deploy).
 
 The validated file is archived under the portable data root at
 cheats/<TITLEID> - <SMDH English name>/<TITLEID>.txt. Deploy pushes it to the
