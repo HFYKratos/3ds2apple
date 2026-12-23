@@ -49,24 +49,27 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.6.6 ROM-free shell IPA (release build; product tree 1650019 =
-    /// 0.6.6 version + raw 3-axis motion (0007 4179 lines ba1f4719 unchanged;
-    /// 0014 301 lines 2c43ec91; runtime S->B + zk_set_motion + 13 diagnostics
-    /// fields) + Azahar-aligned cheats (0015 422 lines e11aec4f; 50M tick
-    /// cadence, BOM/safe headers, canonical write, JSON lines=valid) +
-    /// in-game cheat editor / diagnostics export / motion-pad a11y ID; 15-patch
-    /// T1_15 d7434d58 (0007 4179 lines ba1f4719; 0012/T1_12 bab4434b; 0013
-    /// 2664 lines 3d24e4c6; 0014 301 lines 2c43ec91; 0015 422 lines e11aec4f);
-    /// 0.6.6 version build 1, GPLv3 texts (NOTICE 9a3fc901, THIRD_PARTY.md
-    /// 45497680, THIRD_PARTY_LICENSES.md 7d6ece4e); unsigned ROM-free
-    /// template, empty catalog, MoltenVK embedded; built 2026-12-23).
+    /// Final 0.6.6 ROM-free shell IPA (release build; product tree 6108740,
+    /// app source f3e8217 = 0.6.6 version + raw 3-axis motion (0007 4179 lines
+    /// ba1f4719 unchanged; 0014 301 lines 2c43ec91; runtime S->B + zk_set_motion
+    /// + 13 diagnostics fields) + Azahar-aligned cheats (0015 422 lines
+    /// e11aec4f; 50M tick cadence, BOM/safe headers, canonical write, JSON
+    /// lines=valid) + in-game cheat editor / diagnostics export / motion-pad
+    /// accessibility-ID fix (screens container off the pad); 15-patch T1_15
+    /// d7434d58 (0007 4179 lines ba1f4719; 0012/T1_12 bab4434b; 0013 2664 lines
+    /// 3d24e4c6; 0014 301 lines 2c43ec91; 0015 422 lines e11aec4f); 0.6.6
+    /// version build 1, GPLv3 texts (NOTICE 9a3fc901, THIRD_PARTY.md 45497680,
+    /// THIRD_PARTY_LICENSES.md 7d6ece4e); unsigned ROM-free template, empty
+    /// catalog, MoltenVK embedded; built 2026-12-23 10:22-10:26 CST). The
+    /// first 0.6.6 shell ae7f81f3 (pre-motion-pad-fix app) is archived as
+    /// obsolete evidence and is not accepted by this pin.
     /// (CFBundleShortVersionString 0.6.6, CFBundleVersion 1, package label
     /// 0.6.6; includes the Zakuro runtime + Local Play product integration and
     /// the same MoltenVK 1.4.2 framework pinned above. The shell uses the
     /// runtime's built-in character set by default, and accepts a user-supplied
     /// console shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 8_727_132
-    static let pinnedTemplateSHA256 = "ae7f81f3c0737f012d219f217a23082131d138bdf20a65513be6a05e3d8f8095"
+    static let pinnedTemplateBytes: Int64 = 8_727_753
+    static let pinnedTemplateSHA256 = "f62b72be710160837474facdae800df32a63ed8645bc76243993bc01c75e74fe"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.6.6"
