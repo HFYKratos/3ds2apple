@@ -1369,3 +1369,7 @@
 "Three-axis: gravity + rotation rate, including yaw. Used only while a game runs. If access is denied or no data arrives, motion stays upright/zero and the source does not switch by itself; pick Touch pad instead. Unavailable on the simulator." = "三轴：重力 + 角速度，含偏航。仅在游戏运行时使用。如果权限被拒绝或没有数据，运动保持直立/为零，且不会自动切换来源；请改选触控倾斜板。模拟器上不可用。";
 "No game with three-axis motion is verified on this build; use the status row and logs to check the simulated motion. The touch pad remains two-axis (no yaw)." = "本构建尚未验证带三轴运动的游戏；请用状态行与日志核对模拟的运动值。触控倾斜板仍为两轴（无偏航）。";
 "Motion stays upright/zero. Switch the source to Touch pad to tilt without the sensor." = "运动保持直立/为零。切换到触控倾斜板即可在没有传感器的情况下倾斜。";
+
+// 0.6.6 — cheat editor invalid-line warning/confirmation
+"%ld line(s) are not valid code (line %@); expected 8 hex + space + 8 hex; they are kept but will not run." = "有 %ld 行不是有效代码（第 %@ 行）；应为 8 位十六进制 + 空格 + 8 位十六进制；这些行会保留但不会执行。";
+"%ld line(s) are not valid and will not run. Save anyway?" = "有 %ld 行无效，不会执行。仍要保存吗？";

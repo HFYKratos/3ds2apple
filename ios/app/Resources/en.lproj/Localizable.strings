@@ -1371,3 +1371,7 @@
 "Three-axis: gravity + rotation rate, including yaw. Used only while a game runs. If access is denied or no data arrives, motion stays upright/zero and the source does not switch by itself; pick Touch pad instead. Unavailable on the simulator." = "Three-axis: gravity + rotation rate, including yaw. Used only while a game runs. If access is denied or no data arrives, motion stays upright/zero and the source does not switch by itself; pick Touch pad instead. Unavailable on the simulator.";
 "No game with three-axis motion is verified on this build; use the status row and logs to check the simulated motion. The touch pad remains two-axis (no yaw)." = "No game with three-axis motion is verified on this build; use the status row and logs to check the simulated motion. The touch pad remains two-axis (no yaw).";
 "Motion stays upright/zero. Switch the source to Touch pad to tilt without the sensor." = "Motion stays upright/zero. Switch the source to Touch pad to tilt without the sensor.";
+
+// 0.6.6 — cheat editor invalid-line warning/confirmation
+"%ld line(s) are not valid code (line %@); expected 8 hex + space + 8 hex; they are kept but will not run." = "%ld line(s) are not valid code (line %@); expected 8 hex + space + 8 hex; they are kept but will not run.";
+"%ld line(s) are not valid and will not run. Save anyway?" = "%ld line(s) are not valid and will not run. Save anyway?";
