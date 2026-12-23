@@ -1956,6 +1956,11 @@ Citra/Azahar Gateway-compatible text format is read, and everything stays local.
   code lines are kept and listed with their line numbers plus `expected 8 hex +
   space + 8 hex`; Save asks `N line(s) are not valid and will not run. Save
   anyway?` (`Save anyway` / `Cancel`). Limits block saving with the counts.
+  Validation errors (required name/code, reserved note, limits) appear inline
+  under the Code field; in landscape the keyboard can cover that area, so scroll
+  the form or dismiss the keyboard to see the message — a blocked Save writes
+  nothing and opens no alert. The same applies to the invalid-line warning
+  (which only appears once the code field actually contains a non-empty line).
   Delete (`cheat-editor-delete`, edit only) asks `Delete “<name>”?` (`Delete` /
   `Cancel`), writes the remaining entries and reloads the runtime; deleting the
   last entry writes a **0-byte file** (the file is kept, not deleted), so the
