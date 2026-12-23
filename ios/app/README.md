@@ -1879,13 +1879,20 @@ aiming. The touch pad remains two-axis and produces no yaw.
     motion) and adds `motion_mode=` (`3axis` for Device motion, `2axis` for
     Touch pad), `motion_gravity_x=`, `motion_gravity_y=`, `motion_gravity_z=`
     (g, `%.3f`) and `motion_rate_x_dps=`, `motion_rate_y_dps=`,
-    `motion_rate_z_dps=` (°/s, `%.1f`): 13 `motion_*` fields in total. Values are
-    the active sample; while not sampling (never started, paused, stopped) the
-    report shows gravity/rate zero and tilt 0.0, so QA exports while motion is
-    active for live values. `motion_mode` follows the selected source even when
-    motion is off (the default source is Device motion, so an export with motion
-    off shows `motion_mode=3axis` with zero values); Touch pad reports
-    gravity/rate 0.000/0.0.
+    `motion_rate_z_dps=` (°/s, `%.1f`): 13 `motion_*` fields in total. The export
+    entry lives in Settings → Debug, and opening Settings pauses play (motion
+    sampling stops), so an exported report always carries the unsampled/zero
+    motion values: `motion_enabled=0`, the selected `motion_source`,
+    `motion_status=off`, `motion_active=0`, `motion_mode` (`3axis`/`2axis`),
+    `motion_tilt_x_deg=+0.0`/`motion_tilt_y_deg=+0.0` and
+    `motion_gravity_x/y/z=0.000` / `motion_rate_x/y/z_dps=0.0`; it does not
+    contain live motion samples. Live active values are the AppLog lines
+    (`mode=3axis gx=… gy=… gz=… rx=… ry=… rz=…` for Device motion; the tilt lines
+    for Touch pad). `motion_mode` follows the selected source even when motion
+    is off (the default source is Device motion, so an export with motion off
+    shows `motion_mode=3axis` with zero values); Touch pad reports
+    gravity/rate 0.000/0.0. The report never contains raw sensor streams,
+    attitude or quaternions.
 
 ## Cheats (in-game editor + import)
 
@@ -2255,7 +2262,10 @@ report.`. Export is generated locally and nothing is uploaded; there is no
 remote logging, upload button, or "Copy diagnostics path" control. Internal logs
 are also written to `Documents/logs` (`latest.log` and `previous.log`) for QA and
 troubleshooting. The report is what QA attaches to a bug report; treat it as user
-data and share it only with maintainers/QA when asked. The Debug page's **Flush log
+data and share it only with maintainers/QA when asked. Because export is reached
+through Settings (which pauses play and stops motion sampling), the motion fields
+in an exported report are the unsampled/zero state; live motion values are the
+AppLog lines (see Motion). The Debug page's **Flush log
 after every message** makes log lines reach disk immediately for QA.
 
 The game view draws only the performance overlay (`FPS: 59` by default); the AOT
