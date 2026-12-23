@@ -1503,7 +1503,7 @@ final class AppModel: ObservableObject {
             )
             updateGame(titleID) { entry in entry.cheat = stored }
             appendLog(.success, "cheats", "imported cheat file for " + game.displayName + ": " + stored.filePath
-                + " (" + String(stored.cheatCount) + " cheat(s), " + String(stored.codeLines) + " code line(s))")
+                + " (" + String(stored.cheatCount) + " cheat(s), " + String(stored.codeLines) + " code line(s), " + String(stored.invalidLines) + " invalid line(s))")
             banner = Banner(kind: .success, title: strings.cheatImportedTitle, message: strings.cheatImportedBody(stored.cheatCount, stored.codeLines))
         } catch {
             let failure = error.launcherFailure()

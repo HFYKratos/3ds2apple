@@ -13,14 +13,21 @@ public sealed class CheatException : Exception
     public string Code { get; }
 }
 
-/// <summary>One parsed cheat section (name + code line count).</summary>
-public sealed record CheatEntryInfo(string Name, bool Enabled, int CodeLines, int NoteLines);
+/// <summary>One parsed cheat section (name, on-state, notes and retained lines).</summary>
+public sealed record CheatEntryInfo(string Name, bool Enabled, int CodeLines, int InvalidLines, int NoteLines)
+{
+    /// <summary>Every retained non-note line of the section (runnable codes plus invalid lines).</summary>
+    public int LineCount => CodeLines + InvalidLines;
+}
 
-/// <summary>A validated Citra/Azahar cheat document ready to save.</summary>
+/// <summary>A parsed Citra/Azahar cheat document in the runtime canonical text form.</summary>
 public sealed record CheatDocument(IReadOnlyList<CheatEntryInfo> Entries, string Text, int RawBytes)
 {
     public int CheatCount => Entries.Count;
     public int CodeLines => Entries.Sum(entry => entry.CodeLines);
+    public int InvalidLines => Entries.Sum(entry => entry.InvalidLines);
+    public int NoteLines => Entries.Sum(entry => entry.NoteLines);
+    public int LineCount => Entries.Sum(entry => entry.LineCount);
     public int EnabledCheats => Entries.Count(entry => entry.Enabled);
 }
 
@@ -32,34 +39,53 @@ public sealed record StoredCheat(
     long Bytes,
     string Sha256,
     int CheatCount,
-    int CodeLines)
+    int CodeLines,
+    int InvalidLines,
+    int NoteLines)
 {
     public string FileName => Path.GetFileName(FilePath);
 }
 
 /// <summary>
-/// Launcher-side cheat storage and Citra/Azahar validation. The archive layout is
-/// <c>&lt;workspace&gt;/cheats/&lt;TITLEID&gt; - &lt;SMDH English name&gt;/&lt;TITLEID&gt;.txt</c>;
+/// Launcher-side cheat storage and Citra/Azahar validation. Parsing, normalization
+/// and limits mirror the iOS app (CheatDocument) and the runtime (zk_cheats_load):
+/// a leading UTF-8 BOM and NULs are dropped, lines split on LF only, every line is
+/// trimmed, [name] starts a section (the name is everything between its first and
+/// last character), an exact *citra_enabled turns it on, other * lines are notes,
+/// and every other non-empty line is kept: a code when it is 17 ASCII chars
+/// (8 hex + any one separator char + 8 hex), otherwise an invalid line that the
+/// runtime keeps but never runs. Only a section with at least one retained line
+/// is kept; lines before the first [name] form an initial unnamed section. The
+/// canonical text always writes [name], *citra_enabled, notes, lines and one
+/// blank line after each section. Limits: 256 KiB raw/canonical, 128 sections,
+/// 1024 retained lines per section.
+/// The archive layout is <c>&lt;workspace&gt;/cheats/&lt;TITLEID&gt; - &lt;SMDH English name&gt;/&lt;TITLEID&gt;.txt</c>;
 /// the file is pushed to the app as <c>Documents/Cheats/&lt;TITLEID&gt;.txt</c>.
 /// Nothing is enabled automatically and no codes are bundled: a file exists only
 /// after the user imports their own .txt.
 /// </summary>
 public static class CheatService
 {
-    /// <summary>The runtime ABI's file limit (256 KiB).</summary>
+    /// <summary>The runtime ABI file limit (256 KiB, raw and canonical).</summary>
     public const int MaxFileBytes = 256 * 1024;
-    /// <summary>The runtime ABI's cheat count limit (128).</summary>
+    /// <summary>The runtime ABI cheat count limit (128).</summary>
     public const int MaxCheats = 128;
-    /// <summary>The runtime ABI's per-cheat line limit (1024).</summary>
+    /// <summary>The runtime ABI per-cheat retained line limit (1024).</summary>
     public const int MaxLinesPerCheat = 1024;
 
+    private const string EnableMarker = "*citra_enabled";
+    private const string InvalidFolderCharacters = "<>:\"/\\|?*";
     private static readonly Regex TitleIdPattern = new("^[0-9A-F]{16}$", RegexOptions.CultureInvariant);
-    private static readonly Regex CodeLinePattern = new("^[0-9A-Fa-f]{8}[ \\t]+[0-9A-Fa-f]{8}$", RegexOptions.CultureInvariant);
-    private static readonly char[] InvalidFolderChars = Path.GetInvalidFileNameChars()
-        .Concat(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*' })
-        .Distinct()
-        .ToArray();
 
+    private sealed class ParsedSection
+    {
+        public string Name { get; set; } = string.Empty;
+        public bool Enabled { get; set; }
+        public List<string> Notes { get; } = new();
+        public List<string> Lines { get; } = new();
+    }
+
+    /// <summary>&lt;workspace&gt;/cheats, next to the pack CLI out/ directory.</summary>
     public static string RootFor(string workspaceRoot) => Path.Combine(workspaceRoot, "cheats");
 
     public static string NormalizeTitleId(string titleId)
@@ -67,28 +93,27 @@ public static class CheatService
         var normalized = (titleId ?? string.Empty).Trim().ToUpperInvariant();
         if (!TitleIdPattern.IsMatch(normalized))
         {
-            throw new CheatException("cheat_title_invalid", "A cheat file name must be a 16-digit hexadecimal title ID (got: " + titleId + ").");
+            throw new CheatException("cheat_title_invalid",
+                "A cheat file name must be a 16-digit hexadecimal title ID (got: " + (titleId ?? string.Empty) + ").");
         }
         return normalized;
     }
 
-    /// <summary>Safe archive folder name: title ID + " - " + SMDH English name.</summary>
     public static string FolderName(string titleId, string? englishName)
     {
         var normalized = NormalizeTitleId(titleId);
-        var name = SanitizeName(englishName);
-        return normalized + " - " + (string.IsNullOrWhiteSpace(name) ? "Game" : name);
+        var cleaned = SanitizeName(englishName);
+        return normalized + " - " + (cleaned.Length == 0 ? "Game" : cleaned);
     }
 
-    /// <summary>Validate that the picked file is named &lt;TITLEID&gt;.txt and matches the card's title ID.</summary>
     public static void ValidateFileName(string sourcePath, string expectedTitleId)
     {
         var expected = NormalizeTitleId(expectedTitleId);
         var fileName = Path.GetFileName(sourcePath);
-        if (!string.Equals(Path.GetExtension(fileName), ".txt", StringComparison.OrdinalIgnoreCase))
+        if (!fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
         {
             throw new CheatException("cheat_filename_invalid",
-                "Choose a .txt cheat file named after the game's title ID (" + expected + ".txt). Got: " + fileName);
+                "Choose a .txt cheat file named after the game title ID (" + expected + ".txt). Got: " + fileName);
         }
         var stem = Path.GetFileNameWithoutExtension(fileName);
         if (!TitleIdPattern.IsMatch(stem.ToUpperInvariant()))
@@ -100,11 +125,11 @@ public static class CheatService
         {
             throw new CheatException("cheat_title_mismatch",
                 "This cheat file belongs to " + stem.ToUpperInvariant() + ", but the selected game is " + expected
-                + ". Rename the file to " + expected + ".txt or open the matching game's card.");
+                + ". Rename the file to " + expected + ".txt or open the matching game card.");
         }
     }
 
-    /// <summary>Read and validate one Citra/Azahar text file (no storage side effects).</summary>
+    /// <summary>Read and parse one Citra/Azahar text file (no storage side effects).</summary>
     public static CheatDocument ValidateSource(string sourcePath, string expectedTitleId)
     {
         ValidateFileName(sourcePath, expectedTitleId);
@@ -124,30 +149,26 @@ public static class CheatService
         return ParseBytes(bytes, sourcePath);
     }
 
-    /// <summary>Validate raw bytes as UTF-8 Citra/Azahar text.</summary>
+    /// <summary>Parse and validate raw bytes as UTF-8 Citra/Azahar text.</summary>
     public static CheatDocument ParseBytes(byte[] bytes, string label = "cheat file")
     {
         if (bytes.Length > MaxFileBytes)
         {
-            throw new CheatException("cheat_file_too_large",
-                "The cheat file is " + bytes.Length.ToString(CultureInfo.InvariantCulture) + " bytes; the limit is "
-                + (MaxFileBytes / 1024).ToString(CultureInfo.InvariantCulture) + " KiB.");
+            throw TooLarge(bytes.Length);
         }
         string text;
         try
         {
-            var offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
-                .GetString(bytes, offset, bytes.Length - offset);
+            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
         }
         catch (DecoderFallbackException)
         {
             throw new CheatException("cheat_not_utf8", "The cheat file must be UTF-8 text (" + label + ").");
         }
-        return ParseText(text.Replace("\0", string.Empty), bytes.Length);
+        return ParseText(text, bytes.Length);
     }
 
-    /// <summary>Parse one text document. Throws a CheatException with a line-numbered message.</summary>
+    /// <summary>Parse one text document (rawBytes is the original file size, when known).</summary>
     public static CheatDocument ParseText(string text, int rawBytes = -1)
     {
         if (rawBytes < 0)
@@ -156,99 +177,82 @@ public static class CheatService
         }
         if (rawBytes > MaxFileBytes)
         {
-            throw new CheatException("cheat_file_too_large",
-                "The cheat file is " + rawBytes.ToString(CultureInfo.InvariantCulture) + " bytes; the limit is "
-                + (MaxFileBytes / 1024).ToString(CultureInfo.InvariantCulture) + " KiB.");
+            throw TooLarge(rawBytes);
         }
-
-        var entries = new List<CheatEntryInfo>();
-        SectionBuilder? current = null;
-        var notes = new List<string>();
-        var lineNumber = 0;
-        var lineText = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        foreach (var rawLine in lineText.Split('\n'))
+        // Mirror app CheatDocument and core cheats::parse: drop NULs and one leading BOM,
+        // split on LF only (trailing CR is removed by the per-line trim), then trim.
+        var cleaned = text.Replace("\0", string.Empty, StringComparison.Ordinal);
+        if (cleaned.StartsWith("\uFEFF", StringComparison.Ordinal))
         {
-            lineNumber++;
+            cleaned = cleaned[1..];
+        }
+        var sections = new List<ParsedSection>();
+        var current = new ParsedSection();
+        void Finish()
+        {
+            if (current.Lines.Count > 0)
+            {
+                sections.Add(current);
+            }
+            current = new ParsedSection();
+        }
+        foreach (var rawLine in cleaned.Split(new[] { "\n" }, StringSplitOptions.None))
+        {
             var line = rawLine.Trim();
-            if (line.Length == 0)
+            var indices = line.StartsWith("[", StringComparison.Ordinal)
+                ? StringInfo.ParseCombiningCharacters(line)
+                : Array.Empty<int>();
+            if (indices.Length >= 2 && string.Equals(line[..indices[1]], "[", StringComparison.Ordinal))
             {
-                continue;
+                Finish();
+                current.Name = line[indices[1]..indices[^1]];
             }
-            if (line.StartsWith("[", StringComparison.Ordinal))
+            else if (line.StartsWith("*", StringComparison.Ordinal))
             {
-                FinishSection(entries, current, notes);
-                current = null;
-                notes.Clear();
-                if (line.Length < 3 || !line.EndsWith("]", StringComparison.Ordinal))
+                if (string.Equals(line, EnableMarker, StringComparison.Ordinal))
                 {
-                    throw new CheatException("cheat_section_invalid",
-                        "Line " + lineNumber.ToString(CultureInfo.InvariantCulture) + ": a cheat name must be written as [name] (found: " + line + ").");
+                    current.Enabled = true;
                 }
-                var name = line[1..^1].Trim();
-                if (name.Length == 0)
+                else
                 {
-                    throw new CheatException("cheat_section_invalid",
-                        "Line " + lineNumber.ToString(CultureInfo.InvariantCulture) + ": the [name] section has an empty name.");
+                    var noteIndices = StringInfo.ParseCombiningCharacters(line);
+                    current.Notes.Add(noteIndices.Length >= 2 ? line[noteIndices[1]..] : string.Empty);
                 }
-                current = new SectionBuilder(name);
-                continue;
             }
-            if (line.StartsWith("*", StringComparison.Ordinal))
+            else if (line.Length > 0)
             {
-                // Citra/Azahar notes and the exact *citra_enabled marker. Notes before the
-                // first section are comments and are ignored like the runtime does.
-                if (current is not null)
-                {
-                    if (line == "*citra_enabled")
-                    {
-                        current.Enabled = true;
-                    }
-                    else
-                    {
-                        current.NoteLines++;
-                        notes.Add(line);
-                    }
-                }
-                continue;
-            }
-            if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("#", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            if (current is null)
-            {
-                throw new CheatException("cheat_code_outside_section",
-                    "Line " + lineNumber.ToString(CultureInfo.InvariantCulture) + ": a code line must be inside a [name] section (" + line + ").");
-            }
-            if (!CodeLinePattern.IsMatch(line))
-            {
-                throw new CheatException("cheat_code_invalid",
-                    "Line " + lineNumber.ToString(CultureInfo.InvariantCulture) + ": expected a Citra/Azahar code line as XXXXXXXX YYYYYYYY (two 8-digit hex values), found: " + line);
-            }
-            current.CodeLines++;
-            if (current.CodeLines > MaxLinesPerCheat)
-            {
-                throw new CheatException("cheat_too_many_lines",
-                    "The cheat [" + current.Name + "] has more than " + MaxLinesPerCheat.ToString(CultureInfo.InvariantCulture) + " code lines.");
+                current.Lines.Add(line);
             }
         }
-        FinishSection(entries, current, notes);
-        if (entries.Count == 0)
-        {
-            throw new CheatException("cheat_no_entries",
-                "The file defines no cheat. Add at least one [name] section with XXXXXXXX YYYYYYYY code lines.");
-        }
-        if (entries.Count > MaxCheats)
+        Finish();
+        if (sections.Count > MaxCheats)
         {
             throw new CheatException("cheat_too_many_cheats",
-                "The file defines " + entries.Count.ToString(CultureInfo.InvariantCulture) + " cheats; the limit is "
+                "This file defines " + sections.Count.ToString(CultureInfo.InvariantCulture) + " cheats; this build reads at most "
                 + MaxCheats.ToString(CultureInfo.InvariantCulture) + ".");
         }
-        var cleaned = text.Replace("\0", string.Empty);
-        return new CheatDocument(entries, cleaned, rawBytes);
+        var entries = new List<CheatEntryInfo>(sections.Count);
+        foreach (var section in sections)
+        {
+            var codeLines = section.Lines.Count(IsCodeLine);
+            if (section.Lines.Count > MaxLinesPerCheat)
+            {
+                throw new CheatException("cheat_too_many_lines",
+                    "The cheat \u201C" + section.Name + "\u201D has " + section.Lines.Count.ToString(CultureInfo.InvariantCulture)
+                    + " lines; this build reads at most " + MaxLinesPerCheat.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+            entries.Add(new CheatEntryInfo(section.Name, section.Enabled, codeLines, section.Lines.Count - codeLines, section.Notes.Count));
+        }
+        var canonical = BuildCanonicalText(sections);
+        var canonicalBytes = Encoding.UTF8.GetByteCount(canonical);
+        if (canonicalBytes > MaxFileBytes)
+        {
+            throw TooLarge(canonicalBytes);
+        }
+        return new CheatDocument(entries, canonical, rawBytes);
     }
 
-    /// <summary>Copy one validated cheat file into the archive, replacing an existing file only when allowed.</summary>
+    /// <summary>Copy one parsed cheat file into the archive (canonical text), replacing only when allowed.</summary>
     public static StoredCheat Import(string workspaceRoot, string titleId, string? englishName, string sourcePath, bool overwrite)
     {
         var normalized = NormalizeTitleId(titleId);
@@ -292,8 +296,7 @@ public static class CheatService
     public static StoredCheat? Find(string workspaceRoot, string titleId)
     {
         var normalized = NormalizeTitleId(titleId);
-        var folders = FindFolders(workspaceRoot, normalized).ToList();
-        foreach (var folder in folders)
+        foreach (var folder in FindFolders(workspaceRoot, normalized))
         {
             var file = FindFile(folder, normalized);
             if (file is null)
@@ -301,22 +304,24 @@ public static class CheatService
                 continue;
             }
             var raw = File.ReadAllBytes(file);
-            var bytes = raw.LongLength;
             var sha = Convert.ToHexStringLower(SHA256.HashData(raw));
             var cheatCount = 0;
             var codeLines = 0;
+            var invalidLines = 0;
+            var noteLines = 0;
             try
             {
                 var document = ParseBytes(raw, file);
                 cheatCount = document.CheatCount;
                 codeLines = document.CodeLines;
+                invalidLines = document.InvalidLines;
+                noteLines = document.NoteLines;
             }
             catch (CheatException)
             {
                 // A manually edited/invalid archive file must not break the card UI.
-                // Import validates before saving, so this is only a defensive fallback.
             }
-            return new StoredCheat(normalized, folder, file, bytes, sha, cheatCount, codeLines);
+            return new StoredCheat(normalized, folder, file, raw.LongLength, sha, cheatCount, codeLines, invalidLines, noteLines);
         }
         return null;
     }
@@ -334,12 +339,62 @@ public static class CheatService
         return removed;
     }
 
-    private static void FinishSection(List<CheatEntryInfo> entries, SectionBuilder? section, List<string> notes)
+    /// <summary>Canonical Citra/Azahar text: [name], enable marker, notes, lines, then a blank line per section.</summary>
+    private static string BuildCanonicalText(IEnumerable<ParsedSection> sections)
     {
-        if (section is not null && section.CodeLines > 0)
+        var builder = new StringBuilder();
+        foreach (var section in sections)
         {
-            entries.Add(new CheatEntryInfo(section.Name, section.Enabled, section.CodeLines, section.NoteLines));
+            builder.Append("[").Append(section.Name).Append("]\n");
+            if (section.Enabled)
+            {
+                builder.Append(EnableMarker).Append("\n");
+            }
+            foreach (var note in section.Notes)
+            {
+                builder.Append("*").Append(note).Append("\n");
+            }
+            foreach (var line in section.Lines)
+            {
+                // Canonical output always uses a single space as the code separator.
+                builder.Append(IsCodeLine(line) && line[8] != 0x20 ? line[..8] + " " + line[9..] : line).Append("\n");
+            }
+            builder.Append("\n");
         }
+        return builder.ToString();
+    }
+
+    private static CheatException TooLarge(int bytes) => new("cheat_file_too_large",
+        "The cheat file is " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes; this build reads at most "
+        + (MaxFileBytes / 1024).ToString(CultureInfo.InvariantCulture) + " KiB.");
+
+    /// <summary>17 ASCII chars: 8 hex digits, any one separator char at index 8, 8 hex digits.</summary>
+    private static bool IsCodeLine(string line)
+    {
+        if (line.Length != 17)
+        {
+            return false;
+        }
+        for (var index = 0; index < line.Length; index++)
+        {
+            var character = line[index];
+            if (character > 0x7F)
+            {
+                return false;
+            }
+            if (index == 8)
+            {
+                continue;
+            }
+            var isHex = (character >= 0x30 && character <= 0x39)
+                || (character >= 0x41 && character <= 0x46)
+                || (character >= 0x61 && character <= 0x66);
+            if (!isHex)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static IEnumerable<string> FindFolders(string workspaceRoot, string normalizedTitleId)
@@ -376,7 +431,7 @@ public static class CheatService
         var builder = new StringBuilder(value.Length);
         foreach (var character in value)
         {
-            builder.Append(InvalidFolderChars.Contains(character) || char.IsControl(character) ? '_' : character);
+            builder.Append(InvalidFolderCharacters.Contains(character) || char.IsControl(character) ? '_' : character);
         }
         var cleaned = builder.ToString().Trim(' ', '.');
         if (cleaned.Length > 120)
@@ -384,13 +439,5 @@ public static class CheatService
             cleaned = cleaned[..120].TrimEnd(' ', '.');
         }
         return cleaned;
-    }
-
-    private sealed class SectionBuilder(string name)
-    {
-        public string Name { get; } = name;
-        public bool Enabled { get; set; }
-        public int CodeLines { get; set; }
-        public int NoteLines { get; set; }
     }
 }

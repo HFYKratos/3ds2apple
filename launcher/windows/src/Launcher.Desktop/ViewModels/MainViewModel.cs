@@ -1927,6 +1927,7 @@ public sealed partial class MainViewModel : ObservableObject
             Log("cheats imported for " + row.TitleID + ": " + stored.FilePath + " ("
                 + stored.CheatCount.ToString(CultureInfo.InvariantCulture) + " cheat(s), "
                 + stored.CodeLines.ToString(CultureInfo.InvariantCulture) + " code line(s), "
+                + stored.InvalidLines.ToString(CultureInfo.InvariantCulture) + " invalid line(s), "
                 + stored.Bytes.ToString(CultureInfo.InvariantCulture) + " bytes)");
             StatusText = Loc.T("status.cheatImported",
                 stored.CheatCount.ToString(CultureInfo.InvariantCulture),
