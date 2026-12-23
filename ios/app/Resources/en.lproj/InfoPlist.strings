@@ -1,3 +1,3 @@
 "NSCameraUsageDescription" = "3ds2apple uses the camera to show your device's camera to the emulated console while a game runs.";
 "NSLocalNetworkUsageDescription" = "3ds2apple uses the local network to find, open, or join a Local Play room between devices on the same Wi-Fi or hotspot.";
-"NSMotionUsageDescription" = "3ds2apple uses the device's motion sensors while a game runs to simulate tilting the console (two-axis tilt only). Motion data stays on this device and is never recorded or uploaded.";
+"NSMotionUsageDescription" = "3ds2apple uses the device's motion sensors while a game runs to simulate tilting and turning the console (three-axis motion: gravity and rotation rate, including yaw). Only derived tilt, gravity and rotation-rate summaries are logged locally; the raw sensor stream is never recorded or uploaded.";

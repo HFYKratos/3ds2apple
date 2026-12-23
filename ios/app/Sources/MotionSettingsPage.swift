@@ -2,9 +2,13 @@
 //  MotionSettingsPage.swift
 //  3ds2apple
 //
-//  0.6.5 Settings -> Motion: the 2-axis tilt switch, source (CoreMotion device
-//  motion or the app-only touch tilt pad), shaping (sensitivity, tilt limit,
-//  deadzone, invert X/Y), recenter, and a read-only status / current tilt row.
+//  0.6.6 Settings -> Motion: the motion switch, source (Device motion = raw
+//  three-axis CoreMotion gravity + rotation rate including yaw; Touch pad =
+//  the app-only two-axis tilt pad), the touch-pad shaping (sensitivity, tilt
+//  limit, deadzone, invert X/Y), and read-only status / current tilt rows.
+//  Recenter is gone: raw three-axis Device motion has no app-side baseline and
+//  the touch pad recentres when released (0.6.5's 2-axis CoreMotion tilt and
+//  its auto/manual recenter are retired).
 //
 //  The page lives inside SettingsView's NavigationStack and reuses the shared
 //  Settings helpers/cards. The status and tilt rows refresh twice a second;
@@ -13,13 +17,14 @@
 //  values while playing are in AppLog at most once a second.
 //
 //  Enable/source changes call ROMSession.motionSettingsChanged() so the old
-//  source stops, the tilt clears and the new source starts; shaping changes
-//  only persist (the runtime reads AppSettings.motionTiltSettings on every
-//  sample, so they apply on the next frame without restarting the sensor).
+//  source stops, the tilt/3-axis sample clears and the new source starts;
+//  shaping changes only persist and affect the Touch pad's 2-axis pipeline
+//  (Device motion is raw and ignores them).
 //  Reset All Settings removes the whole defaults domain and restores the
 //  defaults on the next launch.
 //
-//  Two-axis tilt only: no yaw/heading, and no claim of in-game motion support.
+//  Three-axis Device motion (gravity + rotation rate, incl. yaw) only; no
+//  claim of in-game motion support.
 //
 import Combine
 import SwiftUI
@@ -37,14 +42,14 @@ struct MotionSettingsPage: View {
             Section {
                 SettingsToggleRow(
                     title: "Enable motion tilt",
-                    description: "Adds two-axis tilt (no yaw). Off by default; samples only while a game runs.",
+                    description: "Adds three-axis motion from the device (gravity + rotation rate, including yaw) or a two-axis touch pad. Off by default; samples only while a game runs.",
                     isOn: enabledBinding
                 )
                 .accessibilityIdentifier("motion-enable")
 
                 SettingsSegmentedRow(
                     title: "Tilt source",
-                    description: "Device motion uses the device's motion sensors; Touch pad shows an app-only pad while a game runs.",
+                    description: "Device motion sends raw three-axis gravity + rotation rate (including yaw) from the device sensors. Touch pad shows an app-only two-axis tilt pad while a game runs.",
                     choices: MotionSource.allCases,
                     selection: sourceBinding,
                     label: { sourceLabel($0) }
@@ -61,32 +66,19 @@ struct MotionSettingsPage: View {
                 SettingsInfoRow(
                     title: "Current tilt",
                     value: tiltText,
-                    description: "Read-only: x / y in degrees. Opening this page pauses play, so it reads 0 while the page is open; live values are in the AppLog once a second while a game runs."
+                    description: "Read-only: touch-pad tilt X / Y in degrees. Device motion is raw three-axis; its live gravity and rotation-rate values are in the AppLog once a second while a game runs. Opening this page pauses play, so it reads 0 while the page is open."
                 )
                 .accessibilityIdentifier("motion-tilt")
-
-                if settings.motionSource == .coreMotion {
-                    SettingsActionRow(
-                        title: "Recenter",
-                        description: "Captures the current device pose as level. Available while a game runs with Device motion.",
-                        systemImage: "scope",
-                        identifier: "motion-recenter",
-                        isEnabled: snapshot.recenterAvailable
-                    ) {
-                        model.recenterMotionTilt()
-                        snapshot = model.motionStatusSnapshot()
-                    }
-                }
             } header: {
                 Text("Motion tilt")
             } footer: {
-                Text("Two-axis tilt only: tilts and shakes, no yaw or turning. Raw sensor values are never recorded or uploaded; the log shows only tilt degrees, source and status. Menus, the keyboard, control editing, the privacy cover and background pause tilt and recenter when play resumes.")
+                Text("Device motion is raw three-axis (gravity + rotation rate, including yaw) and is not shaped. Touch pad is two-axis with the shaping below and springs back when released. Menus, the keyboard, control editing, the privacy cover and background pause sampling; Device motion resumes raw and Touch pad recentres. Logs and diagnostics carry only derived tilt/gravity/rate summaries (at most once a second); the raw sensor stream is never recorded or uploaded.")
             }
 
             Section {
                 SettingsSliderRow(
                     title: "Sensitivity",
-                    description: "Gain after the deadzone; 1.0× leaves the tilt unchanged.",
+                    description: "Touch-pad gain after the deadzone; 1.0× leaves the tilt unchanged.",
                     valueText: String(format: "%.1f×", settings.motionSensitivity),
                     value: shapingBinding(\.motionSensitivity),
                     range: MotionTiltDefaults.sensitivityRange,
@@ -96,7 +88,7 @@ struct MotionSettingsPage: View {
 
                 SettingsSliderRow(
                     title: "Tilt limit",
-                    description: "Largest tilt sent to the console, in degrees.",
+                    description: "Largest touch-pad tilt sent to the console, in degrees.",
                     valueText: String(format: "%.0f°", settings.motionTiltClamp),
                     value: shapingBinding(\.motionTiltClamp),
                     range: MotionTiltDefaults.tiltClampRange,
@@ -106,7 +98,7 @@ struct MotionSettingsPage: View {
 
                 SettingsSliderRow(
                     title: "Deadzone",
-                    description: "Tilts smaller than this count as level, in degrees.",
+                    description: "Touch-pad tilts smaller than this count as centred, in degrees.",
                     valueText: String(format: "%.0f°", settings.motionDeadzone),
                     value: shapingBinding(\.motionDeadzone),
                     range: MotionTiltDefaults.deadzoneRange,
@@ -116,21 +108,21 @@ struct MotionSettingsPage: View {
 
                 SettingsToggleRow(
                     title: "Invert X axis",
-                    description: "Flip the sign of the X tilt. Applies to every source, including the touch pad.",
+                    description: "Flip the sign of the X tilt on the touch pad.",
                     isOn: shapingBinding(\.motionInvertX)
                 )
                 .accessibilityIdentifier("motion-invert-x")
 
                 SettingsToggleRow(
                     title: "Invert Y axis",
-                    description: "Flip the sign of the Y tilt. Applies to every source, including the touch pad.",
+                    description: "Flip the sign of the Y tilt on the touch pad.",
                     isOn: shapingBinding(\.motionInvertY)
                 )
                 .accessibilityIdentifier("motion-invert-y")
             } header: {
                 Text("Tilt shaping")
             } footer: {
-                Text("Applies to every source, including the touch pad.")
+                Text("Only the Touch pad uses these: sensitivity, tilt limit, deadzone and invert shape its two-axis tilt. Device motion is raw three-axis (gravity + rotation rate) and is not shaped.")
             }
 
             Section {
@@ -144,13 +136,13 @@ struct MotionSettingsPage: View {
                 SettingsInfoRow(
                     title: "Device motion",
                     value: L10n.tr("Motion sensors"),
-                    description: "Used only while a game runs. If access is denied or no data arrives, tilt stays at zero and the source does not switch by itself; pick Touch pad instead. Unavailable on the simulator."
+                    description: "Three-axis: gravity + rotation rate, including yaw. Used only while a game runs. If access is denied or no data arrives, motion stays upright/zero and the source does not switch by itself; pick Touch pad instead. Unavailable on the simulator."
                 )
                 .accessibilityIdentifier("motion-permission-note")
             } header: {
                 Text("Sources and privacy")
             } footer: {
-                Text("No game with tilt controls is verified on this build; use the status row and logs to check the simulated tilt. Three-axis motion with turning is planned for a later version.")
+                Text("No game with three-axis motion is verified on this build; use the status row and logs to check the simulated motion. The touch pad remains two-axis (no yaw).")
             }
         }
         .onAppear { snapshot = model.motionStatusSnapshot() }
@@ -159,7 +151,7 @@ struct MotionSettingsPage: View {
 
     // MARK: - Bindings
 
-    /// Enable/disable restarts the source so turning it off clears the tilt
+    /// Enable/disable restarts the source so turning it off clears the motion
     /// immediately and turning it on starts sampling (or reports why not).
     private var enabledBinding: Binding<Bool> {
         Binding(get: { settings.motionEnabled }, set: { value in
@@ -170,8 +162,9 @@ struct MotionSettingsPage: View {
         })
     }
 
-    /// Switching source stops the old source, clears the tilt and starts the
-    /// new one (CoreMotion recenters on its next sample; the pad starts centred).
+    /// Switching source stops the old source, clears the motion values and
+    /// starts the new one (Device motion resumes from raw samples; the pad
+    /// starts centred).
     private var sourceBinding: Binding<MotionSource> {
         Binding(get: { settings.motionSource }, set: { value in
             guard settings.motionSource != value else { return }
@@ -182,9 +175,8 @@ struct MotionSettingsPage: View {
         })
     }
 
-    /// Shaping values are read by the runtime on every sample, so they only
-    /// need persisting — no sensor restart (sliders would otherwise restart
-    /// CoreMotion and recenter on every tick).
+    /// Shaping values are only read by the Touch pad's 2-axis pipeline, so they
+    /// only need persisting (no sensor restart).
     private func shapingBinding<T>(_ keyPath: ReferenceWritableKeyPath<AppSettings, T>) -> Binding<T> {
         Binding(get: { settings[keyPath: keyPath] }, set: { value in
             settings[keyPath: keyPath] = value
@@ -221,7 +213,7 @@ struct MotionSettingsPage: View {
     private var statusDescription: LocalizedStringKey? {
         switch snapshot.status {
         case .noData:
-            return "Tilt stays at zero. Switch the source to Touch pad to tilt without the sensor."
+            return "Motion stays upright/zero. Switch the source to Touch pad to tilt without the sensor."
         case .unavailable:
             return "This device has no device-motion sensor. Switch the source to Touch pad."
         case .off, .waiting, .active:

@@ -321,4 +321,218 @@ func runMotionTiltTests() {
         tests.expectEqual(state.snapshot().tiltX, 0)
         tests.expectEqual(state.snapshot().tiltY, 0)
     }
+
+    // MARK: - 0.6.6 three-axis (raw Device motion, screen frame S)
+
+    tests.test("three-axis mapping: CoreMotion device -> S vectors (contract v2.1 §7.1, portrait / home-right / home-left)") {
+        // device gravity (g), device rate (deg/s), orientation, expected S
+        // gravity, expected S rate (deg/s). The FFI takes S values; the runtime
+        // maps S -> 3DS HID itself (gpu 0014).
+        // Row 19 note: a home-left device turning right (S rate_y = +90) turns
+        // about the device's -X axis, so the device rate is (-90, 0, 0) under
+        // the contract's home-left rotation S = (ry, -rx, rz); the contract
+        // table's device-rate cell (0, +90, 0) is inconsistent with that
+        // rotation (it maps to S (+90, 0, 0), a screen-right pitch) and has
+        // been reported to ios-controls/gpu/QA.
+        struct Vector {
+            let label: String
+            let deviceGravity: (Double, Double, Double)
+            let deviceRateDeg: (Double, Double, Double)
+            let orientation: MotionDeviceOrientation
+            let sGravity: (Double, Double, Double)
+            let sRateDeg: (Double, Double, Double)
+        }
+        let vectors: [Vector] = [
+            Vector(label: "1 upright", deviceGravity: (0, -1, 0), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "2 right tilt 30", deviceGravity: (0.5, -0.8660, 0), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (0.5, -0.8660, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "3 left tilt 30", deviceGravity: (-0.5, -0.8660, 0), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (-0.5, -0.8660, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "4 lean back 20", deviceGravity: (0, -0.9397, -0.3420), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (0, -0.9397, -0.3420), sRateDeg: (0, 0, 0)),
+            Vector(label: "5 lean forward 20", deviceGravity: (0, -0.9397, 0.3420), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (0, -0.9397, 0.3420), sRateDeg: (0, 0, 0)),
+            Vector(label: "6 flat screen up", deviceGravity: (0, 0, -1), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (0, 0, -1), sRateDeg: (0, 0, 0)),
+            Vector(label: "7 flat screen down", deviceGravity: (0, 0, 1), deviceRateDeg: (0, 0, 0), orientation: .portrait, sGravity: (0, 0, 1), sRateDeg: (0, 0, 0)),
+            Vector(label: "8 yaw right 90", deviceGravity: (0, -1, 0), deviceRateDeg: (0, 90, 0), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (0, 90, 0)),
+            Vector(label: "9 yaw left 90", deviceGravity: (0, -1, 0), deviceRateDeg: (0, -90, 0), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (0, -90, 0)),
+            Vector(label: "10 pitch forward 30", deviceGravity: (0, -1, 0), deviceRateDeg: (30, 0, 0), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (30, 0, 0)),
+            Vector(label: "11 pitch back 30", deviceGravity: (0, -1, 0), deviceRateDeg: (-30, 0, 0), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (-30, 0, 0)),
+            Vector(label: "12 roll left 30", deviceGravity: (0, -1, 0), deviceRateDeg: (0, 0, 30), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (0, 0, 30)),
+            Vector(label: "13 roll right 30", deviceGravity: (0, -1, 0), deviceRateDeg: (0, 0, -30), orientation: .portrait, sGravity: (0, -1, 0), sRateDeg: (0, 0, -30)),
+            Vector(label: "14 home-right upright", deviceGravity: (-1, 0, 0), deviceRateDeg: (0, 0, 0), orientation: .landscapeHomeRight, sGravity: (0, -1, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "15 home-right right edge 30", deviceGravity: (-0.8660, -0.5, 0), deviceRateDeg: (0, 0, 0), orientation: .landscapeHomeRight, sGravity: (0.5, -0.8660, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "16 home-right yaw right 90", deviceGravity: (-1, 0, 0), deviceRateDeg: (90, 0, 0), orientation: .landscapeHomeRight, sGravity: (0, -1, 0), sRateDeg: (0, 90, 0)),
+            Vector(label: "17 home-left upright", deviceGravity: (1, 0, 0), deviceRateDeg: (0, 0, 0), orientation: .landscapeHomeLeft, sGravity: (0, -1, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "18 home-left right edge 30", deviceGravity: (0.8660, 0.5, 0), deviceRateDeg: (0, 0, 0), orientation: .landscapeHomeLeft, sGravity: (0.5, -0.8660, 0), sRateDeg: (0, 0, 0)),
+            Vector(label: "19 home-left yaw right 90", deviceGravity: (1, 0, 0), deviceRateDeg: (-90, 0, 0), orientation: .landscapeHomeLeft, sGravity: (0, -1, 0), sRateDeg: (0, 90, 0)),
+            Vector(label: "20 right tilt 30 + roll right 30", deviceGravity: (0.5, -0.8660, 0), deviceRateDeg: (0, 0, -30), orientation: .portrait, sGravity: (0.5, -0.8660, 0), sRateDeg: (0, 0, -30)),
+        ]
+        tests.expectEqual(vectors.count, 20)
+        let degToRad = Double.pi / 180
+        for vector in vectors {
+            let gravity = MotionThreeAxis.gravityForFFI(
+                device: MotionVector3(x: vector.deviceGravity.0, y: vector.deviceGravity.1, z: vector.deviceGravity.2),
+                orientation: vector.orientation)
+            expectVector3(gravity, vector.sGravity.0, vector.sGravity.1, vector.sGravity.2, 0.001, "gravity \(vector.label)")
+            let rate = MotionThreeAxis.rateForFFI(
+                deviceRadiansPerSecond: MotionVector3(x: vector.deviceRateDeg.0 * degToRad, y: vector.deviceRateDeg.1 * degToRad, z: vector.deviceRateDeg.2 * degToRad),
+                orientation: vector.orientation)
+            expectVector3(rate, vector.sRateDeg.0, vector.sRateDeg.1, vector.sRateDeg.2, 0.05, "rate \(vector.label)")
+        }
+
+        // The home-left rotation is a proper rotation: device +Y (screen right)
+        // rate is S +X (pitch), while a right yaw (S rate_y) comes from device -X.
+        let homeLeftDeviceY = MotionThreeAxis.rateForFFI(
+            deviceRadiansPerSecond: MotionVector3(x: 0, y: 90 * degToRad, z: 0), orientation: .landscapeHomeLeft)
+        expectVector3(homeLeftDeviceY, 90, 0, 0, 0.05, "home-left device +Y rate -> S +X")
+        let homeLeftDeviceMinusX = MotionThreeAxis.rateForFFI(
+            deviceRadiansPerSecond: MotionVector3(x: -90 * degToRad, y: 0, z: 0), orientation: .landscapeHomeLeft)
+        expectVector3(homeLeftDeviceMinusX, 0, 90, 0, 0.05, "home-left device -X rate -> S yaw +90")
+    }
+
+    tests.test("three-axis sanitising: non-finite -> 0 and FFI clamp +-4 g / +-2000 deg/s") {
+        let gravity = MotionThreeAxis.sanitizedGravity(MotionVector3(x: 10, y: -10, z: .nan))
+        expectVector3(gravity, 4, -4, 0, 0.0001, "gravity clamp + NaN")
+        let rate = MotionThreeAxis.sanitizedRate(MotionVector3(x: 5000, y: -5000, z: .infinity))
+        expectVector3(rate, 2000, -2000, 0, 0.0001, "rate clamp + Inf")
+
+        let clampedGravity = MotionThreeAxis.gravityForFFI(
+            device: MotionVector3(x: 10, y: 10, z: 10), orientation: .portrait)
+        expectVector3(clampedGravity, 4, 4, 4, 0.0001, "FFI gravity clamp")
+        let clampedRate = MotionThreeAxis.rateForFFI(
+            deviceRadiansPerSecond: MotionVector3(x: 5000 * .pi / 180, y: 0, z: 0), orientation: .portrait)
+        expectVector3(clampedRate, 2000, 0, 0, 0.01, "FFI rate clamp")
+        let nanGravity = MotionThreeAxis.gravityForFFI(
+            device: MotionVector3(x: .nan, y: -1, z: 0), orientation: .portrait)
+        expectVector3(nanGravity, 0, -1, 0, 0.0001, "NaN gravity component -> 0")
+        let nanRate = MotionThreeAxis.rateForFFI(
+            deviceRadiansPerSecond: MotionVector3(x: 0, y: .nan, z: 0), orientation: .portrait)
+        expectVector3(nanRate, 0, 0, 0, 0.0001, "NaN rate component -> 0")
+        // Mapping happens before clamping: a home-right device at (10, 0, 10)
+        // becomes S (-0, 10, 10) then clamps to (0, 4, 4).
+        let rotatedThenClamped = MotionThreeAxis.gravityForFFI(
+            device: MotionVector3(x: 10, y: 0, z: 10), orientation: .landscapeHomeRight)
+        expectVector3(rotatedThenClamped, 0, 4, 4, 0.0001, "rotate then clamp")
+    }
+
+    tests.test("three-axis snapshot helpers: orientation names, mode and upright vector") {
+        tests.expectEqual(MotionDeviceOrientation.portrait.rawValue, "portrait")
+        tests.expectEqual(MotionDeviceOrientation.landscapeHomeRight.rawValue, "landscapeHomeRight")
+        tests.expectEqual(MotionDeviceOrientation.landscapeHomeLeft.rawValue, "landscapeHomeLeft")
+        tests.expectEqual(MotionDeviceOrientation.allCases.count, 3)
+
+        var snapshot = MotionStatusSnapshot()
+        tests.expectEqual(snapshot.modeName, "3axis")
+        tests.expectEqual(snapshot.gravity, MotionVector3.zero)
+        tests.expectEqual(snapshot.rate, MotionVector3.zero)
+        tests.expectEqual(snapshot.tilt, MotionTiltVector.zero)
+        snapshot.source = .touchPad
+        tests.expectEqual(snapshot.modeName, "2axis")
+        snapshot.gravity = MotionVector3.uprightGravity
+        tests.expectEqual(snapshot.gravity, MotionVector3(x: 0, y: -1, z: 0))
+
+        tests.expect(MotionVector3.uprightGravity.isFinite)
+        tests.expect(!MotionVector3(x: .nan, y: 0, z: 0).isFinite)
+        tests.expect(!MotionVector3(x: 0, y: .infinity, z: 0).isFinite)
+    }
+
+    tests.test("InputState: three-axis sample, upright fail-safe, clears and independent 2-axis slot") {
+        let state = InputState()
+        let initial = state.snapshot()
+        tests.expectEqual(initial.motionGravityX, 0)
+        tests.expectEqual(initial.motionGravityY, -1)
+        tests.expectEqual(initial.motionGravityZ, 0)
+        tests.expectEqual(initial.motionRateX, 0)
+        tests.expectEqual(initial.motionRateY, 0)
+        tests.expectEqual(initial.motionRateZ, 0)
+        tests.expectEqual(initial.tiltX, 0)
+        tests.expect(!initial.motionThreeAxis, "motion off keeps the 2-axis fallback")
+
+        state.setMotionDevice(gravityX: 0.5, gravityY: -0.866, gravityZ: 0, rateX: 0, rateY: 90, rateZ: 0)
+        let active = state.snapshot()
+        tests.expectClose(Double(active.motionGravityX), 0.5, tolerance: 0.0001)
+        tests.expectClose(Double(active.motionGravityY), -0.866, tolerance: 0.0001)
+        tests.expectClose(Double(active.motionGravityZ), 0, tolerance: 0.0001)
+        tests.expectClose(Double(active.motionRateY), 90, tolerance: 0.01)
+        tests.expectEqual(active.tiltX, 0)
+        tests.expectEqual(active.tiltY, 0)
+
+        // The 2-axis pad tilt and the raw 3-axis sample are independent slots in
+        // one snapshot; the frame loop pushes only the selected source's slot.
+        state.setMotionTilt(x: 0.4, y: 0.1)
+        let both = state.snapshot()
+        tests.expectClose(Double(both.tiltX), 0.4, tolerance: 0.0001)
+        tests.expectClose(Double(both.tiltY), 0.1, tolerance: 0.0001)
+        tests.expectClose(Double(both.motionGravityX), 0.5, tolerance: 0.0001)
+
+        // Non-finite components become 0; other components survive.
+        state.setMotionDevice(gravityX: .nan, gravityY: -1, gravityZ: .infinity, rateX: 0, rateY: .nan, rateZ: 0)
+        let scrubbed = state.snapshot()
+        tests.expectEqual(scrubbed.motionGravityX, 0)
+        tests.expectEqual(scrubbed.motionGravityY, -1)
+        tests.expectEqual(scrubbed.motionGravityZ, 0)
+        tests.expectEqual(scrubbed.motionRateY, 0)
+
+        // clearMotionDevice -> 3-axis upright fail-safe, tilt untouched.
+        state.setMotionDevice(gravityX: 0.5, gravityY: -0.866, gravityZ: 0, rateX: 10, rateY: 20, rateZ: 30)
+        state.clearMotionDevice()
+        let deviceCleared = state.snapshot()
+        tests.expectEqual(deviceCleared.motionGravityX, 0)
+        tests.expectEqual(deviceCleared.motionGravityY, -1)
+        tests.expectEqual(deviceCleared.motionGravityZ, 0)
+        tests.expectEqual(deviceCleared.motionRateX, 0)
+        tests.expectEqual(deviceCleared.motionRateY, 0)
+        tests.expectEqual(deviceCleared.motionRateZ, 0)
+        tests.expectClose(Double(deviceCleared.tiltX), 0.4, tolerance: 0.0001)
+
+        // clearOverlay (pause / hidden overlay) clears both motion slots and
+        // leaves the device at upright.
+        state.setMotionDevice(gravityX: 0.5, gravityY: -0.866, gravityZ: 0.1, rateX: 1, rateY: 2, rateZ: 3)
+        state.setMotionTilt(x: 0.3, y: 0.2)
+        state.setOverlayButton(ZKButton.b, pressed: true)
+        state.clearOverlay()
+        let overlayCleared = state.snapshot()
+        tests.expectEqual(overlayCleared.motionGravityX, 0)
+        tests.expectEqual(overlayCleared.motionGravityY, -1)
+        tests.expectEqual(overlayCleared.motionGravityZ, 0)
+        tests.expectEqual(overlayCleared.motionRateY, 0)
+        tests.expectEqual(overlayCleared.tiltX, 0)
+        tests.expectEqual(overlayCleared.tiltY, 0)
+        tests.expectEqual(overlayCleared.buttons, 0)
+
+        // clearAll clears every source; buttons/touch still merge with motion.
+        state.setMotionDevice(gravityX: 0.5, gravityY: -0.866, gravityZ: 0, rateX: 0, rateY: 90, rateZ: 0)
+        state.setMotionTilt(x: 0.3, y: 0.2)
+        state.setOverlayButton(ZKButton.b, pressed: true)
+        state.setOverlayStick(x: 0.25, y: -0.5)
+        state.setTouch(x: 120, y: 80)
+        let merged = state.snapshot()
+        tests.expectEqual(merged.buttons, ZKButton.b)
+        tests.expectClose(Double(merged.circleX), 0.25, tolerance: 0.0001)
+        tests.expectClose(Double(merged.circleY), -0.5, tolerance: 0.0001)
+        tests.expect(merged.touch)
+        tests.expectEqual(merged.touchX, 120)
+        tests.expectEqual(merged.touchY, 80)
+        tests.expectClose(Double(merged.motionGravityX), 0.5, tolerance: 0.0001)
+        tests.expectClose(Double(merged.motionRateY), 90, tolerance: 0.01)
+        // The slot selector is config-like: clears keep it, switching it is
+        // separate from the input values.
+        state.setMotionThreeAxis(true)
+        state.clearAll()
+        tests.expect(state.snapshot().motionThreeAxis)
+        state.setMotionThreeAxis(false)
+        tests.expect(!state.snapshot().motionThreeAxis)
+        let cleared = state.snapshot()
+        tests.expectEqual(cleared.motionGravityX, 0)
+        tests.expectEqual(cleared.motionGravityY, -1)
+        tests.expectEqual(cleared.motionRateY, 0)
+        tests.expectEqual(cleared.tiltX, 0)
+        tests.expect(!cleared.touch)
+        tests.expectEqual(cleared.buttons, 0)
+    }
+}
+
+/// Three-axis comparison helper (gravity g, rate deg/s).
+func expectVector3(_ actual: MotionVector3, _ expectedX: Double, _ expectedY: Double, _ expectedZ: Double,
+                   _ tolerance: Double = 0.0005, _ message: @autoclosure () -> String = "") {
+    tests.expectClose(actual.x, expectedX, tolerance: tolerance, "x \(message())")
+    tests.expectClose(actual.y, expectedY, tolerance: tolerance, "y \(message())")
+    tests.expectClose(actual.z, expectedZ, tolerance: tolerance, "z \(message())")
 }

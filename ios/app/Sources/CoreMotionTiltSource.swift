@@ -2,18 +2,23 @@
 //  CoreMotionTiltSource.swift
 //  3ds2apple
 //
-//  0.6.5 CoreMotion device-motion source for the 2-axis tilt. Only
-//  `deviceMotion.gravity` is consumed; attitude, quaternion and rotationRate are
-//  never stored, logged or exposed. ROMSession owns one instance and starts it
+//  0.6.6 CoreMotion device-motion source for the raw 3-axis Device motion
+//  path (0.6.5's 2-axis CoreMotion tilt is retired). Each sample hands ROMSession
+//  `deviceMotion.gravity` (device frame, g) and `deviceMotion.rotationRate`
+//  (device frame, rad/s); ROMSession rotates both into the screen/player frame
+//  S, converts rad/s -> deg/s, and maps the current interface orientation.
+//  Attitude and quaternion are never read, stored, logged or exposed; the raw
+//  sensor stream is never logged (logs/diagnostics carry only the mapped S
+//  summary at most once a second). ROMSession owns one instance and starts it
 //  only while motion is enabled, Device motion is the source and a game runs
 //  (not paused, not in a menu/editor/keyboard/privacy/background).
 //
 //  States: idle (stopped) -> waiting (started, no sample yet) -> active (first
-//  gravity sample arrived); if no sample arrives within 1.5 s (permission
-//  denied, Motion & Fitness off, or no sensor data) the manager stops sampling
-//  and reports `noData`, so tilt stays zero instead of waiting forever.
-//  `unavailable` is reported when the device has no device-motion sensor
-//  (e.g. the simulator).
+//  sample arrived); if no sample arrives within 1.5 s (permission denied,
+//  Motion & Fitness off, or no sensor data) the manager stops sampling and
+//  reports `noData`, so the 3-axis slot stays upright/fail-safe instead of
+//  waiting forever. `unavailable` is reported when the device has no
+//  device-motion sensor (e.g. the simulator).
 //
 
 import CoreMotion
@@ -40,9 +45,12 @@ final class CoreMotionTiltSource {
 
     /// Called on the main thread whenever the sensor state changes.
     var onStateChange: ((State) -> Void)?
-    /// Called on the main thread with `deviceMotion.gravity` (device x right,
-    /// y up, z out of the screen); ROMSession maps it to screen tilt.
-    var onGravity: ((Double, Double, Double) -> Void)?
+    /// Called on the main thread with one device-motion sample: `gravity`
+    /// (device frame: x right, y up, z out of the screen; g) and
+    /// `rotationRate` (device frame; rad/s). ROMSession maps both to the
+    /// screen/player frame S and converts rad/s -> deg/s.
+    var onSample: ((_ gravityX: Double, _ gravityY: Double, _ gravityZ: Double,
+                    _ rateX: Double, _ rateY: Double, _ rateZ: Double) -> Void)?
 
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
@@ -65,7 +73,8 @@ final class CoreMotionTiltSource {
                 self.setState(.active)
             }
             let gravity = motion.gravity
-            self.onGravity?(gravity.x, gravity.y, gravity.z)
+            let rate = motion.rotationRate
+            self.onSample?(gravity.x, gravity.y, gravity.z, rate.x, rate.y, rate.z)
         }
         let timeout = DispatchWorkItem { [weak self] in
             guard let self, self.samplesStillMissing, self.state == .waiting else { return }

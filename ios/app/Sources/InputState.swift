@@ -47,6 +47,22 @@ struct InputSnapshot {
     /// before zk_set_input() on the runtime queue; no yaw is produced.
     var tiltX: Float = 0
     var tiltY: Float = 0
+    /// True when the frame loop should push the raw 3-axis slot
+    /// (zk_set_motion) instead of the 2-axis touch-pad slot (zk_set_tilt):
+    /// motion enabled with Device motion as the source. False (the default)
+    /// keeps the 0.6.5 flat 2-axis fallback when motion is off or the pad is
+    /// selected, so turning motion off changes nothing for existing users.
+    var motionThreeAxis: Bool = false
+    /// 3-axis Device motion in the screen/player frame S (0.6.6): gravity in g
+    /// and rotation rate in deg/s; upright and still is gravity (0, -1, 0) and
+    /// rate 0. Pushed with zk_set_motion() before zk_set_input(); raw, so no
+    /// tilt shaping applies. The defaults are the upright fail-safe.
+    var motionGravityX: Float = 0
+    var motionGravityY: Float = -1
+    var motionGravityZ: Float = 0
+    var motionRateX: Float = 0
+    var motionRateY: Float = 0
+    var motionRateZ: Float = 0
     /// Touchscreen contact in lower-screen pixels.
     var touch: Bool = false
     var touchX: UInt16 = 0
@@ -71,6 +87,19 @@ final class InputState {
     /// source is active or after any paused/background/stop clear.
     private var motionTiltX: Float = 0
     private var motionTiltY: Float = 0
+    /// Whether the frame loop pushes the raw 3-axis slot (motion enabled with
+    /// Device motion as the source). Config-like: kept across clears.
+    private var motionThreeAxis = false
+    /// 3-axis Device motion in the screen/player frame S: gravity (g) and
+    /// rotation rate (deg/s). Upright/rest (and the paused/stop clear) is
+    /// gravity (0, -1, 0), rate 0, which the frame loop always pushes for the
+    /// 3-axis source (an inactive frame gets upright, not a stale sample).
+    private var motionGravityX: Float = 0
+    private var motionGravityY: Float = -1
+    private var motionGravityZ: Float = 0
+    private var motionRateX: Float = 0
+    private var motionRateY: Float = 0
+    private var motionRateZ: Float = 0
     /// On-screen Circle Pad / C-stick vectors, -1.0 ... 1.0.
     private var overlayStickX: Float = 0
     private var overlayStickY: Float = 0
@@ -106,9 +135,10 @@ final class InputState {
         touchX = nil
         touchY = nil
         // Paused/background/stop paths clear the overlay and must never leave
-        // a stale motion tilt behind.
+        // a stale motion tilt or 3-axis sample behind.
         motionTiltX = 0
         motionTiltY = 0
+        clearMotionDeviceLocked()
     }
 
     /// The on-screen Circle Pad vector, -1.0 ... 1.0 (0,0 on release). This is
@@ -180,12 +210,54 @@ final class InputState {
         motionTiltY = y.isFinite ? min(max(Float(y), -limit), limit) : 0
     }
 
-    /// Clears only the motion tilt (source switch, recenter, leaving the game).
+    /// Clears only the 2-axis motion tilt (touch-pad release, source switch,
+    /// leaving the game).
     func clearMotionTilt() {
         lock.lock()
         defer { lock.unlock() }
         motionTiltX = 0
         motionTiltY = 0
+    }
+
+    /// Selects which motion slot the frame loop pushes: true = raw 3-axis
+    /// Device motion (zk_set_motion), false = 2-axis touch-pad tilt
+    /// (zk_set_tilt, also the 0.6.5 fallback when motion is off).
+    func setMotionThreeAxis(_ enabled: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        motionThreeAxis = enabled
+    }
+
+    /// Sets one mapped 3-axis Device motion sample in the screen frame S
+    /// (gravity g, rate deg/s). Non-finite components become 0; MotionThreeAxis
+    /// already clamped them to the FFI limits.
+    func setMotionDevice(gravityX: Double, gravityY: Double, gravityZ: Double,
+                         rateX: Double, rateY: Double, rateZ: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        motionGravityX = gravityX.isFinite ? Float(gravityX) : 0
+        motionGravityY = gravityY.isFinite ? Float(gravityY) : 0
+        motionGravityZ = gravityZ.isFinite ? Float(gravityZ) : 0
+        motionRateX = rateX.isFinite ? Float(rateX) : 0
+        motionRateY = rateY.isFinite ? Float(rateY) : 0
+        motionRateZ = rateZ.isFinite ? Float(rateZ) : 0
+    }
+
+    /// Resets the 3-axis sample to the upright fail-safe: gravity (0, -1, 0),
+    /// rate 0 (the 3DS HID upright, not the 2-axis flat fallback).
+    func clearMotionDevice() {
+        lock.lock()
+        defer { lock.unlock() }
+        clearMotionDeviceLocked()
+    }
+
+    private func clearMotionDeviceLocked() {
+        motionGravityX = 0
+        motionGravityY = -1
+        motionGravityZ = 0
+        motionRateX = 0
+        motionRateY = 0
+        motionRateZ = 0
     }
 
     /// Clears every source.
@@ -204,6 +276,7 @@ final class InputState {
         overlayCStickY = 0
         motionTiltX = 0
         motionTiltY = 0
+        clearMotionDeviceLocked()
         touchX = nil
         touchY = nil
     }
@@ -225,6 +298,13 @@ final class InputState {
         snapshot.cStickY = Self.merge(overlayCStickY, controllerCStickY)
         snapshot.tiltX = motionTiltX
         snapshot.tiltY = motionTiltY
+        snapshot.motionThreeAxis = motionThreeAxis
+        snapshot.motionGravityX = motionGravityX
+        snapshot.motionGravityY = motionGravityY
+        snapshot.motionGravityZ = motionGravityZ
+        snapshot.motionRateX = motionRateX
+        snapshot.motionRateY = motionRateY
+        snapshot.motionRateZ = motionRateZ
         if let touchX, let touchY {
             snapshot.touch = true
             snapshot.touchX = touchX

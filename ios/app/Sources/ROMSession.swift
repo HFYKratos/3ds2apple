@@ -457,7 +457,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// Merged on-screen + hardware-controller input, read once per frame.
     private let inputState = InputState()
-    // MARK: 0.6.5 motion (2-axis tilt) state - main queue only
+    // MARK: 0.6.6 motion (raw 3-axis Device motion + 2-axis touch pad) state - main queue only
 
     /// CoreMotion device-motion source; callbacks arrive on the main queue.
     private let motionCoreMotion = CoreMotionTiltSource()
@@ -466,20 +466,21 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// the animation starts; the privacy cover never pauses the runtime).
     private var motionSuppressed = true
     private var motionRuntimeStatus: MotionRuntimeStatus = .off
-    /// Last tilt sent to InputState/FFI, radians (+x right, +y down).
+    /// Last touch-pad tilt sent to InputState/FFI, radians (+x right, +y down);
+    /// zero for Device motion.
     private var motionLastTilt = MotionTiltVector.zero
-    /// Last raw device tilt (degrees, before recenter) for manual recenter.
-    private var motionLastRawDevice = MotionTiltVector.zero
-    /// Recenter zero in raw degrees (CoreMotion only).
-    private var motionRecenteredRaw = MotionTiltVector.zero
-    /// Capture the current pose as zero on the next CoreMotion sample (start,
-    /// resume from pause/menu/keyboard/privacy/background/editor, orientation
-    /// change): prevents a jump when play resumes.
-    private var motionNeedsAutoRecenter = true
+    /// Last mapped screen-frame S sample of the raw 3-axis Device motion source
+    /// (gravity g, rate deg/s). Zero while no sample is active; the frame loop
+    /// then pushes the upright fail-safe (0,-1,0) with no rate.
+    private var motionDeviceGravity = MotionVector3.zero
+    private var motionDeviceRate = MotionVector3.zero
+    /// Device orientation used for the device -> S mapping (kept across
+    /// face-up/down; portrait before the first sample). The 3-axis path does not
+    /// recenter: it only logs the orientation on start/change.
     private var motionOrientation: MotionDeviceOrientation = .portrait
     private var motionHasOrientation = false
     private var motionSourceIsRunning = false
-    /// At most one tilt summary line per second while a source is active.
+    /// At most one motion summary line per second while a source is active.
     private var motionLogTimer: Timer?
     private var motionLastLogAt: TimeInterval = 0
     private var motionLastLoggedSource: MotionSource?
@@ -611,10 +612,11 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // The in-game Cheats page reads/toggles the runtime's list through
         // CheatRuntime; its handlers run the runtime queue (see the block below).
         configureCheatRuntime()
-        // 0.6.5 motion (2-axis tilt): CoreMotion callbacks arrive on the main
-        // queue; ROMSession maps gravity, recenters and feeds InputState.
-        motionCoreMotion.onGravity = { [weak self] gx, gy, gz in
-            self?.handleCoreMotionGravity(gx, gy, gz)
+        // 0.6.6 motion: CoreMotion callbacks arrive on the main queue;
+        // ROMSession maps gravity + rotationRate from the device frame into the
+        // screen/player frame S and feeds InputState (raw 3-axis Device motion).
+        motionCoreMotion.onSample = { [weak self] gx, gy, gz, rx, ry, rz in
+            self?.handleCoreMotionSample(gx, gy, gz, rx, ry, rz)
         }
         motionCoreMotion.onStateChange = { [weak self] state in
             self?.handleCoreMotionStateChange(state)
@@ -2262,7 +2264,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         return nil
     }
 
-    // MARK: - Motion (2-axis tilt, 0.6.5; no yaw)
+    // MARK: - Motion (0.6.6: raw 3-axis Device motion + 2-axis touch pad)
 
     /// Snapshot for Settings -> Motion and the diagnostics report. Main queue.
     func motionStatusSnapshot() -> MotionStatusSnapshot {
@@ -2270,14 +2272,18 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         return MotionStatusSnapshot(enabled: settings.enabled,
                                     source: settings.source,
                                     status: motionRuntimeStatus,
-                                    tilt: motionLastTilt)
+                                    tilt: motionLastTilt,
+                                    gravity: motionDeviceGravity,
+                                    rate: motionDeviceRate)
     }
 
     /// Settings -> Motion changed the master switch or the source: stop the old
-    /// source, clear the tilt and restart according to the new settings.
+    /// source, clear the tilt/3-axis sample and restart according to the new
+    /// settings.
     func motionSettingsChanged() {
+        let settings = currentMotionSettings()
+        inputState.setMotionThreeAxis(effectiveMotionSource(settings) == .coreMotion)
         stopMotionSource()
-        motionNeedsAutoRecenter = true
         motionHasOrientation = false
         updateMotionRuntime()
     }
@@ -2312,26 +2318,23 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         guard motionRuntimeStatus == .active, currentMotionSettings().source == .touchPad else { return }
         inputState.clearMotionTilt()
         motionLastTilt = .zero
-        zeroMotionTiltOnRuntime()
+        zeroMotionOnRuntime(source: .touchPad)
         logMotionTiltIfDue()
-    }
-
-    /// Settings -> Motion Recenter: captures the current device pose as level.
-    /// Available only while a game runs with Device motion; a no-op otherwise.
-    func recenterMotionTilt() {
-        guard motionRuntimeStatus == .active, currentMotionSettings().source == .coreMotion else { return }
-        motionRecenteredRaw = motionLastRawDevice
-        motionNeedsAutoRecenter = false
-        inputState.clearMotionTilt()
-        motionLastTilt = .zero
-        motionLastLogAt = ProcessInfo.processInfo.systemUptime
-        AppLog.log("[3ds2apple] motion: source=coreMotion state=active recentered tilt_x=+0.0 tilt_y=+0.0 deg")
     }
 
     // MARK: Motion internals (main queue)
 
     private func currentMotionSettings() -> MotionTiltSettings {
         AppSettings.shared.motionTiltSettings
+    }
+
+    /// Which slot the frame loop and the explicit clears use: raw 3-axis
+    /// (zk_set_motion, upright when no sample is active) only while motion is
+    /// enabled with Device motion as the source; otherwise the 2-axis touch-pad
+    /// slot (zk_set_tilt), which also keeps the 0.6.5 flat fallback whenever
+    /// motion is off or the pad is selected.
+    private func effectiveMotionSource(_ settings: MotionTiltSettings) -> MotionSource {
+        settings.enabled && settings.source == .coreMotion ? .coreMotion : .touchPad
     }
 
     /// Motion samples only while a game is loaded and actually running, the app
@@ -2348,6 +2351,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// load/suppression/settings transition calls it on the main queue.
     private func updateMotionRuntime() {
         let settings = currentMotionSettings()
+        inputState.setMotionThreeAxis(effectiveMotionSource(settings) == .coreMotion)
         guard settings.enabled else {
             stopMotionSource()
             setMotionRuntimeStatus(.off, source: settings.source)
@@ -2361,8 +2365,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         switch settings.source {
         case .touchPad:
             // The pad itself is driven by setMotionPadTilt; while the game runs
-            // the source is active and the summary timer reports the tilt.
+            // the source is active and the summary timer reports the tilt. The
+            // 3-axis slot stays at the upright fail-safe and is not pushed.
             stopCoreMotionOnly()
+            inputState.clearMotionDevice()
             startMotionLogTimerIfNeeded()
             setMotionRuntimeStatus(.active, source: .touchPad)
         case .coreMotion:
@@ -2373,9 +2379,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             }
             guard !motionSourceIsRunning else { return }
             motionSourceIsRunning = true
-            motionNeedsAutoRecenter = true
             motionHasOrientation = false
-            motionLastRawDevice = .zero
+            motionDeviceGravity = .zero
+            motionDeviceRate = .zero
+            inputState.clearMotionDevice()
             setMotionRuntimeStatus(.waiting, source: .coreMotion)
             motionCoreMotion.start()
         }
@@ -2392,59 +2399,59 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         return .waiting
     }
 
-    /// Stops CoreMotion + the summary timer and clears every tilt value. The
-    /// runtime's thread-local FFI slot is zeroed on the runtime queue as well.
+    /// Stops CoreMotion + the summary timer and clears every motion value. The
+    /// runtime's thread-local slot is explicitly cleared on the runtime queue
+    /// for the selected source: zk_set_motion(0, -1, 0, 0, 0, 0) (3-axis
+    /// upright, HID accel (0, 0, -512)) for Device motion, or zk_set_tilt(0, 0)
+    /// for the touch pad.
     private func stopMotionSource() {
+        let source = effectiveMotionSource(currentMotionSettings())
         motionCoreMotion.stop()
         motionSourceIsRunning = false
         stopMotionLogTimer()
         inputState.clearMotionTilt()
+        inputState.clearMotionDevice()
         motionLastTilt = .zero
-        motionLastRawDevice = .zero
-        motionNeedsAutoRecenter = true
+        motionDeviceGravity = .zero
+        motionDeviceRate = .zero
         motionHasOrientation = false
-        zeroMotionTiltOnRuntime()
+        zeroMotionOnRuntime(source: source)
     }
 
-    /// Stops CoreMotion only (switching to the pad); the pad owns the tilt.
+    /// Stops CoreMotion only (switching to the pad); the pad owns the 2-axis tilt.
     private func stopCoreMotionOnly() {
         guard motionSourceIsRunning || motionCoreMotion.state != .idle else { return }
         motionCoreMotion.stop()
         motionSourceIsRunning = false
-        motionNeedsAutoRecenter = true
         motionHasOrientation = false
-        motionLastRawDevice = .zero
+        motionDeviceGravity = .zero
+        motionDeviceRate = .zero
     }
 
-    /// CoreMotion gravity callback (main queue): screen mapping, auto/manual
-    /// recenter, shared pipeline, InputState update and throttled summary log.
-    /// Only gravity is consumed; attitude/rotationRate are never read.
-    private func handleCoreMotionGravity(_ gx: Double, _ gy: Double, _ gz: Double) {
+    /// CoreMotion 3-axis sample (main queue): map the device frame into the
+    /// screen/player frame S for the current interface orientation, convert
+    /// rad/s -> deg/s, sanitize/clamp to the FFI limits, store for the frame
+    /// loop/log/diagnostics and update the throttled summary line. Device motion
+    /// is raw: no sensitivity/clamp/deadzone/invert/recenter shaping applies and
+    /// the raw sensor stream is never logged or stored.
+    private func handleCoreMotionSample(_ gx: Double, _ gy: Double, _ gz: Double,
+                                        _ rx: Double, _ ry: Double, _ rz: Double) {
         let settings = currentMotionSettings()
         guard settings.enabled, settings.source == .coreMotion, motionShouldRun else { return }
         let orientation = currentMotionOrientation()
-        let raw = MotionTiltMath.deviceRawTiltDegrees(gravityX: gx, gravityY: gy, gravityZ: gz,
-                                                      orientation: orientation)
-        guard raw.x.isFinite, raw.y.isFinite else { return }
         if !motionHasOrientation || orientation != motionOrientation {
-            // First sample after start/resume or a direction change: the current
-            // pose becomes level, so resuming never jumps.
             motionHasOrientation = true
             motionOrientation = orientation
-            motionRecenteredRaw = raw
-            motionNeedsAutoRecenter = false
-            AppLog.log("[3ds2apple] motion: orientation=%@ (auto-recentered)", orientation.rawValue)
-        } else if motionNeedsAutoRecenter {
-            motionRecenteredRaw = raw
-            motionNeedsAutoRecenter = false
+            AppLog.log("[3ds2apple] motion: orientation=%@ (3-axis mapping)", orientation.rawValue)
         }
-        motionLastRawDevice = raw
-        let adjusted = MotionTiltMath.recenteredRawDegrees(rawX: raw.x, rawY: raw.y,
-                                                          zeroX: motionRecenteredRaw.x,
-                                                          zeroY: motionRecenteredRaw.y)
-        let tilt = MotionTiltMath.process(rawX: adjusted.x, rawY: adjusted.y, settings: settings)
-        motionLastTilt = tilt
-        inputState.setMotionTilt(x: tilt.x, y: tilt.y)
+        let gravity = MotionThreeAxis.gravityForFFI(
+            device: MotionVector3(x: gx, y: gy, z: gz), orientation: orientation)
+        let rate = MotionThreeAxis.rateForFFI(
+            deviceRadiansPerSecond: MotionVector3(x: rx, y: ry, z: rz), orientation: orientation)
+        motionDeviceGravity = gravity
+        motionDeviceRate = rate
+        inputState.setMotionDevice(gravityX: gravity.x, gravityY: gravity.y, gravityZ: gravity.z,
+                                   rateX: rate.x, rateY: rate.y, rateZ: rate.z)
         logMotionTiltIfDue()
     }
 
@@ -2463,23 +2470,29 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         case .unavailable:
             stopMotionLogTimer()
             inputState.clearMotionTilt()
+            inputState.clearMotionDevice()
             motionLastTilt = .zero
+            motionDeviceGravity = .zero
+            motionDeviceRate = .zero
             motionSourceIsRunning = false
-            zeroMotionTiltOnRuntime()
+            zeroMotionOnRuntime(source: .coreMotion)
             setMotionRuntimeStatus(.unavailable, source: .coreMotion)
         case .noData:
             // No first sample within 1.5 s (permission denied or no sensor
-            // data): stay on the selected source with tilt zero; never switch
-            // to the pad silently.
+            // data): stay on the selected source with the upright fail-safe;
+            // never switch to the pad silently.
             stopMotionLogTimer()
             inputState.clearMotionTilt()
+            inputState.clearMotionDevice()
             motionLastTilt = .zero
-            zeroMotionTiltOnRuntime()
+            motionDeviceGravity = .zero
+            motionDeviceRate = .zero
+            zeroMotionOnRuntime(source: .coreMotion)
             setMotionRuntimeStatus(.noData, source: .coreMotion)
         }
     }
 
-    /// The device's physical orientation for the CoreMotion screen mapping:
+    /// The device's physical orientation for the CoreMotion device -> S mapping:
     /// landscape with the home button/sensor bar on the right uses the
     /// landscapeHomeRight mapping, on the left landscapeHomeLeft. Face-up/down
     /// keeps the last known orientation (portrait before the first sample).
@@ -2496,20 +2509,31 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// Logs the current tilt at most once per second while a source is active.
+    /// Logs the current motion summary at most once per second while a source
+    /// is active. Touch pad keeps the 0.6.5 format (tilt degrees); Device motion
+    /// logs the mapped screen-frame S values: gravity g (3 decimals) and rate
+    /// deg/s (1 decimal, ry = yaw rate), never the raw sensor stream.
     private func logMotionTiltIfDue() {
         let now = ProcessInfo.processInfo.systemUptime
         guard now - motionLastLogAt >= 1.0 else { return }
         motionLastLogAt = now
         let settings = currentMotionSettings()
-        AppLog.log("[3ds2apple] motion: source=%@ state=active tilt_x=%+.1f tilt_y=%+.1f deg",
-                   settings.source.rawValue,
-                   motionLastTilt.x * 180 / .pi,
-                   motionLastTilt.y * 180 / .pi)
+        switch settings.source {
+        case .coreMotion:
+            AppLog.log("[3ds2apple] motion: source=coreMotion state=active mode=3axis gx=%+.3f gy=%+.3f gz=%+.3f rx=%+.1f ry=%+.1f rz=%+.1f",
+                       motionDeviceGravity.x, motionDeviceGravity.y, motionDeviceGravity.z,
+                       motionDeviceRate.x, motionDeviceRate.y, motionDeviceRate.z)
+        case .touchPad:
+            AppLog.log("[3ds2apple] motion: source=%@ state=active tilt_x=%+.1f tilt_y=%+.1f deg",
+                       settings.source.rawValue,
+                       motionLastTilt.x * 180 / .pi,
+                       motionLastTilt.y * 180 / .pi)
+        }
     }
 
-    /// Records a motion status change (and logs one line per transition, with
-    /// the current tilt so a pause/off/denied/zeroed state is visible in the log).
+    /// Records a motion status change and logs one line per transition: Touch
+    /// pad keeps the 0.6.5 line with tilt degrees; Device motion logs the source
+    /// and state without sensor values (active summaries are the 1/s lines).
     private func setMotionRuntimeStatus(_ status: MotionRuntimeStatus, source: MotionSource,
                                         forceLog: Bool = false) {
         let changed = motionRuntimeStatus != status || motionLastLoggedSource != source
@@ -2524,10 +2548,14 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         case .noData: stateName = "no-data"
         case .unavailable: stateName = "unavailable"
         }
-        AppLog.log("[3ds2apple] motion: source=%@ state=%@ tilt_x=%+.1f tilt_y=%+.1f deg",
-                   source.rawValue, stateName,
-                   motionLastTilt.x * 180 / .pi,
-                   motionLastTilt.y * 180 / .pi)
+        if source == .coreMotion {
+            AppLog.log("[3ds2apple] motion: source=coreMotion state=%@", stateName)
+        } else {
+            AppLog.log("[3ds2apple] motion: source=%@ state=%@ tilt_x=%+.1f tilt_y=%+.1f deg",
+                       source.rawValue, stateName,
+                       motionLastTilt.x * 180 / .pi,
+                       motionLastTilt.y * 180 / .pi)
+        }
         motionLastLogAt = ProcessInfo.processInfo.systemUptime
     }
 
@@ -2547,13 +2575,39 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         motionLogTimer = nil
     }
 
-    /// Explicit zero for the runtime thread-local tilt slot on the runtime queue
-    /// (same thread as zk_set_tilt/zk_set_input). Consume-once already fails
-    /// safe; this also covers a persistent FFI or an interrupted frame.
-    private func zeroMotionTiltOnRuntime() {
+    /// Explicit clear for the runtime thread-local slot on the runtime queue
+    /// (the same thread as zk_set_* / zk_set_input): Device motion ->
+    /// zk_set_motion(0, -1, 0, 0, 0, 0), the 3-axis upright (S gravity
+    /// (0,-1,0), HID accel (0,0,-512)); Touch pad -> zk_set_tilt(0, 0).
+    /// Consume-once already fails safe; this also covers an interrupted frame.
+    private func zeroMotionOnRuntime(source: MotionSource) {
         runtimeQueue.async { [weak self] in
             guard let self, let system = self.system else { return }
-            MotionBridge.setTilt(system, 0, 0)
+            switch source {
+            case .coreMotion:
+                MotionBridge.setMotion(system, 0, -1, 0, 0, 0, 0)
+            case .touchPad:
+                MotionBridge.setTilt(system, 0, 0)
+            }
+        }
+    }
+
+    /// Pushes this frame's motion source to the runtime right before
+    /// zk_set_cstick()/zk_set_input(): the raw 3-axis Device motion sample (S
+    /// frame; InputState holds the latest mapped sample or the upright
+    /// fail-safe when no sample is active) for coreMotion, or the 2-axis
+    /// touch-pad tilt for touchPad. The two FFI slots are independent and
+    /// zk_set_input consumes both each frame, so only the selected source's
+    /// slot is set; a paused/inactive Device motion frame pushes the upright
+    /// (0,-1,0) rather than a stale sample, and a Touch pad frame intentionally
+    /// falls back to the 2-axis flat model.
+    private func applyMotionForFrame(system: zk_system_t, input: InputSnapshot) {
+        if input.motionThreeAxis {
+            MotionBridge.setMotion(system,
+                                   input.motionGravityX, input.motionGravityY, input.motionGravityZ,
+                                   input.motionRateX, input.motionRateY, input.motionRateZ)
+        } else {
+            MotionBridge.setTilt(system, input.tiltX, input.tiltY)
         }
     }
 
@@ -3801,9 +3855,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             }
         }
 
-        // 0.6.5 motion: hand this frame's 2-axis tilt to the runtime first (the
-        // FFI slot is consumed by zk_set_input on this same runtime thread).
-        MotionBridge.setTilt(system, input.tiltX, input.tiltY)
+        // 0.6.6 motion: hand this frame's source to the runtime first (the FFI
+        // slots are consumed by zk_set_input on this same runtime thread): raw
+        // 3-axis Device motion / upright for coreMotion, 2-axis tilt for the pad.
+        applyMotionForFrame(system: system, input: input)
         // The C-stick is separate from zk_set_input() (the older call has no
         // C-stick parameter); it takes effect for the frame below.
         zk_set_cstick(system, input.cStickX, input.cStickY)
@@ -3921,7 +3976,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private func runFastForwardFrame(system: zk_system_t,
                                      input: InputSnapshot,
                                      frameStart: UInt64) -> Bool {
-        MotionBridge.setTilt(system, input.tiltX, input.tiltY)
+        applyMotionForFrame(system: system, input: input)
         zk_set_cstick(system, input.cStickX, input.cStickY)
         zk_set_input(system, input.buttons, input.circleX, input.circleY,
                      input.touch ? 1 : 0, input.touchX, input.touchY)
