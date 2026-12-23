@@ -1,24 +1,24 @@
 # 3ds2apple macOS launcher
 
 A SwiftUI macOS app for the AOT-first product flow (v2: Library -> Deploy),
-aligned with the Windows launcher (current product version **0.6.5 build 1**;
-CFBundleShortVersionString stays numeric **0.6.5**;
+aligned with the Windows launcher (current product version **0.6.6 build 1**;
+CFBundleShortVersionString stays numeric **0.6.6**;
 the 0.1.x/0.2.x records below are history).
 
-## Current status (0.6.5, 2026-12-22)
+## Current status (0.6.6, 2026-12-23)
 
 **Verified path.** The maintainers confirmed that the macOS launcher works for
 real-device use and deployment on a real Mac + iPhone (2026-12-21 user
-confirmation); the 0.6.5 launcher follows the same verified launcher path. The
-0.6.5 release asset is the published universal package
-`3ds2apple-0.6.5-macos-universal.zip`: 6,701,786 B, sha256
-`73ad865987a68c684808424de975f67336de9b94861e7ebe3220dbae561d9488`, 21 entries —
+confirmation); the 0.6.6 launcher follows the same verified launcher path. The
+0.6.6 release asset is the published universal package
+`3ds2apple-0.6.6-macos-universal.zip`: 6,742,721 B, sha256
+`ae24a9fbbea40a1ee750a7a9a65abb62aa5b2f5ac20a78683f42177bdebd23ce`, 21 entries —
 `3ds2apple-launcher.app`, four licence texts at the ZIP root (`LICENSE`,
 `NOTICE`, `THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`) and
-`licenses/Apache-2.0.txt` under `licenses/`. The 0.6.5 build passed the Release
-build and **287/287** launcher self-checks (in-tree and freshly extracted from the
+`licenses/Apache-2.0.txt` under `licenses/`. The 0.6.6 build passed the Release
+build and **342/342** launcher self-checks (in-tree and freshly extracted from the
 ZIP); it also rendered 18 mock non-game frames during the VM build (logged in
-`macos-build-0.6.5.log` and archived under `macos-frames-0.6.5/` in the host
+`macos-build-0.6.6.log` and archived under `macos-frames-0.6.6/` in the host
 release evidence — see **Evidence / QA** below).
 
 Prerequisites (the release `.app` is the launcher only; it does **not** bundle
@@ -336,16 +336,26 @@ base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
 or pushed as a separate game. The update archive is user-supplied local data and
 is never bundled into the IPA or committed to git.
 
-## Optional cheat codes (0.5.2)
+## Optional cheat codes (0.5.2; 0.6.6 canonical/format alignment)
 
 Library cards expose **Import cheats…** / **Remove cheats** in the right-click
 menu. The user picks their own Citra/Azahar .txt; the file name must be exactly
-the card's 16-digit title ID plus .txt (<TITLEID>.txt) and the launcher validates
-UTF-8 text: [name] sections, optional *citra_enabled markers, XXXXXXXX YYYYYYYY
-code lines (notes/comments and blank lines are allowed), at most 256 KiB per
-file, 128 cheats and 1024 code lines per cheat. Invalid input is reported with a
-clear reason and nothing is stored. No codes are built in and none are enabled
-automatically.
+the card's 16-digit title ID plus .txt (<TITLEID>.txt) and the launcher parses
+UTF-8 text in the Citra/Azahar Gateway format: [name] sections, optional
+*citra_enabled markers, XXXXXXXX YYYYYYYY code lines (17 ASCII characters: 8 hex
+digits, one separator, 8 hex digits), * notes and other lines (invalid lines are
+kept and counted but not run; // and # are not comments).
+Limits: at most 256 KiB per file, 128 cheats and 1024 non-note lines per cheat
+(including invalid lines). Only non-UTF-8 input, a wrong file name (or title-ID
+mismatch), a missing or unreadable source, limit violations and write failures are
+rejected with a clear reason; tolerated input is rewritten in canonical form (LF
+line endings, no BOM/NUL, valid code separators normalized to a single space, notes
+before code, one trailing blank line per section) and archived.
+Importing keeps the file's own *citra_enabled state; the launcher does not enable
+a code on its own. No codes are built in. Editing individual cheats
+(Add/Edit/Delete/Save) is done in the in-game Cheats page on the device; to
+change the launcher archive, import/replace the file again (it replaces the
+device copy on the next deploy).
 
 The validated file is archived under the portable data root at
 cheats/<TITLEID> - <SMDH English name>/<TITLEID>.txt. Deploy pushes it to the
@@ -443,6 +453,36 @@ Windows/Linux launcher (parity on the user-visible behaviour, Swift implementati
 
 ## Evidence / QA
 
+### launcher 0.6.6 build 1 (0.6.6 release, 2026-12-23)
+
+The 0.6.6 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
+`741d41b`, shell `f62b72be…`):
+
+- xcodebuild: BUILD SUCCEEDED (Release), 0 errors; universal binary
+  (x86_64 + arm64, 10,011,648-byte executable, sha256
+  §c578772147d34855ecbc8fa833311a639797f94c902372d1e524148e40b1cbcf§), bundle
+  com.kratos.3ds2apple.launcher, version 0.6.6 build 1.
+- embedded MoltenVK.framework: 4,822,128 bytes, sha256
+  `6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff`,
+  copied from the pinned ROM-free shell template `f62b72be…` (0.6.6 build 1).
+- self-check: **342/342 checks passed** (exit 0), including the shell-runtime
+  identity check and the update apply/rollback matrix; the packaged app, freshly
+  extracted from the ZIP, also passed **342/342**.
+- screenshots: 18 mock non-game frames rendered during the VM build (dark + light,
+  English + Simplified Chinese); filenames and sizes are logged in
+  `macos-build-0.6.6.log` and the PNG set is archived under `macos-frames-0.6.6/`
+  in the host release evidence directory.
+- artifact: the 0.6.6 release asset `3ds2apple-0.6.6-macos-universal.zip`
+  (6,742,721 bytes, sha256
+  `ae24a9fbbea40a1ee750a7a9a65abb62aa5b2f5ac20a78683f42177bdebd23ce`, 21 entries:
+  `.app` + four licence texts at the ZIP root + `licenses/Apache-2.0.txt`, all
+  matching the repository byte-for-byte).
+- real-device use and deployment: the 0.6.6 launcher follows the verified path
+  confirmed by the maintainers on 2026-12-21 (see **Real-device deployment** below).
+- evidence: internal 0.6.6 release evidence
+  (`verification-0.6.6/release-0.6.6/`, `macos-build-0.6.6.log`, `macos-frames-0.6.6/`,
+  `3ds2apple-launcher-0.6.6-macos-app.zip`).
+
 ### launcher 0.6.5 build 1 (0.6.5 release, 2026-12-22)
 
 The 0.6.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
@@ -468,9 +508,9 @@ The 0.6.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
   matching the repository byte-for-byte).
 - real-device use and deployment: the 0.6.5 launcher follows the verified path
   confirmed by the maintainers on 2026-12-21 (see **Real-device deployment** below).
-- evidence: internal 0.6.5 release evidence
-  (`verification-0.6.5/release-0.6.5/`, `macos-build-0.6.5.log`, `macos-frames-0.6.5/`,
-  `3ds2apple-launcher-0.6.5-macos-app.zip`).
+- public record: the `v0.6.5` release and tag
+  (https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.5); build logs and mock frames
+  were archived with the 0.6.5 release evidence.
 
 ### launcher 0.6.4 build 1 (0.6.4 release, 2026-12-21)
 
@@ -496,8 +536,8 @@ The 0.6.4 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
   matching the repository byte-for-byte).
 - real-device use and deployment: the 0.6.4 launcher follows the verified path
   confirmed by the maintainers on 2026-12-21 (see **Real-device deployment** below).
-- evidence: internal 0.6.4 release evidence
-  (`verification-0.6.4/release-0.6.4/macos/`, `macos-build.log`, `macos-zip.sha256`).
+- public record: the `v0.6.4` release and tag
+  (https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.4).
 
 ### launcher 0.6.3 build 1 (0.6.3 release, 2026-12-21)
 
@@ -523,8 +563,8 @@ The 0.6.3 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
   matching the repository byte-for-byte).
 - real-device use and deployment: confirmed by the maintainers on 2026-12-21
   (see **Real-device deployment** below).
-- evidence: internal 0.6.3 release evidence
-  (`verification-0.6.3/release-0.6.3/macos/macos-build.log`, `macos-zip.sha256`).
+- public record: the `v0.6.3` release and tag
+  (https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.3).
 
 ### launcher 0.1.5 build 1 (0.1.5 release, 2026-11-20)
 
@@ -834,10 +874,10 @@ forced re-import self-heal) on the macOS VM (Xcode 26.6, headless), 2026-11-16:
 ## Real-device deployment
 
 **Status: verified.** The maintainers confirmed the macOS launcher works for
-real-device use and deployment on a real Mac + iPhone (2026-12-21); the 0.6.5
+real-device use and deployment on a real Mac + iPhone (2026-12-21); the 0.6.6
 release asset is the current verified package. The 0.1.x records above predate that
 confirmation and are kept as history only. The shared build VM has no attached
-iPhone or Apple ID signing assets, so the VM covers the Release build, the 287/287
+iPhone or Apple ID signing assets, so the VM covers the Release build, the 342/342
 self-checks and the 18 mock frames rendered and logged during the VM build rather
 than a device run.
 
