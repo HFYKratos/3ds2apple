@@ -267,6 +267,43 @@ read and written back in encrypted form (pre-write backup, Restore and Format as
 record are in THIRD_PARTY_LICENSES.md section 2.7. No amiibo keys or tag dumps are
 contained in this repository or its packages.
 
+Three-axis motion and cheat-engine alignment (GPL-3.0-or-later, 2026-12-23; 0.6.6). 0.6.6
+extends the independent Rust runtime with three-axis motion input (Zakuro patch group
+0014-motion-3axis.patch: 301 lines, 15,437 B, sha256 2c43ec91bb7c84f9ed65d2829653fd5706b8fcac9e2d09af48c44456bf4de3b4) and an
+Azahar-aligned cheat-code engine (Zakuro patch group 0015-cheats.patch: 422
+lines, 24,515 B, sha256 e11aec4f48df5b967fda67bef03ad9acd269dcbfea18fc926fa0c1db6e66dca2). The three-axis motion layer
+(crates/zakuro-core/src/services/hid.rs, crates/zakuro-core/src/replay.rs and
+crates/zakuro/src/input.rs; InputState.motion with raw gravity/angular-rate input; overlay
+entry point zk_set_motion in ios/ZakuroBridge.h and ios/zakuro-ios/src/lib.rs; the app's
+CoreMotion source, settings and diagnostics are the project's own code) is an independent
+Rust implementation informed by
+the behaviour of Azahar's HID/motion files (hid.*, hid_user.*, hid_spvr.*, motion_emu.*,
+ndk_motion.*; configure_motion_touch.* as a settings/UI reference; string_util.cpp as a
+string-handling reference) at commit 9103e90217ea1ca7252dd03e2cc73d366fe0c91f (GPLv3-or-later files Copyright 2015-2026,
+2017-2026 and 2018-2026 Citra Emulator Project / Azahar Emulator Project; GPLv2-or-later
+files Copyright 2015 Citra Emulator Project, 2020-2026 and 2018-2026 Citra Emulator
+Project / Azahar Emulator Project, and 2014-2026 Citra Emulator Project / Azahar Emulator
+Project). The cheat engine
+(crates/zakuro-core/src/cheats.rs; the ABI wrapper in ios/zakuro-ios/src/cheats.rs and the
+in-game Add/Edit/Delete/Save editor are the project's own code) is an independent Rust
+implementation informed by the format and behaviour of Azahar/Citra's gateway_cheat.*,
+cheats.* and cheat_base.* (GPLv2-or-later; Copyright 2018-2026 Citra Emulator Project /
+Azahar Emulator Project) and the Android/desktop cheat-management flows
+(src/android/app/src/main/jni/cheats/cheat.cpp, cheat.h, cheat_engine.cpp;
+configure_cheats.cpp/.ui; GPLv2-or-later; Copyright 2022 Citra Emulator Project and
+Citra Emulator Project / Lime3DS Emulator Project) at commit 9103e90217ea1ca7252dd03e2cc73d366fe0c91f. No
+Azahar/Citra C++, Qt/Android UI files, test vectors or cheat data are copied; both
+implementations are independent and behaviour-aligned. No new third-party crates are
+added; Cargo.toml is unchanged. Motion input is optional and off by default; the touch
+pad remains a two-axis tilt source; raw motion data is not recorded or uploaded. Cheat
+codes are user-supplied Citra/Azahar-format .txt files under
+Documents/Cheats/<TITLEID>.txt, managed only in the in-game menu and imported/validated by
+the launchers; the app bundles no cheat database and downloads none. The 0.6.6
+modification record, upstream references, T1/round chain and release record are in
+THIRD_PARTY_LICENSES.md section 2.8; references above to the 13-group stack describe
+0.6.1–0.6.5 — 0.6.6 adds groups 0014 and 0015 (15 groups). No ROMs, keys, BIOS, system
+files, cheat codes or game assets are contained in this repository or its packages.
+
 The Windows launcher bundles the official Impactor v2.7.3 and plumesign release
 files (unmodified) so the user can sign the base shell IPA with their own Apple ID;
 the macOS launcher signs through Xcode and does not bundle Impactor.
@@ -348,7 +385,12 @@ section 2.5. The 0.6.4 independent NFC/NFP (amiibo) rewrite (group 0007, with
 Azahar's GPLv2-or-later NFC HLE files as behaviour reference only) is tracked in
 this repository like the rest of the source, and its upstream files, reference
 snapshot checksums, modification record and release record are in
-THIRD_PARTY_LICENSES.md section 2.6.
+THIRD_PARTY_LICENSES.md section 2.6. The 0.6.6 three-axis motion and cheat-engine
+alignments (new groups 0014-motion-3axis.patch and 0015-cheats.patch; independent Rust
+implementations with Azahar/Citra behaviour references; source in
+crates/zakuro-core/src/services/hid.rs and crates/zakuro-core/src/cheats.rs, overlay
+ios/ZakuroBridge.h and ios/zakuro-ios/src/lib.rs) are tracked in this repository like all
+other source and recorded in THIRD_PARTY_LICENSES.md section 2.8.
 
 Historical attribution and 0.6.5 behaviour reference (amiitool, MIT). The earlier
 0031-amiibo-nfc-live-tag.patch in the pre-0.6.0 development history included an

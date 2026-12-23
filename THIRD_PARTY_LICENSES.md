@@ -1,10 +1,12 @@
 # Third-party licences and GPL-3.0-or-later compliance
 
-> Last updated: 2026-12-22 (3ds2apple 0.6.5: 13-group stack; group 0007 extended with
-> user-supplied NFC key crypto — AES-128-CTR, HMAC-SHA256 tag/data signatures and
-> HMAC-SHA256 DRBG key derivation, an independent Rust implementation with no new
-> third-party crates; the 0.6.4 records in section 2.6 remain in force; the 0.6.5 record
-> is in section 2.7; the 0.6.1–0.6.3 records in sections 2.1–2.5 remain in force).
+> Last updated: 2026-12-23 (3ds2apple 0.6.6: 15-group stack; new groups 0014-motion-3axis.patch
+> and 0015-cheats.patch — independent Rust three-axis motion/HID and cheat-engine
+> implementations aligned with Azahar/Citra behaviour references (GPLv3-or-later /
+> GPLv2-or-later); no new third-party crates; the 0.6.4/0.6.5 records in sections 2.6–2.7
+> remain in force; the 0.6.6 record is in section 2.8; the 0.6.1–0.6.3 records in
+> sections 2.1–2.5 remain in force; references below to the 13-group stack describe
+> 0.6.1–0.6.5).
 > This file is the GPLv3 compliance record for 3ds2apple. It supplements, and does not replace,
 > [`NOTICE`](NOTICE) and [`THIRD_PARTY.md`](THIRD_PARTY.md): `THIRD_PARTY.md` carries the full
 > third-party component inventory and licence texts, and `NOTICE` carries the project's legal
@@ -518,6 +520,111 @@ GitHub-generated source archive, and build instructions in section 3 remain unch
 figures and verification outcomes are recorded in the 0.6.5 release evidence and on the
 GitHub Release.
 
+### 2.8 0.6.6 (2026-12-23): three-axis motion and cheat-engine alignment — Azahar/Citra behaviour references, independent implementations; release record
+
+#### 2.8.1 Upstream behaviour references and our independent implementations
+
+**Upstream behaviour references.** Azahar Emulator, https://github.com/azahar-emu/azahar at
+commit `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` (the same revision as the 0.6.2–0.6.5 references above); read-only
+reference snapshots were taken, checksummed and archived in the 0.6.6 review evidence and
+are not distributed with the repository or release packages:
+
+| Upstream snapshot file | Copyright notice | Licence | Role |
+|---|---|---|---|
+| `src/core/hle/service/hid/hid.cpp`, `hid.h` | Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project | GPLv3-or-later | Behaviour reference for HID motion state, gravity/angular-rate sampling and motion/tilt semantics |
+| `src/core/hle/service/hid/hid_user.cpp`, `hid_user.h` | Copyright 2015 Citra Emulator Project | GPLv2-or-later | Behaviour reference for user HID service semantics |
+| `src/core/hle/service/hid/hid_spvr.cpp`, `hid_spvr.h` | Copyright 2015 Citra Emulator Project | GPLv2-or-later | Behaviour reference for HID supervisor/service semantics |
+| `src/android/app/src/main/jni/ndk_motion.cpp`, `ndk_motion.h` | Copyright 2020-2026 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later | Behaviour reference for device-motion polling, screen-orientation axis mapping and pause/resume sensor enable/disable |
+| `src/input_common/motion_emu.cpp`, `motion_emu.h` | Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project | GPLv3-or-later | Behaviour reference for tilt emulation parameters (sensitivity/tilt clamp; behaviour reference for the 0.6.5 two-axis touch pad, which is unchanged) |
+| `src/citra_qt/configuration/configure_motion_touch.cpp` | Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project | GPLv3-or-later | Settings/UI behaviour reference only for motion configuration and calibration flows |
+| `src/citra_qt/configuration/configure_motion_touch.h` | Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later | Settings/UI behaviour reference only |
+| `src/common/string_util.cpp` | Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later | String-handling behaviour reference for cheat/header trimming and parsing |
+| `src/core/cheats/gateway_cheat.cpp`, `gateway_cheat.h` | Copyright 2018-2026 / 2018-2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later | Behaviour/format reference for Gateway cheat codes, opcodes and enable/disable execution |
+| `src/core/cheats/cheats.cpp`, `cheats.h` | Copyright 2018-2026 / 2018-2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later | Behaviour/format reference for the cheat text parser, section/line model, 50,000,000-tick cadence and enable state |
+| `src/core/cheats/cheat_base.cpp`, `cheat_base.h` | Copyright 2018 Citra Emulator Project / Copyright 2018-2025 Citra Emulator Project / Azahar Emulator Project | GPLv2-or-later | Behaviour reference for the cheat base model |
+| `src/android/app/src/main/jni/cheats/cheat.cpp`, `cheat.h`, `cheat_engine.cpp` | Copyright 2022 Citra Emulator Project | GPLv2-or-later | Behaviour reference only for cheat listing/enable/engine flows on Android |
+| `src/citra_qt/configuration/configure_cheats.cpp` | Copyright Citra Emulator Project / Lime3DS Emulator Project | GPLv2-or-later | Behaviour/UX reference only for cheat listing, add/edit/delete/save and enable flows; no Qt/UI code or resources are copied |
+| `src/citra_qt/configuration/configure_cheats.ui` | generated Qt UI file (no separate copyright header) | GPLv2-or-later (distributed with the same Qt configuration code) | Behaviour/UX reference only; no Qt/UI code or resources are copied |
+
+The reference snapshots were verified against the Azahar tree at commit `9103e90217ea1ca7252dd03e2cc73d366fe0c91f`
+(checksums recorded in the 0.6.6 evidence). No Azahar/Citra C++, Qt/Android UI source,
+test vectors, cheat codes or data are copied; the Rust implementations are independent
+and behaviour-aligned.
+
+**Our implementation — three-axis motion (group 0014).** 0.6.6 adds
+`ios/zakuro-ios/patches/0014-motion-3axis.patch`: 301 lines, 15,437 B,
+sha256 `2c43ec91bb7c84f9ed65d2829653fd5706b8fcac9e2d09af48c44456bf4de3b4`. It extends the independent Rust HID layer
+(`crates/zakuro-core/src/services/hid.rs`, with replay/input state in
+`crates/zakuro-core/src/replay.rs` and `crates/zakuro/src/input.rs`) with raw three-axis
+motion input: `InputState.motion: Option<MotionInput>` carrying gravity and angular-rate
+values (the 0.6.5 two-axis tilt path is retained for the touch pad), and the overlay entry
+point `zk_set_motion` (`ios/ZakuroBridge.h`, `ios/zakuro-ios/src/lib.rs`,
+`ios/zakuro-ios/README.md`). The app-side CoreMotion three-axis source, motion settings,
+two-axis touch pad, accessibility identifier and diagnostics are the project's own code.
+No new third-party crates are added and `Cargo.toml` is unchanged.
+
+**Our implementation — cheat engine and editor (group 0015).** 0.6.6 adds
+`ios/zakuro-ios/patches/0015-cheats.patch`: 422 lines, 24,515 B,
+sha256 `e11aec4f48df5b967fda67bef03ad9acd269dcbfea18fc926fa0c1db6e66dca2`. It updates the independent Rust cheat engine in
+`crates/zakuro-core/src/cheats.rs` (parser, canonical writer and engine; the patch also
+adds the `next_cheat_cycle` field in `crates/zakuro-core/src/lib.rs` and saves/restores
+it in `crates/zakuro-core/src/state/mod.rs`) to align Gateway opcode handling and
+text-format behaviour with Azahar/Citra: Citra/Azahar `.txt` files with `[name]`
+sections, `XXXXXXXX YYYYYYYY` code lines (17 ASCII characters; canonical output uses a
+single space), `*citra_enabled` markers, `*` notes and other lines (invalid lines are
+kept and counted but not run; `//` and `#` are not comments); one leading UTF-8 BOM is
+ignored, CRLF is accepted and written back as LF, NUL bytes are dropped and headers are
+parsed character-safely; limits are 256 KiB per file, 128 cheats and 1024 non-note lines
+per cheat (including invalid lines); player cheats run on a 50,000,000-emulated-cycle
+tick (about 5.36 times a second, the Azahar/Luma cadence; the first tick is at 50M
+cycles and enable/disable takes effect at the next tick), while built-in enhancements
+still run every frame; JSON status keeps schema 1 with `lines` = runnable valid code
+lines and `invalidLines` = preserved non-code lines; data patches are the supported
+case. The ABI wrapper (`ios/zakuro-ios/src/cheats.rs`), `ios/ZakuroBridge.h`,
+`ios/zakuro-ios/README.md` and the in-game Cheats page Add/Edit/Delete/Save flows are
+the project's own code. Cheat files are user-supplied Citra/Azahar-format `.txt` files
+under `Documents/Cheats/<TITLEID>.txt`, managed only in the in-game menu; the launchers
+only import/validate/rewrite canonically/replace/remove the user's own file. The app
+bundles no cheat database and downloads none; no cheat codes or data are copied from
+any third party. No new third-party crates are added and `Cargo.toml` is unchanged.
+
+**Licence.** The Azahar/Citra reference files are GPLv3-or-later (`hid.*`, `motion_emu.*`,
+`configure_motion_touch.cpp`) and GPLv2-or-later (`hid_user.*`, `hid_spvr.*`,
+`ndk_motion.*`, `configure_motion_touch.h`, `string_util.cpp`, `gateway_cheat.*`,
+`cheats.*`, `cheat_base.*`, `src/android/app/src/main/jni/cheats/cheat.cpp`, `cheat.h`, `cheat_engine.cpp`, `configure_cheats.*`); 3ds2apple is GPL-3.0-or-later, and these works are compatible with
+and used as behaviour references under the project's GPL-3.0-or-later licence. No
+third-party code is added by 0.6.6 and no new third-party crate is introduced; no
+Azahar/Citra source, UI files, test vectors or cheat data are contained in the repository
+or release packages.
+
+**Modification record (2026-12-23).** 0.6.6 adds three-axis motion to the Zakuro HID layer:
+`InputState.motion` with raw gravity/angular-rate input, the `zk_set_motion` overlay entry
+point, and app-side CoreMotion three-axis source/settings with orientation mapping and
+upright/zeroing on pause, menu, keyboard, editing, privacy cover, background and exit
+(the 3-axis path is raw with no recenter/calibration baseline; Recenter is removed; the
+touch pad remains two-axis with its own shaping, and the motion pad exposes its own
+accessibility identifier). 0.6.6 also aligns the Rust cheat engine with Azahar/Citra
+Gateway semantics and adds in-game Add/Edit/Delete/Save management for user-supplied
+Citra/Azahar `.txt` files in `Documents/Cheats/<TITLEID>.txt` (no bundled or downloaded
+cheat database). These changes carry no new third-party code, licence text or crate.
+
+#### 2.8.2 0.6.6 release record and scope
+
+The 0.6.6 release (2026-12-23) ships the **15-group** stack: groups 0001–0013 are unchanged
+in content from 0.6.5 (T1_13 remains `1913811c355d78379c84c03132b834756f2fd17e`), and 0.6.6
+adds group 0014-motion-3axis.patch and group 0015-cheats.patch as recorded in section
+2.8.1. T1_1–T1_13 are unchanged; T1_14 is `78ab3008acd6bd4ab68bd70a8b11d28a89e82cc3` and T1_15 is `d7434d5806284cd35d730c7be8fab51b8e8dd3bb` (the chain
+is recorded in `ios/zakuro-ios/patches/GROUPS.md`; the 0.6.6 T1 reference is `uds-0015-066-ref`
+and the round is `0015-066b1`). The 0.6.6 product shell is built from this repository at
+the matching release tag `v0.6.6`. The 0.6.6 UI additions (three-axis CoreMotion source
+and motion settings, motion-pad accessibility identifier fix, in-game cheat
+Add/Edit/Delete/Save editor, and diagnostic export) and the build/version changes are the
+project's own code; corresponding source is this repository at tag `v0.6.6` plus the
+GitHub-generated source archive, and build instructions in section 3 remain unchanged.
+The 0.6.5 and earlier packages remain immutable with their own licence texts; release
+package figures and verification outcomes are recorded in the 0.6.6 release evidence and
+on the GitHub Release.
+
 ## 3. Corresponding source and build instructions (GPLv3)
 
 For every release from 0.6.1 on:
@@ -535,7 +642,11 @@ For every release from 0.6.1 on:
   modification record and release record in section 2.6. The 0.6.5 user-key crypto update
   to group 0007 (independent Rust AES-128-CTR/HMAC-SHA256/DRBG implementation; amiitool MIT
   and Azahar amiibo_crypto/hw-aes behaviour references) and the 0.6.5 overlay tilt change
-  are tracked in the repository and recorded in section 2.7.
+  are tracked in the repository and recorded in section 2.7. The 0.6.6 three-axis motion
+  and cheat-engine alignments (new groups 0014-motion-3axis.patch and 0015-cheats.patch;
+  independent Rust implementations with Azahar/Citra GPLv3-or-later/GPLv2-or-later
+  behaviour references; no new crates) are tracked in the repository and recorded in
+  section 2.8.
 - **Build instructions** (no credentials or private components are required):
   - `CONTRIBUTING.md` (development and release rules), `scripts/README.md` and the launcher
     READMEs (`launcher/windows`, `launcher/macos`, `launcher/linux`) for building the launchers and
@@ -581,6 +692,8 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 | Azahar Emulator (Android touch-overlay defaults; screen layout and Hybrid geometry) | GPL-3.0-or-later (Android `ScreenLayout.kt` GPLv2-or-later, used under GPL-3.0-or-later) | Default on-screen control set/layout data and vector button components since 0.6.2; screen-layout presets and Hybrid / global-Swap geometry since 0.6.3 (Swift layout module and group 0013 presenter geometry); attribution and modifications in sections 2.4 and 2.5.2–2.5.3; no code or assets copied |
 | Azahar Emulator — NFC/NFP (amiibo) HLE behaviour and 0.6.5 user-key crypto reference | GPLv2-or-later upstream files (yuzu 2022 / Citra 2016–2025 / Azahar; behaviour reference only) | Since 0.6.4, the independent Rust NFC/NFP rewrite (group 0007); since 0.6.5, also the independent user-key crypto (AES-128-CTR, HMAC-SHA256, DRBG) with Azahar `amiibo_crypto.{cpp,h}` (yuzu 2022 GPLv2-or-later, portions 2017 socram8888/amiitool MIT) and `hw/aes/key.{cpp,h}` (key.cpp GPLv3-or-later, key.h GPLv2-or-later) at commit `9103e90217ea1ca7252dd03e2cc73d366fe0c91f` as behaviour references only; no C++/C source copied; sections 2.6/2.7 |
 | Azahar Emulator — amiibo_crypto and hw-aes key handling (0.6.5) | GPLv2-or-later / GPLv3-or-later (amiibo_crypto: yuzu 2022 GPLv2-or-later with portions 2017 socram8888/amiitool MIT; key.cpp GPLv3-or-later, key.h GPLv2-or-later; behaviour reference only) | Behaviour reference for the 0.6.5 independent Rust user-key crypto (key-file layout, AES-128-CTR, HMAC-SHA256, DRBG); no source, test vectors, real keys or real ciphertext copied; section 2.7.1 |
+| Azahar Emulator / Citra Emulator Project — three-axis motion / HID behaviour reference (0.6.6) | GPLv3-or-later / GPLv2-or-later upstream files (Citra 2015–2026 / Azahar; behaviour reference only) | Since 0.6.6, the independent Rust three-axis motion support (group 0014-motion-3axis.patch; `crates/zakuro-core/src/services/hid.rs`, `crates/zakuro-core/src/replay.rs`, `crates/zakuro/src/input.rs`, `InputState.motion`, overlay `zk_set_motion`) follows Azahar's `src/core/hle/service/hid/` files (`hid.*`, `hid_user.*`, `hid_spvr.*`, `motion_emu.*`, `ndk_motion.*`; `configure_motion_touch.*` UI/settings reference; `string_util.cpp` string-handling reference) at commit `9103e90217ea1ca7252dd03e2cc73d366fe0c91f`; no C++/Qt source, UI files or test vectors copied; section 2.8.1 |
+| Azahar Emulator / Citra Emulator Project — cheat-engine and editor behaviour reference (0.6.6) | GPLv2-or-later upstream files (Citra 2018–2026 / Azahar; `configure_cheats.*` Citra/Lime3DS; behaviour/format reference only) | Since 0.6.6, the independent Rust cheat engine and in-game editor (`crates/zakuro-core/src/cheats.rs`, `ios/zakuro-ios/src/cheats.rs`; group 0015-cheats.patch) align Gateway/text-format behaviour with `gateway_cheat.*`, `cheats.*`, `cheat_base.*` and the Android/desktop cheat flows (`src/android/app/src/main/jni/cheats/cheat.cpp`, `cheat.h`, `cheat_engine.cpp`; `configure_cheats.cpp`/`.ui`) at commit `9103e90217ea1ca7252dd03e2cc73d366fe0c91f`; user-supplied files only, no bundled/downloaded database; no C++/Qt/Android source, UI files, vectors or cheat data copied; section 2.8.1 |
 | Zakuro | MIT | HLE runtime and PICA200 renderer patches |
 | 3dsrecomp | MIT (declared in Cargo.toml) | Build tool only; pinned revision; not vendored |
 | MoltenVK 1.4.2 | Apache-2.0 | Unmodified framework; licence text at `licenses/Apache-2.0.txt` and in `THIRD_PARTY.md` |
@@ -616,7 +729,11 @@ to this repository; their licence texts and source links are kept in `licenses/`
   release had no crypto or keys), and the historical amiitool attribution is corrected
   there; the 0.6.5 user-key crypto (independent Rust AES-128-CTR/HMAC-SHA256/DRBG
   implementation; amiitool MIT and Azahar amiibo_crypto/hw-aes behaviour references; no new
-  crates) and the overlay tilt change are recorded in section 2.7.1 (2026-12-22); this file
+  crates) and the overlay tilt change are recorded in section 2.7.1 (2026-12-22); the 0.6.6
+  three-axis motion (new group 0014-motion-3axis.patch; independent Rust HID/motion
+  input with Azahar GPLv3-or-later/GPLv2-or-later behaviour references) and cheat-engine
+  alignment (new group 0015-cheats.patch; independent Rust engine/editor with Azahar/Citra
+  GPLv2-or-later behaviour references) are recorded in section 2.8.1 (2026-12-23); this file
   records the modification classes.
 - **No added restrictions (§7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
 - **Trademarks**: 3ds2apple is not affiliated with, endorsed by or sponsored by Nintendo; no
