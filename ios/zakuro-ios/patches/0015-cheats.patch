@@ -1,0 +1,422 @@
+diff --git a/crates/zakuro-core/src/cheats.rs b/crates/zakuro-core/src/cheats.rs
+index 1916d1a..b6ef4f5 100644
+--- a/crates/zakuro-core/src/cheats.rs
++++ b/crates/zakuro-core/src/cheats.rs
+@@ -47,9 +47,14 @@ struct Line {
+ /// the line Citra writes in an enabled cheat
+ const ENABLED: &str = "*citra_enabled";
+ 
+-/// max lines one cheat runs per frame, so an infinite loop doesn't freeze the game
++/// max lines one cheat runs per execution, so an infinite loop doesn't freeze the game
+ const MOST_STEPS: usize = 100_000;
+ 
++/// how often the player's cheats run: every 50,000,000 emulated cycles, about
++/// 5.36 times a second. Azahar and Luma use the same interval; builtin
++/// enhancements (60 FPS and the like) still run every frame.
++pub const CHEAT_INTERVAL_TICKS: u64 = 50_000_000;
++
+ impl Line {
+     fn parse(text: &str) -> Option<Line> {
+         if text.len() != 17 || !text.is_ascii() {
+@@ -94,6 +99,11 @@ pub fn load(path: &Path) -> Vec<Cheat> {
+ /// cheats as Citra writes them, a name in brackets, notes and on state after a *, then the code
+ pub fn parse(text: &str) -> Vec<Cheat> {
+     let mut cheats = Vec::new();
++    // NULs are dropped, then an optional leading UTF-8 BOM (what Windows
++    // editors add) is ignored, so a BOM never turns the first section header
++    // into a bogus valid-name-less code line.
++    let cleaned = text.replace('\0', "");
++    let cleaned = cleaned.strip_prefix('\u{feff}').unwrap_or(&cleaned);
+     let (mut name, mut notes, mut lines, mut enabled) = (String::new(), Vec::new(), Vec::new(), false);
+     let mut finish = |name: &str, notes: &mut Vec<String>, lines: &mut Vec<String>, enabled: &mut bool| {
+         if !lines.is_empty() {
+@@ -104,19 +114,30 @@ pub fn parse(text: &str) -> Vec<Cheat> {
+         notes.clear();
+         *enabled = false;
+     };
+-    for line in text.lines() {
+-        let line = line.replace('\0', "");
+-        let line = line.trim();
++    for raw in cleaned.split('\n') {
++        let line = raw.trim();
++        if line.is_empty() {
++            continue;
++        }
+         if line.len() >= 2 && line.starts_with('[') {
+             finish(&name, &mut notes, &mut lines, &mut enabled);
+-            name = line[1..line.len() - 1].to_owned();
++            // A section header is the line with its first and last character
++            // dropped: [Name] -> Name, [abc -> ab, [] -> "", [é -> "". This
++            // matches Citra/Azahar's byte substring for ASCII names and the
++            // app's dropFirst/dropLast for malformed ones, without ever
++            // slicing inside a multi-byte character (which could panic).
++            let mut chars = line.chars();
++            chars.next();
++            let mut rest: Vec<char> = chars.collect();
++            rest.pop();
++            name = rest.into_iter().collect();
+         } else if let Some(note) = line.strip_prefix('*') {
+             if line == ENABLED {
+                 enabled = true;
+             } else {
+                 notes.push(note.to_owned());
+             }
+-        } else if !line.is_empty() {
++        } else {
+             lines.push(line.to_owned());
+         }
+     }
+@@ -124,7 +145,19 @@ pub fn parse(text: &str) -> Vec<Cheat> {
+     cheats
+ }
+ 
+-/// cheats as Citra writes them, for its file
++
++/// The canonical form of a runnable code line: the two 8-digit hex words with a
++/// single space between them (hex case is kept as written). Invalid lines are
++/// kept trimmed and unchanged by the caller.
++fn canonical_code_line(line: &str) -> Option<String> {
++    let line = line.trim();
++    Line::parse(line).map(|_| format!("{} {}", &line[..8], &line[9..]))
++}
++
++/// cheats as Citra writes them, for its file: [name], optional
++/// *citra_enabled, notes, the lines (runnable code lines canonicalised to one
++/// space between the hex words, other lines trimmed as written), a blank line
++/// after each section. An empty list writes an empty file.
+ pub fn to_text(cheats: &[Cheat]) -> String {
+     let mut text = String::new();
+     for cheat in cheats.iter().filter(|cheat| !cheat.builtin) {
+@@ -137,7 +170,11 @@ pub fn to_text(cheats: &[Cheat]) -> String {
+             text += &format!("*{note}\n");
+         }
+         for line in &cheat.lines {
+-            text += line;
++            let line = line.trim();
++            match canonical_code_line(line) {
++                Some(canonical) => text += &canonical,
++                None => text += line,
++            }
+             text += "\n";
+         }
+         text += "\n";
+@@ -145,6 +182,7 @@ pub fn to_text(cheats: &[Cheat]) -> String {
+     text
+ }
+ 
++
+ /// writes the cheats to their file (and its folder)
+ pub fn save(path: &Path, cheats: &[Cheat]) -> std::io::Result<()> {
+     if let Some(folder) = path.parent() {
+@@ -202,7 +240,22 @@ impl CodeRanges {
+ /// a cheat that changes code gets its recompiled bits rechecked,
+ /// so the interpreter runs the funcs it changed and recompiled code those put back
+ pub fn run(system: &mut System) {
+-    if !system.cheats.iter().any(|cheat| cheat.enabled || !cheat.overwrote.is_empty()) {
++    // The player's cheats run on the cheat tick (every CHEAT_INTERVAL_TICKS
++    // emulated cycles); the tick grid keeps running whether or not anything is
++    // enabled, like Azahar's timed event. Builtin enhancements run every frame
++    // and restore what they overwrote on the frame they are turned off.
++    let now = system.cpu.cycles;
++    let due = now >= system.next_cheat_cycle;
++    if due {
++        let mut next = system.next_cheat_cycle.saturating_add(CHEAT_INTERVAL_TICKS);
++        while next <= now {
++            next = next.saturating_add(CHEAT_INTERVAL_TICKS);
++        }
++        system.next_cheat_cycle = next;
++    }
++    let any_builtin = system.cheats.iter().any(|cheat| cheat.builtin && (cheat.enabled || !cheat.overwrote.is_empty()));
++    let any_player = due && system.cheats.iter().any(|cheat| !cheat.builtin && cheat.enabled);
++    if !any_builtin && !any_player {
+         return;
+     }
+     let mut ranges = CodeRanges::of(system);
+@@ -215,7 +268,8 @@ pub fn run(system: &mut System) {
+             restore(system, &mut ranges, overwrote);
+         }
+         let cheat = &mut system.cheats[index];
+-        if cheat.enabled {
++        let runnable = cheat.enabled && (cheat.builtin || due);
++        if runnable {
+             let code = std::mem::take(&mut cheat.code);
+             ranges.overwrote = cheat.builtin.then(|| std::mem::take(&mut cheat.overwrote));
+             execute(system, &code, pad, &mut ranges);
+@@ -240,6 +294,7 @@ pub fn run(system: &mut System) {
+     }
+ }
+ 
++
+ /// writes back the bytes an enhancement overwrote where memory still holds what it wrote, so the game's own changes since stay
+ fn restore(system: &mut System, ranges: &mut CodeRanges, overwrote: BTreeMap<u32, Overwrote>) {
+     for (addr, Overwrote { original, wrote }) in overwrote {
+@@ -448,6 +503,7 @@ mod tests {
+         for cheat in &mut system.cheats {
+             cheat.enabled = true;
+         }
++        system.cpu.cycles = CHEAT_INTERVAL_TICKS;
+         run(&mut system);
+         let mut memory = [0; 0x60];
+         system.memory.read_bytes(0x0010_0000, &mut memory);
+@@ -457,6 +513,7 @@ mod tests {
+         assert_eq!(&memory[0x40..0x47], &[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0]);
+         assert_eq!(memory[0x50], 0, "A is not held");
+         system.services.hid.previous = crate::services::hid::PadState::from_bits_truncate(1);
++        system.cpu.cycles += CHEAT_INTERVAL_TICKS;
+         run(&mut system);
+         system.memory.read_bytes(0x0010_0050, &mut memory[..1]);
+         assert_eq!(memory[0], 0xCC, "A is held");
+@@ -477,6 +534,7 @@ mod tests {
+         let mut cheat = Cheat::new("Money", vec!["28000017 00000077".into()], Vec::new());
+         cheat.enabled = true;
+         system.cheats = vec![enhancement, cheat];
++        system.cpu.cycles = CHEAT_INTERVAL_TICKS;
+         run(&mut system);
+         run(&mut system);
+         let mut memory = [0; 8];
+@@ -503,4 +561,179 @@ mod tests {
+         assert!(Line::parse("1234ABCD 0000FFF").is_none());
+         assert!(Line::parse("ZZZZZZZZ 00000000").is_none());
+     }
++
++    fn unhex(text: &str) -> Vec<u8> {
++        let mut out = Vec::with_capacity(text.len() / 2);
++        for pair in text.as_bytes().chunks(2) {
++            let hi = (pair[0] as char).to_digit(16).expect("hex") as u8;
++            let lo = (pair[1] as char).to_digit(16).expect("hex") as u8;
++            out.push((hi << 4) | lo);
++        }
++        out
++    }
++
++    /// Synthetic programs run through the real engine; expected memory comes from
++    /// the independent Python Azahar GatewayCheat model in
++    /// verification-0.6.6/cheats/tools/azahar_gateway_ref.py (every op type: writes,
++    /// comparisons/masks, LoadOffset/Loads/AddOffset/AddValue, loop, Joker, Patch sizes).
++    #[test]
++    fn gateway_vectors_match_the_independent_azahar_reference() {
++        use crate::memory::{MemoryRegion, MemoryState, Permission};
++        let cases: [(&str, &str, &[(usize, &str)], u32, &str); 5] = [
++            (
++                "writes_and_incrementive",
++                "D5000000 00000011\nD6000000 08000000\nD7000000 08000000\nD8000000 08000000\nD5000000 12345678\nD6000000 08000010\nD3000000 00000000\n08000020 00000001",
++                &[],
++                0u32,
++                "11000000110011000000000000000000000000000000007856341200000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++            ),
++            (
++                "offsets_and_loads",
++                "D5000000 AABBCCDD\nD6000000 08000000\nDC000000 00000004\nD9000000 08000000\nD6000000 08000010\nD3000000 00000000\nDA000000 08000020\nD7000000 08000040\nD3000000 00000000\nDB000000 08000022\nD8000000 08000050\nD4000000 00000003\nD6000000 08000060\nD3000000 00000000\nB8000080 00000000\nD5000000 0000005A\nD8000000 08000000",
++                &[(0x08, "44332211"), (0x20, "7856"), (0x22, "9a"), (0x80, "30000000")],
++                0u32,
++                "ddccbbaa0000000044332211000000000000000000000000443322110000000078569a000000000000000000000000005a000000000000000000000000000000785600000000000000000000000000009a000000000000000000000000000000009d0000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++            ),
++            (
++                "conditions_and_skip",
++                "D3000000 00000000\n58000004 000000F0\n08000010 ABCD0123\nD0000000 00000000\n78000004 FF0F00F1\n28000011 0000005A\nD0000000 00000000\n98000004 FF0F00F1\n28000012 00000077\nD0000000 00000000\n58000004 00000000\nDD000000 00000001\n08000014 00000001\nD0000000 00000000\nD0000000 00000000\nE8000020 00000005\nDEADBEEF CAFEBABE\n08000030 00000002",
++                &[(0x04, "f0000000")],
++                1u32,
++                "00000000f00000000000000000000000235acdab000000000000000000000000efbeaddebe000000000000000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++            ),
++            (
++                "loop_and_patches",
++                "D5000000 00000007\nC0000000 00000003\nD8000000 08000040\nD1000000 00000000\nD2000000 00000000\nE8000060 00000005\n11223344 55667788\nE8000070 00000009\n11223344 55667788\nAABBCCDD EEFF0011\nE8000080 0000000F\n11223344 55667788\nAABBCCDD EEFF0011",
++                &[],
++                0u32,
++                "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000707070700000000000000000000000000000000000000000000000000000000443322118800000000000000000000004433221188776655dd000000000000004433221188776655ddccbbaa1100ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++            ),
++            (
++                "more_conditions",
++                "58000000 00000005\n08000010 00000001\nD0000000 00000000\n48000000 00000005\n08000011 00000002\nD0000000 00000000\n68000000 00000005\n08000012 00000003\nD0000000 00000000\n88000008 00000000\n08000013 00000004\nD0000000 00000000\n98000008 00000000\n08000014 00000005\nD0000000 00000000\nA8000008 0000FFFF\n08000015 00000006\nD0000000 00000000\nDD000000 00000002\n08000016 00000007\nD0000000 00000000\n38000000 00000006\n18000017 0000BEEF\nD0000000 00000000",
++                &[(0x00, "05000000"), (0x08, "3412")],
++                0u32,
++                "0500000000000000341200000000000001000004000600efbe000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
++            ),
++        ];
++        for (name, code, init, pad, expected) in cases {
++            let (mut system, _) = crate::services::tests::system_with_thread();
++            let page = system.memory.phys.allocate(MemoryRegion::Application, 0x1000).unwrap();
++            system.memory.map(0x0800_0000, page.addr, 0x1000, Permission::RW, MemoryState::Private);
++            for (offset, bytes) in init {
++                system.memory.write_bytes(0x0800_0000 + *offset as u32, &unhex(bytes));
++            }
++            system.cheats = parse(code);
++            for cheat in &mut system.cheats {
++                cheat.enabled = true;
++            }
++            system.cpu.cycles = CHEAT_INTERVAL_TICKS;
++            system.services.hid.previous = crate::services::hid::PadState::from_bits_truncate(pad);
++            run(&mut system);
++            let mut memory = vec![0u8; 0x100];
++            system.memory.read_bytes(0x0800_0000, &mut memory);
++            assert_eq!(memory, unhex(expected), "{name} differs from the Azahar reference model");
++        }
++    }
++
++    /// The player cheats run every 50,000,000 emulated cycles (about 5.36 Hz);
++    /// builtin enhancements run every frame; a toggle takes effect on the next
++    /// cheat tick and disabling restores the builtin bytes on the next frame.
++    #[test]
++    fn player_cheats_run_on_the_50m_tick_while_builtins_run_every_frame() {
++        use crate::memory::{MemoryRegion, MemoryState, Permission};
++        let (mut system, _) = crate::services::tests::system_with_thread();
++        let page = system.memory.phys.allocate(MemoryRegion::Application, 0x1000).unwrap();
++        system.memory.map(0x0800_0000, page.addr, 0x1000, Permission::RW, MemoryState::Private);
++        let mut player = Cheat::new("counter", vec!["D9000000 08000000".into(), "D4000000 00000001".into(), "D6000000 08000000".into()], Vec::new());
++        player.enabled = true;
++        let mut builtin = Cheat::new("60 FPS", vec!["D9000000 08000010".into(), "D4000000 00000001".into(), "D6000000 08000010".into()], Vec::new());
++        builtin.builtin = true;
++        builtin.enabled = true;
++        system.cheats = vec![player, builtin];
++        let read = |system: &mut System| -> (u32, u32) {
++            let mut bytes = [0u8; 8];
++            system.memory.read_bytes(0x0800_0000, &mut bytes[..4]);
++            system.memory.read_bytes(0x0800_0010, &mut bytes[4..]);
++            (u32::from_le_bytes(bytes[..4].try_into().unwrap()), u32::from_le_bytes(bytes[4..].try_into().unwrap()))
++        };
++        system.cpu.cycles = 0;
++        assert_eq!(system.next_cheat_cycle, CHEAT_INTERVAL_TICKS, "first tick is at 50M cycles");
++        run(&mut system);
++        assert_eq!(read(&mut system), (0, 1), "frame 0: only the builtin ran");
++        system.cpu.cycles = 1; run(&mut system);
++        assert_eq!(read(&mut system), (0, 2), "frame 1: builtin runs every frame");
++        system.cpu.cycles = CHEAT_INTERVAL_TICKS - 1; run(&mut system);
++        assert_eq!(read(&mut system), (0, 3), "just before the tick: player still has not run");
++        system.cpu.cycles = CHEAT_INTERVAL_TICKS; run(&mut system);
++        assert_eq!(read(&mut system), (1, 4), "the 50M tick runs the player cheat once");
++        assert_eq!(system.next_cheat_cycle, 2 * CHEAT_INTERVAL_TICKS);
++        system.cpu.cycles = CHEAT_INTERVAL_TICKS + 1; run(&mut system);
++        assert_eq!(read(&mut system), (1, 5), "no player run between ticks");
++        system.cpu.cycles = 2 * CHEAT_INTERVAL_TICKS; run(&mut system);
++        assert_eq!(read(&mut system), (2, 6), "the next tick runs it again");
++        // disable the player before the third tick: it does not run; enable again at the fourth
++        system.cheats[0].enabled = false;
++        system.cpu.cycles = 3 * CHEAT_INTERVAL_TICKS; run(&mut system);
++        assert_eq!(read(&mut system), (2, 7), "a disabled player cheat does not run");
++        system.cheats[0].enabled = true;
++        system.cpu.cycles = 4 * CHEAT_INTERVAL_TICKS; run(&mut system);
++        assert_eq!(read(&mut system), (3, 8), "enabling applies at the next tick");
++        // builtin off: its bytes are restored on the next frame (not on a tick)
++        system.cheats[1].enabled = false;
++        system.cpu.cycles = 4 * CHEAT_INTERVAL_TICKS + 7; run(&mut system);
++        assert_eq!(read(&mut system).0, 3, "player unchanged off-tick");
++    }
++
++    /// BOM, CRLF, malformed headers (never panic), invalid lines kept, canonical single-space code lines
++    #[test]
++    fn parse_edges_bom_crlf_headers_and_canonical_text() {
++        // BOM + CRLF + missing closing bracket: name drops its last character, write-back adds the bracket
++        let bom = "\u{feff}[Infinite HP\r\n*by someone\r\n00123456\t000000ab\r\n";
++        let cheats = parse(bom);
++        assert_eq!(cheats.len(), 1);
++        assert_eq!(cheats[0].name, "Infinite H");
++        assert!(!cheats[0].enabled);
++        assert_eq!(cheats[0].notes, ["by someone"]);
++        assert_eq!(cheats[0].lines(), ["00123456\t000000ab"]);
++        assert_eq!(to_text(&cheats), "[Infinite H]\n*by someone\n00123456 000000ab\n\n");
++        assert_eq!(to_text(&parse(&to_text(&cheats))), to_text(&cheats), "canonical text is idempotent");
++
++        // multi-byte last character in a header without ] must not panic: [é -> empty name
++        let cheats = parse("[é\n00123456 00000063\n");
++        assert_eq!(cheats.len(), 1);
++        assert_eq!(cheats[0].name, "");
++        assert_eq!(to_text(&cheats), "[]\n00123456 00000063\n\n");
++
++        // section headers drop first and last char: [abc -> ab, [a]b] -> a]b, [中文] -> 中文
++        let cheats = parse("[abc\n00123456 00000063\n[a]b]\n00123456 00000063\n[中文]\n00123456 00000063\n");
++        assert_eq!(cheats.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["ab", "a]b", "中文"]);
++
++        // a lone [ is not a header (length < 2): it is an invalid line kept in the previous section
++        let cheats = parse("[中文]\n00123456 00000063\n[\n00123456 00000063\n");
++        assert_eq!(cheats.len(), 1);
++        assert_eq!(cheats[0].name, "中文");
++        assert_eq!(cheats[0].lines(), ["00123456 00000063", "[", "00123456 00000063"]);
++        assert_eq!(cheats[0].lines().iter().filter(|line| is_code(line)).count(), 2);
++        assert_eq!(to_text(&cheats), "[中文]\n00123456 00000063\n[\n00123456 00000063\n\n");
++
++        // // and # are not comments: invalid lines kept trimmed and counted as invalid; only * is a note
++        let cheats = parse("[Mixed]\n*note\nBAD LINE\n// look-like-comment\n# hash-not-comment\n00123456 00000063\n");
++        assert_eq!(cheats[0].notes, ["note"]);
++        assert_eq!(cheats[0].lines().len(), 4);
++        assert_eq!(cheats[0].lines().iter().filter(|line| is_code(line)).count(), 1);
++        assert_eq!(to_text(&cheats), "[Mixed]\n*note\nBAD LINE\n// look-like-comment\n# hash-not-comment\n00123456 00000063\n\n");
++
++        // NULs are removed, a note-only section is dropped, and _citra_enabled variants are notes
++        let cheats = parse("\0[\0Nul ]\n*\0keep\n00123456 00000063\n[On]\n**citra_enabled\n* citra_enabled\n*citra_enabled\n00123456 00000063\n[Empty]\n*only note\n");
++        assert_eq!(cheats.len(), 2);
++        assert_eq!(cheats[0].name, "Nul ");
++        assert_eq!(cheats[0].notes, ["keep"]);
++        assert_eq!(cheats[1].name, "On");
++        assert!(cheats[1].enabled);
++        assert_eq!(cheats[1].notes, ["*citra_enabled", " citra_enabled"]);
++        assert_eq!(parse("").len(), 0);
++        assert_eq!(to_text(&[]), "");
++    }
++
+ }
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+index d0439a0..a826da7 100644
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -182,6 +182,9 @@ pub struct System {
+     pub dlc: Vec<zakuro_fs::Dlc>,
+     /// the title's cheats, from its file in the data folder
+     pub cheats: Vec<cheats::Cheat>,
++    /// the cycle the next player-cheat tick is due at (every
++    /// cheats::CHEAT_INTERVAL_TICKS; saved in save states)
++    pub(crate) next_cheat_cycle: u64,
+     pub config: Config,
+ 
+     pub exited: bool,
+@@ -330,6 +333,7 @@ impl System {
+             title: None,
+             dlc: Vec::new(),
+             cheats: Vec::new(),
++            next_cheat_cycle: cheats::CHEAT_INTERVAL_TICKS,
+             config,
+             exited: false,
+             broke: false,
+diff --git a/crates/zakuro-core/src/state/mod.rs b/crates/zakuro-core/src/state/mod.rs
+index 50cfbc3..9b7b79d 100644
+--- a/crates/zakuro-core/src/state/mod.rs
++++ b/crates/zakuro-core/src/state/mod.rs
+@@ -61,6 +61,7 @@ struct Console {
+     next_frame_boundary: u64,
+     next_audio_frame: u64,
+     next_preempt: u64,
++    next_cheat_cycle: u64,
+     #[serde(with = "arrays")]
+     history: [u32; HISTORY_LENGTH],
+     history_index: u64,
+@@ -110,6 +111,7 @@ impl System {
+             next_frame_boundary: self.next_frame_boundary,
+             next_audio_frame: self.next_audio_frame,
+             next_preempt: self.next_preempt,
++            next_cheat_cycle: self.next_cheat_cycle,
+             history: self.history,
+             history_index: self.history_index as u64,
+             interpreted_instructions: self.interpreted_instructions,
+@@ -217,6 +219,7 @@ impl System {
+         self.next_frame_boundary = console.next_frame_boundary;
+         self.next_audio_frame = console.next_audio_frame;
+         self.next_preempt = console.next_preempt;
++        self.next_cheat_cycle = console.next_cheat_cycle;
+         self.history = console.history;
+         self.history_index = console.history_index as usize % HISTORY_LENGTH;
+         self.interpreted_instructions = console.interpreted_instructions;
+@@ -316,6 +319,7 @@ mod tests {
+         fps.builtin = true;
+         fps.enabled = true;
+         system.cheats = vec![fps];
++        system.next_cheat_cycle = 123_456_789;
+         crate::cheats::run(&mut system);
+         let state = system.save_state().unwrap();
+ 
+@@ -323,6 +327,7 @@ mod tests {
+         system.cheats[0].enabled = false;
+         system.cheats[0].overwrote.clear();
+         system.load_state(&state).unwrap();
++        assert_eq!(system.next_cheat_cycle, 123_456_789, "the cheat tick grid survives a save state");
+         let mut byte = [9];
+         system.memory.read_bytes(0x0800_0000, &mut byte);
+         assert_eq!(byte, [0], "the state has what the enhancement wrote");
