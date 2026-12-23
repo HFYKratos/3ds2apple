@@ -2,7 +2,7 @@
   "schema": 1,
   "round": "0015-066b1",
   "mode": "mhxx",
-  "base_commit": "cdd9bc7a8a45fab8389bd647398cdf6a8ab44b8d",
+  "base_commit": "04c198a57c3c738a5aba2967fa5be2a8b86aff98",
   "date_utc": "2026-12-23",
   "patch": {
     "file": "ios/zakuro-ios/patches/0015-cheats.patch",
@@ -155,10 +155,10 @@
     }
   },
   "qa_focus": [
-    "Build 1 (0.6.6, base cdd9bc7; task-39/40/41/42): 3-axis motion (CoreMotion gravity+rotationRate incl. yaw; touch pad keeps 2-axis; Settings/status/diagnostics/L10n; motion-pad a11y ID fixed; pause/menu/keyboard/background clear; no raw sensor recording); Azahar-aligned cheats (core 0015 + app add/edit/delete/save + launcher import/replace/remove validation/limits/ToString/push); 0.6.5 regression (amiibo keys/read-write/backup, 2-axis tilt pad, cosmetic/Edit 16, L10n 1219, Local Play, library/update/rollback, long-run)."
+    "Build 1 (0.6.6, base 04c198a; task-39/40/41/42): 3-axis motion (CoreMotion gravity+rotationRate incl. yaw; touch pad keeps 2-axis; Settings/status/diagnostics/L10n; motion-pad a11y ID fixed; pause/menu/keyboard/background clear; no raw sensor recording); Azahar-aligned cheats (core 0015 + app add/edit/delete/save + launcher import/replace/remove validation/limits/ToString/push); 0.6.5 regression (amiibo keys/read-write/backup, 2-axis tilt pad, cosmetic/Edit 16, L10n 1219, Local Play, library/update/rollback, long-run)."
   ],
   "marker_notes": [
-    "round 0015-066b1 (0.6.6 build 1, base cdd9bc7a8a45fab8389bd647398cdf6a8ab44b8d): patches 0001-0013 expected unchanged from 0.6.5 (T1_9..T1_13 = 9124469c/ff1a01d5/6c627e31/bab4434b/1913811c unless gpu reports otherwise); 0014 (3-axis motion) + 0015 (cheats) per gpu GROUPS; 15 groups; T1 recomputed from merged main by compute-t1-boundaries-066.sh; markers expected 32/16/73/1 unless 0014/0015 add/remove marker strings (verify on signed IPA; diff reported to gpu/Lead first)."
+    "round 0015-066b1 (0.6.6 build 1, base 04c198a57c3c738a5aba2967fa5be2a8b86aff98): patches 0001-0013 expected unchanged from 0.6.5 (T1_9..T1_13 = 9124469c/ff1a01d5/6c627e31/bab4434b/1913811c unless gpu reports otherwise); 0014 (3-axis motion) + 0015 (cheats) per gpu GROUPS; 15 groups; T1 recomputed from merged main by compute-t1-boundaries-066.sh; markers expected 32/16/73/1 unless 0014/0015 add/remove marker strings (verify on signed IPA; diff reported to gpu/Lead first)."
   ],
   "comment": "0.6.6 build 1; 0.6.5 final round 0013-065b1 kept as read-only history; reference IPA = 0.6.5 signed diag 331b8b71.../190,681,900 B at verification-0.6.5/local-play/real-game/uds-trace/build-mhxx-azahar-0013-065b1 (devices A+B, profile valid to 2026-12-26 08:55:24Z).",
   "version": "0.6.6",
