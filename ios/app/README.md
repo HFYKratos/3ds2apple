@@ -1875,7 +1875,17 @@ aiming. The touch pad remains two-axis and produces no yaw.
     decimal, `ry` = yaw rate; signed), and one line on start/orientation change:
     `motion: orientation=portrait|landscapeHomeRight|landscapeHomeLeft (3-axis
     mapping)` (never "auto-recentered"; 3-axis does not recenter). The active
-    line stops once sampling stops.
+    line stops once sampling stops. **Known log quirk (O-MOTION-STATE-FLAP, 0.6.7
+    cleanup):** when sampling stops (menu/editor/keyboard/privacy/background), a
+    CoreMotion sample callback already queued on the main queue can briefly log
+    `state=active` (no `mode=3axis` data line, typically ≤0.3 s) before
+    `state=waiting`. Sampling is still stopped, the runtime values are cleared to
+    upright and the resume logs fresh raw data; judge a pause by "no `mode=3axis`
+    data lines in the window + a `state=waiting` line + fresh active data after
+    resume", not by the state line alone. The 0.6.7 fix guards stale callbacks
+    (`CoreMotionTiltSource` ignores samples once stopped) and ignores `active`
+    state changes while motion should not run; this is a log/state transient,
+    not a functional defect (QA M-A8 evidence).
   - `DiagnosticsReport` keeps the six 0.6.5 fields (`motion_enabled=`,
     `motion_source=`, `motion_status=`, `motion_active=`,
     `motion_tilt_x_deg=`, `motion_tilt_y_deg=` — tilt is 0.0 under Device
@@ -2242,7 +2252,13 @@ files.
   node reports `name=motion-pad`; the 0.6.5 limitation (parent `screens`
   identifier) is closed — A-device XML on diag #4 (base `04c198a`, round
   `0015-066b1`, signed `b6a091f7…`; landscape (406, 56), portrait (187.5, 108))
-  and QA pad re-check 14/14 PASS are in the QA evidence.
+  and QA pad re-check 14/14 PASS are in the QA evidence. **Known log/state
+  quirk (O-MOTION-STATE-FLAP, 0.6.7 backlog):** when sampling stops, a stale
+  CoreMotion callback can log a brief `state=active` without any data line
+  (≤~0.3 s) before `state=waiting`; no data is sampled, the values are cleared
+  and resume is fresh (see Motion logs). A 0.6.7 cleanup guards those callbacks
+  and the `active` state while motion should not run; it is not a functional
+  defect.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
