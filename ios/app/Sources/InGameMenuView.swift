@@ -116,6 +116,9 @@ struct InGameMenuView: View {
     @State private var cheatError: String?
     @State private var didRequestCheats = false
     @State private var isCheatImporterPresented = false
+    @State private var isCheatReplaceConfirmationPresented = false
+    /// 0.6.6 in-game cheat editor session (Add when `index == nil`, otherwise Edit).
+    @State private var cheatEditor: CheatEditorContext?
 
     // MARK: - Grouped style
 
@@ -218,6 +221,13 @@ struct InGameMenuView: View {
             Button(L10n.tr("Cancel"), role: .cancel) {}
         } message: {
             Text(L10n.tr("Restores default positions and toggled-off controls; sizes return to 100% in both orientations."))
+        }
+        .sheet(item: $cheatEditor) { context in
+            CheatEditorView(context: context) { document, completion in
+                cheats.save(document: document) { error in
+                    completion(error)
+                }
+            }
         }
         .onAppear {
             // The slot refresh publishes new @Published state. Doing it inside
@@ -906,8 +916,9 @@ struct InGameMenuView: View {
 
     /// The running game's cheat codes: the entries zk_cheats_json() reports for
     /// the loaded title, each with its runtime switch. A toggle applies from the
-    /// next frame and writes the file back through zk_cheats_save(); Import cheat
-    /// file replaces the same Documents/Cheats/<TITLEID>.txt.
+    /// next cheat tick (50M ticks, within about 0.2 s) and writes the file back
+    /// through zk_cheats_save(). 0.6.6: Add/Edit/Delete and Import write the
+    /// canonical Documents/Cheats/<TITLEID>.txt and reload the runtime.
     private var cheatsContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             if !cheats.snapshot.cheats.isEmpty {
@@ -942,15 +953,18 @@ struct InGameMenuView: View {
                             .font(.footnote)
                             .foregroundStyle(secondaryText)
                     }
-                } else if cheats.snapshot.fileExists {
-                    // No file exists yet: the import action below is the only
-                    // empty-state UI; we deliberately show no path or how-to
-                    // text here.
-                    Text(L10n.tr("The cheat file has no entries the runtime can run."))
+                } else {
+                    // No cheat file yet: explain and point at Add/Import below.
+                    // A file with no entries (including after deleting the last
+                    // cheat, which keeps a 0-byte file) says so instead.
+                    Text(cheats.snapshot.fileExists
+                         ? L10n.tr("No cheats yet.")
+                         : L10n.tr("No cheat file for this title yet. Add a cheat or import a cheat file."))
                         .font(.footnote)
                         .foregroundStyle(secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("menu-cheats-empty")
                 }
             } else {
                 rowGroup {
@@ -961,15 +975,39 @@ struct InGameMenuView: View {
                         }
                     }
                 }
+                if cheats.snapshot.cheats.allSatisfy({ $0.lines == 0 }) {
+                    Text(L10n.tr("These entries have no runnable code lines."))
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("menu-cheats-no-runnable")
+                }
             }
 
             rowGroup {
+                actionRow(L10n.tr("Add cheat"),
+                          systemImage: "plus",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-add",
+                          enabled: !cheatTitleID.isEmpty && !cheats.isBusy) {
+                    cheatError = nil
+                    openCheatEditor(nil)
+                }
+                rowDivider
                 actionRow(L10n.tr("Import cheat file"),
                           systemImage: "square.and.arrow.down",
                           tint: tintBlue,
                           identifier: "menu-cheats-import") {
                     cheatError = nil
-                    isCheatImporterPresented = true
+                    // Replacing a loaded file asks first (the file is rewritten
+                    // in canonical form and the runtime reloads it); an absent
+                    // or empty file goes straight to the picker.
+                    if cheats.snapshot.fileExists, !cheats.snapshot.cheats.isEmpty {
+                        isCheatReplaceConfirmationPresented = true
+                    } else {
+                        isCheatImporterPresented = true
+                    }
                 }
             }
         }
@@ -984,18 +1022,34 @@ struct InGameMenuView: View {
                 if let url { importCheatFile(url) }
             }
         }
+        .alert(L10n.tr("Replace the existing cheat file for this title?"),
+               isPresented: $isCheatReplaceConfirmationPresented) {
+            Button(L10n.tr("Replace"), role: .destructive) {
+                cheatError = nil
+                isCheatImporterPresented = true
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("The file is replaced with the imported cheats and the list reloads. Continue?"))
+        }
     }
 
     private var cheatSummaryText: String {
-        L10n.format("%ld cheats · %ld on", cheats.snapshot.cheats.count,
-                    cheats.snapshot.enabledCount)
+        var text = L10n.format("%ld cheats · %ld on", cheats.snapshot.cheats.count,
+                               cheats.snapshot.enabledCount)
+        let invalid = cheats.snapshot.cheats.reduce(0) { $0 + $1.invalidLines }
+        if invalid > 0 {
+            text += L10n.format(" · %ld lines not run", invalid)
+        }
+        return text
     }
 
     /// Import a user-supplied Citra/Azahar text file into this title's cheat
     /// file and make the runtime reload it. The picked file is validated against
     /// the runtime limits before anything is written.
     private func importCheatFile(_ url: URL) {
-        guard let titleID else {
+        let titleID = cheatTitleID
+        guard !titleID.isEmpty else {
             cheatError = L10n.tr("The game is not running.")
             return
         }
@@ -1018,38 +1072,137 @@ struct InGameMenuView: View {
             guard issues.isEmpty else {
                 throw CheatFileError.limit(issues.map(\.localizedMessage).joined(separator: " "))
             }
-            try CheatManager.write(parsed, titleID: titleID)
             cheatError = nil
-            cheats.refresh()
-            AppLog.log("[3ds2apple] cheats: imported %@ for %@", url.lastPathComponent, titleID)
+            // 0.6.6: write the normalized text and reload the runtime from it
+            // (0.6.5 only refreshed the old runtime list, so an import did not
+            // apply until the next game launch).
+            cheats.save(document: parsed) { error in
+                if let error {
+                    cheatError = error
+                } else {
+                    AppLog.log("[3ds2apple] cheats: imported %@ for %@", url.lastPathComponent, titleID)
+                }
+            }
         } catch {
             cheatError = error.localizedDescription
         }
     }
 
 
+    /// One cheat row: tapping the name opens the editor (Add/Edit share the
+    /// same form); the Toggle switches it on/off and saves through the runtime.
+    /// Accessibility: the row content is `menu-cheat-row-<i>`, the switch is
+    /// `menu-cheat-toggle-<i>`, the pencil `menu-cheat-edit-<i>`, and the whole
+    /// row keeps the 0.6.5 `menu-cheat-<i>` identifier.
     private func cheatToggleRow(_ cheat: RuntimeCheat) -> some View {
-        HStack(spacing: iconTitleSpacing) {
+        let name = cheat.name.isEmpty ? L10n.tr("(unnamed)") : cheat.name
+        let subtitle = cheatSubtitle(cheat)
+        return HStack(spacing: iconTitleSpacing) {
             iconTile("wand.and.stars", tint: tintYellow)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(cheat.name.isEmpty ? L10n.tr("(unnamed)") : cheat.name)
-                    .font(.body)
-                    .foregroundStyle(primaryText)
-                    .lineLimit(1)
-                Text(cheat.lines == 1
-                     ? L10n.tr("1 code")
-                     : L10n.format("%ld codes", cheat.lines))
-                    .font(.footnote)
-                    .foregroundStyle(secondaryText)
+            Button {
+                cheatError = nil
+                openCheatEditor(cheat)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.body)
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 8)
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "\(name), \(subtitle)"))
+            .accessibilityIdentifier("menu-cheat-row-\(cheat.index)")
+            Button {
+                cheatError = nil
+                openCheatEditor(cheat)
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(secondaryText)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(L10n.tr("Edit cheat")))
+            .accessibilityIdentifier("menu-cheat-edit-\(cheat.index)")
             Toggle(isOn: cheatBinding(cheat)) { EmptyView() }
                 .labelsHidden()
+                .accessibilityIdentifier("menu-cheat-toggle-\(cheat.index)")
         }
         .padding(.horizontal, rowHorizontalPadding)
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("menu-cheat-\(cheat.index)")
+    }
+
+    /// `N lines` for the runnable code lines; invalid lines kept in the file
+    /// are named separately (`K lines not run`), and an entry with no runnable
+    /// line says `No runnable lines`.
+    private func cheatSubtitle(_ cheat: RuntimeCheat) -> String {
+        let valid: String
+        if cheat.lines == 0 {
+            valid = L10n.tr("No runnable lines")
+        } else if cheat.lines == 1 {
+            valid = L10n.tr("1 line")
+        } else {
+            valid = L10n.format("%ld lines", cheat.lines)
+        }
+        guard cheat.invalidLines > 0 else { return valid }
+        let invalid = cheat.invalidLines == 1
+            ? L10n.tr("1 line not run")
+            : L10n.format("%ld lines not run", cheat.invalidLines)
+        return valid + " · " + invalid
+    }
+
+    /// The title id the loaded game's cheat file belongs to (the runtime's
+    /// loaded title, falling back to the menu's game).
+    private var cheatTitleID: String {
+        if !cheats.titleID.isEmpty { return cheats.titleID }
+        return titleID ?? ""
+    }
+
+    /// Opens the editor for an existing entry (Edit) or a new one (Add). The
+    /// base document is the file on disk, with the enabled states the runtime
+    /// list currently shows, so Enable survives an edit and a new cheat starts
+    /// disabled like a new Azahar row.
+    private func openCheatEditor(_ cheat: RuntimeCheat?) {
+        let id = cheatTitleID
+        guard !id.isEmpty else {
+            cheatError = L10n.tr("The game is not running.")
+            return
+        }
+        let snapshot = CheatManager.snapshot(titleID: id)
+        if let readError = snapshot.readError {
+            cheatError = readError
+            return
+        }
+        var document = snapshot.document ?? CheatDocument()
+        for index in document.entries.indices {
+            if let runtime = cheats.snapshot.cheats.first(where: { $0.index == index }) {
+                document.entries[index].enabled = runtime.enabled
+            }
+        }
+        if let cheat {
+            guard document.entries.indices.contains(cheat.index) else {
+                cheatError = L10n.tr("The cheat file could not be read.")
+                return
+            }
+            let entry = document.entries[cheat.index]
+            let draft = CheatDraft(name: entry.name,
+                                   notes: entry.notes.joined(separator: "\n"),
+                                   code: entry.lines.joined(separator: "\n"),
+                                   enabled: entry.enabled)
+            cheatEditor = CheatEditorContext(base: document, index: cheat.index, initial: draft)
+        } else {
+            let draft = CheatDraft(name: "", notes: "", code: "", enabled: false)
+            cheatEditor = CheatEditorContext(base: document, index: nil, initial: draft)
+        }
     }
 
     private func cheatBinding(_ cheat: RuntimeCheat) -> Binding<Bool> {

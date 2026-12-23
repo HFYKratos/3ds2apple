@@ -1,0 +1,14 @@
+[On]
+*note1
+*note2
+00123456 00000063
+
+[N2]
+**citra_enabled
+* citra_enabled
+00123456 00000063
+
+[N3]
+00123456 00000063
+*citra_enabled
+*citra_enabled

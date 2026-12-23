@@ -8,3 +8,5 @@
 *.dylib binary
 *.a binary
 *.o binary
+# C-15 cheat parser fixtures: raw input bytes must survive git verbatim (BOM/CRLF/NUL).
+ios/app/Tests/CheatTests/Fixtures/inputs/*.bin -text

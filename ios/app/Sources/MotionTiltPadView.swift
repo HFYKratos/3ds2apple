@@ -73,10 +73,18 @@ struct MotionTiltPadView: View {
         .onDisappear {
             if isDragging { endDrag() }
         }
-        .accessibilityIdentifier("motion-pad")
+        // 0.6.6: the identifier must be applied LAST. In 0.6.5 it came before
+        // the label/hint/traits modifiers, which rebuilt the accessibility
+        // element and let it fall back to the parent game view's `screens`
+        // identifier, so the device tree reported name="screens" instead of
+        // "motion-pad". With everything else first and the identifier last the
+        // node is exposed as name="motion-pad" (label "倾斜摇杆"/"Motion pad"),
+        // matching the control-edit-* pattern.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(L10n.tr("Motion pad")))
         .accessibilityHint(Text(L10n.tr("Drag to tilt; release to recenter.")))
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("motion-pad")
     }
 
     private func endDrag() {

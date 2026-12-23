@@ -2,25 +2,32 @@
 //  MotionTilt.swift
 //  3ds2apple
 //
-//  0.6.5 Motion (2-axis tilt, no yaw): the pure settings/math shared by the
-//  Settings -> Motion page, the touch tilt pad, the CoreMotion source and the
-//  frame loop. Foundation-only so MotionTiltTests can compile it with swiftc
-//  on the VM.
+//  Motion (0.6.5 2-axis tilt + 0.6.6 3-axis CoreMotion): the pure
+//  settings/math shared by the Settings -> Motion page, the touch tilt pad,
+//  the CoreMotion source and the frame loop. Foundation-only so
+//  MotionTiltTests can compile it with swiftc on the VM.
 //
-//  Contract: .internal/0.6.5-motion-contract.md (v1.3) / ios-controls task-34.
-//  - tilt = (x, y) radians; +x = tilt toward screen right, +y = toward screen
-//    down; (0, 0) = level/centred. No yaw/heading is produced.
-//  - All sources share one pipeline: raw degrees -> radial deadzone ->
-//    sensitivity scale with radial clamp -> invert X/Y -> radians -> hard
-//    clamp +-pi/2 (FFI also clamps).
-//  - Touch pad: 96 pt outer circle, 36 pt effective drag radius; u = d/36
-//    clamped radially to 1; raw = u * 90 degrees; release -> (0, 0).
-//  - CoreMotion: screen-space gravity components (sx right, sy down, sz out
-//    of screen); rawX = atan2(sx, sy), rawY = atan2(-sz, sy) in degrees;
-//    recenter subtracts the captured zero before the shared pipeline.
+//  Contracts: .internal/0.6.5-motion-contract.md (v1.5) and
+//  .internal/0.6.6-motion-contract.md (v2.1).
+//  - Touch pad (2-axis): tilt = (x, y) radians; +x screen right, +y screen
+//    down; (0, 0) = centred. Raw degrees -> radial deadzone -> sensitivity
+//    scale with radial clamp -> invert X/Y -> radians -> hard clamp +-pi/2.
+//    96 pt circle, 36 pt drag radius; u = d/36 clamped radially to 1;
+//    raw = u * 90 degrees; release -> (0, 0). No yaw.
+//  - Device motion (3-axis, 0.6.6): CoreMotion gravity (g) + rotationRate
+//    (rad/s) mapped from the device frame to the screen/player frame S
+//    (+X screen right, +Y screen up, +Z out of the screen; upright holds
+//    gravity (0,-1,0), yaw is rate_y); rad/s -> deg/s. Raw: no sensitivity/
+//    deadzone/clamp/invert/recenter shaping (the FFI clamps to +-4 g /
+//    +-2000 deg/s and turns non-finite components into 0; MotionThreeAxis
+//    mirrors those limits so logs/diagnostics show what the runtime gets).
+//  - 0.6.5's 2-axis CoreMotion tilt pipeline, auto recenter and manual
+//    Recenter are kept in MotionTiltMath only for the old pure-test vectors;
+//    the 0.6.6 Device motion path does not use them.
 //
-//  No raw sensor values (gravity/attitude/quaternion/rotationRate) are ever
-//  logged or stored: only the resulting tilt degrees/radians.
+//  Logs/diagnostics keep derived values only (tilt degrees for the pad;
+//  mapped S gravity g and rate deg/s at most once a second): the raw sensor
+//  stream (attitude/quaternions/per-frame samples) is never logged or stored.
 //
 
 import Foundation
@@ -97,6 +104,106 @@ struct MotionTiltVector: Equatable {
     var magnitude: Double { hypot(x, y) }
 }
 
+/// A 3-axis vector: gravity in g or rotation rate in degrees/second.
+struct MotionVector3: Equatable {
+    var x: Double = 0
+    var y: Double = 0
+    var z: Double = 0
+
+    static let zero = MotionVector3()
+    /// A console held upright and still: +Y is screen up, gravity points down.
+    static let uprightGravity = MotionVector3(x: 0, y: -1, z: 0)
+
+    var isFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
+}
+
+/// 0.6.6 three-axis motion: CoreMotion device frame -> screen/player frame S.
+/// S: +X screen right, +Y screen up (the device's top), +Z out of the screen
+/// toward the player. A still, upright device reads gravity (0, -1, 0) and
+/// rotation rate (0, 0, 0); yaw is rotation about S +Y (rate_y, right-hand).
+/// The FFI (zk_set_motion) takes S values and the runtime maps S to the 3DS
+/// HID body axes itself, so the app only rotates the device sample into S and
+/// converts rad/s to deg/s.
+enum MotionThreeAxis {
+    /// Mirrors the FFI clamp: gravity components are clamped to +-4 g.
+    static let maxGravityG: Double = 4.0
+    /// Mirrors the FFI clamp: rate components are clamped to +-2000 deg/s.
+    static let maxRateDegreesPerSecond: Double = 2000.0
+    static let gravityDecimals = 3
+    static let rateDecimals = 1
+
+    /// Maps device-frame gravity (g; device x right, y up, z out) to screen S
+    /// gravity (g). The interface orientation picks the rotation: portrait is
+    /// identity; home button on the right is the device rotated 90 deg
+    /// counter-clockwise (S = (-gy, gx, gz)); home button on the left is 90 deg
+    /// clockwise (S = (gy, -gx, gz)).
+    static func screenGravity(deviceX: Double, deviceY: Double, deviceZ: Double,
+                              orientation: MotionDeviceOrientation) -> MotionVector3 {
+        switch orientation {
+        case .portrait:
+            return MotionVector3(x: deviceX, y: deviceY, z: deviceZ)
+        case .landscapeHomeRight:
+            return MotionVector3(x: -deviceY, y: deviceX, z: deviceZ)
+        case .landscapeHomeLeft:
+            return MotionVector3(x: deviceY, y: -deviceX, z: deviceZ)
+        }
+    }
+
+    /// Maps device-frame rotation rate (rad/s) to screen S rotation rate
+    /// (degrees/second): the same rotation as gravity, then rad/s -> deg/s.
+    static func screenRateDegreesPerSecond(deviceX: Double, deviceY: Double, deviceZ: Double,
+                                           orientation: MotionDeviceOrientation) -> MotionVector3 {
+        let rotated: MotionVector3
+        switch orientation {
+        case .portrait:
+            rotated = MotionVector3(x: deviceX, y: deviceY, z: deviceZ)
+        case .landscapeHomeRight:
+            rotated = MotionVector3(x: -deviceY, y: deviceX, z: deviceZ)
+        case .landscapeHomeLeft:
+            rotated = MotionVector3(x: deviceY, y: -deviceX, z: deviceZ)
+        }
+        let scale = 180.0 / .pi
+        return MotionVector3(x: rotated.x * scale, y: rotated.y * scale, z: rotated.z * scale)
+    }
+
+    /// One device gravity sample -> the S gravity (g) sent to zk_set_motion:
+    /// per-component non-finite -> 0, clamped to +-4 g.
+    static func gravityForFFI(device: MotionVector3,
+                              orientation: MotionDeviceOrientation) -> MotionVector3 {
+        sanitizedGravity(screenGravity(deviceX: device.x, deviceY: device.y, deviceZ: device.z,
+                                       orientation: orientation))
+    }
+
+    /// One device rotation-rate sample (rad/s) -> the S rate (deg/s) sent to
+    /// zk_set_motion: rotated, rad/s -> deg/s, non-finite -> 0, clamped to
+    /// +-2000 deg/s.
+    static func rateForFFI(deviceRadiansPerSecond device: MotionVector3,
+                           orientation: MotionDeviceOrientation) -> MotionVector3 {
+        sanitizedRate(screenRateDegreesPerSecond(deviceX: device.x, deviceY: device.y, deviceZ: device.z,
+                                                 orientation: orientation))
+    }
+
+    /// Per-component non-finite -> 0 and clamp to +-maxGravityG (the FFI does
+    /// the same; mirroring it keeps logs/diagnostics on the runtime's values).
+    static func sanitizedGravity(_ vector: MotionVector3) -> MotionVector3 {
+        MotionVector3(x: sanitized(vector.x, limit: maxGravityG),
+                      y: sanitized(vector.y, limit: maxGravityG),
+                      z: sanitized(vector.z, limit: maxGravityG))
+    }
+
+    /// Per-component non-finite -> 0 and clamp to +-maxRateDegreesPerSecond.
+    static func sanitizedRate(_ vector: MotionVector3) -> MotionVector3 {
+        MotionVector3(x: sanitized(vector.x, limit: maxRateDegreesPerSecond),
+                      y: sanitized(vector.y, limit: maxRateDegreesPerSecond),
+                      z: sanitized(vector.z, limit: maxRateDegreesPerSecond))
+    }
+
+    private static func sanitized(_ value: Double, limit: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(max(value, -limit), limit)
+    }
+}
+
 /// Which way the device is held, in the contract's screen-space terms.
 enum MotionDeviceOrientation: String, CaseIterable {
     case portrait
@@ -122,15 +229,21 @@ enum MotionRuntimeStatus: String {
 }
 
 /// Snapshot the Settings -> Motion page polls (twice a second) and the
-/// diagnostics report reads. `tilt` is radians (+x right, +y down).
+/// diagnostics report reads. `tilt` is the 2-axis touch-pad tilt in radians
+/// (+x right, +y down; zero for Device motion); `gravity`/`rate` are the
+/// mapped screen-frame S values of the raw 3-axis Device motion source (g and
+/// deg/s; zero for Touch pad or while no 3-axis sample is active).
 struct MotionStatusSnapshot: Equatable {
     var enabled: Bool = false
     var source: MotionSource = .coreMotion
     var status: MotionRuntimeStatus = .off
     var tilt: MotionTiltVector = .zero
+    var gravity: MotionVector3 = .zero
+    var rate: MotionVector3 = .zero
 
     var active: Bool { status == .active }
-    var recenterAvailable: Bool { active && source == .coreMotion }
+    /// `3axis` for Device motion, `2axis` for the touch pad (diagnostics).
+    var modeName: String { source == .coreMotion ? "3axis" : "2axis" }
 }
 
 /// Pure tilt math: the shared pipeline, the touch pad geometry and the

@@ -8,7 +8,11 @@
 //
 //  Every call that takes a zk_system_t runs on ROMSession's runtime serial
 //  queue: the runtime owns the handle and the enabled list, and the app only
-//  reads/toggles through these functions. The file itself is CheatManager's
+//  reads/toggles through these functions. 0.6.6: player cheats run on the
+//  runtime's 50M-tick cadence (~5.36 Hz, within about 0.2 s); a toggle or an
+//  edited document takes effect on the next cheat tick, and Add/Edit/Delete/
+//  Import write the canonical file and reload the runtime through
+//  zk_cheats_load so the list, file and running game stay in step. The file itself is CheatManager's
 //  (Documents/Cheats/<TITLEID>.txt); this file passes the explicit path.
 //
 //  A toggle writes back through zk_cheats_save() so the file stays the
@@ -25,9 +29,11 @@ struct RuntimeCheat: Identifiable, Equatable {
     let index: Int
     let name: String
     let enabled: Bool
-    /// `XXXXXXXX YYYYYYYY` lines the entry runs.
+    /// The `XXXXXXXX YYYYYYYY` lines the entry runs (`lines` in the schema-1
+    /// document; gpu 0015: valid code lines only).
     let lines: Int
-    /// Lines the runtime keeps and writes back but does not run.
+    /// Lines the runtime keeps and writes back but does not run (`invalidLines`;
+    /// the kept line count is `lines + invalidLines`).
     let invalidLines: Int
 
     var id: Int { index }
@@ -77,8 +83,10 @@ struct CheatsRuntimeSnapshot: Equatable {
 /// file path always comes from CheatManager.
 enum CheatBridge {
     /// Loads Documents/Cheats/<TITLEID>.txt into the runtime: replaces the
-    /// player's cheats, the `*citra_enabled` ones run from the next frame.
-    /// A missing file is not an error (the title simply has no cheats).
+    /// player's cheats; the `*citra_enabled` ones run from the next cheat tick
+    /// (the runtime runs player cheats every 50M ticks, within about 0.2 s;
+    /// built-in enhancements stay per frame). A missing file is not an error
+    /// (the title simply has no cheats).
     static func load(system: zk_system_t?, titleID: String, path: String) -> CheatsRuntimeSnapshot {
         var snapshot = CheatsRuntimeSnapshot()
         snapshot.titleID = titleID
@@ -111,6 +119,23 @@ enum CheatBridge {
         snapshot.loadedCount = count > 0 ? Int(count) : 0
         applyJSON(system: system, to: &snapshot)
         return snapshot
+    }
+
+    /// Reloads the title's file into the runtime (Add/Edit/Delete and Import
+    /// end here). Falls back to the runtime's current list when the file is
+    /// missing or the load fails, and reports the reason in `error`.
+    static func reload(system: zk_system_t?, titleID: String, path: String) -> CheatsRuntimeSnapshot {
+        let facts = snapshot(system: nil, titleID: titleID, path: path)
+        guard facts.fileExists else {
+            return snapshot(system: system, titleID: titleID, path: path)
+        }
+        let loaded = load(system: system, titleID: titleID, path: path)
+        if let error = loaded.error {
+            var fallback = snapshot(system: system, titleID: titleID, path: path)
+            fallback.error = error
+            return fallback
+        }
+        return loaded
     }
 
     /// Turns one runtime cheat on/off and writes the file back through
@@ -222,6 +247,10 @@ final class CheatRuntime: ObservableObject {
                          _ completion: @escaping (CheatsRuntimeSnapshot) -> Void) -> Void)?
     var toggleHandler: ((_ titleID: String, _ path: String, _ index: Int, _ enabled: Bool,
                          _ completion: @escaping (CheatsRuntimeSnapshot?, String?) -> Void) -> Void)?
+    /// Writes a whole edited document and reloads the runtime from the file.
+    /// ROMSession installs it (its queue owns the handle and the file write).
+    var saveDocumentHandler: ((_ titleID: String, _ path: String, _ document: CheatDocument,
+                               _ completion: @escaping (CheatsRuntimeSnapshot?, String?) -> Void) -> Void)?
 
     private init() {}
 
@@ -250,6 +279,26 @@ final class CheatRuntime: ObservableObject {
             guard let self, self.generation == requestGeneration else { return }
             self.isBusy = false
             self.snapshot = snapshot
+        }
+    }
+
+    /// Writes an edited document to the title's cheat file and reloads the
+    /// runtime from it (Add/Edit/Delete/Import). Reports a user-facing error,
+    /// if any; on success the published snapshot is the reloaded list.
+    func save(document: CheatDocument, completion: @escaping (String?) -> Void) {
+        guard !titleID.isEmpty, let saveDocumentHandler else {
+            completion(L10n.tr("The game is not running."))
+            return
+        }
+        let requestGeneration = generation
+        isBusy = true
+        saveDocumentHandler(titleID, filePath, document) { [weak self] snapshot, error in
+            guard let self, self.generation == requestGeneration else { return }
+            self.isBusy = false
+            if let snapshot {
+                self.snapshot = snapshot
+            }
+            completion(error)
         }
     }
 

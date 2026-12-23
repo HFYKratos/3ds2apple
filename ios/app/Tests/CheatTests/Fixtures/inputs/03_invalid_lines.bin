@@ -1,0 +1,8 @@
+[Mixed]
+*note
+00123456 00000063
+BAD LINE
+// look-like-comment
+# hash-not-comment
+1234567890ABCDEF
+00123456	00000063
