@@ -412,120 +412,159 @@ struct GameView: View {
             let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
             let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
             let editGeometry = ControlEditGeometry(container: stage, content: content)
+            // 0.6.6 motion-pad accessibility: the "screens" identifier lives only on
+            // the game-content container below; the touch tilt pad is a sibling of
+            // that container (after its closing brace), so the pad's own
+            // accessibilityIdentifier("motion-pad") is not overridden by the
+            // ancestor identifier. (0.6.5 and the first 0.6.6 build exposed
+            // name="screens" on the pad node because the identifier sat on the
+            // whole root ZStack.)
             ZStack(alignment: .topLeading) {
-                // The picture, the whole skin (background art, item art, hit
-                // frames, outputFrames/holes and screens) and the app controls all
-                // use the same stage: the whole window while a skin owns the look
-                // (so the skin fills the screen including the notch / Dynamic
-                // Island / home indicator areas), the safe-area content box for
-                // stock. Background holes, screen viewports and item frames come
-                // from one SkinLayout built on this stage, so they cannot drift
-                // (no doubled image / misalignment).
-                screenStage(isLandscape: isLandscape)
-                    .frame(width: stageW, height: stageH)
-                    .position(x: stage.midX, y: stage.midY)
-                    .disabled(!isGameInputEnabled)
-
-                if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
-                    skinBackgroundLayer(layout: layout,
-                                        packageDirectory: directory,
-                                        holes: SkinBackgroundComposition.holes(for: layout))
+                ZStack(alignment: .topLeading) {
+                    // The picture, the whole skin (background art, item art, hit
+                    // frames, outputFrames/holes and screens) and the app controls all
+                    // use the same stage: the whole window while a skin owns the look
+                    // (so the skin fills the screen including the notch / Dynamic
+                    // Island / home indicator areas), the safe-area content box for
+                    // stock. Background holes, screen viewports and item frames come
+                    // from one SkinLayout built on this stage, so they cannot drift
+                    // (no doubled image / misalignment).
+                    screenStage(isLandscape: isLandscape)
                         .frame(width: stageW, height: stageH)
                         .position(x: stage.midX, y: stage.midY)
-                }
+                        .disabled(!isGameInputEnabled)
 
-                // Stock-mode Quick save/load: app-only buttons anchored in the
-                // safe-area margin outside the picture, drawn in the outer
-                // full-window layer below the app controls (the stage-local Group
-                // below is the content box, so the stock layer stays here). Skin
-                // mode draws the same layer inside the stage group, above the skin
-                // item artwork/hit frames and below the app controls.
-                if !isEditingControls,
-                   isLoaded || isRuntimeStarting || isPreviewingGame,
-                   !skinArtwork, showsTouchControls {
-                    marginQuickControls(isLandscape: isLandscape, content: content)
+                    if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
+                        skinBackgroundLayer(layout: layout,
+                                            packageDirectory: directory,
+                                            holes: SkinBackgroundComposition.holes(for: layout))
+                            .frame(width: stageW, height: stageH)
+                            .position(x: stage.midX, y: stage.midY)
+                    }
+
+                    // Stock-mode Quick save/load: app-only buttons anchored in the
+                    // safe-area margin outside the picture, drawn in the outer
+                    // full-window layer below the app controls (the stage-local Group
+                    // below is the content box, so the stock layer stays here). Skin
+                    // mode draws the same layer inside the stage group, above the skin
+                    // item artwork/hit frames and below the app controls.
+                    if !isEditingControls,
+                       isLoaded || isRuntimeStarting || isPreviewingGame,
+                       !skinArtwork, showsTouchControls {
+                        marginQuickControls(isLandscape: isLandscape, content: content)
+                            .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
+                            .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                            .disabled(!isGameInputEnabled)
+                    }
+
+                    if isEditingControls, let controlDraft {
+                        // The editor canvas is the whole game window; ControlEditGeometry
+                        // maps each control's real runtime container / margin anchor
+                        // position into this canvas, so preview == Done == re-entry.
+                        InGameControlEditOverlay(
+                            profile: controlDraft,
+                            geometry: editGeometry,
+                            isVisible: {
+                                settings.isControlVisible($0, orientation: editingOrientation)
+                            },
+                            sizeScale: { settings.controlSizeScale(for: $0) },
+                            opacityScale: settings.controlsBackgroundOpacity,
+                            haptics: settings.haptics,
+                            onMove: { element, point in moveControl(element, to: point) },
+                            onDone: { finishControlEditing() },
+                            onReset: { resetControlsFromEditor() },
+                            onCancel: { cancelControlEditing() }
+                        )
                         .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
                         .position(x: fullSize.width / 2, y: fullSize.height / 2)
-                        .disabled(!isGameInputEnabled)
-                }
-
-                if isEditingControls, let controlDraft {
-                    // The editor canvas is the whole game window; ControlEditGeometry
-                    // maps each control's real runtime container / margin anchor
-                    // position into this canvas, so preview == Done == re-entry.
-                    InGameControlEditOverlay(
-                        profile: controlDraft,
-                        geometry: editGeometry,
-                        isVisible: {
-                            settings.isControlVisible($0, orientation: editingOrientation)
-                        },
-                        sizeScale: { settings.controlSizeScale(for: $0) },
-                        opacityScale: settings.controlsBackgroundOpacity,
-                        haptics: settings.haptics,
-                        onMove: { element, point in moveControl(element, to: point) },
-                        onDone: { finishControlEditing() },
-                        onReset: { resetControlsFromEditor() },
-                        onCancel: { cancelControlEditing() }
-                    )
-                    .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
-                    .position(x: fullSize.width / 2, y: fullSize.height / 2)
-                } else if isLoaded || isRuntimeStarting || isPreviewingGame {
-                    Group {
-                        if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
-                            // The skin owns the whole look. Its item layer draws
-                            // every item with artwork; an item WITHOUT artwork
-                            // draws nothing (the background art owns its look) and
-                            // its hit area still works.
-                            skinControllerOverlay(layout: layout,
-                                                  packageDirectory: directory,
-                                                  orientation: orientation)
-                                .disabled(!isGameInputEnabled)
-                            // Quick save/load are app-only. In skin mode the
-                            // full-window margin layer is drawn above the skin's
-                            // item artwork/hit frames (app-only buttons must stay
-                            // readable and tappable) and below the app controls/HUD.
-                            // The whole-window stage makes the fullSize layer align
-                            // with the window (stock mode keeps its margin layer in
-                            // the outer ZStack above, below the app controls). It is
-                            // hidden while the control editor draws them at the same
-                            // runtime anchors (the edit branch replaces this group).
-                            if skinArtwork {
-                                marginQuickControls(isLandscape: isLandscape, content: content)
-                                    .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
-                                    .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                    } else if isLoaded || isRuntimeStarting || isPreviewingGame {
+                        Group {
+                            if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
+                                // The skin owns the whole look. Its item layer draws
+                                // every item with artwork; an item WITHOUT artwork
+                                // draws nothing (the background art owns its look) and
+                                // its hit area still works.
+                                skinControllerOverlay(layout: layout,
+                                                      packageDirectory: directory,
+                                                      orientation: orientation)
                                     .disabled(!isGameInputEnabled)
-                            }
-                            if settings.showTouchControls {
-                                controlsOverlay(isLandscape: isLandscape,
-                                                skippedElements: [],
-                                                profile: skinVectorControlsProfile(isLandscape: isLandscape))
-                                    .disabled(!isGameInputEnabled)
+                                // Quick save/load are app-only. In skin mode the
+                                // full-window margin layer is drawn above the skin's
+                                // item artwork/hit frames (app-only buttons must stay
+                                // readable and tappable) and below the app controls/HUD.
+                                // The whole-window stage makes the fullSize layer align
+                                // with the window (stock mode keeps its margin layer in
+                                // the outer ZStack above, below the app controls). It is
+                                // hidden while the control editor draws them at the same
+                                // runtime anchors (the edit branch replaces this group).
+                                if skinArtwork {
+                                    marginQuickControls(isLandscape: isLandscape, content: content)
+                                        .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1))
+                                        .position(x: fullSize.width / 2, y: fullSize.height / 2)
+                                        .disabled(!isGameInputEnabled)
+                                }
+                                if settings.showTouchControls {
+                                    controlsOverlay(isLandscape: isLandscape,
+                                                    skippedElements: [],
+                                                    profile: skinVectorControlsProfile(isLandscape: isLandscape))
+                                        .disabled(!isGameInputEnabled)
+                                } else {
+                                    // A skin auto-hides the app's controls, but the
+                                    // Settings button must stay reachable exactly like
+                                    // stock (Settings-only overlay at its HOME-slot place
+                                    // in the same full-window container). This overlay
+                                    // is above the skin layer, so the skin's hit frames
+                                    // cannot swallow the gear.
+                                    controlsOverlay(isLandscape: isLandscape)
+                                        .disabled(!isGameInputEnabled)
+                                }
                             } else {
-                                // A skin auto-hides the app's controls, but the
-                                // Settings button must stay reachable exactly like
-                                // stock (Settings-only overlay at its HOME-slot place
-                                // in the same full-window container). This overlay
-                                // is above the skin layer, so the skin's hit frames
-                                // cannot swallow the gear.
                                 controlsOverlay(isLandscape: isLandscape)
                                     .disabled(!isGameInputEnabled)
                             }
-                        } else {
-                            controlsOverlay(isLandscape: isLandscape)
-                                .disabled(!isGameInputEnabled)
                         }
+                        .frame(width: stageW, height: stageH)
+                        .position(x: stage.midX, y: stage.midY)
                     }
-                    .frame(width: stageW, height: stageH)
-                    .position(x: stage.midX, y: stage.midY)
+
+                    // The pause/FPS HUD is hidden while the controls are edited.
+                    if !isEditingControls {
+                        floatingHUD(isLandscape: isLandscape)
+                            .frame(width: stageW, height: stageH)
+                            .position(x: stage.midX, y: stage.midY)
+                    }
+
+                    // Quick-save confirmation toast (never intercepts input).
+                    if let quickSaveToast, !isEditingControls {
+                        Text(quickSaveToast)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(Color.black.opacity(0.62)))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                            .padding(.bottom, 76)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("quick-save-toast")
+                            .frame(width: stageW, height: stageH)
+                            .position(x: stage.midX, y: stage.midY)
+                    }
                 }
+                .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1),
+                       alignment: .topLeading)
+                .accessibilityIdentifier("screens")
 
                 // 0.6.5 app-only touch tilt pad: 96 pt circle at the top centre
                 // of the full window (portrait y = safeTop + 64, landscape y =
-                // safeTop + 56). It sits above the skin/controls and below the
-                // in-game menu, keyboard and privacy cover (which live in the
-                // outer ZStack); touches outside the circle pass through. It is
-                // not part of ControlLayout or the control editor (Edit a11y
-                // stays 16) and is hidden while editing.
+                // safeTop + 56). 0.6.6: it is a sibling of the "screens"
+                // accessibility container (not a descendant), so its own
+                // identifier ("motion-pad") is not overridden by that ancestor.
+                // It sits above the skin/controls and below the in-game menu,
+                // keyboard and privacy cover (which live in the outer ZStack);
+                // touches outside the circle pass through. It is not part of
+                // ControlLayout or the control editor (Edit a11y stays 16) and
+                // is hidden while editing.
                 if showsMotionPad {
                     let safeTop = GameViewDeviceMetrics.current().insets(for: orientation).top
                     MotionTiltPadView(
@@ -537,35 +576,11 @@ struct GameView: View {
                     .zIndex(6)
                 }
 
-                // The pause/FPS HUD is hidden while the controls are edited.
-                if !isEditingControls {
-                    floatingHUD(isLandscape: isLandscape)
-                        .frame(width: stageW, height: stageH)
-                        .position(x: stage.midX, y: stage.midY)
-                }
-
-                // Quick-save confirmation toast (never intercepts input).
-                if let quickSaveToast, !isEditingControls {
-                    Text(quickSaveToast)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(Color.black.opacity(0.62)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, 76)
-                        .allowsHitTesting(false)
-                        .accessibilityIdentifier("quick-save-toast")
-                        .frame(width: stageW, height: stageH)
-                        .position(x: stage.midX, y: stage.midY)
-                }
             }
             .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1),
                    alignment: .topLeading)
         }
         .ignoresSafeArea()
-        .accessibilityIdentifier("screens")
     }
 
     /// Full-window layer for the app-only Quick save/load buttons anchored in

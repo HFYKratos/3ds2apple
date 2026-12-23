@@ -73,13 +73,17 @@ struct MotionTiltPadView: View {
         .onDisappear {
             if isDragging { endDrag() }
         }
-        // 0.6.6: the identifier must be applied LAST. In 0.6.5 it came before
-        // the label/hint/traits modifiers, which rebuilt the accessibility
-        // element and let it fall back to the parent game view's `screens`
-        // identifier, so the device tree reported name="screens" instead of
-        // "motion-pad". With everything else first and the identifier last the
-        // node is exposed as name="motion-pad" (label "倾斜摇杆"/"Motion pad"),
-        // matching the control-edit-* pattern.
+        // 0.6.6: the pad is its own accessibility element (children ignored,
+        // label/hint/traits set first, identifier LAST, matching the
+        // control-edit-* pattern). 0.6.5 applied the identifier before the other
+        // modifiers, which rebuilt the element and let it fall back to the game
+        // view's `screens` identifier. The first 0.6.6 build fixed the order but
+        // still reported name="screens": GameView applied the `screens`
+        // identifier to its whole root ZStack, overriding every descendant. The
+        // fix now also moves the `screens` identifier onto the game-content
+        // subtree only, so this pad is a sibling of that container rather than a
+        // descendant; together the node reports name="motion-pad" (label
+        // "倾斜摇杆"/"Motion pad"). The A-device XML is the QA release gate.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(L10n.tr("Motion pad")))
         .accessibilityHint(Text(L10n.tr("Drag to tilt; release to recenter.")))
