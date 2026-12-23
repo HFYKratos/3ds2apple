@@ -44,6 +44,7 @@ enum SelfCheck {
         checks.append(contentsOf: await SelfCheckFlow.checks())
         checks.append(contentsOf: SelfCheckLocalization.checks())
         checks.append(contentsOf: await SelfCheckUpdates.checks())
+        checks.append(contentsOf: SelfCheckCheats.checks())
         return checks
     }
 }
