@@ -141,8 +141,9 @@ behind it.
   GPU vertex shading and precise shading, and six renderer-optimisation switches.
 - Performance: optional in-game performance overlay (off by default; frame-rate
   line only until others are enabled), system Metal Performance HUD (off by
-  default), CPU profiler, AOT verification rows and internal logs/diagnostics
-  (no in-app export).
+  default), CPU profiler, AOT verification rows, internal logs and **Settings →
+  Debug → Export diagnostics** (saves a report plus the app log under
+  `Documents/Diagnostics` and opens the share sheet; nothing is uploaded).
 - System/console emulation settings: New 3DS mode; region, country, console
   language, console user name, MAC, read-only device ID, play coins, steps per
   hour, birthday, device/simulated clock; optional 3DS shared-font file import.
@@ -150,10 +151,12 @@ behind it.
   photo from the library or this device's live camera, with an image flip and a
   front/back choice for live capture; nothing is uploaded.
 - Amiibo page (in-game), local Play (experimental, local network only), DLC/game
-  data page when the launcher pushed DLC, cheats from the user's Citra/Azahar
-  text files, and a single-game auto-launch IPA mode.
-- Internal logs under `Documents/logs` for QA and troubleshooting; the app has
-  no in-app diagnostics/log export.
+  data page when the launcher pushed DLC, cheats (an in-game Add/Edit/Delete/Save
+  editor plus import of the user's Citra/Azahar text files; nothing bundled or
+  downloaded), and a single-game auto-launch IPA mode.
+- Internal logs under `Documents/logs` for QA and troubleshooting; **Settings →
+  Debug → Export diagnostics** saves a diagnostics report with the app log to
+  `Documents/Diagnostics` and opens the share sheet (local only; nothing is uploaded).
 
 ## Game library: AOT packs in the app, game data in Documents
 
@@ -471,8 +474,10 @@ The eleven categories are General / System / Camera / Gamepad / Local Play (Expe
 - **Debug**: **AOT verification** (localized AOT status, AOT coverage and interpreted
   percentage from the runtime's `AOTDiagnostics` status text, instruction fallback
   count), **Save Manager**, **CPU profiler** (raw guest-PC sampling while a game
-  runs; diagnosis only) and **Flush log after every message**. There is no
-  diagnostics/log export.
+  runs; diagnosis only), **Export diagnostics** (`settings-export-diagnostics`;
+  writes `Documents/Diagnostics/3ds2apple-diagnostics-<timestamp>.txt` with the
+  report and the app log, keeps the five newest reports and opens the share sheet;
+  the note under the row shows where it went) and **Flush log after every message**.
 - **Other**: **Storage** (installed games, save data, legacy game files, app logs,
   skins), **Device** (device model, system version, app version/build, package
   label, active language) and the **About** launcher row.
@@ -483,8 +488,9 @@ the live settings object keeps its in-memory values until the next launch. Game 
 
 Settings opens from the home page and, while a game is running, from the in-game
 menu's **Global Settings** row (the on-screen Settings button opens that menu
-first). The Debug page's CPU profiler and AOT rows are reachable during play; the
-page says when no game is loaded and the profiler only samples a running game.
+first). The Debug page's CPU profiler and AOT rows are reachable during play (Export
+diagnostics works whether or not a game is loaded); the page says when no game
+is loaded and the profiler only samples a running game.
 
 ## Local Play (Experimental)
 
@@ -530,8 +536,9 @@ local-network permission is requested.
   stable memory and no unexpected exits.
 - **Privacy and diagnostics**: Local Play uses the local network only (Bonjour
   `_3ds2apple-ldn._tcp` and a TCP room between the user's own devices; no relay
-  servers, accounts or internet traffic), and the page has no diagnostics/log export;
-  internal logs stay in `Documents/logs` for QA and troubleshooting.
+  servers, accounts or internet traffic), and the page has no diagnostics/log export
+  of its own; its log lines are part of the app log and the Settings → Debug →
+  Export diagnostics report.
 
 ### Local-wireless implementation (current)
 
@@ -1421,29 +1428,44 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.5 development tree: **SettingsModelTests 114**,
+Expected counts for the current 0.6.6 development tree: **SettingsModelTests 114**,
 **ControlLayoutTests 22**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
 **ControllerSkinArtworkTests 45** (301 checks; the Skin suite gained 17 CoreImage
 readback-filter tests for `SkinScreenFilters.applied`/`mappedValue` on top of the
 0.6.3 support-list/JSON test, and ControlLayoutTests gained 2 skin Quick-chip
 suppression tests for the custom+skin dedupe; SettingsModelTests carries the 11
 Azahar alignment tests, 2 Hybrid + global Swap tests and 2 Azahar presenter Swap
-tests). **MotionTiltTests 13** covers the 0.6.5 two-axis tilt math (pipeline,
-deadzone/sensitivity/clamp/invert, touch-pad geometry, CoreMotion mapping and
-recenter, hard clamp, settings ranges and `InputState` tilt/clear paths). The
-runners compile the pure source files listed in each
-`run.sh`; when a source file is added or a symbol moves between pure/UIKit files,
-update the relevant runner list (and any stubs) so the host suites stay buildable.
-`ControllerSkinArtworkTests` now also compiles `ios/app/Sources/SkinScreenFilters.swift`
-(CoreImage/CoreGraphics only) and runs the readback-filter tests in
-`SkinScreenFilterApplyTests.swift` on the macOS build VM.
+tests), plus **MotionTiltTests 17**, **CheatTests 14** and **AmiiboTests 16** (348
+checks across the pure suites run on the build VM). **MotionTiltTests 17** covers
+the 0.6.5 two-axis tilt math (pipeline, deadzone/sensitivity/clamp/invert,
+touch-pad geometry, the old 2-axis CoreMotion mapping/recenter vectors kept for
+compatibility, hard clamp, settings ranges and `InputState` tilt/clear paths) and
+the 0.6.6 three-axis mapping (20 contract v2.1 device→S vectors for portrait /
+home-right / home-left including yaw, roll, pitch and the corrected home-left
+yaw row; sanitize/clamp/NaN; snapshot helpers; `InputState` 3-axis/clear/fallback
+selector paths). **CheatTests 14** covers the app-side cheat model against the
+runtime/launcher format: parsing (BOM, NUL, LF-only split, header edges,
+notes/enabled, invalid lines, `//`/`#`), canonical text and round-trip,
+`isCodeLine`, limits (128/1024/256 KiB), editor validation (required name/code,
+reserved `citra_enabled` note, safe leading-space note, invalid line numbers,
+notes/code normalization), Add/Edit/Delete/enable/limit handling, `CheatManager`
+write/snapshot/read-error/diagnostics/refused-write and the delete-last 0-byte
+file, plus the 13 shared C-15 fixtures under `ios/app/Tests/CheatTests/Fixtures`
+(raw input bytes preserved by a `.gitattributes` `-text` rule) checked for
+canonical bytes, rows/counts and idempotence. The runners compile the pure source
+files listed in each `run.sh`; when a source file is added or a symbol moves
+between pure/UIKit files, update the relevant runner list (and any stubs) so the
+host suites stay buildable. `ControllerSkinArtworkTests` now also compiles
+`ios/app/Sources/SkinScreenFilters.swift` (CoreImage/CoreGraphics only) and runs
+the readback-filter tests in `SkinScreenFilterApplyTests.swift` on the macOS
+build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
-`FreeRunPacerTests`, `BundledGameDataTests`, `MotionTiltTests` (13 checks: the
-two-axis tilt pipeline, touch-pad math, CoreMotion mapping/recenter and
-`InputState` tilt/clear paths) and `AmiiboTests` (16 checks: file
-names/list/import, pre-write backups, restore, removal, the runtime status JSON
-parser and the user-supplied key store/stage/install/remove; each with its own
-`run.sh`).
+`FreeRunPacerTests`, `BundledGameDataTests`, `MotionTiltTests` (17 checks: two-axis
+tilt math + 0.6.6 three-axis mapping/sanitize/InputState), `CheatTests` (14
+checks: cheat document/editor/file model + C-15 fixtures) and `AmiiboTests` (16
+checks: file names/list/import, pre-write backups, restore, removal, the runtime
+status JSON parser and the user-supplied key store/stage/install/remove; each
+with its own `run.sh`).
 `SettingsModelTests` covers the screen/preview/control geometry
 (`AzaharScreenLayoutGeometry` — Large proportion/clamp, eight positions, swapped
 forms, cycle order and preview alignment — plus `GameViewGeometry`,
@@ -1464,13 +1486,15 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1219 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1253 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
 tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
-1162 -> 1137, the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158, and the
-0.6.5 motion/amiibo-keys UI added 61 symmetric keys 1158 -> 1219; the Azahar
-alignment adds three Large-screen-proportion keys, and the skin/preview/edit
-changes needed no new keys). `perf-selfcheck` and `library-selfcheck` are expected
+1162 -> 1137, the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158, the 0.6.5
+motion/amiibo-keys UI added 61 symmetric keys 1158 -> 1219, and 0.6.6 added the
+diagnostics export, three-axis Motion page and in-game cheat editor/Import/empty-
+state keys while removing replaced two-axis Motion wording and obsolete cheat keys
+1219 -> 1253; the Azahar alignment adds three Large-screen-proportion keys, and
+the skin/preview/edit changes needed no new keys). `perf-selfcheck` and `library-selfcheck` are expected
 to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
@@ -1510,14 +1534,16 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1219 keys each: the 0.6.3
+removed is deleted from both. The current tables carry 1253 keys each: the 0.6.3
 post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
 0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
 app; old Save Manager labels and the old diagnostics labels were dropped from the
 tables and the README was aligned with the actual labels/fields) and removed them
-(1162 -> 1137), the 0.6.4 Amiibo page added 21 symmetric keys (1137 -> 1158), and
-the 0.6.5 motion page and user-supplied amiibo keys card added 61 symmetric keys
-(1158 -> 1219).
+(1162 -> 1137), the 0.6.4 Amiibo page added 21 symmetric keys (1137 -> 1158), the
+0.6.5 motion page and user-supplied amiibo keys card added 61 symmetric keys
+(1158 -> 1219), and 0.6.6 added the diagnostics export, three-axis Motion page and
+in-game cheat editor/Import/empty-state keys while removing the replaced two-axis
+Motion strings and obsolete cheat keys (1219 -> 1253).
 Seven legacy entries are kept on purpose because
 `perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
 `Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
@@ -1726,89 +1752,206 @@ launcher deliberately gives them the same namespace.
   refuses a state from another game or runtime version without touching the running
   console.
 
-## Motion (two-axis tilt)
+## Motion (three-axis Device motion + two-axis touch pad)
 
-0.6.5 adds an optional, off-by-default **two-axis tilt** input (no yaw/heading or
-turning): the app feeds a tilt vector (x = toward the screen right, y = toward
-the screen down, radians) into the runtime's 3DS motion state, which turns it
-into the emulated accelerometer/gyroscope samples. It is not a three-axis gyro
-and does not enable motion aiming; three-axis motion is planned for a later
-version. **No game with tilt controls is verified in this build**; check the
-simulated values with the Settings status row and the log.
+0.6.6 moves the optional, off-by-default motion input to **raw three-axis Device
+motion** (gravity + rotation rate, including yaw) while keeping the 0.6.5
+**two-axis touch pad** and its shaping. `Settings → Motion`
+(`settings-category-motion`) keeps the same persisted `UI.motion*` keys and
+defaults; there are no new `UI.motion*` keys and no Recenter row (0.6.5's 2-axis
+CoreMotion tilt, pose baseline and auto/manual recenter are retired). **No game
+with three-axis motion is verified on this build**, so validation covers the
+settings, the pad, the sensor path (where physical tilting is possible),
+FFI/runtime host tests, zeroing paths and logs/diagnostics — not in-game motion
+aiming. The touch pad remains two-axis and produces no yaw.
 
-- **Settings → Motion** (`settings-category-motion`): `motion-enable` (default
-  **Off**); `motion-source` — **Device motion** (default, CoreMotion) or **Touch
-  pad**; `motion-status` (Off / Waiting for game / Active: Device motion / Active:
-  Touch pad / Permission denied or no data / Unavailable on this device);
-  `motion-tilt` (read-only x / y degrees; opening Settings pauses play so it
-  reads 0 there — live values are in the log); `motion-recenter` (Device motion
-  only, enabled while a game runs); shaping: `motion-sensitivity` 0.5–2.0
-  (default 1.0), `motion-tilt-clamp` 15–90° (default 45°), `motion-deadzone`
-  0–10° (default 3°), `motion-invert-x`, `motion-invert-y`. Reset All Settings
-  restores the defaults; values persist in `UI.motion*`.
-- **Shaping pipeline** (shared by every source): raw degrees → radial deadzone →
-  `min((r − deadzone) × sensitivity, clamp) / r` scale → invert X/Y → radians with
-  a hard ±π/2 clamp. Deadzone and clamp are radial, so the tilt direction is kept.
-- **Device motion** (CoreMotion): `CMMotionManager` deviceMotion at 60 Hz; only
-  `deviceMotion.gravity` is read (`rawX = atan2(sx, sy)`, `rawY = atan2(−sz, sy)`
-  in degrees; screen-space gravity: portrait `sx = g.x, sy = −g.y, sz = g.z`;
-  landscape with the home button on the right `sx = −g.y, sy = −g.x`; home button
-  on the left `sx = g.y, sy = g.x`). The device's physical orientation selects the
-  mapping (`UIDevice.current.orientation`; face-up/down keeps the last one).
-  Entering a game, changing direction and resuming from the menu, control editor,
-  keyboard, privacy cover or background capture the current pose as level;
-  **Recenter** does it on demand while playing. `NSMotionUsageDescription` is set
-  (en/zh: local two-axis tilt simulation only, never recorded or uploaded; no
-  location is requested). On iOS 16 `CMMotionManager` deviceMotion may not show a
-  system permission prompt; if access is denied or no sample arrives within
-  1.5 s the state becomes `Permission denied or no data` (`state=no-data` in the
-  log), tilt stays zero and the source is **not** switched silently — pick Touch
-  pad. `isDeviceMotionAvailable == false` (simulator) shows `Unavailable on this
-  device`. On-device tilt direction is covered by the pure vectors and code
-  review when physical tilting is not possible; device results are recorded in
-  the QA evidence.
-- **Touch pad** (`motion-pad`): an app-only 96 pt circle at the top centre of the
-  game window (portrait centre y = safe top + 64, landscape safe top + 56; on the
-  test iPhone portrait (187.5, 108), landscape (406, 56)). It appears only while
-  motion is enabled, the source is Touch pad, a game is running and no
-  menu/editor/keyboard/privacy cover/background is up; touches outside the circle
-  pass through and only the first finger is tracked. A 36 pt drag radius maps to
-  raw ±90°; releasing, cancelling or pausing recentres immediately. It is **not**
-  part of `ControlLayout`, `ControlEditGeometry`, Toggle controls or `control-*`;
-  the control editor hides it and keeps its 16 `control-edit-*` accessibility
-  elements, and the library/preview path does not show it. **0.6.5 device note:**
-  on the test device the pad's accessibility node exposes the inherited parent
-  identifier `screens` rather than `motion-pad` (`name="screens"`,
-  `label="倾斜摇杆"`, 96 x 96 pt, visible and hittable); the pad is still found
-  by its label and works. The identifier is applied before the label/hint/traits
-  modifiers, so later modifiers rebuild the element and it falls back to the
-  parent container's identifier. Planned for 0.6.6: `.accessibilityElement(children:
-  .ignore)` first, then label, hint and traits, and `.accessibilityIdentifier("motion-pad")`
-  last (or wrap the pad in a Button), matching the working `control-edit-*`
-  pattern. 0.6.5 was already pinned/locked, so the ID is a documented known
-  limitation, not a functional defect.
-- **When motion runs and zeroing**: only while a game is loaded and running,
-  motion is enabled, the app is active, and no in-game menu (including the 0.3 s
-  before its pause lands), control editor, confirmation/settings sheet, 3DS
-  software keyboard, privacy cover or background state holds the screen. Every
-  such path stops sampling, zeroes the `InputState` tilt and calls
-  `zk_set_tilt(system, 0, 0)` on the runtime queue; play resumes with a fresh
-  auto-recenter, so resuming never jumps. Pausing while a tilt was nonzero logs a
-  `tilt_x=+0.0 tilt_y=+0.0` state line.
-- **FFI**: `zk_set_tilt(system, tiltX, tiltY)` is additive and is called on the
-  runtime serial queue immediately before `zk_set_cstick`/`zk_set_input` in both
-  the normal and fast-forward frame paths. It is thread-local and consume-once
-  (`zk_set_input` reads it into `InputState.tilt` and resets it to zero), so an
-  interrupted frame fails safe to level; non-finite axes become 0 and each axis is
-  clamped to ±π/2. No Zakuro HID change, no new patch and no yaw.
-- **Logs and diagnostics**: `[3ds2apple] motion: source=… state=… tilt_x=+0.0
-  tilt_y=+0.0 deg` — one line per state change (off / waiting / active / no-data
-  / unavailable) and at most one summary line per second while active; direction
-  changes log `motion: orientation=… (auto-recentered)`, and Recenter logs
-  `recentered`. Only tilt degrees, source and state are logged/exported — never
-  gravity, attitude, quaternions or rotation rates. Diagnostics adds
-  `motion_enabled=`, `motion_source=`, `motion_status=`, `motion_active=`,
-  `motion_tilt_x_deg=`, `motion_tilt_y_deg=`.
+- **Settings → Motion rows** (`settings-category-motion`): `motion-enable`
+  (default **Off**); `motion-source` — **Device motion** (default) or **Touch
+  pad** (stored values `coreMotion` / `touchPad`); `motion-status` (Off / Waiting
+  for game / Active: Device motion / Active: Touch pad / Permission denied or no
+  data / Unavailable on this device); `motion-tilt` (read-only touch-pad tilt
+  x / y degrees; Device motion is raw three-axis and shows 0 there — live
+  3-axis values are in the log once a second); shaping: `motion-sensitivity`
+  0.5–2.0 (default 1.0), `motion-tilt-clamp` 15–90° (default 45°),
+  `motion-deadzone` 0–10° (default 3°), `motion-invert-x`, `motion-invert-y`.
+  Reset All Settings restores the defaults. The shaping section says, and only
+  applies to, the Touch pad; Device motion is raw.
+- **Device motion (raw 3-axis)**: `CMMotionManager` deviceMotion at 60 Hz; each
+  sample reads `deviceMotion.gravity` (g) and `deviceMotion.rotationRate`
+  (rad/s; converted to °/s). Attitude and quaternion are never read, stored,
+  logged or exported. Device → screen/player frame **S** (+X screen right, +Y
+  screen up, +Z out of the screen; upright still = gravity `(0,−1,0)`, rate 0;
+  yaw = `rate_y`, right-hand about +Y) using the interface orientation
+  (face-up/down keeps the last; portrait before the first sample):
+  - gravity: portrait `(g.x, g.y, g.z)`; home button on the right
+    `(−g.y, g.x, g.z)`; home button on the left `(g.y, −g.x, g.z)`;
+  - rotation rate: same rotation (portrait `(rx, ry, rz)`; home-right
+    `(−ry, rx, rz)`; home-left `(ry, −rx, rz)`), then rad/s → °/s.
+  3-axis is **raw**: sensitivity, tilt limit, deadzone and invert X/Y do **not**
+  apply (they only shape the Touch pad's 2-axis pipeline). Non-finite components
+  become 0; the app mirrors the FFI limits (±4 g, ±2000 °/s) so the log,
+  diagnostics and FFI see the same clamped values. `zk_set_motion(system, gx,
+  gy, gz, rx, ry, rz)` carries the S values on the runtime serial queue before
+  `zk_set_cstick`/`zk_set_input`; the runtime maps S to the 3DS HID body axes
+  (`g_hid = [−gx, gz, gy]`, `r_hid = [−rx, rz, ry]`), so upright `(0,−1,0)` is
+  HID accel `(0,0,−512)`, right tilt 30° gives accel `(−256,0,−443)`, flat
+  screen-up `(0,0,−1)` gives `(0,−512,0)` (the 0.6.5 tilt-0 pose), and yaw +90
+  °/s gives HID gyro `(0,0,+1294)`. Physical directions in S: right tilt →
+  `gx>0`, right-roll rate → `rz<0`; left tilt → `gx<0`, left-roll → `rz>0`;
+  lean forward (top edge toward the player) → `gz>0, rx>0`; lean back → `gz<0,
+  rx<0`; yaw right → `ry>0`, yaw left → `ry<0`; flat screen up → `(0,0,−1)`;
+  screen down → `(0,0,+1)`. On the home-left landscape mapping a physical right
+  yaw is device `rx=−90 °/s` → S `ry=+90`; home-right is device `rx=+90` → S
+  `ry=+90`.
+- **When motion runs and what the frame loop pushes**: only while a game is
+  loaded and running, motion is enabled, the app is active, and no in-game menu
+  (including the 0.3 s before its pause lands), control editor, settings or
+  confirmation sheet, 3DS software keyboard, privacy cover or background state
+  holds the screen.
+  - Motion **off** or **Touch pad** source: the frame loop pushes
+    `zk_set_tilt(system, input.tiltX, input.tiltY)` (zero when off / pad
+    centred) — the 0.6.5 flat two-axis fallback, so turning motion off changes
+    nothing for existing users.
+  - Motion on with **Device motion**: active frames push the raw 3-axis slot
+    `zk_set_motion`; frames that still pump `zk_set_input` while sampling is
+    suppressed (menu animation, keyboard/editor/privacy/background paths) push
+    the explicit upright fail-safe `(0,−1,0, 0,0,0)` (HID accel `(0,0,−512)`),
+    never a stale sample. Stopping, pausing, source switching, `no-data` and
+    `unavailable` clear the values and queue an explicit clear on the runtime
+    queue (`zk_set_motion(0,−1,0,0,0,0)` for Device motion; `zk_set_tilt(0,0)`
+    for Touch pad/off). The two FFI slots are independent, consume-once and
+    `zk_set_input` consumes both each frame; switching source never leaves a
+    stale 3-axis or tilt value, and a Touch pad frame intentionally falls back
+    to the 2-axis flat model.
+  - `NSMotionUsageDescription` (en/zh) says the device's motion sensors are used
+    while a game runs to simulate tilting and turning the console (three-axis:
+    gravity and rotation rate, including yaw); only derived tilt/gravity/rate
+    summaries are logged locally and the raw sensor stream is never recorded or
+    uploaded; no location is requested. On iOS 16 `CMMotionManager` deviceMotion
+    may not show a system permission prompt; if access is denied or no sample
+    arrives within 1.5 s the state becomes `Permission denied or no data`
+    (`state=no-data` in the log), the slot stays upright/zero and the source is
+    **not** switched silently — pick Touch pad. `isDeviceMotionAvailable ==
+    false` (simulator) shows `Unavailable on this device`. Because raw samples
+    resume directly and there is no baseline, pausing, resuming and orientation
+    changes do not "recenter" and never inject a jump; the physical direction
+    table is a manual A-device QA item, not verified in-game motion.
+- **Touch pad** (`motion-pad`): unchanged from 0.6.5 — an app-only 96 pt circle
+  at the top centre of the game window (portrait centre y = safe top + 64,
+  landscape safe top + 56; on the test iPhone portrait (187.5, 108), landscape
+  (406, 56)); appears only while motion is enabled, the source is Touch pad, a
+  game is running and no menu/editor/keyboard/privacy cover/background is up;
+  touches outside pass through, first finger only; a 36 pt drag radius maps to
+  raw ±90°; release/cancel/pause recentres immediately. Shaping (radial deadzone
+  → `min((r − deadzone) × sensitivity, clamp) / r` → invert X/Y → radians with
+  ±π/2 hard clamp) applies only to this pad. It is not part of `ControlLayout`,
+  `ControlEditGeometry`, Toggle controls or `control-*`; the editor hides it and
+  keeps its 16 `control-edit-*` elements. **0.6.6 fix:** the pad is now
+  `.accessibilityElement(children: .ignore)` + label + hint + traits and then
+  `.accessibilityIdentifier("motion-pad")` **last**, so its accessibility node
+  reports `name=motion-pad` (label still 倾斜摇杆 / Motion pad) instead of the
+  parent `screens` identifier; the 0.6.5 known limitation is closed (A-device XML
+  is in the QA evidence).
+- **Logs and diagnostics** (derived values only; the raw sensor stream —
+  attitude, quaternion, per-frame samples — is never logged or exported; nothing
+  is uploaded):
+  - Touch pad keeps the 0.6.5 format: state lines `[3ds2apple] motion:
+    source=touchPad state=waiting|active|off tilt_x=+0.0 tilt_y=+0.0 deg` and at
+    most one active summary line per second.
+  - Device motion: state changes log `[3ds2apple] motion: source=coreMotion
+    state=waiting|active|no-data|unavailable|off` (no sensor values); while
+    active at most one line per second: `[3ds2apple] motion:
+    source=coreMotion state=active mode=3axis gx=+0.000 gy=-1.000 gz=+0.000
+    rx=+0.0 ry=+0.0 rz=+0.0` (S frame, gravity in g 3 decimals, rate in °/s 1
+    decimal, `ry` = yaw rate; signed), and one line on start/orientation change:
+    `motion: orientation=portrait|landscapeHomeRight|landscapeHomeLeft (3-axis
+    mapping)` (never "auto-recentered"; 3-axis does not recenter). The active
+    line stops once sampling stops.
+  - `DiagnosticsReport` keeps the six 0.6.5 fields (`motion_enabled=`,
+    `motion_source=`, `motion_status=`, `motion_active=`,
+    `motion_tilt_x_deg=`, `motion_tilt_y_deg=` — tilt is 0.0 under Device
+    motion) and adds `motion_mode=` (`3axis` for Device motion, `2axis` for
+    Touch pad), `motion_gravity_x=`, `motion_gravity_y=`, `motion_gravity_z=`
+    (g, `%.3f`) and `motion_rate_x_dps=`, `motion_rate_y_dps=`,
+    `motion_rate_z_dps=` (°/s, `%.1f`): 13 `motion_*` fields in total. Values are
+    the active sample; while not sampling (never started, paused, stopped) the
+    report shows gravity/rate zero and tilt 0.0, so QA exports while motion is
+    active for live values. `motion_mode` follows the selected source even when
+    motion is off (the default source is Device motion, so an export with motion
+    off shows `motion_mode=3axis` with zero values); Touch pad reports
+    gravity/rate 0.000/0.0.
+
+## Cheats (in-game editor + import)
+
+The in-game **Cheats** page manages the running title's user-supplied cheat file
+`Documents/Cheats/<TITLEID>.txt` (the launcher archives it as `cheats/<TITLEID> -
+<English>/<TITLEID>.txt`). The app ships no cheats and downloads none; only the
+Citra/Azahar Gateway-compatible text format is read, and everything stays local.
+
+- **Format** (matches the runtime parser and the launcher): `[name]` headers,
+  optional `*citra_enabled` (enabled; may repeat, written once), `*note` lines,
+  and code/invalid lines; a line is code only when it is exactly 17 ASCII
+  characters: 8 hex digits, any single separator (written as a single space),
+  8 hex digits. Other non-empty lines are kept and written back but not run
+  (`invalidLines`); `//` and `#` are not comments. Notes are collected in order
+  and written before the code lines. Entries with no kept line are dropped; empty
+  files are valid; `[name` without `]` drops its last character and is written
+  back with `]`; a leading UTF-8 BOM and NUL bytes are removed; CRLF/CR become
+  LF; the canonical write is `[name]`, optional `*citra_enabled`, notes, kept
+  lines, then one blank line per entry (LF; no BOM/NUL). Limits: file ≤ 256 KiB
+  (262,144 bytes), ≤ 128 cheats, ≤ 1024 non-note lines per cheat (invalid lines
+  count); writes/imports past a limit are refused with the counts named.
+  `zk_cheats_json` reports `lines` = runnable code lines and `invalidLines` =
+  kept non-runnable lines; the page and files show both.
+- **Page** (`menu-cheats`, `menu-cheats-status`): title + summary
+  `N cheats · M on` and, when present, `· K lines not run`; `menu-cheats-error`
+  for read/write errors; empty states for no file / `No cheats yet.` / entries
+  with `These entries have no runnable code lines.`. Each row has an enable
+  Toggle (`menu-cheat-toggle-<i>`), the name and an `N lines` / `K lines not run`
+  / `No runnable lines` subtitle; tapping the row (`menu-cheat-row-<i>`) or its
+  pencil (`menu-cheat-edit-<i>`) opens the editor; the old `menu-cheat-<i>`
+  identifier is kept. Toggling saves through the runtime at once
+  (`zk_cheats_set_enabled`) and takes effect on the next player-cheat tick
+  (below). `Add cheat` (`menu-cheats-add`) opens a blank editor; `Import cheat
+  file` (`menu-cheats-import`) picks a user file (UTF-8 and within the limits)
+  and asks `Replace the existing cheat file for this title?` when a non-empty
+  file is already loaded; the import is written in canonical form and the
+  runtime reloads it (invalid lines are kept and counted; an empty file is
+  allowed). External/devpush edits to the title's file are picked up when the
+  page opens.
+- **Editor** (`New cheat` / `Edit cheat`; fields `cheat-editor-name`,
+  `cheat-editor-notes`, `cheat-editor-code`; buttons `cheat-editor-save`,
+  `cheat-editor-delete`, `cheat-editor-cancel`; inline `cheat-editor-warning` /
+  `cheat-editor-error`): Name is required (trimmed, non-empty; an imported
+  empty-name `[]` entry can be enabled/deleted and must be named before saving);
+  code needs at least one non-empty line; notes are optional, one per line (an
+  empty line writes `*`); a note line that is exactly `citra_enabled` is refused
+  because it would become the enable marker (a leading space is a safe note;
+  typing `*citra_enabled` is written `**citra_enabled` and stays a note). Invalid
+  code lines are kept and listed with their line numbers plus `expected 8 hex +
+  space + 8 hex`; Save asks `N line(s) are not valid and will not run. Save
+  anyway?` (`Save anyway` / `Cancel`). Limits block saving with the counts.
+  Delete (`cheat-editor-delete`, edit only) asks `Delete “<name>”?` (`Delete` /
+  `Cancel`), writes the remaining entries and reloads the runtime; deleting the
+  last entry writes a **0-byte file** (the file is kept, not deleted), so the
+  page shows `No cheats yet.`. Leaving with unsaved edits (Cancel; the sheet's
+  swipe is disabled while dirty) asks `Save changes to “<name>”?` with **Save /
+  Discard / Cancel** (default Cancel): Save runs the same validation/
+  confirmations and only closes on success, Discard drops the edits, Cancel
+  stays. Because the editor is a modal sheet, switching rows, Add, Import, the
+  enable toggle and closing the menu cannot silently overwrite pending edits;
+  the app is never auto-saved when backgrounded, so unsaved edits are lost if
+  the app is killed. Errors from reading/writing/reloading show in the editor
+  or on the page.
+- **Saving, reload and cadence**: Add/Edit/Delete/Import write the canonical file
+  atomically and then reload the runtime (`zk_cheats_load`), so the list, file,
+  JSON counts and running game stay in step and indices follow file order;
+  toggling writes back through `zk_cheats_save`. Player cheats run on the
+  runtime's **50,000,000-tick cadence** (~5.36 Hz, within about 0.2 s; aligned
+  with Azahar's `run_interval_ticks`), while built-in enhancements (e.g. 60 FPS)
+  still run every frame; a toggle or saved edit takes effect on the next cheat
+  tick (QA waits ≥0.25 s before checking a game effect). Nothing is bundled,
+  downloaded or uploaded; save data should be backed up before using codes.
 
 ## Amiibo
 
@@ -1943,10 +2086,23 @@ files.
   shading off, both requiring restart. Internal resolution is Auto/Native/2×–8×
   (8× is the product cap; 9×/10× migrate to 8×); the row says **Applies while
   paused**. Legacy screen-aspect keys have no Settings row.
-- **Cheats.** User-supplied Citra/Azahar text files in `Documents/Cheats/`. The app
-  ships no database and downloads none; codes that rewrite the game's code can slow
-  an AOT build down or need to be turned off, and saves should be backed up before
-  codes are used.
+- **Cheats.** User-supplied Citra/Azahar Gateway-compatible text files in
+  `Documents/Cheats/` plus the 0.6.6 in-game Add/Edit/Delete/Save editor and
+  import (see Cheats above). The app ships no database, downloads none and
+  bundles none; codes that rewrite the game's code can slow an AOT build down or
+  need to be turned off, and saves should be backed up before codes are used.
+  Invalid lines are kept and written back but not run; limits are 256 KiB / 128
+  cheats / 1024 non-note lines per cheat. Player cheats run on the runtime's
+  50M-tick cadence (~5.36 Hz) rather than every frame, while built-in
+  enhancements stay per frame. Game effects are not guaranteed or verified on
+  this build for every title: validation covers format, editor/import, file and
+  runtime reload, JSON counts and the shared `CheatTests`/launcher/core fixtures;
+  any in-game effect depends on the title and the user's codes (QA records only
+  what it measures on a sample; no "all cheats work" claim). The in-game editor
+  and a later launcher import/replace write the same title file, so one
+  overwrites the other; launcher import/replace covers only the file, per-entry
+  editing is in the game. Unsaved edits in the editor are not auto-saved when the
+  app is backgrounded/killed.
 - **Mapping vs layout.** Physical-controller button mapping, hotkeys and Combo
   Button are available on the Gamepad page; on-screen control positions, visibility
   and size/opacity are editable, but an on-screen button's 3DS identity is fixed.
@@ -2009,7 +2165,8 @@ files.
   host; discovery and the plain-TCP room are local-network only. The 0.6.3
   local-writeback change is covered by offline UDS tests and by real-device checks
   (host-alone baseline, two-device join/hall in both host directions, and guest
-  Disconnect → Deauth → reconnect). Local Play has no in-app diagnostics/log export.
+  Disconnect → Deauth → reconnect). Local Play has no dedicated diagnostics export;
+  its log lines are part of the app log and the Settings → Debug export.
 - **Camera.** An iPhone captures from one physical camera at a time: when the inner
   and an outer camera both use the live Camera source, the back camera wins and the
   inner one stays black. Live frames are throttled to about 12 fps and stop when the
@@ -2029,25 +2186,30 @@ files.
   active at a time (several dumps can stay in `Documents/Amiibo` and be switched);
   write-back is atomic to the loaded `.bin`, a backup is created on first load,
   and a re-import refreshes it.
-- **Motion (two-axis tilt).** 0.6.5 motion is two-axis tilt only: there is no
-  yaw/heading and no motion aiming (three-axis motion is planned for a later
-  version); controller motion is not implemented in 0.6.5. No game with tilt
-  controls is verified in this build, so validation covers the settings, the
-  touch pad, the sensor path (where physical tilting is possible), FFI/host tests,
-  zeroing paths and logs/diagnostics — not in-game motion effects. CoreMotion
-  device motion may not show a system permission prompt on iOS 16; if access is
-  denied or no data arrives within 1.5 s, tilt stays zero and the source is not
-  switched silently. The touch pad covers the top-centre ~96 pt of the picture
-  only while the source is Touch pad (off by default) and is not part of the
-  control layout or editor (Edit keeps 16 accessibility elements). Device motion
-  is unavailable on the Simulator; battery/thermal impact of 60 Hz sampling in
-  real titles has not been quantified. **Known accessibility ID limitation
-  (0.6.5):** on the test device the touch pad's accessibility node reports
-  `name="screens"` (the parent `screens` container identifier) instead of
-  `motion-pad`, with `label="倾斜摇杆"` intact; it is a modifier-order issue
-  (identifier applied before label/hint/traits), non-functional, and the fix
-  (identifier last, or a Button wrapper) is planned for 0.6.6. QA locates the
-  pad by its label in 0.6.5.
+- **Motion (three-axis Device motion + two-axis touch pad).** Device motion is
+  raw three-axis: gravity + rotation rate including yaw, with no app-side
+  sensitivity/clamp/deadzone/invert/recenter shaping (only the FFI limits ±4 g /
+  ±2000 °/s and non-finite→0); the touch pad remains two-axis with the shaping
+  and produces no yaw. **No game with three-axis motion is verified on this
+  build**, so validation covers settings, the pad, the sensor path (where
+  physical tilting is possible), FFI/runtime host tests, zeroing paths and
+  logs/diagnostics — not in-game motion aiming; there is no yaw integration or
+  magnetometer/heading state in the runtime (a title integrates rate itself),
+  and Zakuro's 60 Hz motion write cadence is not aligned to Azahar's 104/101 Hz
+  scheduling. Physical tilt/yaw directions on the A device are a manual QA item;
+  if they cannot be measured they are recorded as not measured rather than PASS.
+  CoreMotion device motion may not show a system permission prompt on iOS 16; if
+  access is denied or no data arrives within 1.5 s, the slot stays upright/zero
+  and the source is not switched silently. The touch pad covers the top-centre
+  ~96 pt of the picture only while the source is Touch pad (off by default) and
+  is not part of the control layout or editor (Edit keeps 16 accessibility
+  elements). Device motion is unavailable on the Simulator; battery/thermal
+  impact of 60 Hz sampling in real titles has not been quantified. 0.6.5's
+  Recenter row and auto-recenter were removed with the 2-axis CoreMotion source
+  (raw 3-axis has no baseline). **0.6.6 fix:** the touch pad's accessibility node
+  reports `name=motion-pad` (identifier applied last; A-device XML in QA
+  evidence), closing the 0.6.5 limitation where it exposed the parent `screens`
+  identifier.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
@@ -2074,14 +2236,18 @@ files.
 
 ## Diagnostics
 
-The app has **no in-app diagnostics/log export**: there is no **Export logs**,
-**Copy diagnostics path** or **Copy diagnostics summary** control in Settings, the
-in-game menu or error screens. Internal logs are written to `Documents/logs`
-(`latest.log` and `previous.log`) for QA and troubleshooting and are collected only
-with developer/QA guidance. The internal diagnostics report (`DiagnosticsReport`,
-`AppLog.exportReport`) remains a QA/developer tool with no UI export; this section
-documents the internal logs and report fields for reference. The Debug page's
-**Flush log after every message** makes log lines reach disk immediately for QA.
+0.6.6 adds an in-app diagnostics export: **Settings → Debug → Export diagnostics**
+(`settings-export-diagnostics`). It builds the internal report (`DiagnosticsReport`
+plus `AppLog`), writes `Documents/Diagnostics/3ds2apple-diagnostics-<timestamp>.txt`
+(keeping the five newest reports) and opens the system share sheet; the row's note
+shows `Saved to … and opened the share sheet.` (or `Opened the share sheet.` when the
+file already existed), and a failure shows `Could not create the diagnostics
+report.`. Export is generated locally and nothing is uploaded; there is no
+remote logging, upload button, or "Copy diagnostics path" control. Internal logs
+are also written to `Documents/logs` (`latest.log` and `previous.log`) for QA and
+troubleshooting. The report is what QA attaches to a bug report; treat it as user
+data and share it only with maintainers/QA when asked. The Debug page's **Flush log
+after every message** makes log lines reach disk immediately for QA.
 
 The game view draws only the performance overlay (`FPS: 59` by default); the AOT
 source, renderer path and Metal HUD state stay in the internal log and diagnostics
@@ -2115,8 +2281,13 @@ with maintainers/QA when asked.
   `controls_opacity=`, `haptics=`, `playback_speed=`, `playback_speed_effective=`,
   `playback_speed_auto_reduced=`, `screen_rotation=`,
   `motion_enabled=`, `motion_source=`, `motion_status=`, `motion_active=`,
-  `motion_tilt_x_deg=`, `motion_tilt_y_deg=` (tilt only — never raw sensor
-  values), `amiibo=`, `amiibo_read_only=`, `amiibo_status=`, `amiibo_keys=`,
+  `motion_tilt_x_deg=`, `motion_tilt_y_deg=`, `motion_mode=`, `motion_gravity_x=`,
+  `motion_gravity_y=`, `motion_gravity_z=`, `motion_rate_x_dps=`,
+  `motion_rate_y_dps=`, `motion_rate_z_dps=` (13 derived motion fields: tilt
+  degrees for the pad, mapped S gravity/rate for Device motion; never the raw
+  sensor stream, attitude or quaternions), `cheats_file=`, `cheats_runtime=`
+  (cheat file/runtime counts and state — never code text), `amiibo=`,
+  `amiibo_read_only=`, `amiibo_status=`, `amiibo_keys=`,
   `amiibo_encrypted_rw=` (keys state/names — never key bytes), `system_metal_hud*=`; AOT
   proof (`aot_diagnostics=`, `aot_linked_code=`, `aot_recompiled=`,
   `aot_recompiled_status=`, `aot_pack=`, coverage/interpreted/fallbacks); renderer
@@ -2242,10 +2413,11 @@ Typical interpretation:
 
 #### Capturing a stutter (QA and developers)
 
-There is no in-app log/diagnostics export. The frame and stutter counters live in
-`Documents/logs/latest.log` (rotated to `previous.log` at the next launch) and in the
-internal diagnostics report (`DiagnosticsReport`, QA/developer tool). The counters
-reset when a game is unloaded, so the running session's log matters.
+The app exports its diagnostics report and app log from **Settings → Debug →
+Export diagnostics**; the frame and stutter counters also live in
+`Documents/logs/latest.log` (rotated to `previous.log` at the next launch) and in
+that report. The counters reset when a game is unloaded, so the running session's
+log matters.
 
 1. Start the game and play the scene that hitches for 2–3 minutes. The first seconds
    after a load are not representative (pipelines still compile on first use); drive
@@ -2253,10 +2425,11 @@ reset when a game is unloaded, so the running session's log matters.
 2. When reporting, describe when and where the hitch happens (title + scene/menu),
    whether a second run is better, and the non-default settings (frame cap, render
    scale, fast-forward, Metal HUD, performance overlay).
-3. When maintainers/QA ask for logs, they collect `Documents/logs/latest.log` and
-   `previous.log` with `devpush` or the Files app; a QA build's internal diagnostics
-   report carries the same counters plus the `stutter_*` block. There is no
-   diagnostics file for a user to export or attach.
+3. When maintainers/QA ask for logs, attach the exported diagnostics file
+   (`Documents/Diagnostics/3ds2apple-diagnostics-<timestamp>.txt`, shared via the
+   Export diagnostics share sheet) or collect `Documents/logs/latest.log` and
+   `previous.log` with `devpush` or the Files app; the report carries the same
+   counters plus the `stutter_*` block and the current/previous session logs.
 4. Never send ROMs, keys, BIOS, game art or a UDID. The internal logs/report carry
    no UDID, serial number, Apple ID or signing identity (device model and iOS
    version are included); treat them as user data and share only with
@@ -2293,14 +2466,14 @@ up new files). Key groups:
 |---|---|
 | App shell / routing | `App.swift` (entry point, cache directory, logging, app delegate), `ApplicationDelegate.swift` (orientation preference), `ContentView.swift` (root router, home vs game, settings applied to session; `autoLaunch` routes to `SingleGameLaunchView`), `AutoLaunch.swift`, `SingleGameLaunchView.swift` (single-game launch/error screen). |
 | Home / library UI | `HomeView.swift` (library grid, square cover art, attention badges, per-game error, delete confirmation, pull-to-refresh, Settings entry), `GameView.swift` (running game, stage selection stock/skin, screens, controls, gear, HUD, pause/menu host, edit mode, keyboard overlay, preview path), `InGameMenuView.swift` (in-game menu rows and sub-pages; Pause/save state/cheats/Amiibo/per-app/DLC pages), `SaveManagerView.swift`, `AboutView.swift`, `GameDataView.swift`, `CPUProfilerView.swift`. |
-| Settings UI | `SettingsView.swift` (main page, 11 category rows, Reset All Settings, persisted bindings), `SettingsPages.swift` (General, Graphics, Layout, Sound, Debug, Other pages and shared rows), `SystemSettingsPages.swift` (System, Camera, Country picker), `SkinSettingsView.swift` (skin management/gallery/Built-in preview/delete), `ControllerGamepadSettingsPage.swift`, `VirtualControlsOptionsPage.swift`, `CustomTexturesPage.swift`, `CustomScreenLayoutValuesView.swift`, `ScreenLayoutEditorView.swift`, `LayoutPresetPickerView.swift`, `PerformanceOverlaySettingsView` (in `SettingsPages.swift`). |
+| Settings UI | `SettingsView.swift` (main page, 11 category rows, Reset All Settings, persisted bindings), `SettingsPages.swift` (General, Graphics, Layout, Sound, Debug incl. `settings-export-diagnostics` + ShareSheet, Other pages and shared rows), `SystemSettingsPages.swift` (System, Camera, Country picker), `SkinSettingsView.swift` (skin management/gallery/Built-in preview/delete), `ControllerGamepadSettingsPage.swift`, `VirtualControlsOptionsPage.swift`, `CustomTexturesPage.swift`, `CustomScreenLayoutValuesView.swift`, `ScreenLayoutEditorView.swift`, `LayoutPresetPickerView.swift`, `PerformanceOverlaySettingsView` (in `SettingsPages.swift`). |
 | Game data / catalog | `GameInfo.swift` (`GameInfo.json` schema 1), `InstalledGame.swift` (scan/validate pushed game data, cover, background SHA-256), `GameCatalog.swift` (`GameCatalog.json` v2/v1, `romFile`, `autoLaunch`), `GameLibrary.swift` (catalog + Documents join, states, play history, removed games, delete), `AOTPackageLoader.swift` (bundle dylib resolve/validate/load, C ABI), `LegacyGameData.swift` (old cartridge/play-time/save-folder migration), `BundledGameData.swift` (single-game bundle data). |
-| Runtime / session | `ROMSession.swift` (runtime handle, AOT launch gate, frame loop, presenter lifecycle, input/audio, keyboard polling/answer, pause/resume/reset, settings that change runtime behaviour), `MetalScreenView.swift` (`CAMetalLayer`, drawable size, custom fill, render scale/integer scaling), `AudioOutput.swift`, `FreeRunPacer.swift`, `FrameTiming.swift`, `ScreenImage.swift`, `InputState.swift`, `SaveStateSupport.swift`, `SaveDataStore.swift`, `ZipArchive.swift`, `SaveArchivePicker.swift`, `StorageInspector.swift`, `DebugLaunch.swift`, `UpdateChecker.swift`, `AppLog.swift`, `DiagnosticsReport.swift`. |
+| Runtime / session | `ROMSession.swift` (runtime handle, AOT launch gate, frame loop, presenter lifecycle, input/audio, 3-axis/pad motion lifecycle and logs, keyboard polling/answer, pause/resume/reset, settings that change runtime behaviour), `MetalScreenView.swift` (`CAMetalLayer`, drawable size, custom fill, render scale/integer scaling), `AudioOutput.swift`, `FreeRunPacer.swift`, `FrameTiming.swift`, `ScreenImage.swift`, `InputState.swift` (2-axis tilt + raw 3-axis S sample/slot selector), `SaveStateSupport.swift`, `SaveDataStore.swift`, `ZipArchive.swift`, `SaveArchivePicker.swift`, `StorageInspector.swift`, `DebugLaunch.swift`, `UpdateChecker.swift`, `AppLog.swift`, `DiagnosticsReport.swift`. |
 | Geometry / layout | `GameViewGeometry.swift` (device/safe-area metrics, control frames, snapping, `dpadGroup`, UIKit-guarded live accessors so it compiles in pure tests), `GameViewContentStage.swift` (content box; `stageRect(skinArtworkActive:)`), `AzaharScreenLayoutGeometry.swift` (Azahar-aligned Large proportion/eight positions/swapped arrangements, Side/Original/Portrait geometries, cycle orders, custom placements; GPL-3.0-or-later attribution), `ScreenGeometry.swift` (drawable sizes, content boxes, `layoutViewports`, fixed arrangements), `PresetScreenGeometry.swift` (Azahar-aware preset/readback wrapper), `BuiltInScreenPreviewGeometry.swift` (shared Azahar-aligned built-in gallery/editor preview viewports incl. proportion/swap/centring), `PreviewScreenViewports.swift` (`GameViewPreviewGeometry` wrapper), `CustomScreenLayout.swift` (archive v3, `CustomScreenGeometry`, custom presenter viewports), `HybridSidebarSwap.swift`, `GameViewPreview.swift`, `SettingsScreenMetrics.swift`. |
 | Controls / edit | `ControlLayout.swift` (profiles, placements, margins, `dpadGroup`, migration), `AzaharControlDefaults.swift` (Azahar table), `AzaharControlVisuals.swift` (vector metrics/styles), `ControlLayoutSupport.swift`, `ControlMarginLayout.swift` (safe-area Quick anchors), `MarginQuickControlsView.swift` (full-window anchored Quick layer), `VirtualControlsView.swift` (runtime overlay, `showsOnlySettings`), `VirtualControlTouchMath.swift` (D-pad/analog math), `TouchCaptureView.swift` (UIKit touch capture), `ControlsAutoHidePolicy.swift` (auto-hide transitions incl. rotation), `ControlOptionsViews.swift` (visibility/size/opacity sheets), `InGameControlEditOverlay.swift` (full-window editor), `ControlEditGeometry.swift` (runtime-container/Quick-anchor/edit geometry), legacy `ControlLayoutEditorView.swift` / `ControlLayoutSettingsView.swift` (unlinked; old screenshot hooks). |
 | Controller input | `GameControllerInput.swift` (GameController bridge, layout detection, mapping, deadzone, hotkeys, Combo/HOME, lifecycle release), `ControllerFaceLayout.swift` (Auto/Nintendo/Xbox), `ControllerMappingStore.swift` (persisted mapping/hotkeys/face layout), `ControllerGamepadSettingsPage.swift`. |
 | Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters, `SkinScreenFilterEncoding.swift` for the GPU filter support list and JSON chain), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift` (readback Core Image chain), `SkinManagementRouter.swift`. |
-| System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboKeysStore.swift`, `AmiiboPageView.swift`, `MotionTilt.swift`, `MotionBridge.swift`, `CoreMotionTiltSource.swift`, `MotionTiltPadView.swift`, `MotionSettingsPage.swift`, `CheatBridge.swift`, `CheatManager.swift`, `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
+| System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboKeysStore.swift`, `AmiiboPageView.swift`, `MotionTilt.swift` (0.6.5 two-axis math + 0.6.6 three-axis device→S mapping/sanitize), `MotionBridge.swift` (`zk_set_tilt` + `zk_set_motion`), `CoreMotionTiltSource.swift` (gravity + rotationRate), `MotionTiltPadView.swift`, `MotionSettingsPage.swift`, `CheatBridge.swift`, `CheatManager.swift` (file model + editor validation), `CheatEditorView.swift` (in-game Add/Edit/Delete sheet), `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
 | Local Play | `LocalPlayView.swift`, `LocalPlayModel.swift`, `LocalPlayCoordinator.swift`, `LocalPlayDiscovery.swift`, `LocalPlayElection.swift`, `LocalPlayAutoLaunch.swift`, `LocalPlayP2PAutoLaunch.swift`, `LocalPlayP2PSpike.swift`, `LocalPlayLanRoute.swift`, `LocalPlayInterface.swift`, `LocalPlayErrorMessage.swift`, `LocalPlayDiagnosticsExtras.swift`, `SystemSettingsBridge` helpers (Bonjour/TCP room + translated NWM_UDS in the Zakuro runtime). |
 | Performance / GPU | `PerformanceOverlayView.swift`, `PerformanceMetrics.swift`, `AdvancedGraphics.swift` (six switches), `MoltenVKTuning.swift` (profiles/env), `GraphicsWarmUp.swift` (pipeline-cache stats; first-load warm-up types unreachable), `MetalScreenView.swift`. |
 | Keyboard / localization / shared | `KeyboardRequest.swift`, `KeyboardOverlayView.swift`, `Localization.swift` (`L10n`, language resolution, locale observer), `ShareSheet.swift`, `Resources/en.lproj/Localizable.strings`, `Resources/zh-Hans.lproj/Localizable.strings`. |
