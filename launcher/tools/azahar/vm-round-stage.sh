@@ -105,7 +105,12 @@ PATCH_SHA_ACTUAL=$(shasum -a 256 "$PATCH_FILE" | awk '{print $1}')
 kv PATCH_FILE "$PATCH_FILE"
 kv PATCH_SHA "$PATCH_SHA_ACTUAL"
 ROW=$((10#$ROUND_NUM))
-grep -Eq "^\| $ROW \| $ROUND_NUM-" ios/zakuro-ios/patches/GROUPS.md || fail "GROUPS row $ROW missing"
+# 0.6.6+ GROUPS.md lists new groups as bullet rows ("- **0015-cheats.patch**：...");
+# 0010-0013 use the 5-column mapping table. Accept either form (same as azahar-round.sh).
+if ! grep -Eq "^\| $ROW \| $ROUND_NUM-" ios/zakuro-ios/patches/GROUPS.md \
+   && ! grep -Eq "^- \*\*$ROUND_NUM-.*\.patch\*\*" ios/zakuro-ios/patches/GROUPS.md; then
+  fail "GROUPS row $ROW missing (table or bullet row)"
+fi
 kv GROUPS_ROW "$ROW"
 PATCH_COUNT=$(ls ios/zakuro-ios/patches/*.patch | wc -l | tr -d ' ')
 [[ "$PATCH_COUNT" == "$TOTAL" ]] || fail "patch count $PATCH_COUNT != expected $TOTAL"
