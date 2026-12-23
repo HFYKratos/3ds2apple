@@ -193,7 +193,7 @@ func runCheatDocumentTests() {
         tests.expectEqual(mixed.invalidLineNumbers, [2, 4])
         tests.expect(mixed.needsInvalidLineConfirmation)
         tests.expectEqual(mixed.invalidLineCount, 2)
-        tests.expectEqual(mixed.invalidLineWarning, "2 line(s) are not valid code (line 2, 4); they are kept but will not run.")
+        tests.expectEqual(mixed.invalidLineWarning, "2 line(s) are not valid code (line 2, 4); expected 8 hex + space + 8 hex; they are kept but will not run.")
 
         // Notes: trailing spaces/tabs dropped, trailing blank lines dropped,
         // interior blank lines kept, leading spaces kept.
@@ -336,4 +336,104 @@ func runCheatDocumentTests() {
         let after = CheatManager.snapshot(titleID: CheatFixtures.titleID)
         tests.expectEqual(after.text, raw)
     }
+
+    tests.test("editor validation: a note line named citra_enabled is refused; a leading space is a safe note") {
+        let base = CheatDocument()
+        let blocked = base.validating(
+            CheatDraft(name: "N", notes: "note\ncitra_enabled", code: CheatFixtures.codeA, enabled: false), at: nil)
+        tests.expect(!blocked.canSave)
+        tests.expectEqual(blocked.blockingMessage, "This note line is reserved; it would turn the cheat on.")
+        // Trailing spaces are normalized away before the reserved check, so a
+        // trailing-space variant is the same dangerous note text.
+        let trailing = base.validating(
+            CheatDraft(name: "N", notes: "citra_enabled   ", code: CheatFixtures.codeA, enabled: false), at: nil)
+        tests.expect(!trailing.canSave)
+        // A leading space is safe: "* citra_enabled" is a note, not the marker.
+        let safe = base.validating(
+            CheatDraft(name: "N", notes: " citra_enabled\n*citra_enabled\n**x\n[x]\n//\n#", code: CheatFixtures.codeA, enabled: false), at: nil)
+        tests.expect(safe.canSave, safe.blockingMessage ?? "nil")
+        let doc = base.applying(
+            CheatDraft(name: "N", notes: " citra_enabled\n*citra_enabled", code: CheatFixtures.codeA, enabled: false), at: nil)
+        tests.expect(doc.text.contains("* citra_enabled\n**citra_enabled\n"), doc.text)
+        let reparsed = CheatDocument(text: doc.text)
+        tests.expect(!reparsed.entries[0].enabled, "the reserved-looking notes must not enable the cheat")
+        tests.expectEqual(reparsed.entries[0].notes, [" citra_enabled", "*citra_enabled"])
+    }
+
+    tests.test("editor deleting the last cheat writes a 0-byte file and keeps the file") {
+        let documents = CheatFixtures.makeDocuments()
+        defer { CheatFixtures.cleanUp(documents) }
+        let base = CheatDocument(entries: [CheatEntry(name: "Only", enabled: true, notes: [], lines: [CheatFixtures.codeA])])
+        try? CheatManager.write(base, titleID: CheatFixtures.titleID)
+        let emptied = base.removingEntry(at: 0)
+        tests.expectEqual(emptied.entries.count, 0)
+        try? CheatManager.write(emptied, titleID: CheatFixtures.titleID)
+        let url = CheatManager.fileURL(titleID: CheatFixtures.titleID)
+        tests.expect(FileManager.default.fileExists(atPath: url.path), "the file is kept, not deleted")
+        tests.expectEqual((try? Data(contentsOf: url))?.count, 0)
+        let snap = CheatManager.snapshot(titleID: CheatFixtures.titleID)
+        tests.expect(snap.exists)
+        tests.expectEqual(snap.bytes, 0)
+        tests.expectEqual(snap.entries.count, 0)
+        tests.expect(snap.document == emptied)
+        tests.expectEqual(snap.document?.text, "")
+    }
+
+    // MARK: C-15 cross-implementation fixtures
+
+    tests.test("C-15 fixtures: canonical text, entries and counts match the expected files (13 cases)") {
+        let env = ProcessInfo.processInfo.environment["CHEAT_FIXTURES_DIR"]
+        let fixtures = env.map { URL(fileURLWithPath: $0) }
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
+        let inputDir = fixtures.appendingPathComponent("inputs", isDirectory: true)
+        let expectedDir = fixtures.appendingPathComponent("expected", isDirectory: true)
+        guard let jsonData = try? Data(contentsOf: expectedDir.appendingPathComponent("canonical-expected.json")),
+              let cases = try? JSONDecoder().decode([String: CheatFixtureCase].self, from: jsonData) else {
+            tests.fail("fixtures not found or unreadable at \(fixtures.path)")
+            return
+        }
+        tests.expectEqual(cases.count, 13)
+        var checked = 0
+        for name in cases.keys.sorted() {
+            guard let expected = cases[name],
+                  let expectedText = try? String(contentsOf: expectedDir.appendingPathComponent("\(name).txt"), encoding: .utf8),
+                  let inputData = try? Data(contentsOf: inputDir.appendingPathComponent("\(name).bin")),
+                  let inputText = String(data: inputData, encoding: .utf8) else {
+                tests.fail("fixture \(name) missing or not UTF-8")
+                continue
+            }
+            let document = CheatDocument(text: inputText)
+            tests.expectEqual(document.text, expectedText, "canonical text for \(name)")
+            tests.expectEqual(document.text.utf8.count, expected.canonical_bytes, "canonical bytes for \(name)")
+            tests.expectEqual(document.entries.count, expected.entries, "entries for \(name)")
+            tests.expectEqual(document.entries.count, expected.rows.count, "rows for \(name)")
+            for (i, row) in expected.rows.enumerated() where i < document.entries.count {
+                let entry = document.entries[i]
+                tests.expectEqual(entry.name, row.name, "name \(name)[\(i)]")
+                tests.expectEqual(entry.enabled, row.enabled, "enabled \(name)[\(i)]")
+                tests.expectEqual(entry.notes.count, row.notes, "notes \(name)[\(i)]")
+                tests.expectEqual(entry.codeLineCount, row.lines_valid, "valid lines \(name)[\(i)]")
+                tests.expectEqual(entry.invalidLineCount, row.invalidLines, "invalid lines \(name)[\(i)]")
+                tests.expectEqual(entry.lines.count, row.lines_total, "total lines \(name)[\(i)]")
+            }
+            tests.expectEqual(CheatDocument(text: expectedText).text, expectedText, "idempotent \(name)")
+            checked += 1
+        }
+        tests.expectEqual(checked, 13)
+    }
+}
+
+private struct CheatFixtureCase: Decodable {
+    let entries: Int
+    let rows: [CheatFixtureRow]
+    let canonical_bytes: Int
+}
+
+private struct CheatFixtureRow: Decodable {
+    let name: String
+    let enabled: Bool
+    let notes: Int
+    let lines_valid: Int
+    let invalidLines: Int
+    let lines_total: Int
 }

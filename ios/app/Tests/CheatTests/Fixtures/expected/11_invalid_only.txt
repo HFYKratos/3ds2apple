@@ -1,0 +1,6 @@
+[Bad]
+*note
+NOT A CODE
+// x
+# y
+

@@ -1,0 +1,298 @@
+{
+ "01_basic": {
+  "input_bytes": 139,
+  "input_sha256": "4a5b547ef9fdd29b62bfcd05d6f54fbb71e6f7bd239e11611e91f0ed69e658b3",
+  "entries": 2,
+  "rows": [
+   {
+    "name": "Infinite health",
+    "enabled": true,
+    "notes": 1,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "Walk through walls",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 3,
+    "invalidLines": 0,
+    "lines_total": 3
+   }
+  ],
+  "canonical_bytes": 140,
+  "canonical_sha256": "a3806bacc8e758a73236210834c09b245685be0eba6823c74bf743f506c52bb3",
+  "canonical": "[Infinite health]\n*citra_enabled\n*by someone\n00123456 00000063\n\n[Walk through walls]\nD3000000 00100000\n20000004 000000FF\nD2000000 00000000\n\n"
+ },
+ "02_bom_crlf_missing_bracket": {
+  "input_bytes": 49,
+  "input_sha256": "e3b5d775dc21e8748250434d18da20edae7fe8db1990a867a115ce157fbcfcf5",
+  "entries": 1,
+  "rows": [
+   {
+    "name": "Infinite H",
+    "enabled": false,
+    "notes": 1,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   }
+  ],
+  "canonical_bytes": 44,
+  "canonical_sha256": "7fab68c6c03ec8393e7253ee81783a8e7e350aa075515c549122ec5b06e3fa0c",
+  "canonical": "[Infinite H]\n*by someone\n00123456 00000063\n\n"
+ },
+ "03_invalid_lines": {
+  "input_bytes": 116,
+  "input_sha256": "a94c04e0231f658383c14e05267275a1935dd92ea3d96510983da9a26cc77d89",
+  "entries": 1,
+  "rows": [
+   {
+    "name": "Mixed",
+    "enabled": false,
+    "notes": 1,
+    "lines_valid": 2,
+    "invalidLines": 4,
+    "lines_total": 6
+   }
+  ],
+  "canonical_bytes": 117,
+  "canonical_sha256": "f15f082e7be67eec33a9d784b10786f05acb67f2a111fdb17b798572c68fff47",
+  "canonical": "[Mixed]\n*note\n00123456 00000063\nBAD LINE\n// look-like-comment\n# hash-not-comment\n1234567890ABCDEF\n00123456 00000063\n\n"
+ },
+ "04_notes_positions": {
+  "input_bytes": 69,
+  "input_sha256": "ea46bd6699540fbbf72f5b4e5eaf7ba79f85b9cd6ff78fa21284a709f6bd261b",
+  "entries": 1,
+  "rows": [
+   {
+    "name": "N",
+    "enabled": false,
+    "notes": 4,
+    "lines_valid": 2,
+    "invalidLines": 0,
+    "lines_total": 2
+   }
+  ],
+  "canonical_bytes": 70,
+  "canonical_sha256": "6a586e799247782443e2b298ea9ae19d1fd691612eb7ead0565ba976eb478288",
+  "canonical": "[N]\n*first\n*after code\n*\n*second\n00123456 00000063\n00123457 00000001\n\n"
+ },
+ "05_enabled_dupes": {
+  "input_bytes": 147,
+  "input_sha256": "3cfaf22436b96b8778e75ead9577dc4ab5824fbcb109e72624ebcf278f59fdc8",
+  "entries": 3,
+  "rows": [
+   {
+    "name": "On",
+    "enabled": false,
+    "notes": 2,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "N2",
+    "enabled": false,
+    "notes": 2,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "N3",
+    "enabled": true,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   }
+  ],
+  "canonical_bytes": 133,
+  "canonical_sha256": "2595d39e0611b83309d5157c6b89c82e4ff8eddcfaaa84276f5f70f187563d09",
+  "canonical": "[On]\n*note1\n*note2\n00123456 00000063\n\n[N2]\n**citra_enabled\n* citra_enabled\n00123456 00000063\n\n[N3]\n*citra_enabled\n00123456 00000063\n\n"
+ },
+ "06_header_edges": {
+  "input_bytes": 137,
+  "input_sha256": "b345fb8f3aa798300ff323d02afbdbec5c1103c05c7e2a26fdd1a39278f906d4",
+  "entries": 5,
+  "rows": [
+   {
+    "name": "ab",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "a]b",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "中文",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 2,
+    "invalidLines": 1,
+    "lines_total": 3
+   }
+  ],
+  "canonical_bytes": 141,
+  "canonical_sha256": "3a4d9ac4a220fb33560c192bb551bf06b01db2431f63e2b208e1cd031ee52406",
+  "canonical": "[ab]\n00123456 00000063\n\n[]\n00123456 00000063\n\n[]\n00123456 00000063\n\n[a]b]\n00123456 00000063\n\n[中文]\n00123456 00000063\n[\n00123456 00000063\n\n"
+ },
+ "07_empty": {
+  "input_bytes": 0,
+  "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "entries": 0,
+  "rows": [],
+  "canonical_bytes": 0,
+  "canonical_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "canonical": ""
+ },
+ "08_notes_only": {
+  "input_bytes": 23,
+  "input_sha256": "112d5895861dc0f9d050590f3cc9c8455cc2806ebfcb6a99d6b5b996e57370c6",
+  "entries": 0,
+  "rows": [],
+  "canonical_bytes": 0,
+  "canonical_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "canonical": ""
+ },
+ "09_code_before_header": {
+  "input_bytes": 44,
+  "input_sha256": "4df9468ef8486172fc875d0d16ca770777a5150bb5c8e0f43f3f8e57ccf27927",
+  "entries": 2,
+  "rows": [
+   {
+    "name": "",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "Later",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   }
+  ],
+  "canonical_bytes": 49,
+  "canonical_sha256": "25777fe59adc54769533eba82d695791e19eef3c92563c7f21ce3f1dc5a85851",
+  "canonical": "[]\n00123456 00000063\n\n[Later]\n00123457 00000001\n\n"
+ },
+ "10_empty_section_dropped": {
+  "input_bytes": 45,
+  "input_sha256": "956bb9e7b721feea186b00fbb4d5200f668f6fadb595af6da34ea5f34bd2461e",
+  "entries": 1,
+  "rows": [
+   {
+    "name": "Real",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   }
+  ],
+  "canonical_bytes": 26,
+  "canonical_sha256": "1af5dc91a28661018516fc7c57381ada77b80210ffe9e6d320be02d4e15cd8f8",
+  "canonical": "[Real]\n00123456 00000063\n\n"
+ },
+ "11_invalid_only": {
+  "input_bytes": 32,
+  "input_sha256": "d9fffc7891bffadba23b9b2ed43c1d72e06dc0f6629e99a5d0a87772938f07f6",
+  "entries": 1,
+  "rows": [
+   {
+    "name": "Bad",
+    "enabled": false,
+    "notes": 1,
+    "lines_valid": 0,
+    "invalidLines": 3,
+    "lines_total": 3
+   }
+  ],
+  "canonical_bytes": 33,
+  "canonical_sha256": "feb24a0d695953262c4981e8f81a7c03ee2b755481ed7e1e9f878905d1cbcac3",
+  "canonical": "[Bad]\n*note\nNOT A CODE\n// x\n# y\n\n"
+ },
+ "12_nul_and_ws": {
+  "input_bytes": 59,
+  "input_sha256": "1d130862267c1cd1a128b0dde939d84b2cae6ebda5c4562b325dcbd986cb70ab",
+  "entries": 2,
+  "rows": [
+   {
+    "name": " Nul ",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   },
+   {
+    "name": "AfterNul",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 1,
+    "invalidLines": 0,
+    "lines_total": 1
+   }
+  ],
+  "canonical_bytes": 57,
+  "canonical_sha256": "80a3120117f624317003da49736b58dd824df8c49557ec1be7e05a968c10c400",
+  "canonical": "[ Nul ]\n00123456 00000063\n\n[AfterNul]\n00123457 00000001\n\n"
+ },
+ "13_invalid_only_then_valid": {
+  "input_bytes": 60,
+  "input_sha256": "20c7ff91b2ed1c359794b445ffd806dd27c925e5e6c498b3aa742fe08a17e9d1",
+  "entries": 2,
+  "rows": [
+   {
+    "name": "Zero",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 0,
+    "invalidLines": 1,
+    "lines_total": 1
+   },
+   {
+    "name": "Three",
+    "enabled": false,
+    "notes": 0,
+    "lines_valid": 2,
+    "invalidLines": 1,
+    "lines_total": 3
+   }
+  ],
+  "canonical_bytes": 62,
+  "canonical_sha256": "4dd046e5aba620871ae7017aca44e6f17067c3fe329d2aa5e61c523769feec77",
+  "canonical": "[Zero]\nBAD\n\n[Three]\n00123456 00000063\nBAD2\nD2000000 00000000\n\n"
+ }
+}

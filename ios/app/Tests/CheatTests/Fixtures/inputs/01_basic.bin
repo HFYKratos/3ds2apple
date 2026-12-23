@@ -1,0 +1,9 @@
+[Infinite health]
+*citra_enabled
+*by someone
+00123456 00000063
+
+[Walk through walls]
+D3000000 00100000
+20000004 000000FF
+D2000000 00000000

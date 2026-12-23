@@ -27,4 +27,4 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/cheat-tests" \
     "$STUB" \
     "$DIR"/*.swift
 echo "running"
-"$OUT/cheat-tests"
+CHEAT_FIXTURES_DIR="$DIR/Fixtures" "$OUT/cheat-tests"

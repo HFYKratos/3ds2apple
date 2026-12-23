@@ -503,6 +503,12 @@ extension CheatDocument {
         for (offset, line) in codeLines.enumerated() where !CheatDocument.isCodeLine(line) {
             invalid.append(offset + 1)
         }
+        // C-09: a note line that is exactly "citra_enabled" (after the trailing
+        // whitespace normalizedNotes drops) would be written as "*citra_enabled"
+        // and turn the cheat on, so it is refused. A leading space is safe and
+        // stays a note ("* citra_enabled" parses as the note " citra_enabled"),
+        // and "*citra_enabled" typed as a note is written "**citra_enabled".
+        let hasReservedNote = notes.contains("citra_enabled")
         let candidate = applying(draft, at: index)
         let issues = candidate.limitIssues()
         var blocking: String?
@@ -510,6 +516,8 @@ extension CheatDocument {
             blocking = L10n.tr("Please enter a cheat name.")
         } else if codeLines.isEmpty {
             blocking = L10n.tr("Please enter the cheat code.")
+        } else if hasReservedNote {
+            blocking = L10n.tr("This note line is reserved; it would turn the cheat on.")
         } else if !issues.isEmpty {
             blocking = issues.map(\.localizedMessage).joined(separator: " ")
         }
@@ -517,7 +525,7 @@ extension CheatDocument {
         if !invalid.isEmpty {
             let positions = invalid.map { String($0) }.joined(separator: ", ")
             warning = L10n.format(
-                "%ld line(s) are not valid code (line %@); they are kept but will not run.",
+                "%ld line(s) are not valid code (line %@); expected 8 hex + space + 8 hex; they are kept but will not run.",
                 invalid.count,
                 positions
             )

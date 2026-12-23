@@ -4,12 +4,14 @@
 //
 //  0.6.6 in-game cheat editor, modelled on Azahar's ConfigureCheats: Name,
 //  Notes and Code fields with Save / Delete / Cancel, name and code required,
-//  invalid code lines warned about (kept and not run, like the runtime) with a
-//  confirmation on save, the runtime's 256 KiB / 128 cheats / 1024 lines limits
-//  enforced before saving, and a Discard changes? prompt when leaving with
-//  unsaved edits. The file itself is Documents/Cheats/<TITLEID>.txt; the caller
-//  (InGameMenuView) writes the whole document and reloads the runtime, so the
-//  list, file and running game stay in step. Nothing is bundled or downloaded.
+//  a note line equal to "citra_enabled" refused (it would become the enable
+//  marker), invalid code lines warned about (kept and not run, like the
+//  runtime) with a Save anyway confirmation, the runtime's 256 KiB / 128
+//  cheats / 1024 lines limits enforced before saving, and a Save / Discard /
+//  Cancel prompt when leaving with unsaved edits (Azahar CheckSaveCheat). The
+//  file itself is Documents/Cheats/<TITLEID>.txt; the caller (InGameMenuView)
+//  writes the whole document and reloads the runtime, so the list, file and
+//  running game stay in step. Nothing is bundled or downloaded.
 //
 
 import SwiftUI
@@ -36,15 +38,14 @@ struct CheatEditorView: View {
     @State private var showsBlockingMessage = false
     @State private var isSaving = false
     @State private var activeAlert: EditorAlert?
+    @State private var isDirtyPromptPresented = false
 
     private enum EditorAlert: Identifiable {
-        case discard
         case delete
         case invalidLines
 
         var id: String {
             switch self {
-            case .discard: return "discard"
             case .delete: return "delete"
             case .invalidLines: return "invalidLines"
             }
@@ -61,6 +62,10 @@ struct CheatEditorView: View {
     private var isEditing: Bool { context.index != nil }
     private var isDirty: Bool { draft != context.initial }
     private var validation: CheatDraftValidation { context.base.validating(draft, at: context.index) }
+    private var displayName: String {
+        let name = CheatDocument.normalizedName(draft.name)
+        return name.isEmpty ? L10n.tr("(unnamed)") : name
+    }
     private var displayedErrorMessage: String? {
         if let errorMessage { return errorMessage }
         return showsBlockingMessage ? validation.blockingMessage : nil
@@ -139,20 +144,17 @@ struct CheatEditorView: View {
                         } label: {
                             Label(L10n.tr("Delete cheat"), systemImage: "trash")
                         }
+                        .disabled(isSaving)
                         .accessibilityIdentifier("cheat-editor-delete")
                     }
                 }
             }
-            .navigationTitle(isEditing ? L10n.tr("Edit cheat") : L10n.tr("Add cheat"))
+            .navigationTitle(isEditing ? L10n.tr("Edit cheat") : L10n.tr("New cheat"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.tr("Cancel")) {
-                        if isDirty {
-                            activeAlert = .discard
-                        } else {
-                            dismiss()
-                        }
+                        cancelTapped()
                     }
                     .disabled(isSaving)
                     .accessibilityIdentifier("cheat-editor-cancel")
@@ -169,18 +171,29 @@ struct CheatEditorView: View {
             .onChange(of: draft) { _ in
                 if errorMessage != nil { errorMessage = nil }
             }
+            // Dirty leave prompt (Azahar CheckSaveCheat): Save / Discard /
+            // Cancel, default Cancel. The sheet is modal, so switching rows,
+            // Add, Import, the Enable toggle and closing the menu are not
+            // reachable while edits are pending; interactive dismissal is
+            // disabled while dirty, so Cancel is the only way out and it asks
+            // here. Save runs the same validation/confirmation as the Save
+            // button and only leaves the editor on success.
+            .confirmationDialog(
+                L10n.format("Save changes to “%@”?", displayName),
+                isPresented: $isDirtyPromptPresented,
+                titleVisibility: .visible
+            ) {
+                Button(L10n.tr("Save")) { saveTapped() }
+                Button(L10n.tr("Discard"), role: .destructive) { dismiss() }
+                Button(L10n.tr("Cancel"), role: .cancel) {}
+            } message: {
+                Text(L10n.tr("Your changes to this cheat have not been saved."))
+            }
             .alert(item: $activeAlert) { alert in
                 switch alert {
-                case .discard:
-                    return Alert(
-                        title: Text(L10n.tr("Discard changes?")),
-                        message: Text(L10n.tr("Your changes to this cheat have not been saved.")),
-                        primaryButton: .destructive(Text(L10n.tr("Discard"))) { dismiss() },
-                        secondaryButton: .cancel(Text(L10n.tr("Keep editing")))
-                    )
                 case .delete:
                     return Alert(
-                        title: Text(L10n.tr("Delete this cheat?")),
+                        title: Text(L10n.format("Delete “%@”?", displayName)),
                         message: Text(L10n.tr("It is removed from this title's cheat file and the loaded cheat list, then the file is saved. This cannot be undone.")),
                         primaryButton: .destructive(Text(L10n.tr("Delete"))) { commitDelete() },
                         secondaryButton: .cancel(Text(L10n.tr("Cancel")))
@@ -188,12 +201,20 @@ struct CheatEditorView: View {
                 case .invalidLines:
                     return Alert(
                         title: Text(L10n.tr("Save cheat?")),
-                        message: Text(L10n.format("%ld code line(s) are not valid and will not run. Save anyway?", validation.invalidLineCount)),
+                        message: Text(L10n.format("%ld line(s) are not valid and will not run. Save anyway?", validation.invalidLineCount)),
                         primaryButton: .default(Text(L10n.tr("Save anyway"))) { commitSave() },
                         secondaryButton: .cancel(Text(L10n.tr("Cancel")))
                     )
                 }
             }
+        }
+    }
+
+    private func cancelTapped() {
+        if isDirty {
+            isDirtyPromptPresented = true
+        } else {
+            dismiss()
         }
     }
 
