@@ -1923,13 +1923,22 @@ Citra/Azahar Gateway-compatible text format is read, and everything stays local.
   `N cheats · M on` and, when present, `· K lines not run`; `menu-cheats-error`
   for read/write errors; empty states for no file / `No cheats yet.` / entries
   with `These entries have no runnable code lines.`. Each row has an enable
-  Toggle (`menu-cheat-toggle-<i>`), the name and an `N lines` / `K lines not run`
-  / `No runnable lines` subtitle; tapping the row (`menu-cheat-row-<i>`) or its
-  pencil (`menu-cheat-edit-<i>`) opens the editor; the old `menu-cheat-<i>`
-  identifier is kept. Toggling saves through the runtime at once
-  (`zk_cheats_set_enabled`) and takes effect on the next player-cheat tick
-  (below). `Add cheat` (`menu-cheats-add`) opens a blank editor; `Import cheat
-  file` (`menu-cheats-import`) picks a user file (UTF-8 and within the limits)
+  Toggle, the name and an `N lines` / `K lines not run` / `No runnable lines`
+  subtitle; tapping the row or its pencil opens the editor. **Accessibility on
+  device (A; observation O-CHEAT-IDS):** the row container keeps the legacy
+  `menu-cheat-<i>` identifier, which overrides the child identifiers, so on
+  device the row button, its pencil (`编辑金手指` / Edit cheat) and the enable
+  Switch all report `name=menu-cheat-<i>` — locate them by element type and
+  label (`Button` row with label `<name>, <subtitle>`; `Button` labelled
+  `编辑金手指`; `Switch`). The source also sets `menu-cheat-row-<i>`,
+  `menu-cheat-toggle-<i>` and `menu-cheat-edit-<i>`; exposing those child IDs
+  (removing the ancestor override) is a 0.6.7 cleanup, not a 0.6.6 blocker
+  (the functions work; QA locates rows by type + label). `menu-cheats-add` and
+  `menu-cheats-import` sit outside that container. Toggling saves through the
+  runtime at once (`zk_cheats_set_enabled`) and takes effect on the next
+  player-cheat tick (below). `Add cheat` (`menu-cheats-add`) opens a blank
+  editor; `Import cheat file` (`menu-cheats-import`) picks a user file (UTF-8
+  and within the limits)
   and asks `Replace the existing cheat file for this title?` when a non-empty
   file is already loaded; the import is written in canonical form and the
   runtime reloads it (invalid lines are kept and counted; an empty file is
