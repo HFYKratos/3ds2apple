@@ -4,18 +4,21 @@
 # Checks:
 #   1. bash/python syntax
 #   2. verifier regression on existing round evidence (if present; skipped with --skip-evidence)
-#   3. plan (preflight/T1) for the current round expect (default 0015-066b1), no VM touched
+#   3. plan (preflight/T1) for the current round expect (default 0015-067b1), no VM touched
 #   4. PLUMESIGN resolution from a temporary git worktree (main-repo fallback,
 #      explicit AZAHAR_PLUMESIGN override, invalid override rejected)
 #   5. optional synthetic MHXX-only fixture (--mhxx-fixture DIR --ref-ipa FILE):
 #      pre-sign + full verify + negative marker test
 #
 # online consolidation (0.6.3 13 groups; 0.6.4/0.6.5 same; 0.6.6 adds 0014-0015): round number ==
-# current patch group number (current 0.6.6 expect 0015-066b1; groups 0014 motion + 0015 cheats).
+# current patch group number (current 0.6.7 fix-only expect 0015-067b1; groups 0014 motion + 0015 cheats;
+# 0.6.6 expect 0015-066b1 is kept read-only as history).
 # L4-2 expects 0015-0018-ui
 # and pre-consolidation 0073-0080 are archived under rounds/archive/ and are not
-# used by default. Defaults: evidence root is the current 0.6.6 trace
-# (AZAHAR_EVIDENCE_ROOT override; 0.6.3 trace stays available via the env override),
+# used by default. Defaults: evidence root is the current 0.6.7 trace
+# (AZAHAR_EVIDENCE_ROOT override; 0.6.6/0.6.3 traces stay available via the env override),
+# ref root for evidence regression is the 0.6.7 A-only new ref
+# (verification-0.6.7/ref-0.6.3-067; --ref-root or AZAHAR_REF_ROOT override).
 # T1 refs auto-match under
 # /mnt/data/3ds2apple/toolchain/mac/t1-refs (AZAHAR_T1_REFS_ROOT override).
 #
@@ -23,18 +26,21 @@
 # commit your changes before running selftest. No VM/device/signing is touched.
 #
 # Usage: selftest.sh [--round NNNN[-variant]] [--skip-plan] [--skip-evidence] \
-#          [--mhxx-fixture DIR --ref-ipa FILE]
-#   --round defaults to AZAHAR_SELFTEST_ROUND or 0015-066b1.
+#          [--ref-root DIR] [--mhxx-fixture DIR --ref-ipa FILE]
+#   --round defaults to AZAHAR_SELFTEST_ROUND or 0015-067b1;
+#   --ref-root defaults to AZAHAR_REF_ROOT or (for 0015-067b1) the A-only new ref root.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.6/local-play/real-game/uds-trace}"
-ROUND="${AZAHAR_SELFTEST_ROUND:-0015-066b1}"
+EVIDENCE_ROOT="${AZAHAR_EVIDENCE_ROOT:-/mnt/data/3ds2apple/verification-0.6.7/local-play/real-game/uds-trace}"
+ROUND="${AZAHAR_SELFTEST_ROUND:-0015-067b1}"
+REF_ROOT="${AZAHAR_REF_ROOT:-}"
 SKIP_PLAN=0; SKIP_EVIDENCE=0; MHXX_DIR=""; REF_IPA=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --round) ROUND="$2"; shift 2 ;;
     --skip-plan) SKIP_PLAN=1; shift ;;
     --skip-evidence) SKIP_EVIDENCE=1; shift ;;
+    --ref-root) REF_ROOT="$2"; shift 2 ;;
     --mhxx-fixture) MHXX_DIR="$2"; shift 2 ;;
     --ref-ipa) REF_IPA="$2"; shift 2 ;;
     -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
@@ -43,6 +49,9 @@ while [[ $# -gt 0 ]]; do
 done
 EXPECT="$DIR/rounds/$ROUND.json"
 [[ -f "$EXPECT" ]] || { echo "selftest: expect not found: $EXPECT" >&2; exit 2; }
+if [[ -z "$REF_ROOT" && "$ROUND" == "0015-067b1" ]]; then
+  REF_ROOT=/mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067
+fi
 fail() { echo "SELFTEST FAIL: $*" >&2; exit 1; }
 
 echo '== syntax'
@@ -57,9 +66,16 @@ if [[ "$SKIP_EVIDENCE" == 0 ]]; then
   for d in "$EVIDENCE_ROOT/build-mhxx-azahar-$ROUND" "$EVIDENCE_ROOT/build-5game-azahar-$ROUND"; do
     if [[ -d "$d" ]]; then
       found=1
-      out=$(python3 "$DIR/verify_uds_ipa.py" --round "$ROUND" --evidence-root "$EVIDENCE_ROOT" --no-write 2>&1) || { echo "$out" | tail -20 >&2; fail "$ROUND verify"; }
+      REF_ARGS=()
+      if [[ -n "$REF_ROOT" ]]; then
+        REF_ARGS+=(--ref-root "$REF_ROOT")
+        # 0.6.6 expect pins the removed 0.6.5 ref round 0013-065b1; when re-verifying the
+        # 0.6.6 diag #4 evidence against the kept 0.6.3 ref, pass its directory round explicitly.
+        [[ "$ROUND" == "0015-066b1" ]] && REF_ARGS+=(--ref-round 0013-063b1)
+      fi
+      out=$(python3 "$DIR/verify_uds_ipa.py" --round "$ROUND" --evidence-root "$EVIDENCE_ROOT" --no-write "${REF_ARGS[@]}" 2>&1) || { echo "$out" | tail -20 >&2; fail "$ROUND verify"; }
       echo "$out" | grep -q 'VERIFY_OK True' || fail "$ROUND VERIFY_OK missing"
-      echo "$ROUND VERIFY_OK True"
+      echo "$ROUND VERIFY_OK True (evidence_root=$EVIDENCE_ROOT ref_root=${REF_ROOT:-<default>})"
     fi
   done
   [[ "$found" == 1 ]] || echo "skip (no build-*-azahar-$ROUND evidence yet)"
@@ -67,7 +83,9 @@ fi
 
 if [[ "$SKIP_PLAN" == 0 ]]; then
   echo '== plan (preflight/T1, no VM)'
-  out=$("$DIR/azahar-round.sh" plan --expect "$EXPECT" --task-dir /tmp/azahar-selftest-plan 2>&1) || { echo "$out" >&2; fail "plan $ROUND"; }
+  PLAN_REF_ARGS=()
+  [[ -n "$REF_ROOT" ]] && PLAN_REF_ARGS+=(--ref-root "$REF_ROOT")
+  out=$("$DIR/azahar-round.sh" plan --expect "$EXPECT" --task-dir /tmp/azahar-selftest-plan "${PLAN_REF_ARGS[@]}" 2>&1) || { echo "$out" >&2; fail "plan $ROUND"; }
   echo "$out" | grep -q 'PLAN_OK' || fail 'PLAN_OK missing'
   if echo "$out" | grep -q 'T1 reference verified'; then
     echo 'plan PLAN_OK + T1 reference verified (durable default; no VM touched)'
