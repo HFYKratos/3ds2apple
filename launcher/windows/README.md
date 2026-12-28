@@ -1,6 +1,13 @@
 # 3ds2apple launcher for Windows (MVP)
 
-Status: **launcher 0.1.5 (build 1, 0.1.5 release, 2026-11-20)** — portable data
+Status: **launcher 0.6.6 build 1 (0.6.6 release, 2026-12-23)** — current package:
+`out/release/v0.6.6/3ds2apple-windows-x64.zip` **155,963,683 B**, SHA-256
+`24a993b7698898caa719e9eb40f8d3e86a583a5031dbc41273731c91222be750` (6 entries:
+`3ds2apple-launcher.exe` 161,814,584 B / `a89d8388…` + `LICENSE`, `NOTICE`,
+`THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`, `licenses/Apache-2.0.txt`), embedding
+the 0.6.6 build 1 shell template (`f62b72be…`, 8,727,753 B). Windows core tests
+**583/583 pass**; clean-folder `--self-test` **47 PASS / 0 FAIL / 0 WARN** on
+Linux/WSL and natively on the Windows VM. Portable data
 folder beside the exe (LocalAppData only when read-only, with one-time migration),
 hardware-aware compile line (cores/RAM + 3dsrecomp auto-parallelism), ROM metadata UI
 from the pack CLI (SMDH `cover.png` icon, localized `displayNames`, `publisher`; no
@@ -12,16 +19,17 @@ cover and keeps an existing built GamePack (a user-supplied cover is never overw
 The legacy Build Agent path (`builder/{agent,cli,linux,windows}`, `MacAgent*` providers)
 is deleted; the local 3dsrecomp + LLVM/LLD build is the only path and the single-file
 exe no longer embeds `builder-windows.exe` (~1.24 MB smaller).
-The 0.1.2 checkout also adds Library **Build now / Build all** with a recorded
+0.1.2 added Library **Build now / Build all** with a recorded
 build-compatibility cache (see below) and removes every device identifier from the
-UI, log and diagnostics export. The current development checkout adds a Deploy
+UI, log and diagnostics export. The launcher adds a Deploy
 **Stop** action (cancels the running step and terminates its tool process tree) and
 window-close cleanup (a running deploy is stopped and its 3dsrecomp/clang/lld/
 devpush/plumesign processes are terminated before the launcher exits), and merges the
 two duplicate "not built yet" Library strings into one status line. This checkout compiles cleanly (0 errors, warnings as
-errors) and its **292 unit/integration tests pass**. The packaged single-file exe runs its clean-folder
-`--self-test` on Linux/WSL with the embedded payload (35 PASS / 0 FAIL / 0 WARN), and on a
-Windows host natively through `scripts/release/win-selftest.sh` (35 PASS / 0 FAIL / 0 WARN).
+errors) and its **583 unit/integration tests pass**. The packaged single-file exe runs its clean-folder
+`--self-test` on Linux/WSL with the embedded payload (**47 PASS / 0 FAIL / 0 WARN**), and on a
+Windows host natively through `scripts/release/win-selftest.sh` / `winvm.sh selftest`
+(**47 PASS / 0 FAIL / 0 WARN**; 0.6.6 evidence under `verification-0.6.6/release-0.6.6/windows/`).
 The UI has exactly two sections (Library, Deploy) plus a Settings page; it is
 localized (English / 简体中文) and uses the iOS app icon. The Library has one **Export** action per built game that opens a format/destination
 dialog (a portable `.32a` build package or an unsigned single-game IPA), one header
@@ -29,16 +37,18 @@ dialog (a portable `.32a` build package or an unsigned single-game IPA), one hea
 and `.32a` build packages (dispatched by extension), **Build now** on every card and
 a red destructive **Remove**; the advanced AOT build settings moved from Deploy to
 Settings. The user-facing package is a ZIP
-with exactly one self-contained exe (the 0.1.5 package: 157,455,106 B, SHA-256
-`e37a924e…b2e16`; the 0.1.4 package was 157,292,331 B; the package
-embeds the LLVM 23.1.7 Windows toolchain, which dominates its size).
-Synthetic (non-game) UI captures are in `docs/ui/v4-*.png` (rendered by the
-developer-only `--ui-smoke` mode); they still show the earlier two-button export flow,
-so the one-dialog Export/Import flow and the Settings build options need a screenshot
-refresh, tracked separately. The Windows 11 device path (import, local
-compile, Impactor signing, devpush and launch) was verified by the maintainers on the
-0.1.0 build; the 0.1.1-0.1.5 additions still need a device pass (device acceptance
-steps: see the root [README.md](../../README.md) usage section).
+with exactly one self-contained exe (the 0.6.6 package: 155,963,683 B, SHA-256
+`24a993b7698898caa719e9eb40f8d3e86a583a5031dbc41273731c91222be750`; the exe is
+161,814,584 B, SHA-256 `a89d8388…`; it embeds the LLVM 23.1.7 Windows toolchain,
+which dominates its size; early package sizes: 0.1.5 157,455,106 B, 0.1.4 157,292,331 B).
+The Windows 11 device path (import, local compile, Impactor signing, devpush and
+launch) was verified by the maintainers on the 0.1.0 build and exercised through the
+0.6.x releases; current 0.6.6 evidence lives under `verification-0.6.6/` (WinVM
+47 PASS/0 FAIL/0 WARN + host clean-folder self-test). The shipped public Windows
+screenshots remain the 0.6.2 baseline under `docs/assets/screenshots/`; the older
+`docs/ui/v4-*.png` captures (developer-only `--ui-smoke` mode) predate the one-dialog
+Export/Import flow and the Settings build options and are kept as history. Device
+acceptance steps: see the root [README.md](../../README.md) usage section.
 
 Architecture correction (Lead, 2026-11-14): iOS cannot dlopen a loose unsigned
 dylib from Documents. The **GamePack.dylib lives inside the signed app IPA**
@@ -69,13 +79,15 @@ source-ROM hash independently.
 
 Shell-template identity is validated before signing: version >= 0.1.0, build >= 1
 (manifest and Info.plist), bundle catalogue schema 2 + empty for the template, no
-Roms/. The shipped template is **0.1.5 / build 1** (6,259,066 B, SHA-256
-`72b08c96…b081e0`; rebuilt from current main for the 0.1.5 release; Zakuro stays
-pinned to upstream 14e5786 with patches 0001–0008, including the GPU presenter
-layouts, so the device static library is 64,560,088 B sha256 `d5bd801e…`; the
-shell's CFBundle version is numeric 0.1.5 and ThreeDS2ApplePackageVersion=0.1.5;
-the pre-reset template was 0.2.2 build 10) and additionally contains
-`Frameworks/MoltenVK.framework` (GPU renderer + Metal HUD); `IpaComposer` copies
+Roms/. The current template is **0.6.6 build 1** — `out/shell/3ds2apple-shell.ipa`
+**8,727,753 B**, SHA-256
+`f62b72be710160837474facdae800df32a63ed8645bc76243993bc01c75e74fe` (manifest 263 B /
+`60655908…`, 31 entries, empty catalogue `{"schemaVersion":2,"games":[]}`, app binary
+22,331,080 B; copied to `launcher/windows/shell/` for staging). It is built from the
+0.6.6 product tree (T1_15 `d7434d58…`, 15 patch groups) with
+CFBundleShortVersionString / ThreeDS2ApplePackageVersion = 0.6.6, CFBundleVersion 1,
+and contains `Frameworks/MoltenVK.framework` (4,822,128 B; GPU renderer + Metal HUD);
+`IpaComposer` copies
 every non-GamePack template entry, so the framework survives composition and is signed
 with the app. Device identifiers (UDID, usbmux id, serial number, ECID) are never
 written to the UI, the launcher log or the diagnostics export: UI/log text uses a
@@ -570,9 +582,9 @@ running process:
   covers the seven states (newest/behind/offline/rate-limited/prerelease/
   checksum-failure/skipped), the throttle, semver/asset selection, verified
   download and a real Linux apply+rollback helper run. --self-test covers the
-  same matrix offline, and
-  /mnt/data/3ds2apple/verification-0.4.1/launcher-update/run-acceptance.sh drives
-  the whole flow against local fixtures. macOS has the same feature with a Swift
+  same matrix offline; the 0.4.1 fixture acceptance harness (removed with the
+  0.4.1 local evidence in later keep-only cleanups; history in GitHub Releases/tags)
+  drove the whole flow against local fixtures. macOS has the same feature with a Swift
   implementation (LauncherUpdateService.swift); see launcher/macos/README.md.
 ## Requirements
 
@@ -610,13 +622,16 @@ Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
   (release zip, `run-selftest.cmd`, `install-task.cmd`, `PINS.json`), waits for the
   guest clean-folder `--self-test`, collects `SEED\result.log` and checks the gate
   (exit code 0, exact `SELF-TEST OK`, expected PASS/FAIL/WARN counts and version;
-  for 0.6.1 and 0.6.2: **47 PASS / 0 FAIL / 0 WARN**, `3ds2apple-launcher-windows/0.6.1` / `0.6.2`).
-- Unattended by design (verified 0.6.2): the installed base disk carries the
+  **0.6.6: 47 PASS / 0 FAIL / 0 WARN**, `3ds2apple-launcher-windows/0.6.6`, run
+  `20261223-104811`, result log
+  `verification-0.6.6/release-0.6.6/windows/native-selftest-result.log`; 0.6.1/0.6.2
+  also 47 PASS, their evidence was removed by keep-only cleanups).
+- Unattended by design (verified 0.6.2; re-verified 0.6.6): the installed base disk carries the
   ONSTART task `3ds2apple-WinVM-SelfTest` (SYSTEM) that starts
   `C:\Windows\winvm-run-seed.cmd` -> `D:\run-selftest.cmd`; it ran the full
   clean-folder self-test as SYSTEM and shut the VM down with **no login input**
-  (0.6.2: **47 PASS / 0 FAIL / 0 WARN**, `SELF-TEST OK`, exit 0,
-  `3ds2apple-launcher-windows/0.6.2`). Slow boots (~3-5 min until Task Scheduler
+  (0.6.6 and 0.6.2: **47 PASS / 0 FAIL / 0 WARN**, `SELF-TEST OK`, exit 0,
+  `3ds2apple-launcher-windows/0.6.6` / `0.6.2`). Slow boots (~3-5 min until Task Scheduler
   starts the task) are normal on this image.
 - `install-task.cmd` (invoked from the answer file's specialize pass, or once
   elevated via `fix-autorun.cmd`) installs AutoAdminLogon + ONSTART (SYSTEM) +
@@ -634,8 +649,8 @@ Windows 11 VM (`/mnt/data/3ds2apple/windows`, host-local; never tracked):
   batch aborted with `此时不应有 rely` and left `C:\selftest.lock`, so both the
   SYSTEM auto-run and manual runs failed. Fixed (parentheses removed); with a
   fresh SEED the 0.6.2 native self-test then completed unattended as SYSTEM
-  (47 PASS; the 0.6.2 evidence was removed in the 2026-12-21 keep-only-0.6.3
-  cleanup; current 0.6.3 selftest evidence: `verification-0.6.3/release-0.6.3/windows/`;
+  (47 PASS; 0.6.2 and 0.6.3 evidence was removed in the keep-only cleanups;
+  current 0.6.6 selftest evidence: `verification-0.6.6/release-0.6.6/windows/`;
   task-96 notes in `verification-maintenance/winvm-selftest-auto/`). Do **not** edit the SEED
   image while the VM is running - the guest keeps its cached FAT view (rebuild
   the SEED instead). The fresh-install autounattend path is still untested
@@ -677,7 +692,8 @@ rejected, so the proven flow sets the autologon up from the SYSTEM ONSTART task 
 
 1. `winvm.sh build-seed --zip <windows zip>`; replace the SEED `run-selftest.cmd` with
    `run-bootstrap.cmd` and add `run-shots-interactive.cmd` (the 0.6.2 helper copies were
-   deleted in the 2026-12-21 keep-only-0.6.3 cleanup; recreate them from this procedure).
+   deleted in the 2026-12-21 keep-only-0.6.3 cleanup; 0.6.3 evidence was in turn removed
+   by the 2026-12-23 keep-only-0.6.6 cleanup; recreate them from this procedure).
 2. Boot 1 (SYSTEM ONSTART): `net user tester <ephemeral password>`, set Winlogon
    `AutoAdminLogon=1`, `DefaultUserName=tester`, `DefaultPassword=<same>`,
    `DefaultDomainName=%COMPUTERNAME%`, `DisableCAD=1`, `ForceAutoLogon=1`; copy
@@ -692,7 +708,8 @@ rejected, so the proven flow sets the autologon up from the SYSTEM ONSTART task 
 4. Host: poll the SEED for `shots.done`, `mcopy` `shots-out` + logs, `quit` the VM, remove the
    overlay and restore the normal self-test SEED (`winvm.sh build-seed --zip <release zip>`).
    The 0.6.2 run used `run-shots-vm3.sh`; its capture scripts/evidence were deleted in the
-   2026-12-21 keep-only-0.6.3 cleanup (history is in git/records and the shipped 0.6.2
+   2026-12-21 keep-only-0.6.3 cleanup (0.6.3 evidence was in turn removed by the
+   2026-12-23 keep-only-0.6.6 cleanup; history is in git/records and the shipped 0.6.2
    Windows screenshots remain in `docs/assets/screenshots/`); recreate them per this procedure.
 
 Safety: screenshots use only the dev fixture (`Example Game` / `Second Example`, synthetic
@@ -719,26 +736,29 @@ that binary staged, the merged-branch zip (155,607,122 B) passes the WinVM nativ
     dotnet test tests/ThreeDsTwoApple.Launcher.Core.Tests
     dotnet src/Launcher.Desktop/bin/Debug/net10.0/3ds2apple-launcher.dll --self-test
 
-Evidence from this checkout: solution build succeeded (0 errors, warnings as
-errors), **125/125 tests passed** (3 consecutive runs). The final single-file package
-`out/launchers/3ds2apple-windows-single-0.2.2.zip` (150,011,456 B, SHA-256
-`37e659542ba6499d7154a00543bc2d6ab4b894a51a8706f98ff2d1e5107b4782`) contains exactly one
-`3ds2apple-launcher.exe` (156,653,598 B, SHA-256
-`42568da15a6de4856b32e8e363c9410240de6f67abd023435c1e1f5360d74207`). It embeds the
-0.2.2/build-10 shell template (incl. MoltenVK framework), pinned official Impactor
-v2.7.3/plumesign, the Bin tool CLIs, 3dsrecomp.exe and the official LLVM 23.1.7 payload
-(326 embedded files, staged explicitly with `THREEDS2APPLE_LLVM_DIR`). Its clean-folder `--self-test` PASSes on the Linux/WSL host
-(first-run extraction exercised with an isolated HOME) and on real Windows 11 (all checks
-PASS, no warnings, shell template v0.2.2). Real Windows window captures in English and
-Simplified Chinese, plus a headless render of the red not-ready status light, are under
-`docs/ui/v4-*.png`; those captures predate the one-dialog Export/Import flow and the
-Settings build options, whose media refresh is tracked separately.
+Current checkout (0.6.6, 2026-12-23): solution builds cleanly (0 errors, warnings as
+errors) and **583/583 tests pass**. The release single-file package
+`out/release/v0.6.6/3ds2apple-windows-x64.zip` (**155,963,683 B**, SHA-256
+`24a993b7698898caa719e9eb40f8d3e86a583a5031dbc41273731c91222be750`) contains one
+`3ds2apple-launcher.exe` (161,814,584 B, SHA-256 `a89d8388…`) plus the four licence
+texts and `licenses/Apache-2.0.txt` (6 entries). It embeds the 0.6.6 build 1 shell
+template (incl. MoltenVK framework), pinned official Impactor v2.7.3/plumesign, the
+Bin tool CLIs (rebuilt `3ds2apple-pack` 0.6.6 / `devpush` 0.2.2), 3dsrecomp.exe and the
+official LLVM 23.1.7 payload. Its clean-folder `--self-test` passes on the Linux/WSL
+host (`47 PASS / 0 FAIL / 0 WARN`, first-run extraction exercised with an isolated HOME)
+and natively on the Windows VM (`47 PASS`, `3ds2apple-launcher-windows/0.6.6`).
+Historical 0.2.2 example: 150,011,456 B zip / 156,653,598 B exe (0.2.2/build-10 shell,
+326 embedded files) — its local evidence is history only. Earlier Windows UI captures in
+`docs/ui/v4-*.png` are historical; the shipped public Windows screenshots remain the
+0.6.2 baseline under `docs/assets/screenshots/`.
 
 ## Assemble a distribution (release step)
 
     powershell -ExecutionPolicy Bypass -File tools/fetch-impactor.ps1   # official v2.7.3, verified
-    powershell -ExecutionPolicy Bypass -File tools/prepare-dist.ps1 -Version 0.2.2
+    powershell -ExecutionPolicy Bypass -File tools/prepare-dist.ps1 -Version 0.6.6
     # -SkipShell builds a preview package without the shell template IPA
+    # (the 0.6.6 release asset is built by tools/prepare-dist-singlefile.sh; the
+    #  multi-file prepare-dist.ps1 path is the developer layout)
 
 prepare-dist.ps1 publishes the launcher self-contained multi-file (developer mode:
 users install no .NET), builds/copies Bin/3ds2apple-pack.exe, Bin/devpush.exe,

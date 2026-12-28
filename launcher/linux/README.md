@@ -5,6 +5,21 @@ sources from launcher/windows (same Library, Deploy and Settings pages, same
 launcher state and build-package formats); the macOS SwiftUI launcher is only a
 functional/parity reference and is not compiled here.
 
+## Current release (0.6.6, 2026-12-23)
+
+The current Linux release asset is `out/release/v0.6.6/3ds2apple-0.6.6-linux-x86_64.tar.gz`:
+**206,673,696 B**, sha256
+`a84f22d2fc5d522338ace1fe4f852af0861965a105a52d8d018ab496a948e3ff` (391 entries;
+`--self-test` **41 PASS / 0 FAIL**, `SELF-TEST OK`). Its payload embeds the 0.6.6
+build 1 shell template r2 (`out/shell/`; IPA `f62b72be…`/8,727,753 B + manifest
+`60655908…`/263 B), `3ds2apple-pack` 0.6.6, `devpush` 0.2.2, the verified Impactor
+v2.7.3 `plumesign-linux-x86_64`, and the local-AOT toolchain (LLVM 23.1.7 +
+3dsrecomp d143). Build inputs from a checkout: `out/shell/`,
+`launcher/linux/vendor/plumesign-linux-x86_64`, `/mnt/data/3ds2apple/toolchain/linux/`
+(`llvm-23.1.7/bin`, `3dsrecomp-d143`); `--payload` rebuilds `3ds2apple-pack` and
+`devpush` from source. Local evidence: `verification-0.6.6/`; earlier releases and
+their evidence live in GitHub Releases/tags only (keep-only-latest policy).
+
 ## What works
 
 - Self-contained `linux-x64` GUI: Library (import ROM/.32a, export dialog, build
