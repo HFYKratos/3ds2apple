@@ -1,5 +1,13 @@
 # Metal / MoltenVK rendering path
 
+> **Patch names (updated 2026-12-28).** This A0/A1 evaluation was written
+> against the 0.1.x local patches; the current 15 groups are in
+> [patches/GROUPS.md](patches/GROUPS.md). The MoltenVK lookup and the
+> pipeline-cache save interval are now in `0001-vulkan-presenter.patch`; the
+> GPU timing/A-B switches and fragment builds are in
+> `0002-gpu-diagnostics-vertex.patch`. Older names are noted only as history
+> where useful.
+
 3ds2apple currently draws the 3D with Zakuro's software PICA200 renderer. This
 document evaluates moving that work to the host GPU on iPhone/iPad, and records
 the two implemented steps: **A0** (the renderer on the GPU through MoltenVK,
@@ -39,7 +47,7 @@ Facts checked against upstream [`fearkov/zakuro`](https://github.com/fearkov/zak
    on iOS `ash::Entry::load()` falls back to `dlopen("libvulkan.dylib")`, which
    fails. The renderer then makes no Vulkan device and the loader silently falls
    back to software. The fix is a ~20-line patch to
-   `crates/zakuro-gpu/src/instance.rs` (`patches/0001-vulkan-on-ios.patch`).
+   `crates/zakuro-gpu/src/instance.rs` (`patches/0001-vulkan-presenter.patch`).
 3. **A0 needs no Vulkan presentation/swapchain.** With
    `Config.hardware_renderer = true` the loader calls
    `Gpu::enable_hardware_renderer(...)`; without a presenter sharing the device
@@ -205,7 +213,7 @@ obsolete in MoltenVK; do not use it.
 
 | # | Gap | State upstream | Fix |
 |---|---|---|---|
-| 1 | `instance::entry()` does not know iOS MoltenVK | macOS has `.app/Frameworks` + Homebrew paths; iOS only tries `dlopen("libvulkan.dylib")` | `patches/0001-vulkan-on-ios.patch` (reads `ZAKURO_VULKAN_LIBRARY`, then `@executable_path/Frameworks/MoltenVK.framework/MoltenVK`, `@rpath/libMoltenVK.dylib`) |
+| 1 | `instance::entry()` does not know iOS MoltenVK | macOS has `.app/Frameworks` + Homebrew paths; iOS only tries `dlopen("libvulkan.dylib")` | `patches/0001-vulkan-presenter.patch` (reads `ZAKURO_VULKAN_LIBRARY`, then `@executable_path/Frameworks/MoltenVK.framework/MoltenVK`, `@rpath/libMoltenVK.dylib`) |
 | 2 | No MoltenVK binary in the app | — | the app embeds/links MoltenVK (4.3); **the binary is never committed** |
 | 3 | `config.hardware_renderer` was hard-coded `false` | `zk_create` | this change makes it switchable at build time (`ZAKURO_IOS_HARDWARE`) and at run time (`zk_set_hardware_renderer`) |
 | 4 | No iOS presenter / `UIView` entry point (A1 only) | presenter only accepts winit raw handles | implemented in `ios/zakuro-ios/src/presenter.rs` (3.2): `RawWindowHandle::UiKit` + `VulkanPresenter`; the app adds a `MetalScreenView` (`UIView` + `CAMetalLayer`) |
@@ -444,7 +452,7 @@ change). If signing/rpath turns out to be a problem on device, switch to static
 
 So the minimal patch adds two iOS candidate paths plus a
 `ZAKURO_VULKAN_LIBRARY` override to `instance::entry()` (the patch is
-`patches/0001-vulkan-on-ios.patch`), with no changes to `ash` and **no Vulkan
+`patches/0001-vulkan-presenter.patch`), with no changes to `ash` and **no Vulkan
 loader**: on iOS MoltenVK is
 used directly as the Vulkan implementation. Instance creation already handles
 `VK_KHR_portability_enumeration` and the device's `VK_KHR_portability_subset`
@@ -537,7 +545,7 @@ translated/ported from Azahar/Citra; see `NOTICE` and `THIRD_PARTY_LICENSES.md`.
 
 | # | Change | File |
 |---|---|---|
-| 1 | upstream `instance::entry()` iOS branch | `crates/zakuro-gpu/src/instance.rs` (`patches/0001-vulkan-on-ios.patch`) |
+| 1 | upstream `instance::entry()` iOS branch | `crates/zakuro-gpu/src/instance.rs` (`patches/0001-vulkan-presenter.patch`) |
 | 2 | `Config.hardware_renderer` switch + diagnostic FFI | `ios/zakuro-ios/src/lib.rs` (this change) |
 | 3 | app embeds/links MoltenVK and builds the IPA | `ios/app/project.yml` on the build machine (or the post-packaging copy in 8.3) |
 | 4 | device A/B data (software vs hardware) | local test logs |
@@ -731,8 +739,8 @@ Verified on the Linux development host (2026-11-12) — see appendix B:
 - `cargo test -p zakuro-ios --lib` for the same two variants (1 ignored test
   needs Vulkan on the host), including the A1 presenter tests (argument
   validation, touch mapping) which need no Vulkan;
-- `git apply --check` of `patches/0001-vulkan-on-ios.patch` against a pristine
-  upstream checkout.
+- `git apply --check` of the then-local patches (now `ios/zakuro-ios/patches/*.patch`,
+  15 groups; see `GROUPS.md`) against a pristine upstream checkout.
 
 Not verified on the development host (needs the macOS build machine + a device):
 `xcodebuild`, linking/embedding the MoltenVK framework, IPA signing by
@@ -757,26 +765,25 @@ git -C third_party/zakuro rev-parse --short HEAD    # expect 14e57869
 # git -C third_party/zakuro checkout 14e5786904727f8438600741e6b74b65be5e9f42
 ```
 
-For an existing checkout, apply the patches by hand (the automatic step reports
-an already-applied patch and skips it, so both orders are safe):
+For an existing checkout, apply the current patch groups by hand (the automatic
+step reports an already-applied patch and skips it; a patch already in the tree
+makes `git apply` fail, so apply only the missing groups):
 
 ```bash
-# 2) Apply the local patches (the checkout is local and gitignored).
-git -C third_party/zakuro apply --check "$PWD/ios/zakuro-ios/patches/0001-vulkan-on-ios.patch"
-git -C third_party/zakuro apply "$PWD/ios/zakuro-ios/patches/0001-vulkan-on-ios.patch"
-git -C third_party/zakuro apply --check "$PWD/ios/zakuro-ios/patches/0002-pipeline-cache-save-every.patch"
-git -C third_party/zakuro apply "$PWD/ios/zakuro-ios/patches/0002-pipeline-cache-save-every.patch"
+# 2) Apply the current patch groups (the checkout is local and gitignored).
+#    The *.patch order matches scripts/build-zakuro-ios.sh: 15 groups, see
+#    ios/zakuro-ios/patches/GROUPS.md for the authoritative list and hashes.
+for p in "$PWD"/ios/zakuro-ios/patches/*.patch; do
+  git -C third_party/zakuro apply --check "$p" && git -C third_party/zakuro apply "$p" \
+    || echo "skipped (already applied or failed; check): $p"
+done
 
-# 3) Sanity: the two upstream files changed.
+# 3) Sanity: the upstream tree changed (many files across the 15 groups).
 git -C third_party/zakuro diff --stat
-#  crates/zakuro-gpu/src/instance.rs        | 28 ++++++++++++++++++++++--
-#  crates/zakuro-gpu/src/raster/hardware.rs |  2 +-
 ```
 
-If a patch is already applied, the next step fails with "patch does not
-apply"; `git -C third_party/zakuro diff --stat` shows it and you can skip to
-8.3. `build-linked-ios-lib.sh` also calls the same idempotent helper, so a
-per-game rebuild from an existing checkout picks the patches up too.
+`build-linked-ios-lib.sh` also calls the same idempotent helper, so a per-game
+rebuild from an existing checkout picks the patches up too.
 
 ### 8.3 Build the hardware-rendering IPA (A0 and A1)
 
@@ -1025,7 +1032,7 @@ the translated module arrives.
   build.
 - **Save interval.** Upstream saves what the compiler threads produced every
   60 s while they are idle. The local patch
-  `patches/0002-pipeline-cache-save-every.patch` lowers the interval to 5 s,
+  `patches/0001-vulkan-presenter.patch` lowers the interval to 5 s,
   so a first session that ends badly (force quit, jetsam) still keeps most of
   the pipelines it compiled.
 - **Clean exits.** `Hardware::drop` waits for the GPU and saves the cache, so
@@ -1110,7 +1117,7 @@ finishes — but it is not implemented here, for three reasons:
 
 The closest safe alternative is what is shipped: worker-thread compilation with
 the generic-pipeline fallback (upstream), a durable pipeline cache
-(`patches/0002-pipeline-cache-save-every.patch` plus the Caches path), and the
+(`patches/0001-vulkan-presenter.patch` plus the Caches path), and the
 loading-screen warm-up. If a title still hitches after the warm-up — a *new*
 pipeline first used minutes into play — the next step is to check the
 pipeline-compile debug log (the `zakuro_gpu::pipelines` target) and whether
@@ -1210,12 +1217,8 @@ Upstream `main` @ `f54cbdb` (2026-11-12):
 | `crates/zakuro-gpu/src/backend/vulkan.rs:140`/`425`/`607` | `VulkanPresenter::new` / swapchain / `shared_device` |
 | `crates/zakuro/src/present.rs:235` | desktop `create_vulkan` (A1 wiring reference) |
 | `crates/zakuro-gpu/shaders/*.spv` | precompiled SPIR-V (`include_bytes!` at build time) |
-| `ios/zakuro-ios/patches/0001-vulkan-on-ios.patch` | iOS MoltenVK lookup in `instance.rs` |
-| `ios/zakuro-ios/patches/0002-pipeline-cache-save-every.patch` | `SAVE_EVERY` 60 s → 5 s in `hardware.rs` (10.2) |
-| `ios/zakuro-ios/patches/0003-gpu-timing-and-render-options.patch` | the GPU's own timestamped execution times (`ZAKURO_GPU_TIMES=1`, default off) and the image-clear / narrower-barrier A/B switches |
-| `ios/zakuro-ios/patches/0004-gpu-pass-times-and-opaque-sort.patch` | per-render-target GPU time in the timings, and the opaque front-to-back draw sort A/B switch (default off) |
-| `ios/zakuro-ios/patches/0005-gpu-sort-reasons-and-pass-merge.patch` | per-pass GPU time, draws and break reasons, the relaxed front-to-back sort with its reason counters, the render-pass merge and duplicate-capture A/B switches (all default off) |
-| `ios/zakuro-ios/patches/0006-gpu-draw-classes-and-safe-skips.patch` | draw-state GPU time buckets (blend, alpha test, texture units, writes, estimated coverage) at class-boundary timestamps, and the math-equivalent safe skips with their counter (default off) |
+| `ios/zakuro-ios/patches/0001-vulkan-presenter.patch` | iOS MoltenVK lookup in `instance.rs`; `SAVE_EVERY` 60 s → 5 s in `hardware.rs` (10.2); consolidated from the 0.1.x MoltenVK-lookup and pipeline-cache patches |
+| `ios/zakuro-ios/patches/0002-gpu-diagnostics-vertex.patch` | GPU timings/pass/sort/draw classes/safe skips/fragment builds, vertex fetch/probe/stall, texture copy/readback; consolidated from the 0.1.x GPU timing, pass/sort and fragment-build patches |
 
 ## Appendix B: verification log
 
@@ -1231,7 +1234,7 @@ Linux development host, upstream `f54cbdb`, patch applied, 2026-11-12:
 | A1 presenter tests | part of the above (`src/presenter.rs`: NULL/zero-size argument checks, touch mapping) | pass, no Vulkan needed |
 | dependency resolution | `raw-window-handle = "0.6"` resolves with the `ash-window` copy | one version in the lock file |
 | header | `gcc -std=c11/c17 -Wall -Wextra -pedantic -Werror -fsyntax-only` with `ios/ZakuroBridge.h` | pass; C++17 include also compiles |
-| patch applies | `git apply --check` of both patches in `ios/zakuro-ios/patches/` on pristine upstream | pass; re-application is a no-op |
+| patch applies | `git apply --check` of the then-local patches in `ios/zakuro-ios/patches/` (now 15 groups; `GROUPS.md`) on pristine upstream | pass; re-application is a no-op |
 | host check of the patched renderer | `cargo check -p zakuro-gpu --no-default-features --features vulkan` | pass |
 | Swift sources parse | tree-sitter Swift grammar over `ios/app/Sources/*.swift` | pass (syntax only; no `xcodebuild` here) |
 | MoltenVK binary | not downloaded, not committed | repository contains text only |

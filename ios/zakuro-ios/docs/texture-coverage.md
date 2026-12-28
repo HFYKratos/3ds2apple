@@ -1,11 +1,12 @@
-# Texture pack coverage diagnostics (patch 0029)
+# Texture pack coverage diagnostics (`0004-texture-pack.patch`)
 
 > 0.4.1 · the runtime's side of the texture pack coverage report, for the
 > launcher's coverage tool (T-D2) and for device diagnostics. Runtime code:
-> `crates/zakuro-gpu/src/pack.rs` (patch
-> `ios/zakuro-ios/patches/0029-texture-pack-coverage.patch`). Report-only: it
-> does not change which pictures replace which textures (the 0023–0026
-> fallbacks and the 0025 HD A4/font policy are untouched).
+> `crates/zakuro-gpu/src/pack.rs` (current group
+> `ios/zakuro-ios/patches/0004-texture-pack.patch`; the coverage report was a
+> separate patch in the 0.4.1-era numbering and is now part of 0004).
+> Report-only: it does not change which pictures replace which textures (the
+> fallbacks and HD A4/font policy are untouched).
 
 ## Switches
 
@@ -37,9 +38,9 @@ first field is `schema=1`; unknown fields are added only in a later schema.
 | `lookups` | Texture lookups the runtime made (a texture decode, not a frame; the texture cache means a texture usually counts once, again after it is rewritten/evicted) |
 | `matched` | Lookups a picture replaced |
 | `missed` | Lookups that found no usable picture |
-| `missed_shape` | The hash matched a picture whose **name size** is not the texture's size (patch 0023's name check) |
+| `missed_shape` | The hash matched a picture whose **name size** is not the texture's size (`0004-texture-pack.patch` name check) |
 | `missed_format` | The hash matched a picture whose **name format** is not the texture's format |
-| `missed_hd_a4_font_atlas` | The hash matched an **HD A4/font atlas**, deliberately left as the game's own texture (patch 0025 policy) |
+| `missed_hd_a4_font_atlas` | The hash matched an **HD A4/font atlas**, deliberately left as the game's own texture (`0004-texture-pack.patch` policy) |
 | `missed_too_big` | The texture itself is past what a pack picture may replace (side over 8192, or base picture over the 16 MiB `MAX_PICTURE_BYTES`) |
 | `missed_no_picture` | No pack picture's hash is the texture's, in either hashing mode or over all the texture bytes |
 | `requested_pictures` | Distinct pack pictures whose hash matched a requested texture, whether or not the name check let them replace it |
@@ -109,8 +110,8 @@ or capture it from the app's data directory) and use `matched`/`missed` plus the
 
 - **Hash algorithm / new hash**: the lookup already tries the pack's
   `use_new_hash` mode, the other Citra mode, and a hash over all the texture
-  bytes including mip levels (patch 0023/0024 behavior), so a pack made with
-  either hash still matches. A miss is therefore a texture whose hashes are in
+  bytes including mip levels (`0004-texture-pack.patch` behavior), so a pack
+  made with either hash still matches. A miss is therefore a texture whose hashes are in
   none of those modes: `missed_no_picture` is where a genuinely new/unknown hash
   lands, and the sample lines print the candidate hashes to compare with the
   dump/launcher tool.
@@ -121,13 +122,13 @@ or capture it from the app's data directory) and use `matched`/`missed` plus the
 - HD A4/font atlas, size, format, too-big and duplicates each have their own
   field above.
 
-## Fallbacks unchanged (0023–0026)
+## Fallbacks unchanged (`0004-texture-pack.patch`)
 
-Patch 0029 is report-only, so no A/B run is needed for the replacement
+The coverage report is report-only, so no A/B run is needed for the replacement
 semantics: the same picture is chosen for the same texture (`find`'s
-`found`, the candidate hashes of patch 0023/0024 and the name-size/format
-checks are untouched), the 0025 HD A4/font skip still keeps the game's
-texture, and the 0026 flip handling is untouched. The only additions are a
+`found`, the candidate hashes and the name-size/format checks are untouched),
+the 0004 HD A4/font skip still keeps the game's texture, and the 0004 flip
+handling is untouched. The only additions are a
 local miss classification, the miss counters (a few atomics on the miss path)
 and the report/sample logging that the switch gates. Nothing the switch does
 is conditional inside the selection path; it only decides whether the numbers
@@ -144,7 +145,7 @@ checkpoints and at pack drop, never per frame.
 ## Tests
 
 `cargo test -p zakuro-gpu pack` (host, synthetic PNG fixtures, no game
-textures): the existing patch 0023–0026 tests now also assert the coverage
+textures): the existing 0004-texture-pack tests now also assert the coverage
 report's fields, plus new tests for the pack facts (duplicates, DDS/KTX,
 oversized names, flips), the too-big classification and the sample limit. The
 report is only written when the switch is set, so the tests read

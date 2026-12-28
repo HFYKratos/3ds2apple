@@ -2,8 +2,9 @@
 
 > The FFI the app's Settings pages call to set the console values a title reads
 > and the graphics options the runtime draws with. Prototypes live in
-> ios/ZakuroBridge.h, the implementation in src/settings.rs (plus patch 0030 for
-> the core/GPU parts). ios-ui owns the pages; this file is the contract.
+> ios/ZakuroBridge.h, the implementation in src/settings.rs (plus patch
+> 0006-settings-compliance.patch for the core/GPU parts). ios-ui owns the
+> pages; this file is the contract.
 
 All calls are process-wide and **apply to the next zk_create() /
 zk_create_presented()**: a system already loaded keeps what it started with
@@ -25,7 +26,7 @@ thread (copy it there and then, like every zk_last_error() read).
 | int32_t zk_set_language(int32_t language) | 0 JA, 1 EN, 2 FR, 3 DE, 4 IT, 5 ES, 6 ZH-CN, 7 KO, 8 NL, 9 PT, 10 RU, 11 ZH-TW | Config.language (cfg block 0x000A0002 and the shared page). |
 | int32_t zk_set_clock(int64_t millis_since_1900) | negative = device clock (default), >= 0 = fixed | Config.clock. A fixed clock makes a run repeat exactly. |
 | int32_t zk_set_birthday(int32_t month, int32_t day) | 1..=12, 1..=31 (default 1/1) | Config.birthday. cfg block 0x000A0001 reports it. |
-| int32_t zk_set_texture_sampling(int32_t mode) | 0 game (default), 1 nearest, 2 linear | Config.texture_sampling. The host-GPU rasterizer overrides the filter the draw's texture parameters ask for, keeping the game's wrapping and mip levels. Texture-pack pictures (patches 0023-0029) keep their own filtering. |
+| int32_t zk_set_texture_sampling(int32_t mode) | 0 game (default), 1 nearest, 2 linear | Config.texture_sampling. The host-GPU rasterizer overrides the filter the draw's texture parameters ask for, keeping the game's wrapping and mip levels. Texture-pack pictures (`0004-texture-pack.patch`) keep their own filtering. |
 | int32_t zk_set_disable_right_eye(int32_t enabled) | 0 off (default), 1 on | Config.disable_right_eye. Forced 3D off and only the left eye, see below. |
 | int32_t zk_set_new3ds(int32_t enabled) | 0 old 3DS (default), 1 New 3DS | Config.new3ds. The next load reports the New 3DS model (extra cores, faster clock, extra memory). |
 | int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width, uint32_t height) | camera 0 inner / 1 outer left / 2 outer right; RGBA8, 1..=4096 per side, <= 32 MiB | That camera's picture, live, see below. NULL clears just that camera. |
@@ -160,8 +161,9 @@ matching what the pedometer commands report.
 
 The 3DS has no separate nfp service: the NFP/amiibo API is the **nfc:u**
 service (9.3.0-X command set), and the NFC module does the tag crypto. This
-runtime emulates the tag commands and the app-data open/read/write flow (patch
-0031); since 0.5.1 it deliberately does **no amiibo crypto at all**.
+runtime emulates the tag commands and the app-data open/read/write flow
+(`0007-amiibo-nfc.patch`); since 0.5.1 it deliberately does **no amiibo crypto
+at all**.
 
 What the app hands over: one 540-byte **already decrypted** bin in either form:
 

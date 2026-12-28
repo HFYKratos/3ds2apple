@@ -7,7 +7,8 @@
 #
 # The patches in ios/zakuro-ios/patches/ are changes to the upstream Zakuro
 # checkout (which is gitignored and never committed), text except for the
-# precompiled SPIR-V of the fifth round's fragment shader builds:
+# precompiled SPIR-V binaries in 0002 (fragment-shader builds) and 0013
+# (presenter skin filters):
 #
 #   0001-vulkan-presenter.patch           MoltenVK lookup, pipeline cache, presenter layouts/viewports/rotation (groups old 0001-0002, 0008-0010)
 #   0002-gpu-diagnostics-vertex.patch     GPU timing/pass/sort/draw classes/fragment builds, vertex fetch/probe/attribute/stall, texture copy/readback (old 0003-0007, 0013-0020)
@@ -21,6 +22,9 @@
 #   0010-uds-protocol.patch              NWM_UDS protocol foundation: diag trace, host lifecycle, CCMP secure/node, auth/beacon, payload trace, pending data, fresh session, beacon D2c (old 0010-0017; L4-3 fallback deletions netted)
 #   0011-uds-auth-identity-services.patch host-ready/LLC/EAPoL/NodeMap, friend seed, console id, nwm::SOC/report (old 0018-0024)
 #   0012-azahar-localplay.patch          Azahar local play complete: L1-L3, readiness/route, P1a, FRD/L4-1, L4-2a/2b/2c, L4-3 data plane/Bind/0x0014/0x0017/Deauth/leave/reconnect/multi-node + fallback cleanup; early 0x88B6 documented deviation (old 0025-0080 + 0016/0017/0018 + L4-3; 2026-12-17 online consolidation: 12 groups; new features start at 0013)
+#   0013-hybrid-sidebar-swap.patch       GPU presenter skin filters (2D/stereo SPIR-V), Hybrid/global swap geometry/ABI, Azahar screen layouts
+#   0014-motion-3axis.patch              3-axis raw motion: HID InputState.motion/MotionInput, S-to-B mapping, sensor readings
+#   0015-cheats.patch                    Azahar-aligned cheat engine: 50M-tick cadence, BOM/header-safe parser, canonical writer, JSON lines=valid, next_cheat_cycle savestate
 #
 # Application is idempotent: a patch already in the tree is reported and
 # skipped, so re-running a build script is safe even when the checkout was

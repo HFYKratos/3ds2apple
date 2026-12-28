@@ -122,8 +122,8 @@ the loader reads the ROM's DLC paths:
    runtime keeps one DLC per title id; the status says which one won).
 4. **Only the accepted paths** are handed to the loader (`Config.dlc`). The
    loader logs each attached DLC with its title id, version, path and content
-   indexes (patch 0028), and the app's status line has the same facts plus the
-   refusals.
+   indexes (`0005-linear-memory-dlc.patch`), and the app's status line has the
+   same facts plus the refusals.
 
 A refused file never fails the load: the base game runs, the log carries
 `zk_create: DLC left out: <path>: <reason>`, and `zk_dlc_status` reports it.

@@ -353,8 +353,8 @@ pub extern "C" fn zk_set_birthday(month: i32, day: i32) -> i32 {
 
 /// Sets how the host GPU samples the title textures: 0 as the game asks (the
 /// default), 1 nearest (point sampling), 2 linear (bilinear filtering). The
-/// texture pack own pictures keep their filtering (patches 0023-0029 are not
-/// affected). Returns 0, or -1 for a mode outside 0..=2.
+/// texture pack own pictures keep their filtering (`0004-texture-pack.patch` is
+/// not affected). Returns 0, or -1 for a mode outside 0..=2.
 #[no_mangle]
 pub extern "C" fn zk_set_texture_sampling(mode: i32) -> i32 {
     if !(0..=2).contains(&mode) {

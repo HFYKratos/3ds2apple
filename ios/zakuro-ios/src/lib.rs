@@ -111,7 +111,7 @@
 //! `cheats::run` before the CPU steps), so nothing here needs a tick call and a
 //! switch applies from the next frame. The path is an argument, never the data
 //! directory, and the build carries no bundled code database (see
-//! `patches/0011-remove-enhancements-data.patch`).
+//! `patches/0006-settings-compliance.patch`).
 //!
 //! ## Downloadable content (DLC)
 //!

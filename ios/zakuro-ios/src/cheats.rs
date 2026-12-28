@@ -22,7 +22,7 @@
 //!
 //! Upstream Zakuro also bundles community "enhancements", a code table keyed by
 //! title that the desktop frontend can switch on by name. The iOS build removes
-//! that data (`patches/0011-remove-enhancements-data.patch`), so no code
+//! that data (`patches/0006-settings-compliance.patch`), so no code
 //! database ships in the app: this ABI lists, edits and runs only the player's
 //! own file. A builtin entry (a title's enhancement, were one ever handed to the
 //! loader) is not listed by [`zk_cheats_json`] and is refused by
