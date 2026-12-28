@@ -1325,6 +1325,8 @@
 // 0.6.6 — in-game cheat editor
 "Add cheat" = "Add cheat";
 "Edit cheat" = "Edit cheat";
+// 0.6.7 — cheat row pencil label includes the entry name
+"Edit cheat, %@" = "Edit cheat, %@";
 "Cheat name" = "Cheat name";
 "Notes" = "Notes";
 "Code" = "Code";

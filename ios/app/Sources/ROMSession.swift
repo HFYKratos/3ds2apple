@@ -2465,6 +2465,16 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         case .waiting:
             setMotionRuntimeStatus(.waiting, source: .coreMotion)
         case .active:
+            // 0.6.7: a stale/queued active transition must not start the 1 Hz
+            // log timer or report active while motion must not run (menu, Edit,
+            // keyboard, privacy, background, pause); report the non-sampling
+            // status instead. The sample callback has the same motionShouldRun
+            // gate, so no data line or value can follow either.
+            guard motionShouldRun else {
+                stopMotionLogTimer()
+                setMotionRuntimeStatus(motionWaitingStatus(for: settings), source: .coreMotion)
+                return
+            }
             startMotionLogTimerIfNeeded()
             setMotionRuntimeStatus(.active, source: .coreMotion)
         case .unavailable:
@@ -2513,7 +2523,11 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// is active. Touch pad keeps the 0.6.5 format (tilt degrees); Device motion
     /// logs the mapped screen-frame S values: gravity g (3 decimals) and rate
     /// deg/s (1 decimal, ry = yaw rate), never the raw sensor stream.
+    /// 0.6.7: never logs while motion must not run (pause/menu/Edit/keyboard/
+    /// privacy/background) or the runtime status is not active, so a stale
+    /// timer or a queued callback cannot emit a zero `mode=3axis` line.
     private func logMotionTiltIfDue() {
+        guard motionShouldRun, motionRuntimeStatus == .active else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - motionLastLogAt >= 1.0 else { return }
         motionLastLogAt = now
