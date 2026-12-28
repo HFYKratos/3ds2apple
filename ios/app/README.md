@@ -1,7 +1,7 @@
 # iOS app
 
-> **Status:** internal development documentation for the `main` branch — **0.6.3** (released 2026-12-21; the latest public release). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy.
-> This revision documents the current app behaviour on `main`, including the 0.6.3 changes: whole-skin full-window rendering with a full-window app-control/gear/HUD/editor stage, rotation-triggered skin auto-hide, the shared-geometry Built-in preview, the Edit layout runtime-container geometry, the local-wireless guest local writeback that replaces the old host sync frame, the **Azahar screen-layout alignment** (Large Screen Proportion, centred landscape arrangements, swapped-screen geometry for Large/Single/Side/Original/Portrait, eight Large positions and the cycle order), **GPU skin filters** (eight colour Core Image filters on the GPU presenter, unsupported-filter warnings, full Core Image chain on readback) and **Hybrid + global Swap** (Azahar's 497.78×240 three-slot Hybrid). Real-device verification for the 0.6.3 build is recorded in the internal release evidence.
+> **Status:** internal development documentation for the `main` branch — **0.6.6** (released 2026-12-23; the latest public release). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept in the local working copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
+> This revision documents the current app behaviour on `main`: the **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; see Known limitations for the 0.6.6 verification scope and 0.6.7 backlog.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -1369,8 +1369,8 @@ Version and build identifiers come from `ios/app/project.yml`: `MARKETING_VERSIO
 and `CURRENT_PROJECT_VERSION` feed `CFBundleShortVersionString` / `CFBundleVersion`,
 and `ThreeDS2ApplePackageVersion` carries the package label (for example a beta
 label) shown on the About page and in diagnostics. The build/version gate sets these
-values for a beta or release (`0.6.3` release; the latest public release is
-0.6.3).
+values for a beta or release (`0.6.6` release; the latest public release is
+0.6.6).
 
 Localization resources: `Resources/en.lproj/Localizable.strings` and
 `Resources/zh-Hans.lproj/Localizable.strings` are listed in `project.yml`
@@ -1428,7 +1428,7 @@ bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
 ```
 
-Expected counts for the current 0.6.6 development tree: **SettingsModelTests 114**,
+Expected counts for the current 0.6.6 tree: **SettingsModelTests 114**,
 **ControlLayoutTests 22**, **LocalPlayTests 112**, **ControllerMappingTests 8**,
 **ControllerSkinArtworkTests 45** (301 checks; the Skin suite gained 17 CoreImage
 readback-filter tests for `SkinScreenFilters.applied`/`mappedValue` on top of the
@@ -2282,6 +2282,30 @@ files.
   Gamepad compatibility varies by controller; wired-controller coverage is limited
   by available hardware. iPad layout/geometry paths are covered by tests; dedicated
   real-device iPad verification remains limited.
+- **0.6.6 verification scope and 0.6.7 backlog.** 0.6.6 was verified A-only
+  (iPhone10,3 / iOS 16.7.16): motion-pad identifier and pad behaviour (14/14),
+  diagnostics export (3/3; exported motion fields are the unsampled/zero state
+  because export is reached through Settings, which pauses play — live values are
+  the AppLog lines, M-A10), picker (9/9), cheats user-sample load/toggle/persistence,
+  Import canonical write-back + runtime reload (7/7), in-game editor Add/Delete/
+  Save/invalid-lines/reserved-note block/dirty prompts/delete-last 0-byte file
+  (24/24; Edit→save of an existing entry and limits are covered by pure tests and
+  the shared canonical fixtures), three-axis settings/raw/shaping-only-pad/
+  lifecycle and Reset (PASS), 0.6.4 filter/layout regression and manual
+  physical-tilt direction checks (3 rounds; direction signs only — exact degrees
+  and rates were not verified). **Not verified on 0.6.6:** a title consuming
+  three-axis motion/yaw or in-game motion aiming (no such title tested), in-game
+  cheats gameplay effects beyond a bloom-code patch trigger (OBS; no game-effect
+  PASS), in-game NFC, a privacy-cover app-switcher card, a software-keyboard re-run,
+  Local Play (not retested by instruction) and a full Amiibo regression (partial).
+  **Known 0.6.6 observations deferred to 0.6.7:** O-MOTION-STATE-FLAP (brief
+  `state=active` AppLog transient without data when sampling stops; no functional
+  effect), O-CHEAT-IDS (cheat row/pencil/switch all expose `menu-cheat-<i>` on
+  device; locate by type + label), O-CHEAT-SCROLL (Add/Import below a long cheat
+  list need scrolling), O-EDITOR-KEYBOARD (inline editor validation errors can sit
+  under the landscape keyboard; scroll or dismiss it), O-EDITOR-UNDERLYING-A11Y
+  (hidden underlying game-view nodes appear in accessibility dumps). No game-effect,
+  in-game motion or NFC PASS is claimed.
 
 ## Diagnostics
 
