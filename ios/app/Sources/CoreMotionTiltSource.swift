@@ -19,6 +19,9 @@
 //  reports `noData`, so the 3-axis slot stays upright/fail-safe instead of
 //  waiting forever. `unavailable` is reported when the device has no
 //  device-motion sensor (e.g. the simulator).
+//  Only `waiting`/`active` accept samples: a callback already queued on the
+//  main queue when `stop()` runs must not revive the source or emit a sample
+//  (0.6.7 stale-callback guard; see ROMSession's matching gating).
 //
 
 import CoreMotion
@@ -66,7 +69,13 @@ final class CoreMotionTiltSource {
         setState(.waiting)
         manager.deviceMotionUpdateInterval = Self.updateInterval
         manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let self, let motion else { return }
+            // 0.6.7: stop() sets .idle before a sample already queued on the
+            // main queue can run; ignore it instead of flipping to .active and
+            // forwarding a stale sample. `.noData`/`.unavailable` are likewise
+            // terminal until the next start().
+            guard let self,
+                  self.state == .waiting || self.state == .active,
+                  let motion else { return }
             self.sampleCount += 1
             if self.state != .active {
                 self.cancelTimeout()

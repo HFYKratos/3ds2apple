@@ -1,7 +1,7 @@
 # iOS app
 
-> **Status:** internal development documentation for the `main` branch — **0.6.6** (released 2026-12-23; the latest public release). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept in the local working copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
-> This revision documents the current app behaviour on `main`: the **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; see Known limitations for the 0.6.6 verification scope and 0.6.7 backlog.
+> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` currently carries the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification pending**, evidence under `verification-0.6.7/` once QA runs). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
+> This revision documents the current app behaviour on `main`: the **unreleased fix-only 0.6.7** changes are stale-CoreMotion-callback guards for motion logging (O-MOTION-STATE-FLAP), independent cheat row/pencil/switch accessibility identifiers and labels (O-CHEAT-IDS), a pinned Add/Import action card above the cheat list (O-CHEAT-SCROLL), and a pinned validation-error banner in the cheat editor (O-EDITOR-KEYBOARD); O-EDITOR-UNDERLYING-A11Y is documented as a WDA snapshot characteristic, not an app change. The **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; 0.6.7 A verification is pending and no 0.6.7 A PASS is claimed here — see Known limitations.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -1486,7 +1486,7 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1253 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1254 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
 tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
 1162 -> 1137, the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158, the 0.6.5
@@ -1494,7 +1494,8 @@ motion/amiibo-keys UI added 61 symmetric keys 1158 -> 1219, and 0.6.6 added the
 diagnostics export, three-axis Motion page and in-game cheat editor/Import/empty-
 state keys while removing replaced two-axis Motion wording and obsolete cheat keys
 1219 -> 1253; the Azahar alignment adds three Large-screen-proportion keys, and
-the skin/preview/edit changes needed no new keys). `perf-selfcheck` and `library-selfcheck` are expected
+the skin/preview/edit changes needed no new keys; 0.6.7 adds the cheat-pencil
+label key `Edit cheat, %@` 1253 -> 1254). `perf-selfcheck` and `library-selfcheck` are expected
 to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
@@ -1534,7 +1535,7 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1253 keys each: the 0.6.3
+removed is deleted from both. The current tables carry 1254 keys each: the 0.6.3
 post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
 0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
 app; old Save Manager labels and the old diagnostics labels were dropped from the
@@ -1543,7 +1544,8 @@ tables and the README was aligned with the actual labels/fields) and removed the
 0.6.5 motion page and user-supplied amiibo keys card added 61 symmetric keys
 (1158 -> 1219), and 0.6.6 added the diagnostics export, three-axis Motion page and
 in-game cheat editor/Import/empty-state keys while removing the replaced two-axis
-Motion strings and obsolete cheat keys (1219 -> 1253).
+Motion strings and obsolete cheat keys (1219 -> 1253), and 0.6.7 added the
+cheat-pencil label key `Edit cheat, %@` (1253 -> 1254).
 Seven legacy entries are kept on purpose because
 `perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
 `Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
@@ -1875,17 +1877,19 @@ aiming. The touch pad remains two-axis and produces no yaw.
     decimal, `ry` = yaw rate; signed), and one line on start/orientation change:
     `motion: orientation=portrait|landscapeHomeRight|landscapeHomeLeft (3-axis
     mapping)` (never "auto-recentered"; 3-axis does not recenter). The active
-    line stops once sampling stops. **Known log quirk (O-MOTION-STATE-FLAP, 0.6.7
-    cleanup):** when sampling stops (menu/editor/keyboard/privacy/background), a
-    CoreMotion sample callback already queued on the main queue can briefly log
-    `state=active` (no `mode=3axis` data line, typically ≤0.3 s) before
-    `state=waiting`. Sampling is still stopped, the runtime values are cleared to
-    upright and the resume logs fresh raw data; judge a pause by "no `mode=3axis`
-    data lines in the window + a `state=waiting` line + fresh active data after
-    resume", not by the state line alone. The 0.6.7 fix guards stale callbacks
-    (`CoreMotionTiltSource` ignores samples once stopped) and ignores `active`
-    state changes while motion should not run; this is a log/state transient,
-    not a functional defect (QA M-A8 evidence).
+    line stops once sampling stops. **0.6.7 fix (unreleased; A verification
+    pending):** `CoreMotionTiltSource` accepts samples only while `waiting`/
+    `active`, so a callback already queued on the main queue when sampling stops
+    cannot revive the source or forward a stale sample; `ROMSession` also ignores
+    an `active` state change while `motionShouldRun` is false and logs the 1/s
+    summary only while motion is allowed and the runtime status is active. A
+    pause (menu/Edit/keyboard/privacy/background/Control Centre) therefore logs
+    `state=waiting` and no `state=active` or `mode=3axis` line, and resume logs
+    fresh raw data. The 0.6.6 transient described above (`state=active` for
+    24–45 ms without a data line, plus the latent zero-value data lines on the
+    keyboard/scene-inactive paths) is removed in code; judge 0.6.7 with the
+    strict window: no `state=active` and no `mode=3axis` between pause and
+    resume.
   - `DiagnosticsReport` keeps the six 0.6.5 fields (`motion_enabled=`,
     `motion_source=`, `motion_status=`, `motion_active=`,
     `motion_tilt_x_deg=`, `motion_tilt_y_deg=` — tilt is 0.0 under Device
@@ -1932,32 +1936,34 @@ Citra/Azahar Gateway-compatible text format is read, and everything stays local.
 - **Page** (`menu-cheats`, `menu-cheats-status`): title + summary
   `N cheats · M on` and, when present, `· K lines not run`; `menu-cheats-error`
   for read/write errors; empty states for no file / `No cheats yet.` / entries
-  with `These entries have no runnable code lines.`. Each row has an enable
-  Toggle, the name and an `N lines` / `K lines not run` / `No runnable lines`
-  subtitle; tapping the row or its pencil opens the editor. **Accessibility on
-  device (A; observation O-CHEAT-IDS):** the row container keeps the legacy
-  `menu-cheat-<i>` identifier, which overrides the child identifiers, so on
-  device the row button, its pencil (`编辑金手指` / Edit cheat) and the enable
-  Switch all report `name=menu-cheat-<i>` — locate them by element type and
-  label (`Button` row with label `<name>, <subtitle>`; `Button` labelled
-  `编辑金手指`; `Switch`). The source also sets `menu-cheat-row-<i>`,
-  `menu-cheat-toggle-<i>` and `menu-cheat-edit-<i>`; exposing those child IDs
-  (removing the ancestor override) is a 0.6.7 cleanup, not a 0.6.6 blocker
-  (the functions work; QA locates rows by type + label). `menu-cheats-add` and
-  `menu-cheats-import` sit outside that container. Toggling saves through the
-  runtime at once (`zk_cheats_set_enabled`) and takes effect on the next
-  player-cheat tick (below). `Add cheat` (`menu-cheats-add`) opens a blank
-  editor; `Import cheat file` (`menu-cheats-import`) picks a user file (UTF-8
-  and within the limits)
-  and asks `Replace the existing cheat file for this title?` when a non-empty
-  file is already loaded; the import is written in canonical form and the
-  runtime reloads it (invalid lines are kept and counted; an empty file is
-  allowed). External/devpush edits to the title's file are picked up when the
-  page opens.
+  with `These entries have no runnable code lines.`. **0.6.7 (unreleased):**
+  the `Add cheat` (`menu-cheats-add`) and `Import cheat file`
+  (`menu-cheats-import`) action card is pinned above the scrolling list, so both
+  stay visible at every scroll position (the 30-entry sample previously put them
+  ~1,600 pt below the fold); the summary, error, empty state, rows and the
+  no-runnable note scroll underneath. Each row has an enable Toggle, the name
+  and an `N lines` / `K lines not run` / `No runnable lines` subtitle; tapping
+  the row or its pencil opens the editor. **Accessibility (0.6.7, unreleased;
+  A XML re-check pending):** the row container carries no identifier (the 0.6.6
+  container ID `menu-cheat-<i>` overrode its children and is retired); the row
+  button is `menu-cheat-row-<i>` (label `<name>, <subtitle>`), the pencil is
+  `menu-cheat-edit-<i>` (label `Edit cheat, <name>` / `编辑金手指，<name>`), and
+  the enable Switch is `menu-cheat-toggle-<i>` (label `<name>`). The menu header
+  buttons expose `menu-back`, `menu-exit`, `menu-reset` and `menu-resume` (the
+  overlay container ID `in-game-menu-overlay` was removed). If a child ID is
+  still overridden on device, the fallback is separate sibling elements or a
+  UIKit accessibility wrapper (verify on A). Toggling saves through the runtime
+  at once (`zk_cheats_set_enabled`) and takes effect on the next player-cheat
+  tick (below). `Add cheat` opens a blank editor; `Import cheat file` picks a
+  user file (UTF-8 and within the limits) and asks `Replace the existing cheat
+  file for this title?` when a non-empty file is already loaded; the import is
+  written in canonical form and the runtime reloads it (invalid lines are kept
+  and counted; an empty file is allowed). External/devpush edits to the title's
+  file are picked up when the page opens.
 - **Editor** (`New cheat` / `Edit cheat`; fields `cheat-editor-name`,
   `cheat-editor-notes`, `cheat-editor-code`; buttons `cheat-editor-save`,
-  `cheat-editor-delete`, `cheat-editor-cancel`; inline `cheat-editor-warning` /
-  `cheat-editor-error`): Name is required (trimmed, non-empty; an imported
+  `cheat-editor-delete`, `cheat-editor-cancel`; pinned `cheat-editor-error`
+  banner / inline `cheat-editor-warning`): Name is required (trimmed, non-empty; an imported
   empty-name `[]` entry can be enabled/deleted and must be named before saving);
   code needs at least one non-empty line; notes are optional, one per line (an
   empty line writes `*`); a note line that is exactly `citra_enabled` is refused
@@ -1966,11 +1972,17 @@ Citra/Azahar Gateway-compatible text format is read, and everything stays local.
   code lines are kept and listed with their line numbers plus `expected 8 hex +
   space + 8 hex`; Save asks `N line(s) are not valid and will not run. Save
   anyway?` (`Save anyway` / `Cancel`). Limits block saving with the counts.
-  Validation errors (required name/code, reserved note, limits) appear inline
-  under the Code field; in landscape the keyboard can cover that area, so scroll
-  the form or dismiss the keyboard to see the message — a blocked Save writes
-  nothing and opens no alert. The same applies to the invalid-line warning
-  (which only appears once the code field actually contains a non-empty line).
+  Validation and write errors (required name/code, reserved note, limits)
+  appear in a pinned banner between the navigation bar and the form
+  (`cheat-editor-error`, the single error element), so a blocked Save is visible
+  above the landscape keyboard without scrolling; a new error is announced to
+  VoiceOver. The invalid-line warning stays under the Code field (it only
+  appears once the code field actually contains a non-empty line). The form
+  dismisses the keyboard interactively (`.scrollDismissesKeyboard(.interactively)`);
+  a blocked Save writes nothing, opens no alert and keeps the editor dirty, and
+  the error clears once the draft changes. (0.6.7, unreleased; A verification
+  pending — the 0.6.6 limitation where the inline error sat under the keyboard
+  is removed.)
   Delete (`cheat-editor-delete`, edit only) asks `Delete “<name>”?` (`Delete` /
   `Cancel`), writes the remaining entries and reloads the runtime; deleting the
   last entry writes a **0-byte file** (the file is kept, not deleted), so the
@@ -2252,13 +2264,11 @@ files.
   node reports `name=motion-pad`; the 0.6.5 limitation (parent `screens`
   identifier) is closed — A-device XML on diag #4 (base `04c198a`, round
   `0015-066b1`, signed `b6a091f7…`; landscape (406, 56), portrait (187.5, 108))
-  and QA pad re-check 14/14 PASS are in the QA evidence. **Known log/state
-  quirk (O-MOTION-STATE-FLAP, 0.6.7 backlog):** when sampling stops, a stale
-  CoreMotion callback can log a brief `state=active` without any data line
-  (≤~0.3 s) before `state=waiting`; no data is sampled, the values are cleared
-  and resume is fresh (see Motion logs). A 0.6.7 cleanup guards those callbacks
-  and the `active` state while motion should not run; it is not a functional
-  defect.
+  and QA pad re-check 14/14 PASS are in the QA evidence. **0.6.7 fix
+  (unreleased; A verification pending):** stale CoreMotion callbacks and an
+  `active` state while motion should not run are ignored (see Motion logs), so
+  a pause logs `state=waiting` without a transient `state=active` or zero data
+  line.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
@@ -2282,7 +2292,7 @@ files.
   Gamepad compatibility varies by controller; wired-controller coverage is limited
   by available hardware. iPad layout/geometry paths are covered by tests; dedicated
   real-device iPad verification remains limited.
-- **0.6.6 verification scope and 0.6.7 backlog.** 0.6.6 was verified A-only
+- **0.6.6 verification scope; 0.6.7 fix-only state.** 0.6.6 was verified A-only
   (iPhone10,3 / iOS 16.7.16): motion-pad identifier and pad behaviour (14/14),
   diagnostics export (3/3; exported motion fields are the unsampled/zero state
   because export is reached through Settings, which pauses play — live values are
@@ -2298,14 +2308,29 @@ files.
   cheats gameplay effects beyond a bloom-code patch trigger (OBS; no game-effect
   PASS), in-game NFC, a privacy-cover app-switcher card, a software-keyboard re-run,
   Local Play (not retested by instruction) and a full Amiibo regression (partial).
-  **Known 0.6.6 observations deferred to 0.6.7:** O-MOTION-STATE-FLAP (brief
-  `state=active` AppLog transient without data when sampling stops; no functional
-  effect), O-CHEAT-IDS (cheat row/pencil/switch all expose `menu-cheat-<i>` on
-  device; locate by type + label), O-CHEAT-SCROLL (Add/Import below a long cheat
-  list need scrolling), O-EDITOR-KEYBOARD (inline editor validation errors can sit
-  under the landscape keyboard; scroll or dismiss it), O-EDITOR-UNDERLYING-A11Y
-  (hidden underlying game-view nodes appear in accessibility dumps). No game-effect,
-  in-game motion or NFC PASS is claimed.
+  **0.6.7 (unreleased, fix-only; A verification pending — QA evidence to follow)
+  changes:** the four 0.6.6 observations are addressed in code —
+  O-MOTION-STATE-FLAP (stale CoreMotion callbacks ignored; the `active` state
+  and the 1/s data line require motion to be allowed), O-CHEAT-IDS (row/pencil/
+  switch expose `menu-cheat-row-<i>` / `menu-cheat-edit-<i>` /
+  `menu-cheat-toggle-<i>`; the switch label is the cheat name and the pencil
+  label is `Edit cheat, <name>`; the legacy `menu-cheat-<i>` and
+  `in-game-menu-overlay` container IDs are retired so the menu header IDs are
+  exposed), O-CHEAT-SCROLL (Add/Import pinned above the cheat list),
+  O-EDITOR-KEYBOARD (pinned validation-error banner above the form + interactive
+  keyboard dismissal; warning stays under Code). **No 0.6.7 A PASS is claimed in
+  this revision**; QA evidence under `verification-0.6.7/` closes it.
+  O-EDITOR-UNDERLYING-A11Y is not an app change: WDA's accessibility snapshot
+  includes hidden underlying game-view nodes (`visible=false accessible=false`)
+  and menu nodes behind the editor sheet (`visible=false accessible=true`);
+  `GameView` already applies `accessibilityHidden(model.isPaused)` to the touch
+  controls and `.disabled` while paused, and these nodes are not exposed as
+  VoiceOver-focusable elements (no user-facing defect is evidenced). QA filters
+  `visible=true` (and `accessible=true` for a11y checks); the `GameView`
+  accessibility guards are intentionally left unchanged — adding
+  `accessibilityHidden(model.isPaused)` to the game stage would hide the Edit
+  mode's 16 `control-edit-*` controls, because Edit keeps the runtime paused.
+  No game-effect, in-game motion or NFC PASS is claimed.
 
 ## Diagnostics
 

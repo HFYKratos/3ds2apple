@@ -12,9 +12,14 @@
 //  file itself is Documents/Cheats/<TITLEID>.txt; the caller (InGameMenuView)
 //  writes the whole document and reloads the runtime, so the list, file and
 //  running game stay in step. Nothing is bundled or downloaded.
+//  0.6.7: validation/write errors show in a pinned banner between the
+//  navigation bar and the form (visible above the landscape keyboard), a new
+//  error is also announced to VoiceOver, and the form dismisses the keyboard
+//  interactively; a blocked Save still writes nothing and opens no alert.
 //
 
 import SwiftUI
+import UIKit
 
 /// One in-game editing session: the whole parsed file (`base`), the entry being
 /// edited (nil = Add) and the initial draft (dirty tracking).
@@ -73,81 +78,93 @@ struct CheatEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField(L10n.tr("Cheat name"), text: $draft.name)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("cheat-editor-name")
-                } header: {
-                    Text("Name")
+            VStack(spacing: 0) {
+                // 0.6.7: pinned error banner. The single `cheat-editor-error`
+                // element lives between the navigation bar and the form so a
+                // blocked Save stays visible while the landscape keyboard covers
+                // the lower form (the Code field and the old inline error were
+                // below the fold). The invalid-line warning stays under Code.
+                if let message = displayedErrorMessage {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .accessibilityIdentifier("cheat-editor-error")
                 }
-
-                Section {
-                    ZStack(alignment: .topLeading) {
-                        if draft.notes.isEmpty {
-                            Text(L10n.tr("Optional notes, one per line"))
-                                .foregroundStyle(.tertiary)
-                                .padding(.top, 8)
-                                .padding(.leading, 5)
-                                .allowsHitTesting(false)
-                        }
-                        TextEditor(text: $draft.notes)
-                            .frame(minHeight: 80)
-                            .accessibilityIdentifier("cheat-editor-notes")
-                    }
-                } header: {
-                    Text("Notes")
-                }
-
-                Section {
-                    ZStack(alignment: .topLeading) {
-                        if draft.code.isEmpty {
-                            Text(L10n.tr("XXXXXXXX YYYYYYYY, one per line"))
-                                .font(.system(.footnote, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                                .padding(.top, 8)
-                                .padding(.leading, 5)
-                                .allowsHitTesting(false)
-                        }
-                        TextEditor(text: $draft.code)
-                            .font(.system(.footnote, design: .monospaced))
+                Form {
+                    Section {
+                        TextField(L10n.tr("Cheat name"), text: $draft.name)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .frame(minHeight: 180)
-                            .accessibilityIdentifier("cheat-editor-code")
+                            .accessibilityIdentifier("cheat-editor-name")
+                    } header: {
+                        Text("Name")
                     }
-                    if let warning = validation.invalidLineWarning {
-                        Text(warning)
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("cheat-editor-warning")
-                    }
-                    if let message = displayedErrorMessage {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("cheat-editor-error")
-                    }
-                } header: {
-                    Text("Code")
-                } footer: {
-                    Text(L10n.tr("The runtime runs lines of XXXXXXXX YYYYYYYY; other lines are kept but not run."))
-                }
 
-                if isEditing {
                     Section {
-                        Button(role: .destructive) {
-                            activeAlert = .delete
-                        } label: {
-                            Label(L10n.tr("Delete cheat"), systemImage: "trash")
+                        ZStack(alignment: .topLeading) {
+                            if draft.notes.isEmpty {
+                                Text(L10n.tr("Optional notes, one per line"))
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.top, 8)
+                                    .padding(.leading, 5)
+                                    .allowsHitTesting(false)
+                            }
+                            TextEditor(text: $draft.notes)
+                                .frame(minHeight: 80)
+                                .accessibilityIdentifier("cheat-editor-notes")
                         }
-                        .disabled(isSaving)
-                        .accessibilityIdentifier("cheat-editor-delete")
+                    } header: {
+                        Text("Notes")
+                    }
+
+                    Section {
+                        ZStack(alignment: .topLeading) {
+                            if draft.code.isEmpty {
+                                Text(L10n.tr("XXXXXXXX YYYYYYYY, one per line"))
+                                    .font(.system(.footnote, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.top, 8)
+                                    .padding(.leading, 5)
+                                    .allowsHitTesting(false)
+                            }
+                            TextEditor(text: $draft.code)
+                                .font(.system(.footnote, design: .monospaced))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .frame(minHeight: 180)
+                                .accessibilityIdentifier("cheat-editor-code")
+                        }
+                        if let warning = validation.invalidLineWarning {
+                            Text(warning)
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("cheat-editor-warning")
+                        }
+                    } header: {
+                        Text("Code")
+                    } footer: {
+                        Text(L10n.tr("The runtime runs lines of XXXXXXXX YYYYYYYY; other lines are kept but not run."))
+                    }
+
+                    if isEditing {
+                        Section {
+                            Button(role: .destructive) {
+                                activeAlert = .delete
+                            } label: {
+                                Label(L10n.tr("Delete cheat"), systemImage: "trash")
+                            }
+                            .disabled(isSaving)
+                            .accessibilityIdentifier("cheat-editor-delete")
+                        }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle(isEditing ? L10n.tr("Edit cheat") : L10n.tr("New cheat"))
             .navigationBarTitleDisplayMode(.inline)
@@ -210,6 +227,11 @@ struct CheatEditorView: View {
         }
     }
 
+    /// VoiceOver: announce a newly shown save/delete error once.
+    private func announce(_ message: String) {
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
     private func cancelTapped() {
         if isDirty {
             isDirtyPromptPresented = true
@@ -222,7 +244,12 @@ struct CheatEditorView: View {
         errorMessage = nil
         showsBlockingMessage = true
         let check = validation
-        guard check.canSave else { return }
+        guard check.canSave else {
+            if let message = check.blockingMessage {
+                announce(message)
+            }
+            return
+        }
         if check.needsInvalidLineConfirmation {
             activeAlert = .invalidLines
         } else {
@@ -239,6 +266,7 @@ struct CheatEditorView: View {
             isSaving = false
             if let error {
                 errorMessage = error
+                announce(error)
             } else {
                 dismiss()
             }
@@ -254,6 +282,7 @@ struct CheatEditorView: View {
             isSaving = false
             if let error {
                 errorMessage = error
+                announce(error)
             } else {
                 dismiss()
             }

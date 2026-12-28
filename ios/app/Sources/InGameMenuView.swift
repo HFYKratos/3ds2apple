@@ -111,7 +111,8 @@ struct InGameMenuView: View {
     @State private var isResetControlsConfirmationPresented = false
     @State private var didHandleDebugOptions = false
     /// The in-game Cheats page's state: the running game's cheat list, the last
-    /// toggle error and the one-time refresh when the page opens.
+    /// toggle error and the one-time refresh when the page opens (0.6.7 layout:
+    /// pinned Add/Import card + scrolling list).
     @ObservedObject private var cheats = CheatRuntime.shared
     @State private var cheatError: String?
     @State private var didRequestCheats = false
@@ -254,7 +255,10 @@ struct InGameMenuView: View {
             }
         }
         .ignoresSafeArea()
-        .accessibilityIdentifier("in-game-menu-overlay")
+        // 0.6.7: no identifier on the menu overlay container. An ancestor
+        // `.accessibilityIdentifier` overrides descendant IDs (0.6.6 A XML
+        // exposed `in-game-menu-overlay` on `menu-back`, `menu-exit`,
+        // `menu-reset` and `menu-resume`); the header buttons keep their own IDs.
     }
 
     // MARK: - Sheet
@@ -418,6 +422,11 @@ struct InGameMenuView: View {
                                                  onResetControls: {
                                                      isResetControlsConfirmationPresented = true
                                                  }))
+        case .cheats:
+            // 0.6.7: the Cheats page pins its Add/Import action card above a
+            // scrolling list; it bypasses the shared `scrollable` wrapper so the
+            // actions stay reachable with a long (30-entry) cheat list.
+            cheatsPage
         default:
             scrollable(content(for: page))
         }
@@ -432,7 +441,7 @@ struct InGameMenuView: View {
         case .screenLayout: screenLayoutContent
         case .perApplication:
             if !isSingleGameBuild { perApplicationContent }
-        case .cheats: cheatsContent
+        case .cheats: EmptyView() // cheatsPage is routed in destinationView (pinned layout)
         case .gameData:
             if game?.hasDLC == true { gameDataContent }
         case .portraitLayout:
@@ -919,7 +928,77 @@ struct InGameMenuView: View {
     /// next cheat tick (50M ticks, within about 0.2 s) and writes the file back
     /// through zk_cheats_save(). 0.6.6: Add/Edit/Delete and Import write the
     /// canonical Documents/Cheats/<TITLEID>.txt and reload the runtime.
-    private var cheatsContent: some View {
+    /// 0.6.7: the Add/Import action card is pinned above the scrolling list, so
+    /// both stay reachable with a long (30-entry) list; summary, error, empty
+    /// state, rows and the no-runnable note scroll below it.
+    private var cheatsPage: some View {
+        VStack(spacing: 0) {
+            cheatsActions
+                .padding(.horizontal, rowHorizontalPadding)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+            ScrollView(showsIndicators: false) {
+                cheatsListContent
+                    .padding(.horizontal, rowHorizontalPadding)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
+            }
+        }
+        .onAppear {
+            guard !didRequestCheats else { return }
+            didRequestCheats = true
+            cheats.refresh()
+        }
+        .sheet(isPresented: $isCheatImporterPresented) {
+            CheatFilePicker { url in
+                isCheatImporterPresented = false
+                if let url { importCheatFile(url) }
+            }
+        }
+        .alert(L10n.tr("Replace the existing cheat file for this title?"),
+               isPresented: $isCheatReplaceConfirmationPresented) {
+            Button(L10n.tr("Replace"), role: .destructive) {
+                cheatError = nil
+                isCheatImporterPresented = true
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("The file is replaced with the imported cheats and the list reloads. Continue?"))
+        }
+    }
+
+    /// The pinned Add/Import card above the cheat list (0.6.7).
+    private var cheatsActions: some View {
+        rowGroup {
+            actionRow(L10n.tr("Add cheat"),
+                      systemImage: "plus",
+                      tint: tintBlue,
+                      identifier: "menu-cheats-add",
+                      enabled: !cheatTitleID.isEmpty && !cheats.isBusy) {
+                cheatError = nil
+                openCheatEditor(nil)
+            }
+            rowDivider
+            actionRow(L10n.tr("Import cheat file"),
+                      systemImage: "square.and.arrow.down",
+                      tint: tintBlue,
+                      identifier: "menu-cheats-import") {
+                cheatError = nil
+                // Replacing a loaded file asks first (the file is rewritten
+                // in canonical form and the runtime reloads it); an absent
+                // or empty file goes straight to the picker.
+                if cheats.snapshot.fileExists, !cheats.snapshot.cheats.isEmpty {
+                    isCheatReplaceConfirmationPresented = true
+                } else {
+                    isCheatImporterPresented = true
+                }
+            }
+        }
+    }
+
+    /// Summary, error/empty state, rows and the no-runnable note; this is the
+    /// scrolling part under the pinned action card.
+    private var cheatsListContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             if !cheats.snapshot.cheats.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -954,7 +1033,7 @@ struct InGameMenuView: View {
                             .foregroundStyle(secondaryText)
                     }
                 } else {
-                    // No cheat file yet: explain and point at Add/Import below.
+                    // No cheat file yet: explain and point at Add/Import above.
                     // A file with no entries (including after deleting the last
                     // cheat, which keeps a 0-byte file) says so instead.
                     Text(cheats.snapshot.fileExists
@@ -984,53 +1063,6 @@ struct InGameMenuView: View {
                         .accessibilityIdentifier("menu-cheats-no-runnable")
                 }
             }
-
-            rowGroup {
-                actionRow(L10n.tr("Add cheat"),
-                          systemImage: "plus",
-                          tint: tintBlue,
-                          identifier: "menu-cheats-add",
-                          enabled: !cheatTitleID.isEmpty && !cheats.isBusy) {
-                    cheatError = nil
-                    openCheatEditor(nil)
-                }
-                rowDivider
-                actionRow(L10n.tr("Import cheat file"),
-                          systemImage: "square.and.arrow.down",
-                          tint: tintBlue,
-                          identifier: "menu-cheats-import") {
-                    cheatError = nil
-                    // Replacing a loaded file asks first (the file is rewritten
-                    // in canonical form and the runtime reloads it); an absent
-                    // or empty file goes straight to the picker.
-                    if cheats.snapshot.fileExists, !cheats.snapshot.cheats.isEmpty {
-                        isCheatReplaceConfirmationPresented = true
-                    } else {
-                        isCheatImporterPresented = true
-                    }
-                }
-            }
-        }
-        .onAppear {
-            guard !didRequestCheats else { return }
-            didRequestCheats = true
-            cheats.refresh()
-        }
-        .sheet(isPresented: $isCheatImporterPresented) {
-            CheatFilePicker { url in
-                isCheatImporterPresented = false
-                if let url { importCheatFile(url) }
-            }
-        }
-        .alert(L10n.tr("Replace the existing cheat file for this title?"),
-               isPresented: $isCheatReplaceConfirmationPresented) {
-            Button(L10n.tr("Replace"), role: .destructive) {
-                cheatError = nil
-                isCheatImporterPresented = true
-            }
-            Button(L10n.tr("Cancel"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("The file is replaced with the imported cheats and the list reloads. Continue?"))
         }
     }
 
@@ -1091,9 +1123,11 @@ struct InGameMenuView: View {
 
     /// One cheat row: tapping the name opens the editor (Add/Edit share the
     /// same form); the Toggle switches it on/off and saves through the runtime.
-    /// Accessibility: the row content is `menu-cheat-row-<i>`, the switch is
-    /// `menu-cheat-toggle-<i>`, the pencil `menu-cheat-edit-<i>`, and the whole
-    /// row keeps the 0.6.5 `menu-cheat-<i>` identifier.
+    /// Accessibility (0.6.7): the row button is `menu-cheat-row-<i>`, the pencil
+    /// is `menu-cheat-edit-<i>` (label `Edit cheat, <name>`) and the switch is
+    /// `menu-cheat-toggle-<i>` (label `<name>`). The row container carries no
+    /// identifier: an ancestor `.accessibilityIdentifier` overrides the children
+    /// (0.6.6 A XML exposed the retired legacy `menu-cheat-<i>` on all three).
     private func cheatToggleRow(_ cheat: RuntimeCheat) -> some View {
         let name = cheat.name.isEmpty ? L10n.tr("(unnamed)") : cheat.name
         let subtitle = cheatSubtitle(cheat)
@@ -1129,16 +1163,16 @@ struct InGameMenuView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(L10n.tr("Edit cheat")))
+            .accessibilityLabel(Text(L10n.format("Edit cheat, %@", name)))
             .accessibilityIdentifier("menu-cheat-edit-\(cheat.index)")
             Toggle(isOn: cheatBinding(cheat)) { EmptyView() }
                 .labelsHidden()
+                .accessibilityLabel(Text(name))
                 .accessibilityIdentifier("menu-cheat-toggle-\(cheat.index)")
         }
         .padding(.horizontal, rowHorizontalPadding)
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity)
-        .accessibilityIdentifier("menu-cheat-\(cheat.index)")
     }
 
     /// `N lines` for the runnable code lines; invalid lines kept in the file
