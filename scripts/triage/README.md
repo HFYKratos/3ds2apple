@@ -27,20 +27,23 @@ python3 scripts/triage/crash-triage.py \
   once more before sharing; it must contain no screenshot.
 - Results: exit 0 report written, 1 usage/io error, 2 no usable text input.
 - No need for a device: the parser accepts the app log from
-  Documents/logs/latest.log (or previous.log), the internal diagnostics report
-  text when a QA build produced one, an iOS .ips crash report and a captured
-  syslog.
+  Documents/logs/latest.log (or previous.log), the diagnostics report text
+  exported from the app (0.6.6+: Settings -> Debug -> Diagnostics -> Export
+  diagnostics, saved under Documents/Diagnostics/), an iOS .ips crash report
+  and a captured syslog.
 
 ## What to attach to a bug report
 
-1. From 0.6.1 on the app has **no in-app diagnostics/log export**: do not ask
-   users for an Export logs or Copy diagnostics button. Internal logs live in
-   the app's Documents/logs (latest.log; previous.log when a crash killed the
-   app before export) and are collected by developers/QA with devpush or the
-   Files app when needed.
-2. When maintainers/QA ask for them: the app log files
-   Documents/logs/latest.log and previous.log (an internal diagnostics report
-   text from a QA build is also accepted).
+1. From 0.6.6 on the app can **export a diagnostics report**: open Settings ->
+   Debug -> Diagnostics -> Export diagnostics (the report is saved under
+   Documents/Diagnostics/ and can be shared from the share sheet; the app
+   pauses motion sampling while Settings is open, so live motion values are
+   not in the report). Internal logs still live in the app's Documents/logs
+   (latest.log; previous.log when a crash killed the app before export).
+2. When maintainers/QA ask for them: the diagnostics report from
+   Documents/Diagnostics/ (0.6.6+) and/or the app log files
+   Documents/logs/latest.log and previous.log. Attach only the report or the
+   relevant log lines; do not paste large log excerpts or raw sensor data.
 3. On a crash, the iOS .ips report from Settings -> Privacy & Security ->
    Analytics & Improvements -> Analytics Data if available.
 4. Never attach the ROM, a decrypted CIA, keys, BIOS, generated C, a GamePack,
@@ -81,9 +84,10 @@ timestamp [runtime]   message "..."        (optional, non-CPU-exception types)
 
 ### Internal diagnostics report (key=value text)
 
-The internal diagnostics report (used by QA and developers; 0.6.1 has no UI
-export) starts with 3ds2apple diagnostics and carries the fields below; the
-script keeps the ones a first triage needs and archives the rest redacted.
+The diagnostics report exported from the app (0.6.6+: Settings -> Debug ->
+Diagnostics -> Export diagnostics; saved under Documents/Diagnostics/) starts
+with `3ds2apple diagnostics` and carries the fields below; the script keeps the
+ones a first triage needs and archives the rest redacted.
 
 | Group | Keys |
 |---|---|

@@ -2,8 +2,9 @@
 
 These are the field names the QA compatibility matrix (task-133) and the host
 crash triage (scripts/triage/crash-triage.py) agree on. Values come from the
-app's internal diagnostics report or internal logs (Documents/logs; 0.6.1 has
-no in-app diagnostics export) unless the source says otherwise. The triage archive
+app's diagnostics report (0.6.6+: Settings -> Debug -> Diagnostics -> Export
+diagnostics, saved under Documents/Diagnostics/) or internal logs
+(Documents/logs) unless the source says otherwise. The triage archive
 uses exactly these names in triage.json; the QA matrix should use them as its
 column/JSON keys so one report can be compared with another.
 
