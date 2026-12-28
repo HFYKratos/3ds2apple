@@ -18,8 +18,9 @@ confirmation); the 0.6.6 launcher follows the same verified launcher path. The
 `licenses/Apache-2.0.txt` under `licenses/`. The 0.6.6 build passed the Release
 build and **342/342** launcher self-checks (in-tree and freshly extracted from the
 ZIP); it also rendered 18 mock non-game frames during the VM build (logged in
-`macos-build-0.6.6.log` and archived under `macos-frames-0.6.6/` in the host
-release evidence — see **Evidence / QA** below).
+`macos-build-0.6.6.log` and archived under
+`verification-0.6.6/release-0.6.6/macos-frames-0.6.6/` in the host release evidence
+— see **Evidence / QA** below).
 
 Prerequisites (the release `.app` is the launcher only; it does **not** bundle
 the local AOT toolchain, `xcodegen` or the repository checkout):
@@ -420,8 +421,8 @@ Windows/Linux launcher (parity on the user-visible behaviour, Swift implementati
   and no ROM data are needed.
 - **Environment overrides** for QA: THREEDS2APPLE_UPDATE_API=<releases URL> points
   the check at a fixture server, THREEDS2APPLE_UPDATE_DISABLE=1 disables checks.
-- **Evidence** (0.4.1, historical): archived with the 0.4.1 release and not kept
-  locally after the 0.6.3-only cleanup (history is in GitHub Releases/tags); the
+- **Evidence** (0.4.1, historical): not kept locally (removed by the earlier
+  keep-only cleanups; history is in GitHub Releases/tags); the
   macOS selfcheck is run by the VM build script
   launcher/macos/scripts/vm-build.sh.
 ## Layout
@@ -453,6 +454,11 @@ Windows/Linux launcher (parity on the user-visible behaviour, Swift implementati
 
 ## Evidence / QA
 
+> **Local evidence policy:** only the current 0.6.6 release evidence is kept locally
+> (`verification-0.6.6/`); 0.6.5 and earlier local evidence was removed by the
+> keep-only-latest cleanup (2026-12-23 for 0.6.5). Earlier sections below are retained
+> as history; release details and downloadable assets are in GitHub Releases/tags.
+
 ### launcher 0.6.6 build 1 (0.6.6 release, 2026-12-23)
 
 The 0.6.6 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
@@ -479,9 +485,9 @@ The 0.6.6 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
   matching the repository byte-for-byte).
 - real-device use and deployment: the 0.6.6 launcher follows the verified path
   confirmed by the maintainers on 2026-12-21 (see **Real-device deployment** below).
-- evidence: internal 0.6.6 release evidence
-  (`verification-0.6.6/release-0.6.6/`, `macos-build-0.6.6.log`, `macos-frames-0.6.6/`,
-  `3ds2apple-launcher-0.6.6-macos-app.zip`).
+- evidence: `verification-0.6.6/release-0.6.6/` (`macos-build-0.6.6.log`,
+  `macos-frames-0.6.6/`, `3ds2apple-launcher-0.6.6-macos-app.zip`) and
+  `out/release/v0.6.6/3ds2apple-0.6.6-macos-universal.zip`.
 
 ### launcher 0.6.5 build 1 (0.6.5 release, 2026-12-22)
 
@@ -498,9 +504,10 @@ The 0.6.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
   identity check and the update apply/rollback matrix; the packaged app, freshly
   extracted from the ZIP, also passed **287/287**.
 - screenshots: 18 mock non-game frames rendered during the VM build (dark + light,
-  English + Simplified Chinese); filenames and sizes are logged in
-  `macos-build-0.6.5.log` and the PNG set is archived under `macos-frames-0.6.5/`
-  in the host release evidence directory.
+  English + Simplified Chinese); filenames and sizes were logged in
+  `macos-build-0.6.5.log` and the PNG set was archived under `macos-frames-0.6.5/`
+  in the 0.6.5 release evidence (removed from this host by the 2026-12-23
+  keep-only-0.6.6 cleanup; history is in GitHub `v0.6.5`).
 - artifact: the 0.6.5 release asset `3ds2apple-0.6.5-macos-universal.zip`
   (6,701,786 bytes, sha256
   `73ad865987a68c684808424de975f67336de9b94861e7ebe3220dbae561d9488`, 21 entries:
@@ -509,8 +516,9 @@ The 0.6.5 package on the macOS VM (macOS 26.7.3, Xcode 26.6, headless; VM repo
 - real-device use and deployment: the 0.6.5 launcher follows the verified path
   confirmed by the maintainers on 2026-12-21 (see **Real-device deployment** below).
 - public record: the `v0.6.5` release and tag
-  (https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.5); build logs and mock frames
-  were archived with the 0.6.5 release evidence.
+  (https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.5). The 0.6.5 local
+  evidence (build log, frames, asset) was removed by the 2026-12-23 keep-only-0.6.6
+  cleanup; release details and downloadable assets remain on GitHub.
 
 ### launcher 0.6.4 build 1 (0.6.4 release, 2026-12-21)
 
