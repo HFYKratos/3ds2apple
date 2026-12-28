@@ -47,9 +47,13 @@ order:
 #    script applies ios/zakuro-ios/patches/*.patch idempotently
 scripts/build-zakuro-ios.sh
 
-# Existing checkout only: apply the patches by hand (see METAL.md §8.2).
-git -C third_party/zakuro apply "$PWD/ios/zakuro-ios/patches/0001-vulkan-on-ios.patch"
-git -C third_party/zakuro apply "$PWD/ios/zakuro-ios/patches/0002-pipeline-cache-save-every.patch"
+# Existing checkout only: apply the current patch groups by hand, in order
+# (the same *.patch order scripts/build-zakuro-ios.sh uses; the authoritative
+# list, hashes and history are in ios/zakuro-ios/patches/GROUPS.md). A group
+# already in the tree makes git apply fail; apply only the missing groups.
+for p in "$PWD"/ios/zakuro-ios/patches/*.patch; do
+  git -C third_party/zakuro apply "$p"
+done
 
 # 2) build the per-game runtime: this recompiles the runtime from the patched
 #    checkout (applying any missing patch again), with hardware rendering on
@@ -163,7 +167,7 @@ plus app-side behaviour that keeps the first-run cost on a loading screen:
   `Library/Caches/zakuro/pipelines/<title-id>.bin`. The cache is regenerable
   data (iOS may purge it) and never contains game content that is not already
   part of the build.
-- **Durability.** `patches/0002-pipeline-cache-save-every.patch` lowers
+- **Durability.** `patches/0001-vulkan-presenter.patch` lowers
   Zakuro's `SAVE_EVERY` from 60 s to 5 s, so an early exit keeps most of the
   compiled pipelines; `zk_destroy` (Unload, Change ROM) also saves the cache on
   the way out. The 0.1.4 app keeps the runtime when it moves to the background
@@ -242,7 +246,7 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_language(language)` | Console language: `0` JA, `1` EN, `2` FR, `3` DE, `4` IT, `5` ES, `6` ZH-CN, `7` KO, `8` NL, `9` PT, `10` RU, `11` ZH-TW. `0`, or `-1` outside `0..11`. Process-wide, next load |
 | `zk_set_clock(millis_since_1900)` | Console clock the next load starts at, ms since 1900; negative uses the device clock (default), zero or more pins it for reproducible runs. Returns `0`. Process-wide, next load |
 | `zk_set_birthday(month, day)` | Birthday cfg reports, month `1..12`, day `1..31` (default 1/1). `0`, or `-1` out of range. Process-wide, next load |
-| `zk_set_texture_sampling(mode)` | Host-GPU texture sampling for the next load: `0` as the game's texture parameters ask (default), `1` nearest, `2` linear. The game's wrapping/mip levels stay and texture-pack pictures keep their own filtering (0023–0029 unchanged). `0`, or `-1` outside `0..2` |
+| `zk_set_texture_sampling(mode)` | Host-GPU texture sampling for the next load: `0` as the game's texture parameters ask (default), `1` nearest, `2` linear. The game's wrapping/mip levels stay and texture-pack pictures keep their own filtering (`0004-texture-pack.patch` unchanged). `0`, or `-1` outside `0..2` |
 | `zk_set_disable_right_eye(enabled)` | `1` forces 3D off as the title sees it and keeps the right eye out: the GSP top-screen right-eye buffer and stereo format bits are dropped and the 3D slider reads 0, so only the left eye shows and the presenter stays `StereoMode::Off`. A title that ignores the slider still runs its second-eye draws, but that picture is never read/shown (no per-draw right-eye skipping). `0` (default) leaves the title's 3D alone. Returns `0`. Process-wide, next load |
 | `zk_set_new3ds(enabled)` | `1` makes the next load report a New 3DS (extra cores, faster clock, extra memory), `0` (default) the old 3DS. Process-wide, read at load. Returns `0` |
 | `zk_set_username(name)` | The console owner's name for the next load (cfg block 0x000A0000, the console Mii, titles showing the owner): UTF-8, at most 10 UTF-16 code units. Default "Zakuro". `0`, or `-1` for NULL/non-UTF-8/too long (previous name stays, reason in `zk_last_error`) |
@@ -342,11 +346,11 @@ DMA-visible FCRAM whose guest virtual address is the console's linear base
 (`0x14000000` for older kernels, `0x30000000` for kernel 2.44 and newer) plus its
 physical offset from FCRAM.
 
-Before patch 0027, Zakuro allocated linear memory from the same region as the
-title's code. Some retail titles mark their code as system memory but still ask
+Before the `0005-linear-memory-dlc.patch` group, Zakuro allocated linear
+memory from the same region as the title's code. Some retail titles mark their code as system memory but still ask
 for a linear block larger than the system region (an observed request is
 `0x3063000`, about 50.7 MiB); the guest then failed with
-`out of linear memory` and branched to `0x0` on boot. Patch 0027 allocates
+`out of linear memory` and branched to `0x0` on boot. That group allocates
 linear memory from the APPLICATION region, where the console's linear heap
 lives, while code, stack and BSS still honor the ExHeader's memory type. The
 boot log now prints the chosen memory region and linear heap base next to the
@@ -435,7 +439,7 @@ still run every frame.
   has to run the affected functions in the interpreter on an AOT build, so data
   patches are the supported case.
 - **No bundled database.** Upstream Zakuro also carries a community
-  "enhancements" table keyed by title; `patches/0011-remove-enhancements-data.patch`
+  "enhancements" table keyed by title; `patches/0006-settings-compliance.patch`
   removes it from this build (the loader still calls `enhancements::build` and
   gets nothing), so no code line or title name is compiled into
   `libzakuro_ios.a`. `scripts/build-zakuro-ios.sh` fails the build if the table
@@ -545,8 +549,8 @@ optional `pack.json`. Its contents are read with Citra/Azahar's rules:
 the rows as Citra uploaded them), `options.flip_png_files` (true asks for a
 vertical flip of the PNG; false means the file already has its top row first),
 and the `textures` map that gives file names hashes. A pack without the
-option keeps the top-first/no-flip default. Patch 0026 fixed explicit
-`flip_png_files` values being applied backwards: a false pack used to be
+option keeps the top-first/no-flip default. The `0004-texture-pack.patch`
+group fixed explicit `flip_png_files` values being applied backwards: a false pack used to be
 flipped, which turned HD UI and glyph atlases upside down and showed repeated
 lower-screen tiles. Without a `pack.json` the pack is taken as Citra's older
 row-hashed one. A nested
@@ -636,12 +640,12 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
   It reports 100% mapping coverage when every pack picture the runtime asked
   for matched; pictures it did not ask for are listed as absent, not mismatched.
 - The runtime can classify its own misses for that tool and for device
-  diagnostics (patch 0029): with `ZAKURO_TEXTURE_COVERAGE=<file>` set before
-  the load it writes a schema-1 coverage report there every 256 lookups and
+  diagnostics (`0004-texture-pack.patch`): with `ZAKURO_TEXTURE_COVERAGE=<file>` set
+  before the load it writes a schema-1 coverage report there every 256 lookups and
   once when the pack goes, and logs a one-line summary. Each miss is classified:
   `shape` (the hash matched, the name size did not), `format` (name format
-  did not), `hd-a4-font-atlas` (the 0025 policy kept the game's texture),
-  `too-big` (the texture is past what a pack picture may replace) or
+  did not), `hd-a4-font-atlas` (the `0004-texture-pack.patch` policy kept the
+  game's texture), `too-big` (the texture is past what a pack picture may replace) or
   `no-picture` (no picture's hash is the texture's in either hashing mode).
   Optional `ZAKURO_TEXTURE_COVERAGE_SAMPLES=<n>` (default 4, `0` = none)
   adds sample lines with the texture and the candidate hashes.
@@ -686,8 +690,8 @@ Swift example, log/status lines, title id rules and limits); the short version:
   and its DLC differ only in the title id's high half: `00040000`, `0004000E`,
   `0004008C`; the loader's own `same_game` rule), holding readable RomFS
   contents. The base ROM's title id comes from
-  `zakuro_fs::rom_program_id` (patch 0028), which reads only the executable NCCH
-  header.
+  `zakuro_fs::rom_program_id` (`0005-linear-memory-dlc.patch`), which reads only the
+  executable NCCH header.
 - Encrypted files, a base game or update CIA (those carry executable code),
   another game's DLC, a file holding none of its contents, an encrypted or
   executable content, and duplicate paths' extra copies are refused or noted;
@@ -700,8 +704,8 @@ Swift example, log/status lines, title id rules and limits); the short version:
   never executed, and the preflight runs no guest code. The AOT-only path is
   unchanged.
 - The loader logs each attached DLC with its title id, version, path, held
-  content indexes and missing indexes (patch 0028), so `idevicesyslog` alone
-  shows what was matched.
+  content indexes and missing indexes (`0005-linear-memory-dlc.patch`), so
+  `idevicesyslog` alone shows what was matched.
 
 Tests build synthetic decrypted CXI/CIA fixtures in memory
 (`zakuro_fs::testing`; no game data is committed): valid, encrypted, low-half
@@ -795,17 +799,19 @@ predate 0.1.3 and keep their defaults. The 0.1.3 switches change GPU state and
 scheduling, never the rendered picture; `ZAKURO_GPU_SHADERS` is the one that
 moves vertex shading between CPU and GPU and is a measurement switch of its own.
 
-The GPU timing and the switches are in
-`ios/zakuro-ios/patches/0003-gpu-timing-and-render-options.patch`,
-`0004-gpu-pass-times-and-opaque-sort.patch`,
-`0005-gpu-sort-reasons-and-pass-merge.patch`,
-`0006-gpu-draw-classes-and-safe-skips.patch` and
-`0007-gpu-fragment-builds.patch` (the fifth round's fast-math, texonly and
+The GPU timing and the switches are in the current
+`ios/zakuro-ios/patches/0002-gpu-diagnostics-vertex.patch` group. The
+0.1.x/0.2-era patches (`0003-gpu-timing-and-render-options`,
+`0004-gpu-pass-times-and-opaque-sort`,
+`0005-gpu-sort-reasons-and-pass-merge`,
+`0006-gpu-draw-classes-and-safe-skips` and
+`0007-gpu-fragment-builds` — the fifth round's fast-math, texonly and
 specialized builds of the fragment shader, and the sixth round's combined
-fast-math + specialized build), applied to
-the gitignored Zakuro checkout by `scripts/build-zakuro-ios.sh`, so a static
-library built from this repository carries all of them. `scripts/README.md` has
-the A/B build and measurement procedure.
+fast-math + specialized build) are historical names; they were consolidated
+into 0002 (current 15 groups and their hashes: `patches/GROUPS.md`).
+`scripts/build-zakuro-ios.sh` applies all current groups to the gitignored
+Zakuro checkout, so a static library built from this repository carries all of
+them. `scripts/README.md` has the A/B build and measurement procedure.
 
 ## Tests
 
@@ -930,15 +936,19 @@ src/dlc.rs       DLC: pending paths, per-load preflight (title low half, decrypt
 src/settings.rs  console settings (region/country/language/clock/birthday), texture
                  sampling, right-eye off, camera picture: pending store + FFI
 docs/dlc.md      DLC data contract and C ABI for the app (ios-ui, T-DLC3)
-docs/texture-coverage.md  texture pack coverage report contract (patch 0029, T-D2)
+docs/texture-coverage.md  texture pack coverage report contract (0004-texture-pack.patch, T-D2)
 docs/system-settings.md   console settings / camera C ABI and value tables (0.5.0)
 src/perf.rs      frame-time logging and profiler helpers
 build.rs         linked-build title ID validation
 Cargo.toml       staticlib crate; `linked` and `profiling` features
 METAL.md         Metal/MoltenVK evaluation, A0/A1 plan, build and device steps
-patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
-                 5 s pipeline-cache save interval, the GPU A/B switches and
-                 presenter layouts, and the enhancements-data removal
+patches/         the 15 upstream Zakuro patch groups, applied in name order by
+                 scripts/lib/zakuro-patches.sh: Vulkan presenter/pipeline cache,
+                 GPU diagnostics/vertex, ROM streaming, texture pack, linear
+                 memory/DLC, settings compliance/enhancements removal, amiibo/NFC,
+                 shared font/home, KBR, UDS protocol/auth/local play, Hybrid
+                 swap, 3-axis motion, cheats (current list, hashes and history:
+                 patches/GROUPS.md)
 ```
 
 ## Limitations
@@ -960,10 +970,11 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
 - Japanese (and other CJK) text drawn through the console's shared font needs a
   host font: iOS exposes no readable system font file, so without one the
   runtime falls back to its ASCII bitmap font and CJK glyphs show as "?" (a
-  title that never asks for those glyphs is unaffected). `patch 0034` adds
-  `ZAKURO_SHARED_FONT=<path>` for the Japanese font the App bundles (e.g. Noto
-  Sans JP, OFL); `patch 0035` adds Simplified Chinese for Chinese patched
-  titles: set `ZAKURO_SHARED_FONT_LANG=sc` (default `jp`) and point
+  title that never asks for those glyphs is unaffected). The shared-font group
+  (`0008-shared-font-home.patch`) adds `ZAKURO_SHARED_FONT=<path>` for
+  the Japanese font the App bundles (e.g. Noto Sans JP, OFL); the same group
+  adds Simplified Chinese for Chinese patched titles: set
+  `ZAKURO_SHARED_FONT_LANG=sc` (default `jp`) and point
   `ZAKURO_SHARED_FONT_CJK=<path>` at the App's Simplified Chinese font (e.g.
   Noto Sans SC, OFL). With `sc`, the character table is GB2312 (6,763 hanzi
   plus symbols and full/half width forms) instead of JIS X 0208; a missing or
@@ -971,7 +982,8 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
   falls back to the Japanese font. Both paths are read once, when the shared
   font is first built, so set the variables before `zk_create`. The fonts'
   license texts must ship in THIRD_PARTY like the other third-party inputs.
-- `patch 0036` adds `ZAKURO_SHARED_FONT_BLOCK=<path>`: a user's own dumped 3DS
+- The same `0008-shared-font-home.patch` group also adds
+  `ZAKURO_SHARED_FONT_BLOCK=<path>`: a user's own dumped 3DS
   shared font block (the console's full CFNU/CFNT block, e.g. 3,145,728 B from
   the user's own console) wins over all generated fonts above, so titles can
   draw the console's complete glyph set without a host font on the device. The
