@@ -19,7 +19,7 @@
     "0013-063b1"
   ],
   "profile": {
-    "device_count": 1,
+    "device_count": 2,
     "require_same_devices_as_ref": true,
     "require_unexpired": true,
     "require_profile_match": true
@@ -163,7 +163,7 @@
   "marker_notes": [
     "round 0015-067b1 (0.6.7 build 1, base b571f0aad3aa23dcc1037a80819f6da79d4ba71b): patches 0001-0015 unchanged from 0.6.6 (0014 301 lines 2c43ec91...; 0015 422 lines e11aec4f...; T1_15 d7434d5806284cd35d730c7be8fab51b8e8dd3bb; 15 groups; no T1 ref change; reuse uds-0015-066-ref); markers expected 32 new / 16 retained / 73 gone / 1 literal, same as 0015-066b1 (Swift-app-only change; verify on signed IPA; diff reported to gpu/Lead first)."
   ],
-  "comment": "0.6.7 fix-only build 1 (4 Swift app fixes + 0.6.7 version bump; no patch/overlay/Cargo/legal changes; not released). base_commit b571f0aad3aa23dcc1037a80819f6da79d4ba71b = PRODUCT_BASE (merge ios-ui-067 + bb2d166). Reference = new A-only re-signed 0.6.3 ref at verification-0.6.7/ref-0.6.3-067 (ref_rounds [0013-063b1]; profile device_count=1, A-only; same A-only embedded.mobileprovision as this build; require_unexpired+require_profile_match true); old verification-0.6.6/ref-0.6.3 and 0015-066b1 stay read-only.",
+  "comment": "0.6.7 fix-only build 1 (4 Swift app fixes + 0.6.7 version bump; no patch/overlay/Cargo/legal changes; not released; T0 BLOCKED 2026-12-28: no app profile/ref/diag). base_commit b571f0aad3aa23dcc1037a80819f6da79d4ba71b = PRODUCT_BASE (merge ios-ui-067 + bb2d166). Reference = new A+B re-signed 0.6.3 ref at verification-0.6.7/ref-0.6.3-067 (ref_rounds [0013-063b1]; profile device_count=2 = actual account devices A+B; A=d018f984c9ed, B=b124230fa827; if B expires 2026-12-30 and drops, re-check account devices and set device_count=N; same profile bytes as this build; require_unexpired+require_profile_match true); old verification-0.6.6/ref-0.6.3 and 0015-066b1 stay read-only.",
   "version": "0.6.7",
   "build": 1,
   "after_prefix": "none",
