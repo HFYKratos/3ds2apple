@@ -1885,11 +1885,13 @@ aiming. The touch pad remains two-axis and produces no yaw.
     summary only while motion is allowed and the runtime status is active. A
     pause (menu/Edit/keyboard/privacy/background/Control Centre) therefore logs
     `state=waiting` and no `state=active` or `mode=3axis` line, and resume logs
-    fresh raw data. The 0.6.6 transient described above (`state=active` for
-    24–45 ms without a data line, plus the latent zero-value data lines on the
-    keyboard/scene-inactive paths) is removed in code; judge 0.6.7 with the
-    strict window: no `state=active` and no `mode=3axis` between pause and
-    resume.
+    fresh raw data. The 0.6.6 transient (`state=active` without a data line) had
+    a waiting→active switch 24–45 ms after the pause while the line stayed
+    active for 177 ms (menu) / 250 ms (Edit) / 760 ms (background) in the QA
+    logs; the zero-value data lines on the keyboard/scene-inactive paths were a
+    static-analysis finding, not observed on 0.6.6. Both are removed in code;
+    judge 0.6.7 with the strict window: no `state=active` and no `mode=3axis`
+    between pause and resume.
   - `DiagnosticsReport` keeps the six 0.6.5 fields (`motion_enabled=`,
     `motion_source=`, `motion_status=`, `motion_active=`,
     `motion_tilt_x_deg=`, `motion_tilt_y_deg=` — tilt is 0.0 under Device
@@ -1979,8 +1981,10 @@ Citra/Azahar Gateway-compatible text format is read, and everything stays local.
   VoiceOver. The invalid-line warning stays under the Code field (it only
   appears once the code field actually contains a non-empty line). The form
   dismisses the keyboard interactively (`.scrollDismissesKeyboard(.interactively)`);
-  a blocked Save writes nothing, opens no alert and keeps the editor dirty, and
-  the error clears once the draft changes. (0.6.7, unreleased; A verification
+  a blocked Save writes nothing, opens no alert and keeps the editor dirty. The
+  message is recomputed as the draft changes and disappears once the blocking
+  problem is fixed (a write/delete error clears on the next draft change).
+  (0.6.7, unreleased; A verification
   pending — the 0.6.6 limitation where the inline error sat under the keyboard
   is removed.)
   Delete (`cheat-editor-delete`, edit only) asks `Delete “<name>”?` (`Delete` /
@@ -2321,15 +2325,17 @@ files.
   keyboard dismissal; warning stays under Code). **No 0.6.7 A PASS is claimed in
   this revision**; QA evidence under `verification-0.6.7/` closes it.
   O-EDITOR-UNDERLYING-A11Y is not an app change: WDA's accessibility snapshot
-  includes hidden underlying game-view nodes (`visible=false accessible=false`)
-  and menu nodes behind the editor sheet (`visible=false accessible=true`);
-  `GameView` already applies `accessibilityHidden(model.isPaused)` to the touch
-  controls and `.disabled` while paused, and these nodes are not exposed as
-  VoiceOver-focusable elements (no user-facing defect is evidenced). QA filters
-  `visible=true` (and `accessible=true` for a11y checks); the `GameView`
-  accessibility guards are intentionally left unchanged — adding
-  `accessibilityHidden(model.isPaused)` to the game stage would hide the Edit
-  mode's 16 `control-edit-*` controls, because Edit keeps the runtime paused.
+  includes hidden underlying game-view nodes (`visible=false accessible=false`;
+  these are not VoiceOver-focusable) and menu/header nodes behind the editor
+  sheet (`visible=false accessible=true`; whether VoiceOver reaches them depends
+  on the system modal presentation — the VoiceOver focus trap was not manually
+  verified in 0.6.7, pending). `GameView` already applies
+  `accessibilityHidden(model.isPaused)` to the touch controls and `.disabled`
+  while paused; no user-facing defect is evidenced. QA filters `visible=true`
+  (and `accessible=true` for a11y checks); the `GameView` accessibility guards
+  are intentionally left unchanged — adding `accessibilityHidden(model.isPaused)`
+  to the game stage would hide the Edit mode's 16 `control-edit-*` controls,
+  because Edit keeps the runtime paused.
   No game-effect, in-game motion or NFC PASS is claimed.
 
 ## Diagnostics
