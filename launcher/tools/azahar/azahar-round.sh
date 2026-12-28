@@ -15,19 +15,21 @@
 # 0015-0018-ui and pre-consolidation 0073-0080 are archived under
 # launcher/tools/azahar/rounds/archive/.
 #
-# Defaults target the current durable 0.6.6 tree (0.6.5 released evidence stays retained; old verification-0.6.1
+# Defaults target the current 0.6.7 fix-only round (0.6.6 released evidence stays retained; old verification-0.6.1
 # paths are gone; 0.6.3 diag evidence stays under verification-0.6.3-beta1):
-#   evidence root  versioned: 0.6.6 -> /mnt/data/3ds2apple/verification-0.6.6/local-play/real-game/uds-trace
+#   evidence root  versioned: 0.6.7 -> /mnt/data/3ds2apple/verification-0.6.7/local-play/real-game/uds-trace
+#                  0.6.6 -> /mnt/data/3ds2apple/verification-0.6.6/local-play/real-game/uds-trace
 #                  0.6.5 -> /mnt/data/3ds2apple/verification-0.6.5/local-play/real-game/uds-trace
 #                  0.6.4 -> /mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace
 #                  0.6.3 -> /mnt/data/3ds2apple/verification-0.6.3-beta1/local-play/real-game/uds-trace
 #                  (future versions -> verification-<VERSION>/local-play/real-game/uds-trace)
 #                  overrides: --evidence-root > AZAHAR_EVIDENCE_ROOT > versioned default
 #   T1 ref root    /mnt/data/3ds2apple/toolchain/mac/t1-refs
-#                  (current 0.6.6 round 0015-066b1 -> uds-0015-066-ref; 0.6.5 uds-0013-065-ref retained)
+#                  (current 0.6.7 round 0015-067b1 -> uds-0015-066-ref T1_15; 0.6.6 round 0015-066b1 T1_15 too)
 #                  overrides: --t1-ref-dir > AZAHAR_T1_REFS_ROOT > auto-match by expected T1
-#   ref root       evidence root for full-verify reference signed IPAs
-#                  overrides: --ref-root > evidence root
+#   ref root       reference signed IPAs for full verify (0.6.7 uses the A-only new ref)
+#                  default for 0.6.7: /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067
+#                  (other versions: evidence root); overrides: --ref-root > AZAHAR_REF_ROOT > versioned default
 #
 # Pipeline (host orchestrator):
 #   preflight -> boot/reuse macOS VM -> clean reset VM tree + strict static lib
@@ -95,13 +97,14 @@ default_evidence_root_for_version() {
     0.6.4) printf '%s\n' "/mnt/data/3ds2apple/verification-0.6.4/local-play/real-game/uds-trace" ;;
      0.6.5) printf '%s\n' "/mnt/data/3ds2apple/verification-0.6.5/local-play/real-game/uds-trace" ;;
     0.6.6) printf '%s\n' "/mnt/data/3ds2apple/verification-0.6.6/local-play/real-game/uds-trace" ;;
+    0.6.7) printf '%s\n' "/mnt/data/3ds2apple/verification-0.6.7/local-play/real-game/uds-trace" ;;
     *)     printf '%s\n' "/mnt/data/3ds2apple/verification-$1/local-play/real-game/uds-trace" ;;
   esac
 }
 
 usage() {
   cat <<'EOF'
-azahar-round.sh — 0.6.6 Azahar diag shell one-command pipeline (MHXX-only default)
+azahar-round.sh — 0.6.7 Azahar diag shell one-command pipeline (MHXX-only default)
 
 Usage:
   azahar-round.sh build  (--expect FILE | --round NNNN [markers...]) [options]
@@ -117,7 +120,7 @@ Build inputs (either an expect JSON or CLI flags):
                          task/evidence/IPA).
   --mode mhxx|5game      Default mhxx (MHXX-only); 5game for regular 5-game shell.
   --version VER          Package/evidence version; expect.version wins in expect mode,
-                         CLI mode default: AZAHAR_VERSION or 0.6.6.
+                         CLI mode default: AZAHAR_VERSION or 0.6.7.
   --base-commit SHA      default: current git HEAD (must be in repo history).
   --patch FILE           default: auto-discover ios/zakuro-ios/patches/<round>-*.patch at base.
   --t1 SHA               default: parse T1_<row> from GROUPS.md at base.
@@ -134,7 +137,7 @@ Build inputs (either an expect JSON or CLI flags):
 
 Build options:
   --evidence-dir DIR     default: <evidence-root>/build-<mode>-azahar-<round>/
-  --evidence-root DIR    default: AZAHAR_EVIDENCE_ROOT or versioned (0.6.6 -> verification-0.6.6/...; 0.6.5 -> verification-0.6.5/...; 0.6.4 -> verification-0.6.4/.....; 0.6.3 -> verification-0.6.3-beta1/...)
+  --evidence-root DIR    default: AZAHAR_EVIDENCE_ROOT or versioned (0.6.7 -> verification-0.6.7/...; 0.6.6 -> verification-0.6.6/...; 0.6.5 -> verification-0.6.5/...; 0.6.4 -> verification-0.6.4/.....; 0.6.3 -> verification-0.6.3-beta1/...)
   --ref-root DIR         reference signed IPA root for full verify (default: evidence root)
   --task-dir DIR         default: /mnt/data/tmp/task<round>
   --force                move an existing evidence dir to .bak-<timestamp> before building
@@ -145,9 +148,10 @@ Build options:
   --no-t1-ref            skip T1 reference tree check
 
 Environment:
-  AZAHAR_EVIDENCE_ROOT  evidence root override (default: versioned; 0.6.5 -> verification-0.6.5/.../uds-trace; 0.6.4 -> verification-0.6.4/...; 0.6.3 -> verification-0.6.3-beta1/...)
+  AZAHAR_EVIDENCE_ROOT  evidence root override (default: versioned; 0.6.7 -> verification-0.6.7/.../uds-trace; 0.6.6 -> verification-0.6.6/...; 0.6.5 -> verification-0.6.5/...; 0.6.4 -> verification-0.6.4/...; 0.6.3 -> verification-0.6.3-beta1/...)
+  AZAHAR_REF_ROOT      reference root override for full verify (0.6.7 default: verification-0.6.7/ref-0.6.3-067; other versions: evidence root)
   AZAHAR_T1_REFS_ROOT   durable T1 reference root (default: /mnt/data/3ds2apple/toolchain/mac/t1-refs)
-  AZAHAR_VERSION        default version in CLI mode when --version is omitted (default: 0.6.6)
+  AZAHAR_VERSION        default version in CLI mode when --version is omitted (default: 0.6.7)
   AZAHAR_PLUMESIGN      explicit plumesign binary (checked when signing/planning)
   AZAHAR_MAIN_REPO      main checkout override (default: derived from the git common dir)
   When run from a git worktree, VM scripts and the gitignored vendor plumesign
@@ -170,7 +174,19 @@ EOF
 # ------------------------------------------------------------------ options
 CMD="${1:-help}"
 [[ $# -gt 0 ]] && shift || true
+# 0.6.7 fix-only: default to the A-only new ref root when the caller targets round 0015-067b1
+# and did not choose a ref (--ref-root/--ref-ipa/--allow-no-ref). Explicit flags always win.
 if [[ "$CMD" == "verify" ]]; then
+  _v_has_ref=0; _v_is_067=0
+  for _v_arg in "$@"; do
+    case "$_v_arg" in
+      --ref-root|--ref-root=*|--ref-ipa|--ref-ipa=*|--allow-no-ref) _v_has_ref=1 ;;
+      0015-067b1|*0015-067b1.json) _v_is_067=1 ;;
+    esac
+  done
+  if [[ "$_v_has_ref" == 0 && "$_v_is_067" == 1 ]]; then
+    set -- "$@" --ref-root /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067
+  fi
   exec python3 "$VERIFY_PY" "$@"
 fi
 DRY_RUN=0
@@ -357,7 +373,7 @@ if [[ -n "$EXPECT_FILE" ]]; then
   read -r EX_ROUND EX_MODE EX_BASE EX_TITLES EX_VERSION <<< "$(python3 - "$EXPECT_FILE" <<'PY'
 import json, sys
 e = json.load(open(sys.argv[1], encoding='utf-8'))
-print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []), e.get('version','0.6.6'))
+print(e.get('round',''), e.get('mode','mhxx'), e.get('base_commit',''), ','.join(e.get('titles') or []), e.get('version','0.6.7'))
 PY
 )"
   [[ -n "$EX_ROUND" ]] || die "expect file has no round: $EXPECT_FILE"
@@ -380,14 +396,20 @@ else
 fi
 ROUND_NUM="${ROUND%%-*}"
 [[ "$ROUND_NUM" =~ ^[0-9]{4}$ ]] || die "--round must start with a 4-digit patch group (e.g. 0015 or 0018-ui)"
-if [[ -z "$VERSION" ]]; then VERSION="${AZAHAR_VERSION:-0.6.6}"; fi
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9]+)?$ ]] || die "invalid version: $VERSION (use --version 0.6.6 or expect.version)"
+if [[ -z "$VERSION" ]]; then VERSION="${AZAHAR_VERSION:-0.6.7}"; fi
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9]+)?$ ]] || die "invalid version: $VERSION (use --version 0.6.7 or expect.version)"
 # Evidence root precedence: --evidence-root (applied above) > AZAHAR_EVIDENCE_ROOT > versioned default.
 # 0.6.3 diag evidence lives under verification-0.6.3-beta1; 0.6.4+ use verification-<VERSION> (0.6.5/0.6.6 retained).
 if [[ -z "$EVIDENCE_ROOT" ]]; then EVIDENCE_ROOT="$(default_evidence_root_for_version "$VERSION")"; fi
 # Reference signed IPAs for full verify: --ref-root, else the evidence root itself (no cross-version
 # fallback: the old 0.6.1 evidence root and its reference IPAs were removed by the 2026-12-21 cleanup).
-REF_ROOT="${REF_ROOT_OPT:-$EVIDENCE_ROOT}"
+# 0.6.7 fix-only: default ref root = the A-only new ref (verification-0.6.7/ref-0.6.3-067);
+# --ref-root > AZAHAR_REF_ROOT > 0.6.7 default > evidence root. Always printed as ref_root=.
+if [[ -z "$REF_ROOT_OPT" && -z "${AZAHAR_REF_ROOT:-}" && "$VERSION" == "0.6.7" ]]; then
+  REF_ROOT="/mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067"
+else
+  REF_ROOT="${REF_ROOT_OPT:-${AZAHAR_REF_ROOT:-$EVIDENCE_ROOT}}"
+fi
 [[ "$ROUND" =~ ^[0-9]{4}(-[a-z0-9]+)*$ ]] || die "--round format: NNNN or NNNN-<variant> (e.g. 0018-ui)"
 
 if [[ -z "$BASE" ]]; then BASE="$(git_repo rev-parse HEAD)"; fi
