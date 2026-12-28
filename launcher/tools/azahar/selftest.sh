@@ -67,7 +67,12 @@ if [[ "$SKIP_EVIDENCE" == 0 ]]; then
     if [[ -d "$d" ]]; then
       found=1
       REF_ARGS=()
-      [[ -n "$REF_ROOT" ]] && REF_ARGS+=(--ref-root "$REF_ROOT")
+      if [[ -n "$REF_ROOT" ]]; then
+        REF_ARGS+=(--ref-root "$REF_ROOT")
+        # 0.6.6 expect pins the removed 0.6.5 ref round 0013-065b1; when re-verifying the
+        # 0.6.6 diag #4 evidence against the kept 0.6.3 ref, pass its directory round explicitly.
+        [[ "$ROUND" == "0015-066b1" ]] && REF_ARGS+=(--ref-round 0013-063b1)
+      fi
       out=$(python3 "$DIR/verify_uds_ipa.py" --round "$ROUND" --evidence-root "$EVIDENCE_ROOT" --no-write "${REF_ARGS[@]}" 2>&1) || { echo "$out" | tail -20 >&2; fail "$ROUND verify"; }
       echo "$out" | grep -q 'VERIFY_OK True' || fail "$ROUND VERIFY_OK missing"
       echo "$ROUND VERIFY_OK True (evidence_root=$EVIDENCE_ROOT ref_root=${REF_ROOT:-<default>})"

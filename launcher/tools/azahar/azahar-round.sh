@@ -138,7 +138,8 @@ Build inputs (either an expect JSON or CLI flags):
 Build options:
   --evidence-dir DIR     default: <evidence-root>/build-<mode>-azahar-<round>/
   --evidence-root DIR    default: AZAHAR_EVIDENCE_ROOT or versioned (0.6.7 -> verification-0.6.7/...; 0.6.6 -> verification-0.6.6/...; 0.6.5 -> verification-0.6.5/...; 0.6.4 -> verification-0.6.4/.....; 0.6.3 -> verification-0.6.3-beta1/...)
-  --ref-root DIR         reference signed IPA root for full verify (default: evidence root)
+  --ref-root DIR         reference signed IPA root for full verify (0.6.7 default: the A-only new ref
+                         /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067; other versions: evidence root)
   --task-dir DIR         default: /mnt/data/tmp/task<round>
   --force                move an existing evidence dir to .bak-<timestamp> before building
   --keep-vm              leave VM running after finish/failure (debug)
@@ -181,11 +182,16 @@ if [[ "$CMD" == "verify" ]]; then
   for _v_arg in "$@"; do
     case "$_v_arg" in
       --ref-root|--ref-root=*|--ref-ipa|--ref-ipa=*|--allow-no-ref) _v_has_ref=1 ;;
-      0015-067b1|*0015-067b1.json) _v_is_067=1 ;;
+      *0015-067b1*) _v_is_067=1 ;;
     esac
   done
-  if [[ "$_v_has_ref" == 0 && "$_v_is_067" == 1 ]]; then
-    set -- "$@" --ref-root /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067
+  if [[ "$_v_has_ref" == 0 ]]; then
+    if [[ -n "${AZAHAR_REF_ROOT:-}" ]]; then
+      # AZAHAR_REF_ROOT applies to the verify subcommand too (explicit --ref-root/--ref-ipa/--allow-no-ref win)
+      set -- "$@" --ref-root "$AZAHAR_REF_ROOT"
+    elif [[ "$_v_is_067" == 1 ]]; then
+      set -- "$@" --ref-root /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067
+    fi
   fi
   exec python3 "$VERIFY_PY" "$@"
 fi
