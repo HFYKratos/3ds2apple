@@ -23,5 +23,7 @@ The PC-free GamePack signing shape in the launcher is a C# port of the S2Arm
   CodeDirectory produced by the launcher matches the device-verified A-variant
   fixture (`CDHash 8bdfee8c3560dd28a0d759293ce882eb6d9d579f73b7e6c93e39890ae4a8b9d0`).
 
-**NOTICE / THIRD_PARTY_LICENSES update** for the S2Arm Apache-2.0 attribution is
-owned by Lead/docs (this file records the exact source and port for that entry).
+**NOTICE / THIRD_PARTY_LICENSES / THIRD_PARTY.md attribution** for this S2Arm
+Apache-2.0 port is recorded in `NOTICE` (S2Arm section), `THIRD_PARTY_LICENSES.md`
+section 2.9 and `THIRD_PARTY.md` (Runtime and tooling); this file records the exact
+source, files and modifications for that entry.

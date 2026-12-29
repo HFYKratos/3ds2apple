@@ -23,8 +23,10 @@ plus Azahar/Citra-derived local-wireless (NWM_UDS) and related service code
 on third-party software, including Zakuro and 3dsrecomp (MIT), the idevice crate
 used by tools/devpush (MIT, https://github.com/jkcoxson/idevice, pinned commit
 d32c8189c51c2789496b0768039419c3705498c3, v0.1.68), and S2Arm (Apache-2.0) as
-the API-usage reference for the device bridge and a design reference for Local
-Play. See THIRD_PARTY.md for the full list and licence texts, and
+the API-usage reference for the device bridge, a design reference for Local
+Play, and the upstream of the launcher's PC-free GamePack self-signing port
+(see "S2Arm (Apache-2.0) — PC-free GamePack self-signing port (0.7.0)" below).
+See THIRD_PARTY.md for the full list and licence texts, and
 THIRD_PARTY_LICENSES.md for the GPLv3 compliance record.
 
 Azahar / Citra local-wireless and related service code (GPL-3.0-or-later). Since
@@ -352,6 +354,32 @@ notices are shipped alongside them (source: https://github.com/llvm/llvm-project
 3dsrecomp declares MIT in its Cargo.toml but ships no LICENSE file upstream; it is
 only run as a build tool (cloned at a pinned revision at build time) and is never
 vendored or redistributed by this project.
+
+S2Arm (Apache-2.0) — PC-free GamePack self-signing port (0.7.0). The Windows and
+Linux launcher's PC-free package export contains code ported and adapted from
+S2Arm's `pack/selfsign` tool: https://github.com/jhaizhou-ops/S2Arm (snapshot
+0beba688c22aca70bd06e118e73daf7bc98affd5, 2026-12-29), licensed under the Apache
+License 2.0 (Copyright 2026 S2Arm contributors; the licence text is kept at
+licenses/Apache-2.0.txt). Ported/adapted file:
+launcher/windows/src/ThreeDsTwoApple.Launcher.Core/BuildPipeline/PcFreeSelfSign.cs
+— a C# reimplementation of the S2Arm selfsign algorithm (CodeDirectory v0x20400 /
+SHA-256 / 16 KiB pages / 7 special slots; identifier and XML+DER entitlements for
+the installed app; detached CMS with Apple cdhashes2/cdhashes; leaf + WWDR G3 +
+Apple Root certificate chain; rewritten LC_CODE_SIGNATURE / __LINKEDIT). The
+launcher also embeds the Apple public certificates WWDR G3 and Apple Root CA
+unmodified (Resources/PcFreeWWDRG3.cer and Resources/PcFreeAppleRootCA.cer), and a
+project-built tiny arm64 dummy executable (Resources/PcFreeDummyExecutable, built
+from int main(void){return 0;}) that only exists to let plumesign produce the draft
+signature the selfsign step replaces. Changes from upstream: rewritten in C# for
+the shared launcher using .NET RSA/SHA-256 (no Rust ring crate, no S2Arm runtime,
+Switch engine, game code, keys or assets); the Apple certificates are unmodified
+public certificates. Attribution and port record: tools/pcfree-selfsign/README.md
+and the file header of PcFreeSelfSign.cs. S2Arm's own NOTICE is at
+https://github.com/jhaizhou-ops/S2Arm/blob/0beba688c22aca70bd06e118e73daf7bc98affd5/NOTICE ;
+only the S2Arm copyright notice and the selfsign algorithm pertain to this port;
+the other S2Arm components are not used. No endorsement by the S2Arm contributors
+is implied. The port is used only when a user exports a PC-free package; the iOS
+app contains no S2Arm code.
 
 Public binaries are distributed only through the project's GitHub Releases
 (https://github.com/HFYKratos/3ds2apple/releases): each release publishes the

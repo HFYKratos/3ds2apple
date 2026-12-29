@@ -1,7 +1,7 @@
 # Third-party components
 
 This repository contains the iOS shell, the Zakuro C ABI crate, the desktop
-builder and the device bridge. Third-party source is fetched at build time and
+builder, the launchers and the device bridge. Third-party source is fetched at build time and
 is not vendored here, except for the GPL-3.0-or-later local-wireless (NWM_UDS)
 layer and related host/guest and FRD stubs translated from Azahar/Citra code into
 `crates/zakuro-core/src/services/uds_azahar/`, `uds.rs` and `frd.rs` (Azahar/Citra-derived
@@ -13,8 +13,13 @@ geometry rules (since 0.6.3), the Azahar NFC/NFP (amiibo) HLE and 0.6.5 user-key
 behaviour references (since 0.6.4; independent Rust implementation, no source copied and no
 keys bundled or downloaded), and the Azahar/Citra three-axis motion/HID and cheat-engine
 behaviour references (since 0.6.6; independent Rust implementations, no source copied),
-which are independent implementations; see the table below, `NOTICE` and
-`THIRD_PARTY_LICENSES.md`. No new third-party crates are added by 0.6.5 or 0.6.6.
+and for the launcher's PC-free GamePack self-signing code adapted from S2Arm
+`pack/selfsign` (since 0.7.0; Apache-2.0; C# port `PcFreeSelfSign.cs` — see the table
+below, `NOTICE` and `THIRD_PARTY_LICENSES.md` section 2.9). The Azahar/Citra-related
+exceptional entries are independent implementations; the S2Arm entry is a port and
+adaptation of its `pack/selfsign` algorithm. See the table below, `NOTICE` and
+`THIRD_PARTY_LICENSES.md`. No new third-party crates are added by 0.6.5, 0.6.6 or
+0.7.0; the 0.7.0 launcher addition is the S2Arm-derived C# code (no new Rust crate).
 
 ## Runtime and tooling
 
@@ -34,6 +39,7 @@ which are independent implementations; see the table below, `NOTICE` and
 | [LLVM/Clang/LLD](https://llvm.org) 23.1.7 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
 | [Impactor](https://github.com/claration/impactor) v2.7.3 + plumesign | MIT (Copyright 2025 Samara M) | Official signing/install tool bundled unmodified by the Windows launcher; SHA-256 pinned in launcher/windows/vendor/impactor/PINS.json |
 | [apple-codesign](https://github.com/claration/impactor/tree/v2.7.3/3rdparty/apple-codesign-0.29.0) 0.29.0 | MPL-2.0 | Code-signing engine embedded inside the official Impactor binary; MPL text kept in licenses/impactor/ |
+| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) (main `0beba68…`, 2026-12-29) | Apache-2.0 (Copyright 2026 S2Arm contributors) | Since 0.7.0, the launcher's PC-free GamePack self-signing code (`BuildPipeline/PcFreeSelfSign.cs`, `Resources/PcFreeWWDRG3.cer`, `Resources/PcFreeAppleRootCA.cer`, project-built `Resources/PcFreeDummyExecutable`) is ported/adapted from S2Arm `pack/selfsign` (C# reimplementation); no Switch engine, game code, keys or assets used; licence text `licenses/Apache-2.0.txt`; attribution/modifications in `NOTICE`, `THIRD_PARTY_LICENSES.md` section 2.9 and `tools/pcfree-selfsign/README.md` |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) 12.2.1 | MIT | .NET desktop UI framework used by the Windows launcher (launcher/windows, shipped self-contained); the shared Core/Linux launcher uses the same 12.2.1 stack |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) 3.119.4 | MIT | 2D graphics (Skia) bindings used by the Windows launcher to scale the SMDH cover into the AppIcon PNGs of a single-game IPA; already a transitive dependency of Avalonia, pinned explicitly by the launcher Core project (launcher/windows, shipped self-contained) |
 | [.NET](https://github.com/dotnet/runtime) 10 (`net10.0`) | MIT | Runtime/SDK used by the Windows launcher and its self-contained Windows publish |
@@ -128,7 +134,7 @@ Except for the Azahar/Citra local-wireless and related service code, and the Aza
 | [Citra](https://github.com/citra-emu/citra) | GPL-3.0-or-later through Azahar (Azahar is a Citra fork; the ported files carry the Citra Emulator Project copyright; the FRD upstream files are GPLv2-or-later, used under GPL-3.0-or-later) | Source of the Azahar NWM_UDS and related service code ported since 0.6.1 (see above); PICA200 semantics and compatibility reference otherwise. |
 | [TriAevum](https://github.com/coccofresco/TriAevum) | GPLv3 | Per-title pure-AOT reference only (not copied) |
 | [nxnative](https://github.com/seedds/nxnative) | MIT | Same-ISA Switch → iOS pipeline and Metal platform-layer reference |
-| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) | Apache-2.0 | Same-ISA Switch → iOS build/launcher reference, the device-bridge API usage pattern (usbmuxd + house_arrest VendContainer/AFC + installation_proxy) and a design reference for Local Play (not vendored) |
+| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) | Apache-2.0 | Same-ISA Switch → iOS build/launcher reference, the device-bridge API usage pattern (usbmuxd + house_arrest VendContainer/AFC + installation_proxy) and a design reference for Local Play; since 0.7.0 also the upstream of the launcher's PC-free GamePack self-signing port (see Runtime and tooling; not vendored as upstream source; attribution in `NOTICE` and `THIRD_PARTY_LICENSES.md` section 2.9) |
 
 ## Assets
 
