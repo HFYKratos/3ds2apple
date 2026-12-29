@@ -69,6 +69,10 @@ struct GameEntry: Identifiable, Hashable {
     let notes: String?
     /// The game data pushed into Documents/Games/<titleID>/, nil until pushed.
     var pushedData: InstalledGame?
+    /// 0.7.0 PC-free: the imported Documents/GamePacks/<titleID>/ pack, nil for
+    /// a catalog-only game. When present it overrides a bundle pack for the
+    /// same title (the loader never silently falls back while it exists).
+    var documentsPack: ImportedPackInfo?
     /// Validation state of the pushed data (or "data missing").
     var validation: GameValidationState
     /// True when this is an app updated from the previous self-contained build
@@ -94,6 +98,9 @@ struct GameEntry: Identifiable, Hashable {
 
     /// Whether the launcher-pushed game data is present.
     var hasPushedData: Bool { pushedData != nil }
+
+    /// Whether this game is backed by an imported 0.7.0 GamePack.
+    var hasImportedPack: Bool { documentsPack != nil }
 
     /// Decrypted DLC CIAs of this game: the ones the launcher pushed
     /// (Documents/Games/<TITLEID>/dlc/*.cia) first, else the ones bundled inside
@@ -127,6 +134,10 @@ struct GameEntry: Identifiable, Hashable {
 
     /// Where this game's two halves live, for diagnostics.
     var sourceDescription: String {
+        if documentsPack != nil {
+            if hasPushedData { return "Documents/GamePacks/\(titleID) (imported pack) + Documents/Games/\(titleID)" }
+            return "Documents/GamePacks/\(titleID) (imported pack; game data missing)"
+        }
         if hasPushedData { return "app bundle pack + Documents/Games/\(titleID)" }
         if hasBundledData { return "app bundle (bundled update/DLC data)" }
         if isLegacyBundled { return "app bundle (previous build)" }
@@ -151,6 +162,7 @@ struct GameEntry: Identifiable, Hashable {
          coverFile: String? = nil,
          notes: String? = nil,
          pushedData: InstalledGame? = nil,
+         documentsPack: ImportedPackInfo? = nil,
          validation: GameValidationState = .valid,
          isLegacyBundled: Bool = false,
          lastPlayedAt: Date? = nil) {
@@ -171,6 +183,7 @@ struct GameEntry: Identifiable, Hashable {
         self.coverFile = coverFile
         self.notes = notes
         self.pushedData = pushedData
+        self.documentsPack = documentsPack
         self.validation = validation
         self.isLegacyBundled = isLegacyBundled
         self.lastPlayedAt = lastPlayedAt
@@ -181,7 +194,8 @@ struct GameEntry: Identifiable, Hashable {
     init(game: GameCatalogGame,
          pushedData: InstalledGame?,
          bundledData: BundledGameData?,
-         lastPlayedAt: Date?) {
+         lastPlayedAt: Date?,
+         documentsPack: ImportedPackInfo? = nil) {
         let manifest = pushedData?.manifest
         let validation: GameValidationState
         if let pushedData {
@@ -211,17 +225,60 @@ struct GameEntry: Identifiable, Hashable {
             coverURL: pushedData?.coverURL ?? GameEntry.bundleCoverURL(coverFile: game.coverFile),
             aot: game.aot,
             aotVersion: game.aotVersion,
-            packFile: game.packFile,
+            packFile: documentsPack?.relativeDisplayPath ?? game.packFile,
             romFile: game.romFile,
-            updateAOT: game.updateAOT,
+            updateAOT: documentsPack == nil && game.updateAOT,
             bundledData: bundledData,
-            packABIVersion: game.packABIVersion,
+            packABIVersion: documentsPack != nil ? 1 : game.packABIVersion,
             registrationSymbol: game.registrationSymbol,
             coverFile: game.coverFile,
             notes: game.notes ?? manifest?.notes,
             pushedData: pushedData,
+            documentsPack: documentsPack,
             validation: validation,
-            isLegacyBundled: pushedData == nil && game.romFile != nil,
+            isLegacyBundled: pushedData == nil && game.romFile != nil && documentsPack == nil,
+            lastPlayedAt: lastPlayedAt
+        )
+    }
+
+    /// 0.7.0 PC-free: an imported title that is not in the bundle catalog (or a
+    /// catalog title whose imported pack overrides the bundle pack, built from
+    /// the pushed Documents/Games data and the imported pack metadata).
+    init(importedPack: ImportedPackInfo,
+         pushedData: InstalledGame?,
+         lastPlayedAt: Date?) {
+        let manifest = pushedData?.manifest
+        let title = pushedData?.localizedDisplayName
+            ?? manifest?.trimmedDisplayName
+            ?? importedPack.metadata?.displayName
+            ?? importedPack.titleID
+        let validation: GameValidationState
+        if let pushedData {
+            validation = pushedData.validation
+        } else {
+            validation = .invalid([.gameDataMissing(importedPack.titleID)])
+        }
+        self.init(
+            titleID: importedPack.titleID,
+            title: title,
+            productCode: manifest?.productCode,
+            publisher: pushedData?.publisher,
+            romBytes: pushedData?.declaredROMSize ?? pushedData?.romBytes,
+            coverURL: pushedData?.coverURL,
+            aot: true,
+            aotVersion: importedPack.metadata?.aotVersion ?? 1,
+            packFile: importedPack.relativeDisplayPath,
+            romFile: nil,
+            updateAOT: false,
+            bundledData: nil,
+            packABIVersion: importedPack.metadata?.pack.abiVersion ?? 1,
+            registrationSymbol: nil,
+            coverFile: nil,
+            notes: manifest?.notes,
+            pushedData: pushedData,
+            documentsPack: importedPack,
+            validation: validation,
+            isLegacyBundled: false,
             lastPlayedAt: lastPlayedAt
         )
     }
@@ -243,6 +300,7 @@ struct GameEntry: Identifiable, Hashable {
                   romFile: romFile,
                   packABIVersion: packFile == nil ? nil : 1,
                   pushedData: nil,
+                  documentsPack: nil,
                   validation: .valid,
                   isLegacyBundled: false,
                   lastPlayedAt: lastPlayedAt)
@@ -472,6 +530,27 @@ final class GameLibrary: ObservableObject {
             completion(.failure(GameDeletionError.unknownGame(normalized)))
             return
         }
+        // 0.7.0 PC-free: a game backed by an imported GamePack never goes
+        // through the catalog deletion path (that removes saves and save
+        // states). Removing an imported pack only deletes GamePacks/<TID>/ and
+        // keeps the game data, saves, save states, cheats and diagnostics.
+        if entry.hasImportedPack {
+            removeImportedPack(titleID: normalized) { result in
+                switch result {
+                case .success(let summary):
+                    completion(.success(GameDeletionSummary(title: entry.title,
+                                                            gameDataBytes: 0,
+                                                            saveDataBytes: 0,
+                                                            saveStateBytes: 0,
+                                                            warnings: summary.bundleFallback
+                                                                ? [L10n.tr("The built-in GamePack for this title is used again.")]
+                                                                : [])))
+                case .failure(let error):
+                    completion(.failure(error))
+                }
+            }
+            return
+        }
         let title = entry.title
         let namespace = entry.saveNamespace
         let pushedDirectory = entry.pushedData?.directoryURL
@@ -625,6 +704,47 @@ final class GameLibrary: ObservableObject {
 
     // MARK: - Preview
 
+    // MARK: - Imported GamePack removal (0.7.0 PC-free)
+
+    /// Removes Documents/GamePacks/<TITLEID>/ and unloads the cached pack. The
+    /// game data in Documents/Games/<TITLEID>/, saves, save states, cheats,
+    /// diagnostics, play history and the library records stay untouched. If the
+    /// bundle catalog has the same title, the entry falls back to the bundle
+    /// pack after the reload; an imported-only title leaves the library (its
+    /// data stays in Documents/Games and comes back when the pack is imported
+    /// again). The caller must ensure no game is running.
+    func removeImportedPack(titleID: String,
+                            completion: @escaping (Result<GamePackRemovalSummary, Error>) -> Void) {
+        let normalized = titleID.uppercased()
+        guard let entry = entry(titleID: normalized) else {
+            completion(.failure(GameDeletionError.unknownGame(normalized)))
+            return
+        }
+        let title = entry.title
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result: Result<GamePackRemovalSummary, Error>
+            do {
+                result = .success(try GameImportService.shared.removeImportedPack(titleID: normalized))
+            } catch let importError as GameImportError {
+                result = .failure(GameImportFailure(error: importError))
+            } catch {
+                result = .failure(error)
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success = result {
+                    self.notifyWaiters(titleID: normalized, state: .invalid([.folderMissing(normalized)]))
+                    self.verificationCache.removeValue(forKey: normalized)
+                    self.verificationInFlight.remove(normalized)
+                    self.reloadEntries()
+                    AppLog.log("[3ds2apple] library: removed the imported GamePack of %@ (%@); game data and saves preserved",
+                               title, normalized)
+                }
+                completion(result)
+            }
+        }
+    }
+
     /// UI preview only (UI test fixture): illustrates the
     /// library states with an in-memory catalog, without a generated
     /// GameCatalog.json or pushed game data.
@@ -681,6 +801,11 @@ final class GameLibrary: ObservableObject {
     private func reloadEntries() {
         let catalog = GameCatalog.bundled
         let scan = DocumentsGames.scan()
+        // 0.7.0 PC-free: imported Documents/GamePacks/<TITLEID>/ packs.
+        let packs = DocumentsGamePacks.scan()
+        var packsByTitle: [String: ImportedPackInfo] = [:]
+        for pack in packs { packsByTitle[pack.titleID] = pack }
+        let catalogTitles = Set(catalog.games.map { $0.titleID })
 
         var dataByTitle: [String: InstalledGame] = [:]
         for game in scan.games {
@@ -703,28 +828,42 @@ final class GameLibrary: ObservableObject {
         }
 
         // A title the user deleted in the app stays hidden while the signed
-        // catalog still lists its AOT pack. Pushing the game's data again is how
-        // it comes back: an existing push clears the local removal record.
-        let restored = catalog.games.filter {
-            dataByTitle[$0.titleID] != nil && removed.removed[$0.titleID] != nil
+        // catalog still lists its AOT pack. Pushing the game's data again (or
+        // importing a 0.7.0 pack for it) is how it comes back: an existing push
+        // or imported pack clears the local removal record.
+        let restored = removed.removed.keys.filter { titleID in
+            dataByTitle[titleID] != nil || packsByTitle[titleID] != nil
         }
-        for game in restored {
-            removed.removed.removeValue(forKey: game.titleID)
-            AppLog.log(
-                "[3ds2apple] library: %@ was pushed again; showing it in the library again",
-                game.titleID
-            )
+        for titleID in restored {
+            removed.removed.removeValue(forKey: titleID)
+            if dataByTitle[titleID] != nil {
+                AppLog.log(
+                    "[3ds2apple] library: %@ was pushed again; showing it in the library again",
+                    titleID
+                )
+            } else {
+                AppLog.log(
+                    "[3ds2apple] library: %@ has an imported GamePack; showing it in the library again",
+                    titleID
+                )
+            }
         }
         if !restored.isEmpty {
             persist(removed: removed)
         }
         let visibleGames = catalog.games.filter { game in
-            dataByTitle[game.titleID] != nil || removed.removed[game.titleID] == nil
+            let visible = dataByTitle[game.titleID] != nil || removed.removed[game.titleID] == nil
+            return visible || packsByTitle[game.titleID] != nil
         }
+        // Imported-only titles (not in the bundle catalog) enter the library
+        // while their imported pack exists.
+        let importedOnly = packsByTitle.values
+            .filter { !catalogTitles.contains($0.titleID) }
+            .sorted { $0.titleID < $1.titleID }
         let hiddenCount = catalog.games.count - visibleGames.count
         hiddenGameCount = hiddenCount
 
-        if visibleGames.isEmpty {
+        if visibleGames.isEmpty && importedOnly.isEmpty {
             entries = []
             if hiddenCount > 0 {
                 AppLog.log(
@@ -737,15 +876,23 @@ final class GameLibrary: ObservableObject {
                 )
             }
         } else {
-            entries = visibleGames.map { game in
+            var newEntries: [GameEntry] = []
+            for game in visibleGames {
                 let bundled = Self.loadBundledData(for: game)
-                return GameEntry(game: game,
-                                 pushedData: dataByTitle[game.titleID],
-                                 bundledData: bundled,
-                                 lastPlayedAt: history.lastPlayed[game.titleID])
+                newEntries.append(GameEntry(game: game,
+                                            pushedData: dataByTitle[game.titleID],
+                                            bundledData: bundled,
+                                            lastPlayedAt: history.lastPlayed[game.titleID],
+                                            documentsPack: packsByTitle[game.titleID]))
             }
+            for pack in importedOnly {
+                newEntries.append(GameEntry(importedPack: pack,
+                                            pushedData: dataByTitle[pack.titleID],
+                                            lastPlayedAt: history.lastPlayed[pack.titleID]))
+            }
+            entries = newEntries
             let known = Set(visibleGames.map { $0.titleID })
-            for titleID in dataByTitle.keys where !known.contains(titleID) {
+            for titleID in dataByTitle.keys where !known.contains(titleID) && packsByTitle[titleID] == nil {
                 AppLog.log(
                     "[3ds2apple] library: Documents/Games has data for %@ but this build has no AOT pack for it; ignored",
                     titleID
@@ -767,8 +914,10 @@ final class GameLibrary: ObservableObject {
         startVerification()
         startBundledVerification()
         AppLog.log(
-            "[3ds2apple] library: %ld catalog game(s); %ld with pushed game data, %ld missing data, %ld checking, %ld invalid",
+            "[3ds2apple] library: %ld game(s) (%ld catalog, %ld imported-only); %ld with pushed game data, %ld missing data, %ld checking, %ld invalid",
             entries.count,
+            visibleGames.count,
+            importedOnly.count,
             entries.filter { $0.hasPushedData }.count,
             entries.filter { entry in
                 entry.validation.issues.contains { issue in

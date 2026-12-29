@@ -149,6 +149,11 @@ struct ContentView: View {
             // desktop launcher can add or replace games while the app is not
             // running.
             library.refresh()
+            // 0.7.0 PC-free: scan Documents/Import Here when the home page is
+            // shown (the inbox itself never scans in the background).
+            if !isSingleGameBuild {
+                ImportInbox.shared.scanNow()
+            }
             logRuntimeProbe()
             // Automated launch for the Simulator / diagnostics
             // (`-openAOTTitleID <TITLEID>`); inert in normal use.
@@ -224,6 +229,11 @@ struct ContentView: View {
                 // The launcher (or the Files app) can add or replace games while
                 // the app is not in front: rescan Documents/Games on return.
                 library.refresh()
+                // 0.7.0 PC-free: pick up packages dropped into Documents/Import
+                // Here (or opened from Files) while the app was in the background.
+                if !showsGame {
+                    ImportInbox.shared.scanNow()
+                }
                 // A recovery snapshot may have appeared or been dropped while
                 // the app was in the background.
                 model.refreshBackgroundSnapshot()

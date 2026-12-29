@@ -108,6 +108,9 @@ struct SessionNotice: Identifiable, Equatable {
     let title: String
     let message: String
     var severity: Severity = .warning
+    /// 0.7.0 PC-free: set when the notice belongs to a game backed by an
+    /// imported GamePack, so the home page can offer "Remove Imported GamePack".
+    var importedTitleID: String? = nil
 }
 
 /// Rolling status of the frame loop, shown in the UI status line and diagnostics.
@@ -729,7 +732,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 reason.localizedMessage
             )
             presentNoAOTNotice(for: entry, reason: reason)
-        case .available(.bundlePackage(_)):
+        case .available(.bundlePackage(_)), .available(.documentsPackage(_)):
             switch AOTPackageLoader.shared.resolve(for: entry) {
             case .package(let package):
                 // The pack is dlopen()ed and its AOT tables are registered with
@@ -921,6 +924,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// file is missing, or the size/SHA-256 mismatch, and what to do about it.
     func presentInstallationProblem(for entry: GameEntry, issues: [GameValidationIssue]) {
         guard !issues.isEmpty else { return }
+        let importedTitleID = entry.hasImportedPack ? entry.titleID : nil
         // The resume of an interrupted session cannot continue without the game
         // data: drop the pending restore (the snapshot file stays, so a later
         // launch can still offer it).
@@ -938,7 +942,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                     "The launcher has not pushed the game data of “%@” yet. Install the build from the desktop launcher, then let it push the game's data into Documents/Games/%@.",
                     entry.title,
                     entry.titleID
-                )
+                ),
+                importedTitleID: importedTitleID
             )
             return
         }
@@ -946,7 +951,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         presentNotice(
             title: L10n.tr("This game cannot be started"),
             message: "\(entry.title)\n\n\(detail)",
-            severity: .error
+            severity: .error,
+            importedTitleID: importedTitleID
         )
     }
 
@@ -955,27 +961,34 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// register gets the load-failure copy instead, with the technical detail
     /// kept in the log/diagnostics.
     func presentNoAOTNotice(for entry: GameEntry, reason: AOTUnavailableReason) {
-        if reason.isPackageLoadFailure {
+        let importedTitleID = entry.hasImportedPack ? entry.titleID : nil
+        if reason.isPackageLoadFailure || reason.isImportedPackageFailure {
             // The caller already logged the technical reason; the notice keeps
             // only the short user-facing copy.
             presentNotice(
                 title: reason.userNoticeTitle,
                 message: reason.userNoticeMessage,
-                severity: .error
+                severity: .error,
+                importedTitleID: importedTitleID
             )
             return
         }
         presentNotice(
             title: reason.userNoticeTitle,
             message: L10n.format("%@ — %@", entry.title, reason.userNoticeMessage),
-            severity: .error
+            severity: .error,
+            importedTitleID: importedTitleID
         )
     }
 
     /// Publishes one dismissible notice on the home page. `severity` is what
     /// the home page uses to paint an AOT-only refusal red.
-    func presentNotice(title: String, message: String, severity: SessionNotice.Severity = .warning) {
-        let notice = SessionNotice(id: UUID(), title: title, message: message, severity: severity)
+    func presentNotice(title: String,
+                       message: String,
+                       severity: SessionNotice.Severity = .warning,
+                       importedTitleID: String? = nil) {
+        let notice = SessionNotice(id: UUID(), title: title, message: message,
+                                   severity: severity, importedTitleID: importedTitleID)
         if Thread.isMainThread {
             self.notice = notice
         } else {

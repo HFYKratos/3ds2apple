@@ -33,11 +33,22 @@ enum AOTUnavailableReason: Equatable {
     /// NCCH header, version, or a cached SHA-256 mismatch); the detail is
     /// user-facing and already localized.
     case bundledUpdateInvalid(String)
+    /// 0.7.0 PC-free: an imported Documents/GamePacks/<TITLEID>/ pack is
+    /// missing, corrupt, was signed for another team, or failed to dlopen /
+    /// register. The user-facing copy asks to remove the imported GamePack and
+    /// import it again; the loader never falls back to a bundle pack.
+    case importedPackageInvalid(String)
 
     /// The pack is present in the bundle but dlopen/registration/title/ABI
     /// validation failed. This is a load failure, not a missing AOT build.
     var isPackageLoadFailure: Bool {
         if case .packageInvalid = self { return true }
+        return false
+    }
+
+    /// 0.7.0 PC-free: an imported Documents pack failed its preflight/load.
+    var isImportedPackageFailure: Bool {
+        if case .importedPackageInvalid = self { return true }
         return false
     }
 
@@ -74,6 +85,8 @@ enum AOTUnavailableReason: Equatable {
             return L10n.format("The app's AOT code was built from an update, but the update data “%@” is missing from the app bundle.", path)
         case .bundledUpdateInvalid(let detail):
             return L10n.format("The app's AOT code was built from an update, but the app's update data cannot be used: %@", detail)
+        case .importedPackageInvalid(let detail):
+            return L10n.format("The imported game pack could not be loaded: %@", detail)
         }
     }
 
@@ -81,7 +94,7 @@ enum AOTUnavailableReason: Equatable {
     /// build" notice; a pack that exists but failed to load gets its own
     /// load-failure title.
     var userNoticeTitle: String {
-        if isPackageLoadFailure || isBundledUpdateFailure {
+        if isPackageLoadFailure || isBundledUpdateFailure || isImportedPackageFailure {
             return L10n.tr("This game cannot be started")
         }
         return L10n.tr("No AOT build for this game")
@@ -90,6 +103,9 @@ enum AOTUnavailableReason: Equatable {
     /// The short user-facing message. A load failure never claims that the game
     /// has no AOT build: it asks the user to fully quit and reopen the app.
     var userNoticeMessage: String {
+        if isImportedPackageFailure {
+            return L10n.tr("The imported game pack cannot be loaded. Remove the imported GamePack, then import the game package again.")
+        }
         if isPackageLoadFailure {
             return L10n.tr("The game pack failed to load. Quit and reopen the app, then try again.")
         }

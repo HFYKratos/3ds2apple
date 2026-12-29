@@ -77,6 +77,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // folder and are logged, never crash.
         _ = SkinImportDirectoryInbox.shared.directory()
         SkinImportDirectoryInbox.shared.scanAndImport(appVersion: ControllerSkins.appVersion)
+        // 0.7.0 PC-free: Documents/Import Here is created at launch and any
+        // waiting .32a packages are validated. A single-game IPA has no home
+        // page to confirm an import, so it does not scan.
+        _ = ImportInbox.shared.directory()
+        if !GameCatalog.bundled.autoLaunch {
+            ImportInbox.shared.scanNow()
+        }
         return true
     }
 
@@ -106,6 +113,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                      open url: URL,
                      options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         if url.isFileURL {
+            // 0.7.0 PC-free: a .32a package opened with 3ds2apple goes to the
+            // game-package import inbox (skin packages keep their own inbox).
+            if url.pathExtension.lowercased() == "32a" {
+                ImportInbox.shared.handleOpenIn(url)
+                AppLog.log("[3ds2apple] pcfree: received a .32a file to import")
+                return true
+            }
             SkinImportInbox.shared.enqueue(url)
             AppLog.log("[3ds2apple] controller skin: received a file to import")
             return true

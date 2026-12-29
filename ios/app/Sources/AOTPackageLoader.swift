@@ -65,6 +65,11 @@ enum AOTCodeSource: Equatable {
     /// A per-game dylib at this bundle-relative path, built into the signed
     /// IPA and listed in GameCatalog.json.
     case bundlePackage(String)
+    /// 0.7.0 PC-free: a signed GamePack imported into
+    /// Documents/GamePacks/<TITLEID>/ (the associated value is the title ID).
+    /// It takes precedence over a bundle pack for the same title; the loader
+    /// never silently falls back to the bundle pack when this one is invalid.
+    case documentsPackage(String)
 }
 
 /// The result of asking the loader about a catalog game.
@@ -92,6 +97,8 @@ struct AOTPackage {
     /// Registration symbol the pack exports and accepted. Required: a pack
     /// without it is refused before it is cached (see `loadPackage`).
     let registrationSymbol: String?
+    /// SHA-256 of the signed dylib (imported Documents packs only).
+    let signedSHA256: String?
 }
 
 /// Whether this build can start a catalog game, and from where.
@@ -135,6 +142,29 @@ final class AOTPackageLoader {
     /// wrong-title or wrong-ABI pack - but the card then describes a game this
     /// build can actually try to start.
     func availability(for game: GameEntry) -> AOTAvailability {
+        // 0.7.0 PC-free: an imported Documents/GamePacks/<TITLEID>/ pack takes
+        // precedence over a bundle pack. A present-but-invalid imported pack is
+        // an explicit error, never a silent fallback to the bundle pack.
+        if let documents = game.documentsPack {
+            let fresh = DocumentsGamePacks.inspect(directory: documents.directoryURL,
+                                                   titleID: game.titleID)
+            guard let metadata = fresh.metadata, fresh.problem == nil else {
+                return .unavailable(.importedPackageInvalid(fresh.problem ?? "pack.json is unreadable"))
+            }
+            guard metadata.titleID == game.titleID else {
+                return .unavailable(.importedPackageInvalid("the imported pack belongs to another title"))
+            }
+            guard metadata.pack.abiVersion == Int(Self.hostABIVersion) else {
+                return .unavailable(.importedPackageInvalid("the imported pack uses another ABI version"))
+            }
+            guard let appTeam = AppSigningIdentity.currentTeamID() else {
+                return .unavailable(.importedPackageInvalid("this app cannot determine its signing team"))
+            }
+            guard metadata.signature.teamId == appTeam else {
+                return .unavailable(.importedPackageInvalid("the imported pack was signed for another team"))
+            }
+            return .available(.documentsPackage(game.titleID))
+        }
         guard game.aot else { return .unavailable(.noAOTAllocated) }
         if let packFile = game.packFile, !packFile.isEmpty {
             guard let url = Self.bundleURL(forBundleRelativePath: packFile),
@@ -217,6 +247,8 @@ final class AOTPackageLoader {
                 return .unavailable(.packageMissing(packFile))
             }
             return loadPackage(for: game, path: packFile, url: url)
+        case .available(.documentsPackage(let titleID)):
+            return loadDocumentsPackage(for: game, titleID: titleID)
         }
     }
 
@@ -332,10 +364,85 @@ final class AOTPackageLoader {
 
     // MARK: - Game package loading
 
+    /// 0.7.0 PC-free: re-verifies an imported Documents/GamePacks/<TITLEID>/
+    /// pack (pack.json, app team, dylib hash, Mach-O, CMS certificate) before
+    /// dlopen(). Any failure is reported as `.importedPackageInvalid` and the
+    /// cached handle is dropped; the loader never falls back to the bundle pack.
+    private func loadDocumentsPackage(for game: GameEntry, titleID: String) -> AOTResolution {
+        guard let documents = game.documentsPack else {
+            return .unavailable(.importedPackageInvalid("no imported pack metadata"))
+        }
+        let relativePath = documents.relativeDisplayPath
+        let appTeam = AppSigningIdentity.currentTeamID()
+        let metadata: InstalledPackMetadata
+        do {
+            metadata = try DocumentsGamePacks.verifyForLaunch(documents, appTeamID: appTeam)
+            try GamePackVerifier.verify(url: documents.dylibURL,
+                                        expectedSignedBytes: metadata.pack.bytes,
+                                        signature: metadata.signature,
+                                        appTeamID: appTeam)
+        } catch let error as GameImportError {
+            AppLog.log("[3ds2apple] pcfree: pack preflight failed title=%@ token=%@ detail=%@",
+                       titleID, error.token, error.logDetail)
+            invalidateAndUnload(titleID: game.titleID)
+            return .unavailable(.importedPackageInvalid(error.logDetail))
+        } catch {
+            invalidateAndUnload(titleID: game.titleID)
+            return .unavailable(.importedPackageInvalid("the imported pack could not be verified"))
+        }
+        if let loaded = cachedPackage(for: game.titleID), loaded.url == documents.dylibURL,
+           loaded.signedSHA256 == metadata.pack.sha256 {
+            switch register(package: loaded) {
+            case .registered:
+                AppLog.log("[3ds2apple] pcfree: pack dlopen title=%@ sha=%@ result=ok (cached)",
+                           titleID, metadata.pack.sha256)
+                return .package(loaded)
+            case .failed(let detail):
+                invalidateAndUnload(titleID: game.titleID)
+                AppLog.log("[3ds2apple] pcfree: pack dlopen title=%@ sha=%@ result=failed",
+                           titleID, metadata.pack.sha256)
+                return .unavailable(.importedPackageInvalid(detail))
+            }
+        }
+        if cachedPackage(for: game.titleID) != nil {
+            invalidateAndUnload(titleID: game.titleID)
+        }
+        let result = loadDylibPackage(for: game,
+                                      path: relativePath,
+                                      url: documents.dylibURL,
+                                      registrationSymbol: nil,
+                                      signedSHA256: metadata.pack.sha256)
+        switch result {
+        case .package:
+            AppLog.log("[3ds2apple] pcfree: pack dlopen title=%@ sha=%@ result=ok",
+                       titleID, metadata.pack.sha256)
+            return result
+        case .unavailable(.packageInvalid(let detail)):
+            AppLog.log("[3ds2apple] pcfree: pack dlopen title=%@ sha=%@ result=failed",
+                       titleID, metadata.pack.sha256)
+            return .unavailable(.importedPackageInvalid(detail))
+        case .unavailable(let reason):
+            AppLog.log("[3ds2apple] pcfree: pack dlopen title=%@ sha=%@ result=failed",
+                       titleID, metadata.pack.sha256)
+            return .unavailable(.importedPackageInvalid(reason.localizedMessage))
+        case .staticLinked:
+            return .unavailable(.importedPackageInvalid("unexpected static resolution"))
+        }
+    }
+
     private func loadPackage(for game: GameEntry,
                              path: String,
                              url: URL) -> AOTResolution {
-        if let loaded = cachedPackage(for: game.titleID) {
+        loadDylibPackage(for: game, path: path, url: url,
+                         registrationSymbol: game.registrationSymbol, signedSHA256: nil)
+    }
+
+    private func loadDylibPackage(for game: GameEntry,
+                                  path: String,
+                                  url: URL,
+                                  registrationSymbol: String?,
+                                  signedSHA256: String?) -> AOTResolution {
+        if signedSHA256 == nil, let loaded = cachedPackage(for: game.titleID) {
             switch register(package: loaded) {
             case .registered:
                 return .package(loaded)
@@ -392,7 +499,7 @@ final class AOTPackageLoader {
         }
         // The hook is REQUIRED. A pack without it can only make the runtime fall
         // back to the interpreter, and this shell never runs interpreted code.
-        let registrationName = game.registrationSymbol ?? Self.defaultRegistrationSymbol
+        let registrationName = registrationSymbol ?? Self.defaultRegistrationSymbol
         guard dlsym(handle, registrationName) != nil else {
             dlclose(handle)
             let detail = L10n.format(
@@ -408,7 +515,8 @@ final class AOTPackageLoader {
             path: path,
             url: url,
             handle: handle,
-            registrationSymbol: registrationName
+            registrationSymbol: registrationName,
+            signedSHA256: signedSHA256
         )
         switch register(package: package) {
         case .failed(let detail):
@@ -499,5 +607,32 @@ final class AOTPackageLoader {
         lock.lock()
         packages.removeValue(forKey: titleID)
         lock.unlock()
+    }
+
+    /// Drops a cached pack and unloads its dylib (used when an imported pack is
+    /// removed/replaced or fails verification). Callers must ensure no game is
+    /// running; the home page guards removal/replacement with the runtime state.
+    private func invalidateAndUnload(titleID: String) {
+        _ = unloadPackage(titleID: titleID)
+    }
+
+    /// Unloads the cached pack of one title: unregisters its AOT tables when it
+    /// is the registered pack, dlclose()s the dylib and drops the cache entry.
+    /// Returns true when a cached pack was unloaded. Never called while the
+    /// runtime is running a game.
+    @discardableResult
+    func unloadPackage(titleID: String) -> Bool {
+        let normalized = titleID.uppercased()
+        lock.lock()
+        let loaded = packages.removeValue(forKey: normalized)
+        lock.unlock()
+        guard let loaded else { return false }
+        let expectedTitle = UInt64(loaded.titleID, radix: 16) ?? 0
+        if expectedTitle != 0, zk_registered_gamepack_title_id() == expectedTitle {
+            _ = zk_unregister_gamepack()
+        }
+        dlclose(loaded.handle)
+        AppLog.log("[3ds2apple] game package %@: unloaded", loaded.path)
+        return true
     }
 }
