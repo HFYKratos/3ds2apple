@@ -514,7 +514,7 @@ public static class SelfTest
                 var missingExpected = DistributionLayout.ExpectedRelativePaths.Where(path => !relativePaths.Contains(path)).ToList();
                 Line(missingExpected.Count == 0 ? "PASS" : "FAIL", "embedded payload inventory",
                     missingExpected.Count == 0
-                        ? $"{distribution.Payload.Count} files (shell IPA+manifest, Impactor/plumesign+licences, Bin tools, LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt)"
+                        ? $"{distribution.Payload.Count} files (shell IPA+manifest, Impactor/plumesign+licences, Bin tools, LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt + licenses/s2arm/NOTICE)"
                         : "missing: " + string.Join(", ", missingExpected));
 
                 var missingOnDisk = distribution.Payload
@@ -554,11 +554,12 @@ public static class SelfTest
                 {
                     "licenses/LICENSE", "licenses/NOTICE", "licenses/THIRD_PARTY.md",
                     "licenses/THIRD_PARTY_LICENSES.md", "licenses/Apache-2.0.txt",
+                    "licenses/s2arm/NOTICE",
                 };
                 var missingLicenseTexts = licenseTexts.Where(path => !relativePaths.Contains(path)).ToList();
                 Line(missingLicenseTexts.Count == 0 ? "PASS" : "FAIL", "licence and notice texts",
                     missingLicenseTexts.Count == 0
-                        ? "LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md and the historical Apache-2.0 text (licenses/Apache-2.0.txt) are embedded"
+                        ? "LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md, the historical Apache-2.0 text (licenses/Apache-2.0.txt) and the S2Arm notice (licenses/s2arm/NOTICE) are embedded"
                         : "missing: " + string.Join(", ", missingLicenseTexts));
 
                 var recompEmbedded = relativePaths.Contains("Bin/3dsrecomp.exe");

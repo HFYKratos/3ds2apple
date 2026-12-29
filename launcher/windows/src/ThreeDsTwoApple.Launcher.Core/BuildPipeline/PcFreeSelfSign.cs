@@ -1,3 +1,5 @@
+// Copyright 2026 S2Arm contributors; ported/adapted from S2Arm pack/selfsign
+// (Apache-2.0; see NOTICE / THIRD_PARTY_LICENSES.md §2.9 / tools/pcfree-selfsign/README.md).
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;

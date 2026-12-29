@@ -5,8 +5,8 @@
 # assets, 3ds2apple-<ver>-windows-x64.zip, 3ds2apple-<ver>-macos-universal.zip and
 # 3ds2apple-<ver>-linux-x86_64.tar.gz. From 0.6.1 the zips carry their platform
 # launcher plus the repository licence texts LICENSE, NOTICE, THIRD_PARTY.md and
-# THIRD_PARTY_LICENSES.md and the historical Apache-2.0 text at
-# licenses/Apache-2.0.txt at the ZIP root, byte-identical to the repository
+# THIRD_PARTY_LICENSES.md, the historical Apache-2.0 text at licenses/Apache-2.0.txt
+# and the S2Arm notice at licenses/s2arm/NOTICE at the ZIP root, byte-identical to the repository
 # files. The Linux tar.gz carries the launcher, the ROM-free shell template,
 # plumesign/devpush, the same licence texts and the local-AOT toolchain inside
 # one top-level launcher directory. The
@@ -21,17 +21,17 @@
 # Checks (each result is printed as [PASS]/[FAIL]/[SKIP]):
 #   windows zip   exactly 3ds2apple-launcher.exe + LICENSE + NOTICE +
 #                 THIRD_PARTY.md + THIRD_PARTY_LICENSES.md +
-#                 licenses/Apache-2.0.txt at the ZIP root, nothing else
+#                 licenses/Apache-2.0.txt and licenses/s2arm/NOTICE at the ZIP root, nothing else
 #   macOS zip     exactly 3ds2apple-launcher.app + LICENSE + NOTICE +
 #                 THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/ at the top
-#                 level (licenses/ holds only Apache-2.0.txt); the .app keeps
+#                 level (licenses/ holds only Apache-2.0.txt + s2arm/NOTICE); the .app keeps
 #                 Contents/Info.plist and Contents/MacOS/*, and the Info.plist
 #                 version/bundle id match the expected release
 #   linux tar     one top-level directory 3ds2apple-launcher-linux-x64/ whose
 #                 first-level subdirectories are only Shell/, Bin/, ThirdParty/,
 #                 tools/ and licenses/; the launcher executable at the package
 #                 root, LICENSE/NOTICE/THIRD_PARTY.md/THIRD_PARTY_LICENSES.md
-#                 both there and under licenses/, and licenses/Apache-2.0.txt
+#                 both there and under licenses/, licenses/Apache-2.0.txt and licenses/s2arm/NOTICE
 #                 (byte-identical to the repository files), the
 #                 DistributionLayout.LinuxExpectedRelativePaths payload
 #                 (Shell/manifest.json, Shell/3ds2apple-shell.ipa,
@@ -90,12 +90,12 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # Every shipped package must carry these four repository files (the zips at
 # the ZIP root, the Linux tar at the launcher folder root and under licenses/).
 LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md)
-# Historical Apache-2.0 licence text: repo path and package path are the same
-# (zips at licenses/Apache-2.0.txt; Linux tar at licenses/Apache-2.0.txt).
-PACKAGE_EXTRA_LICENSES=("licenses/Apache-2.0.txt")
+# Extra licence texts at sub-paths (repo and package path are the same): the
+# historical Apache-2.0 text and the S2Arm notice (licenses/s2arm/NOTICE).
+PACKAGE_EXTRA_LICENSES=("licenses/Apache-2.0.txt" "licenses/s2arm/NOTICE")
 # Exact entry sets (no directories, nothing else).
 WINDOWS_EXE="3ds2apple-launcher.exe"
-WINDOWS_ENTRIES=("$WINDOWS_EXE" LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md licenses/Apache-2.0.txt)
+WINDOWS_ENTRIES=("$WINDOWS_EXE" LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md licenses/Apache-2.0.txt licenses/s2arm/NOTICE)
 MACOS_TOP_LEVEL=(3ds2apple-launcher.app LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md licenses)
 # Linux tar layout. The contract is the payload the Linux launcher itself
 # enforces (DistributionLayout.LinuxExpectedRelativePaths) plus the local-AOT
@@ -126,6 +126,7 @@ LINUX_REQUIRED=(
   "licenses/THIRD_PARTY.md"
   "licenses/THIRD_PARTY_LICENSES.md"
   "licenses/Apache-2.0.txt"
+  "licenses/s2arm/NOTICE"
 )
 LINUX_SHELL_IPA="Shell/3ds2apple-shell.ipa"
 LINUX_SHELL_IPA_FILE="3ds2apple-shell.ipa"
@@ -171,8 +172,9 @@ Options:
   -h, --help          Show this help and exit.
 
 The zips must carry LICENSE, NOTICE, THIRD_PARTY.md and THIRD_PARTY_LICENSES.md
-plus licenses/Apache-2.0.txt at their root, and the Linux tar at the launcher
-folder root and under licenses/ (plus licenses/Apache-2.0.txt), all identical to
+plus licenses/Apache-2.0.txt and licenses/s2arm/NOTICE at their root, and the Linux tar
+at the launcher folder root and under licenses/ (plus licenses/Apache-2.0.txt and
+licenses/s2arm/NOTICE), all identical to
 the repository files. Exit codes: 0 all requested checks passed, 1 a check
 failed, 2 usage/tooling error.
 EOF
@@ -396,9 +398,9 @@ check_windows_zip() {
   expected="$(printf '%s\n' "${WINDOWS_ENTRIES[@]}" | LC_ALL=C sort)"
   actual="$(printf '%s\n' "$entries" | LC_ALL=C sort)"
   if [ "$actual" = "$expected" ]; then
-    pass "windows zip: entries are exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt"
+    pass "windows zip: entries are exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt + licenses/s2arm/NOTICE"
   else
-    fail "windows zip: expected exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt at the ZIP root, found: $(printf '%s' "$actual" | tr '\n' ' ')"
+    fail "windows zip: expected exactly 3ds2apple-launcher.exe + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt + licenses/s2arm/NOTICE at the ZIP root, found: $(printf '%s' "$actual" | tr '\n' ' ')"
   fi
   check_license_texts "$zip" "windows zip" "$entries"
   check_extra_license_files "$zip" "windows zip" "$entries"
@@ -426,10 +428,11 @@ check_macos_zip() {
     fail "macOS zip: expected exactly 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md + THIRD_PARTY_LICENSES.md + licenses/ at the top level, found: $(printf '%s' "$roots" | tr '\n' ' ')"
   fi
   licenses_entries="$(printf '%s\n' "$entries" | grep '^licenses/' || true)"
-  if [ "$licenses_entries" = "licenses/Apache-2.0.txt" ]; then
-    pass "macOS zip: licenses/ holds only the historical Apache-2.0 licence text"
+  expected_licenses="$(printf '%s\n' "licenses/Apache-2.0.txt" "licenses/s2arm/NOTICE" | LC_ALL=C sort)"
+  if [ "$(printf '%s\n' "$licenses_entries" | LC_ALL=C sort)" = "$expected_licenses" ]; then
+    pass "macOS zip: licenses/ holds exactly licenses/Apache-2.0.txt and licenses/s2arm/NOTICE"
   else
-    fail "macOS zip: licenses/ must hold only licenses/Apache-2.0.txt, found: $(printf '%s' "$licenses_entries" | tr '\n' ' ')"
+    fail "macOS zip: licenses/ must hold exactly licenses/Apache-2.0.txt and licenses/s2arm/NOTICE, found: $(printf '%s' "$licenses_entries" | tr '\n' ' ')"
   fi
   if grep -Fxq "3ds2apple-launcher.app/Contents/Info.plist" <<< "$entries"; then
     # 0.6: the macOS launcher has no C# ProductName seam; its packaging identity
@@ -647,21 +650,21 @@ def check_license_group(prefix, label):
 check_license_group("", "package root")
 check_license_group("licenses/", "licenses/")
 
-# Historical Apache-2.0 licence text lives only under licenses/.
-extra_license = "licenses/Apache-2.0.txt"
-if extra_license in files:
-    repo_path = os.path.join(repo_root, "licenses", "Apache-2.0.txt")
-    if not os.path.isfile(repo_path):
-        emit("FAIL", "repository licence file missing: " + repo_path)
-    else:
-        repo_digest, _ = file_hash(repo_path)
-        got = hash_member(extra_license)
-        if got is None:
-            emit("FAIL", extra_license + " is not a readable regular file")
-        elif got[0] != repo_digest:
-            emit("FAIL", extra_license + " sha256 " + got[0] + " differs from the repository file (" + repo_digest + ")")
+# Extra licence texts at sub-paths: historical Apache-2.0 and the S2Arm notice.
+for extra_license in ("licenses/Apache-2.0.txt", "licenses/s2arm/NOTICE"):
+    if extra_license in files:
+        repo_path = os.path.join(repo_root, extra_license.replace("/", os.sep))
+        if not os.path.isfile(repo_path):
+            emit("FAIL", "repository licence file missing: " + repo_path)
         else:
-            emit("PASS", "licenses/: Apache-2.0.txt is byte-identical to the repository file (sha256 " + repo_digest + ")")
+            repo_digest, _ = file_hash(repo_path)
+            got = hash_member(extra_license)
+            if got is None:
+                emit("FAIL", extra_license + " is not a readable regular file")
+            elif got[0] != repo_digest:
+                emit("FAIL", extra_license + " sha256 " + got[0] + " differs from the repository file (" + repo_digest + ")")
+            else:
+                emit("PASS", extra_license + " is byte-identical to the repository file (sha256 " + repo_digest + ")")
 
 manifest_member = files.get("Shell/manifest.json")
 ipa_member = files.get(shell_ipa)
@@ -877,7 +880,7 @@ PY
 
 # release-dir mode: exactly the three canonical assets, same <ver>, nothing else.
 # The licence texts travel inside the packages, so a separate LICENSE/NOTICE/
-# THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt (or
+# THIRD_PARTY.md/THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt + licenses/s2arm/NOTICE (or
 # SHA256SUMS.txt) in the release directory is an extra asset.
 check_release_dir() {
   local dir="$1" f base w_name="" m_name="" l_name="" ver="" count=0 extra=0

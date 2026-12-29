@@ -24,6 +24,7 @@ public static class UpdateArchive
     public static readonly IReadOnlyList<string> RequiredFiles = new[]
     {
         "LICENSE", "NOTICE", "THIRD_PARTY.md", "THIRD_PARTY_LICENSES.md", "licenses/Apache-2.0.txt",
+        "licenses/s2arm/NOTICE",
     };
 
     /// <summary>Remove an old staging folder, extract <paramref name="packagePath"/> into it and validate it.</summary>
@@ -75,8 +76,8 @@ public static class UpdateArchive
     {
         _ = platform;
         // Both release packages carry LICENSE, NOTICE, THIRD_PARTY.md,
-        // THIRD_PARTY_LICENSES.md and licenses/Apache-2.0.txt in their tree (release
-        // policy; the build scripts copy the repository texts there).
+        // THIRD_PARTY_LICENSES.md, licenses/Apache-2.0.txt and licenses/s2arm/NOTICE
+        // in their tree (release policy; the build scripts copy the repository texts there).
         var required = new List<string>(RequiredFiles);
         var missing = required.Where(relative => !files.FileExists(Path.Combine(root, relative))).ToList();
         if (!files.FileExists(Path.Combine(root, executableName)))

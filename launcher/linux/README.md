@@ -195,8 +195,8 @@ layout matches `DistributionLayout.LinuxExpectedRelativePaths`:
     tools/winbuild/darwin-stubs, tools/winbuild/zk_gamepack_shim.c, tools/winbuild/include
     PINS-local-aot.json
     LICENSE, NOTICE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md at the folder root;
-    licenses/{LICENSE,NOTICE,THIRD_PARTY.md,THIRD_PARTY_LICENSES.md,Apache-2.0.txt}
-      (the repository licence texts plus the historical Apache-2.0 text, copied
+    licenses/{LICENSE,NOTICE,THIRD_PARTY.md,THIRD_PARTY_LICENSES.md,Apache-2.0.txt,s2arm/NOTICE}
+      (the repository licence texts plus the historical Apache-2.0 text and the S2Arm notice, copied
       verbatim; the optional local-AOT toolchain licences are staged as
       licenses/LLVM-LICENSE.txt and licenses/3dsrecomp-LICENSE.txt and never
       replace the repository texts)
@@ -226,7 +226,7 @@ Linux tar, so a stale launcher also fails the release gate.
 
 3ds2apple is licensed under GPL-3.0-or-later from 0.6.1; releases 0.6.0 and earlier
 were published under Apache-2.0 (see the root `LICENSE`, `NOTICE`,
-`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`).
+`THIRD_PARTY_LICENSES.md` and `licenses/Apache-2.0.txt`). 0.7.0 packages additionally carry `licenses/s2arm/NOTICE` (full upstream S2Arm NOTICE for the Apache-2.0 attribution of the PC-free self-signing port; see `NOTICE`, `THIRD_PARTY_LICENSES.md §2.9`, `tools/pcfree-selfsign/README.md`).
 
 `launcher/linux/vendor/plumesign-linux-x86_64` is the unmodified official Impactor
 v2.7.3 Linux binary (SHA-256/size in `vendor/PINS.json`; download it from the
@@ -236,7 +236,7 @@ MPL-2.0 — see `vendor/LICENSE-*.txt` and `vendor/README-source-and-licenses.tx
 The local-AOT payload additionally carries the official LLVM licence
 (Apache-2.0 WITH LLVM-exception) as `licenses/LLVM-LICENSE.txt` and the 3dsrecomp
 licence as `licenses/3dsrecomp-LICENSE.txt` when those sources are available;
-`licenses/{LICENSE,NOTICE,THIRD_PARTY.md,THIRD_PARTY_LICENSES.md,Apache-2.0.txt}` always stay the repository texts.
+`licenses/{LICENSE,NOTICE,THIRD_PARTY.md,THIRD_PARTY_LICENSES.md,Apache-2.0.txt,s2arm/NOTICE}` always stay the repository texts.
 The launcher provides no ROM, key, IPA or game asset and never uploads anything.
 
 ## Real-device acceptance

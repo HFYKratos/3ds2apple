@@ -51,6 +51,7 @@ public sealed class UpdateInstallerTests
             Add("THIRD_PARTY.md", "THIRD-PARTY-TEXT");
             Add("THIRD_PARTY_LICENSES.md", "THIRD-PARTY-LICENSES-TEXT");
             Add("licenses/Apache-2.0.txt", "APACHE-2.0-TEXT");
+            Add("licenses/s2arm/NOTICE", "S2ARM-NOTICE-TEXT");
         }
         return stream.ToArray();
     }
@@ -64,6 +65,7 @@ public sealed class UpdateInstallerTests
         files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "THIRD_PARTY.md"), "OLD-THIRD-PARTY");
         files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "THIRD_PARTY_LICENSES.md"), "OLD-THIRD-PARTY-LICENSES");
         files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "licenses", "Apache-2.0.txt"), "OLD-APACHE-2.0");
+        files.SeedFile(FakeUpdateFileSystem.P(InstallRoot, "licenses", "s2arm", "NOTICE"), "OLD-S2ARM-NOTICE");
         return files;
     }
 
@@ -266,6 +268,8 @@ public sealed class UpdateInstallerTests
             }
             Directory.CreateDirectory(Path.Combine(install, "licenses"));
             File.WriteAllText(Path.Combine(install, "licenses", "Apache-2.0.txt"), "old-apache");
+            Directory.CreateDirectory(Path.Combine(install, "licenses", "s2arm"));
+            File.WriteAllText(Path.Combine(install, "licenses", "s2arm", "NOTICE"), "old-s2arm");
             File.WriteAllText(Path.Combine(install, LinuxExecutable), "#!/bin/sh\necho old-version\n");
             SetExecutable(Path.Combine(install, LinuxExecutable));
 
@@ -278,6 +282,7 @@ public sealed class UpdateInstallerTests
                 ["THIRD_PARTY.md"] = ("new-THIRD-PARTY", false),
                 ["THIRD_PARTY_LICENSES.md"] = ("new-THIRD-PARTY-LICENSES", false),
                 ["licenses/Apache-2.0.txt"] = ("new-apache", false),
+                ["licenses/s2arm/NOTICE"] = ("new-s2arm", false),
             });
             var packageBytes = File.ReadAllBytes(packagePath);
             var metadata = new UpdatePackageMetadata

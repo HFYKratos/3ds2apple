@@ -32,6 +32,7 @@
     <EmbeddedResource Include="$(RepoRoot)/THIRD_PARTY.md" LogicalName="Payload/licenses/THIRD_PARTY.md" Condition="Exists('$(RepoRoot)/THIRD_PARTY.md')" />
     <EmbeddedResource Include="$(RepoRoot)/THIRD_PARTY_LICENSES.md" LogicalName="Payload/licenses/THIRD_PARTY_LICENSES.md" Condition="Exists('$(RepoRoot)/THIRD_PARTY_LICENSES.md')" />
     <EmbeddedResource Include="$(RepoRoot)/licenses/Apache-2.0.txt" LogicalName="Payload/licenses/Apache-2.0.txt" Condition="Exists('$(RepoRoot)/licenses/Apache-2.0.txt')" />
+    <EmbeddedResource Include="$(RepoRoot)/licenses/s2arm/NOTICE" LogicalName="Payload/licenses/s2arm/NOTICE" Condition="Exists('$(RepoRoot)/licenses/s2arm/NOTICE')" />
     <!-- v2 local build payload: 3dsrecomp.exe plus the hand-written Darwin stubs, the
          pack shim source and the zakuro GamePack header, so a packaged launcher can
          compile GamePacks on the user's PC with no Mac and no Apple SDK. The official

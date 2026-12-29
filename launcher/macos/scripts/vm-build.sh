@@ -2,7 +2,7 @@
 # vm-build.sh - build the macOS launcher (Release, universal), run its
 # self-checks, render the localized non-game UI screenshots and assemble the
 # user-facing ZIP (3ds2apple-launcher.app + LICENSE/NOTICE/THIRD_PARTY.md/
-# THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt at the
+# THIRD_PARTY_LICENSES.md + licenses/Apache-2.0.txt + licenses/s2arm/NOTICE at the
 # ZIP root) under the project's own out/launchers/ directory (gitignored), per
 # launcher/macos/README.md.
 #
@@ -36,7 +36,7 @@ BUILD_NUMBER="$(sed -n 's/^        CURRENT_PROJECT_VERSION: "\(.*\)"/\1/p' proje
 OUT_DIR="$ROOT/out/launchers"
 PACKAGE_NAME="3ds2apple-launcher-${PACKAGE_VERSION}-macos-app"
 LICENSE_TEXTS=(LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md)
-EXTRA_LICENSE_FILES=(licenses/Apache-2.0.txt)
+EXTRA_LICENSE_FILES=(licenses/Apache-2.0.txt licenses/s2arm/NOTICE)
 STATUS=0
 
 echo "== xcodegen =="
@@ -172,7 +172,7 @@ mkdir -p /tmp/zl-macos-package
 ditto "$APP" "/tmp/zl-macos-package/3ds2apple-launcher.app"
 rm -f "$OUT_DIR/$PACKAGE_NAME.zip"
 # ditto keeps the .app bundle structure byte-for-byte (symlinks, resource forks,
-# extended attributes); the repository licence texts (four + licenses/Apache-2.0.txt) are then appended at
+# extended attributes); the repository licence texts (four + licenses/Apache-2.0.txt + licenses/s2arm/NOTICE) are then appended at
 # the ZIP root. Both shipped packages carry them inside the archive and the
 # GitHub Release carries three platform packages (the texts are never separate
 # uploads), matching CONTRIBUTING.md#release-policy.

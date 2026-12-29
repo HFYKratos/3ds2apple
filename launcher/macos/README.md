@@ -236,10 +236,10 @@ host evidence directory, and the public site uses the retained 0.6.2 macOS
 frames. The ZIP is written to
 **out/launchers/3ds2apple-launcher-<version>-macos-app.zip** (gitignored) and
 contains the `.app` plus four licence texts at the ZIP root (`LICENSE`, `NOTICE`,
-`THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`) and `licenses/Apache-2.0.txt`
-under `licenses/`, byte-identical to the repository files (enforced by
+`THIRD_PARTY.md`, `THIRD_PARTY_LICENSES.md`) and `licenses/Apache-2.0.txt` +
+`licenses/s2arm/NOTICE` under `licenses/`, byte-identical to the repository files (enforced by
 `scripts/release/verify-release.sh`); the licence texts ship inside the package
-and are never separate Release assets. Regenerate the icon with
+and are never separate Release assets. **0.7.0:** the packages additionally carry `licenses/s2arm/NOTICE` (full upstream S2Arm NOTICE for the Apache-2.0 attribution of the PC-free self-signing port; see `NOTICE`, `THIRD_PARTY_LICENSES.md §2.9`, `tools/pcfree-selfsign/README.md`). Regenerate the icon with
 `bash scripts/make-app-icon.sh`.
 
 ## Portable data folder (0.2.4)

@@ -7,15 +7,15 @@
 #   3ds2apple-<ver>-windows-x64.zip       Windows launcher (self-contained exe +
 #                                         LICENSE/NOTICE/THIRD_PARTY.md/
 #                                         THIRD_PARTY_LICENSES.md and
-#                                         licenses/Apache-2.0.txt at the ZIP root)
+#                                         licenses/Apache-2.0.txt and licenses/s2arm/NOTICE at the ZIP root)
 #   3ds2apple-<ver>-macos-universal.zip   macOS launcher (.app + the same texts
-#                                         and licenses/Apache-2.0.txt at the top level)
+#                                         and licenses/Apache-2.0.txt + licenses/s2arm/NOTICE at the top level)
 #   3ds2apple-<ver>-linux-x86_64.tar.gz   Linux launcher folder (launcher, ROM-free
 #                                         shell template, plumesign, pack/devpush,
 #                                         licence texts and local-AOT toolchain)
 # The licence texts ship INSIDE the packages and are never collected as separate
 # assets (no SHA256SUMS.txt, no standalone LICENSE/NOTICE/THIRD_PARTY.md/
-# THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt, no shell IPA): the ROM-free
+# THIRD_PARTY_LICENSES.md/licenses/Apache-2.0.txt + licenses/s2arm/NOTICE, no shell IPA): the ROM-free
 # shell template is embedded in the Windows/macOS
 # launchers and carried inside the Linux package, and GitHub shows each asset's
 # SHA-256 digest on the Release page.
