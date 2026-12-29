@@ -265,11 +265,22 @@ header **Import** whose picker accepts decrypted ROMs and `.32a` build packages.
 as **schema v3**: the GamePack is signed offline with the identity resolved from
 the most recent plumesign-signed IPA — `embedded.mobileprovision` from the signed
 IPA + the matching Apple development certificate + `~/.config/PlumeImpactor/keys/
-<TEAM>/key.pem`. The launcher wraps the unsigned GamePack in a temporary minimal
-`.framework` bundle, runs `plumesign sign --package … --pem <identity> [--provision
-<profile>]` (no `--apple-id`, no network, no Apple ID/p12 in the launcher or the
-package), verifies the result (code signature, CMS certificate equals the profile
-certificate, stored sections unchanged) and then calls `3ds2apple-pack builds
+<TEAM>/key.pem`. The launcher first signs the unsigned GamePack into a temporary minimal `.app` as
+`Frameworks/GamePack-<TID>.dylib` with `plumesign sign --package … --pem <identity>
+[--provision <profile>]` (no `--apple-id`, no network, no Apple ID/p12 in the
+launcher or the package), then replaces that draft with the **S2Arm selfsign
+shape** that iOS 16 AMFI requires for a dylib loaded from `Documents/GamePacks/`
+(ported in `BuildPipeline/PcFreeSelfSign.cs`): CodeDirectory v0x20400 / SHA-256 /
+16 KiB pages / 7 special slots, identifier = the installed app's bundle id, XML
+entitlements (slot -5) + **DER entitlements (slot -7)** carrying only
+`application-identifier` and `com.apple.developer.team-identifier`, detached CMS
+over the CodeDirectory (contentType/signingTime/messageDigest/Apple cdhashes2/
+cdhashes) chained leaf + WWDR G3 + Apple Root, and rewritten `LC_CODE_SIGNATURE` /
+`__LINKEDIT`. A dylib that only carries plumesign's XML entitlements is rejected by
+amfid with `missing DER entitlements` (`0xe8008029`) even when it loads inside the
+app bundle. The launcher verifies the final result (bare-dylib CodeDirectory with
+DER slot -7 and the expected XML/DER slot hashes, leaf certificate equals the
+profile certificate, certificate chain, stored sections unchanged) and then calls `3ds2apple-pack builds
 export --title-id … --signed-pack <signed.dylib> --signature-team <TEAM>
 --signature-cert-sha256 <HEX>` so the pack CLI remains the single `.32a` writer:
 `pack`/`GameInfo.pack`/`update.aotPackSha256` point at the signed GamePack and

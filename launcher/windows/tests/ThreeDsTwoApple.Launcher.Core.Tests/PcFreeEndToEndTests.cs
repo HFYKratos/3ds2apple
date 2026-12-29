@@ -20,6 +20,7 @@ public sealed class PcFreeEndToEndTests
 {
     private const string TitleId = "0004000000197100";
     private const string TeamId = "Y9G6H5HXCS";
+    private const string AppBundleId = "com.kratos.3ds2apple.Y9G6H5HXCS";
     private const string UnsignedSha = "12b9787f54a3277d59f84181c6543d8a5c5ed4d65e5c7023eb24efc2ea7fae62";
     private const string CertSha = "90d9feb66bd3017a97fef28469bf23e62c636856f21803375d18c9aa83adc634";
 
@@ -106,7 +107,8 @@ public sealed class PcFreeEndToEndTests
             Assert.Equal(package.PackBytes, pack.GetProperty("bytes").GetInt64());
             Assert.Equal(package.PackSha256, pack.GetProperty("sha256").GetString());
             Assert.NotEqual(UnsignedSha, package.PackSha256);
-            Assert.Equal(527277040L, package.PackBytes);
+            // S2Arm selfsign shape: unsigned 523,181,032 + DER signature reservation (~1.03 MB).
+            Assert.InRange(package.PackBytes, 524_000_000L, 525_000_000L);
             var packEntry = zip.GetEntry("GamePack-" + TitleId + ".dylib")!;
             using var packMemory = new MemoryStream();
             using (var packStream = packEntry.Open())
@@ -119,7 +121,34 @@ public sealed class PcFreeEndToEndTests
             Assert.True(MachOInspector.TryParse(signedPackBytes, out var image, out var machoError), machoError);
             Assert.NotNull(image);
             Assert.True(MachOInspector.TryExtractCodeSignatureCertificates(signedPackBytes, image!, out var certs, out var certError), certError);
+            Assert.Equal(3, certs.Count);
             Assert.Contains(certs, cert => Convert.ToHexString(SHA256.HashData(cert)).ToLowerInvariant() == CertSha);
+            // iOS 16 amfid requires a bare dylib with DER entitlements (slot -7), the
+            // target app's bundle id as the CodeDirectory identifier, XML+DER
+            // entitlements carrying only application-identifier + team-identifier,
+            // 16 KiB pages and no bundle-file or extra app entitlement slots.
+            Assert.True(MachOInspector.TryParseCodeDirectory(signedPackBytes, image!, out var codeDirectory, out var cdError), cdError);
+            Assert.NotNull(codeDirectory);
+            Assert.Equal(AppBundleId, codeDirectory!.Identifier);
+            Assert.Equal(TeamId, codeDirectory.TeamId);
+            Assert.Equal(14, codeDirectory.PageSizeShift);
+            Assert.Equal(7, codeDirectory.SpecialSlotCount);
+            Assert.True(codeDirectory.InfoSlotZero, "Info.plist special slot (-1) must be zero");
+            Assert.True(codeDirectory.ResourcesSlotZero, "CodeResources special slot (-3) must be zero");
+            Assert.True(codeDirectory.ApplicationSlotZero, "application special slot (-4) must be zero");
+            Assert.True(codeDirectory.ReservedSlotZero, "reserved special slot (-6) must be zero");
+            Assert.False(codeDirectory.RequirementsSlotZero, "requirements special slot (-2) must be populated");
+            Assert.False(codeDirectory.EntitlementsSlotZero, "XML entitlements special slot (-5) must be populated");
+            Assert.False(codeDirectory.DerEntitlementsSlotZero, "DER entitlements special slot (-7) must be populated");
+            Assert.True(codeDirectory.HasDerEntitlementsBlob);
+            var entitlements = PcFreeSelfSigner.BuildEntitlements(TeamId + "." + AppBundleId, TeamId);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(entitlements.XmlBlob)), Convert.ToHexString(codeDirectory.EntitlementsSlotHash));
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(entitlements.DerBlob)), Convert.ToHexString(codeDirectory.DerEntitlementsSlotHash));
+            var entitlementsXml = System.Text.Encoding.UTF8.GetString(entitlements.XmlBlob);
+            Assert.Contains("application-identifier", entitlementsXml, StringComparison.Ordinal);
+            Assert.Contains(TeamId + "." + AppBundleId, entitlementsXml, StringComparison.Ordinal);
+            Assert.DoesNotContain("get-task-allow", entitlementsXml, StringComparison.Ordinal);
+            Assert.DoesNotContain("application-groups", entitlementsXml, StringComparison.Ordinal);
         }
 
         // Launcher-side import of the new v3 package (backward-compatible import path;

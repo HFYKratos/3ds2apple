@@ -51,8 +51,14 @@ their evidence live in GitHub Releases/tags only (keep-only-latest policy).
   *PC-free package (signed GamePack)*. The GamePack is signed offline with the
   identity from the last plumesign-signed IPA (embedded `embedded.mobileprovision`
   + `~/.config/PlumeImpactor/keys/<TEAM>/key.pem` + the matching Apple development
-  certificate) via a temporary minimal `.framework` wrapper and
-  `plumesign sign --pem … --provision …` (no `--apple-id`, no network); the pack
+  certificate). A plumesign draft signature is then replaced with the **S2Arm
+  selfsign shape** required by iOS 16 AMFI for a Documents-loaded dylib (ported in
+  `BuildPipeline/PcFreeSelfSign.cs`): bare-dylib CodeDirectory (app bundle id,
+  16 KiB pages, 7 special slots) with XML (slot -5) + **DER (slot -7) entitlements**
+  = `application-identifier` + `com.apple.developer.team-identifier` only, detached
+  CMS (WWDR G3 + Apple Root chain, Apple cdhashes) and rewritten `__LINKEDIT`;
+  plumesign's XML-only signature is rejected by amfid (`missing DER entitlements`)
+  when the pack is loaded from `Documents/GamePacks/`. The pack
   CLI then writes a **schema v3** `.32a` (top-level `signature`, `pack`/`GameInfo`/
   `update.aotPackSha256` = signed GamePack) into `workspace/export/pcfree/` with
   the usual `<TITLE_ID>-<English SMDH name>.32a` name. Without a signed IPA/key

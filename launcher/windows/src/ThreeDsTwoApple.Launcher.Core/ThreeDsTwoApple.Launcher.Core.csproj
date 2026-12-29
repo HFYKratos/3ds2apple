@@ -52,4 +52,12 @@
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
   </ItemGroup>
+  <!-- 0.7.0 PC-free signer: tiny arm64 Mach-O main executable for the throwaway
+       Dummy.app that plumesign signs so the GamePack gets a bare nested-dylib
+       CodeDirectory (built from `int main(void){return 0;}`; see PcFreeExport.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/PcFreeDummyExecutable" LogicalName="ThreeDsTwoApple.Launcher.Core.PcFreeDummyExecutable" />
+    <EmbeddedResource Include="Resources/PcFreeWWDRG3.cer" LogicalName="ThreeDsTwoApple.Launcher.Core.PcFreeWWDRG3" />
+    <EmbeddedResource Include="Resources/PcFreeAppleRootCA.cer" LogicalName="ThreeDsTwoApple.Launcher.Core.PcFreeAppleRootCA" />
+  </ItemGroup>
 </Project>

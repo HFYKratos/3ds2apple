@@ -1,0 +1,27 @@
+# pcfree-selfsign — attribution
+
+The PC-free GamePack signing shape in the launcher is a C# port of the S2Arm
+`pack/selfsign` algorithm:
+
+- Upstream: **S2Arm** — https://github.com/jhaizhou-ops/S2Arm (main snapshot
+  `0beba688c22aca70bd06e118e73daf7bc98affd5`, 2026-12-29; refs mirrored in
+  `verification-0.7.0/docs/refs/S2Arm/`), license **Apache-2.0**, Copyright 2026
+  S2Arm contributors.
+- Ported file: `launcher/windows/src/ThreeDsTwoApple.Launcher.Core/BuildPipeline/PcFreeSelfSign.cs`
+  (offline re-signing of a draft-signed arm64 dylib: CodeDirectory v0x20400 /
+  SHA-256 / 16 KiB pages / 7 special slots, identifier = target app bundle id,
+  XML + DER entitlements = `application-identifier` + `com.apple.developer.team-identifier`,
+  detached CMS with contentType/signingTime/messageDigest/Apple cdhashes2/cdhashes,
+  chain leaf + WWDR G3 + Apple Root, rewritten `LC_CODE_SIGNATURE` / `__LINKEDIT`).
+- Apple public certificates embedded for the CMS chain: WWDR G3 (`dcf21878…`, 1109 B)
+  and Apple Root CA (`b0b1730e…`, 1215 B) under
+  `launcher/windows/src/ThreeDsTwoApple.Launcher.Core/Resources/`.
+- The tiny arm64 dummy executable (`Resources/PcFreeDummyExecutable`, 32,936 B) is
+  built from `int main(void){return 0;}` with clang/ld64.lld and only exists so
+  plumesign can produce the draft signature that the selfsign step replaces.
+- This port was developed in parallel with gpu's PoC (outside the repository); the
+  CodeDirectory produced by the launcher matches the device-verified A-variant
+  fixture (`CDHash 8bdfee8c3560dd28a0d759293ce882eb6d9d579f73b7e6c93e39890ae4a8b9d0`).
+
+**NOTICE / THIRD_PARTY_LICENSES update** for the S2Arm Apache-2.0 attribution is
+owned by Lead/docs (this file records the exact source and port for that entry).

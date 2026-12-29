@@ -22,6 +22,7 @@ public sealed class PcFreeExportTests
 {
     private const string TeamId = "TESM123456";
     private const string TitleId = "0004000000197100";
+    private const string TargetBundleId = "com.kratos.3ds2apple";
     private const string PackSha = "9ef3c7109da31dad50d104341b19f3ad0cf19e566b6a360f7356e975b7d4a36b";
     private const string FileSha = "1111111111111111111111111111111111111111111111111111111111111111";
 
@@ -253,34 +254,76 @@ public sealed class PcFreeExportTests
         var signedBytes = fixture.BuildMachO(signed: true);
         var runner = new FakeProcessRunner(request =>
         {
-            // Fake plumesign: write the signed GamePack in place inside the framework bundle.
-            var framework = request.Arguments[request.Arguments.ToList().IndexOf("--package") + 1];
-            File.WriteAllBytes(Path.Combine(framework, "GamePack"), signedBytes);
+            // Fake plumesign: sign the throwaway Dummy.app in place and write the
+            // signed bare nested dylib into its Frameworks directory.
+            var app = request.Arguments[request.Arguments.ToList().IndexOf("--package") + 1];
+            Assert.EndsWith("Dummy.app", app, StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(app, "Dummy")));
+            Assert.True(File.Exists(Path.Combine(app, "Info.plist")));
+            var nested = Path.Combine(app, "Frameworks", "GamePack-" + TitleId + ".dylib");
+            Assert.True(File.Exists(nested), "unsigned nested GamePack missing: " + nested);
+            File.WriteAllBytes(nested, signedBytes);
             return new ProcessResult(0, "Saved signed package", string.Empty, false, true);
         });
         var signer = new PcFreePackSigner(runner, "/fake/plumesign");
         var plumesign = temp.File("plumesign", "#!/bin/sh\n");
         signer = new PcFreePackSigner(runner, plumesign);
-        var identityPem = temp.File("test-identity.pem", "cert+key");
+        var certPem = new string(PemEncoding.Write("CERTIFICATE", fixture.CertificateDer));
+        var identityPem = temp.File("test-identity.pem", certPem + "\n" + fixture.KeyPem);
         var profilePath = temp.File("test-profile.mobileprovision", "profile");
-        var identity = new PcFreeSigningIdentity(TeamId, fixture.CertificateSha256, DateTimeOffset.UtcNow.AddDays(5), false, "ipa", identityPem, profilePath, temp.Path, Array.Empty<string>());
+        var identity = new PcFreeSigningIdentity(TeamId, fixture.CertificateSha256, DateTimeOffset.UtcNow.AddDays(5), false, "ipa", identityPem, profilePath, temp.Path, Array.Empty<string>(), TargetBundleId, fixture.CertificateDer);
 
         var outcome = await signer.SignAsync(unsignedPath, TitleId, identity, Path.Combine(temp.Path, "work"));
 
         Assert.Null(outcome.Error);
         Assert.NotNull(outcome.SignedPack);
-        Assert.Equal(signedBytes.LongLength, outcome.SignedPack!.SignedBytes);
-        Assert.Equal(Convert.ToHexString(SHA256.HashData(signedBytes)).ToLowerInvariant(), outcome.SignedPack.SignedSha256);
+        var finalBytes = await File.ReadAllBytesAsync(outcome.SignedPack!.SignedPackPath);
+        Assert.Equal(finalBytes.LongLength, outcome.SignedPack.SignedBytes);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(finalBytes)).ToLowerInvariant(), outcome.SignedPack.SignedSha256);
+        Assert.NotEqual(Convert.ToHexString(SHA256.HashData(signedBytes)).ToLowerInvariant(), outcome.SignedPack.SignedSha256);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(fixture.BuildMachO(signed: false))).ToLowerInvariant(), outcome.SignedPack.UnsignedSha256);
         Assert.True(File.Exists(outcome.SignedPack.SignedPackPath));
+        Assert.True(MachOInspector.TryParse(finalBytes, out var finalImage, out var finalError), finalError);
+        Assert.NotNull(finalImage);
+        Assert.True(MachOInspector.TryParseCodeDirectory(finalBytes, finalImage!, out var directory, out var directoryError), directoryError);
+        Assert.NotNull(directory);
+        Assert.Equal(TargetBundleId, directory!.Identifier);
+        Assert.Equal(TeamId, directory.TeamId);
+        Assert.Equal(14, directory.PageSizeShift);
+        Assert.Equal(7, directory.SpecialSlotCount);
+        Assert.True(directory.InfoSlotZero);
+        Assert.True(directory.ResourcesSlotZero);
+        Assert.True(directory.ApplicationSlotZero);
+        Assert.True(directory.ReservedSlotZero);
+        Assert.False(directory.RequirementsSlotZero);
+        Assert.False(directory.EntitlementsSlotZero);
+        Assert.False(directory.DerEntitlementsSlotZero);
+        Assert.True(directory.HasDerEntitlementsBlob);
+        var entitlements = PcFreeSelfSigner.BuildEntitlements(TeamId + "." + TargetBundleId, TeamId);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(entitlements.XmlBlob)), Convert.ToHexString(directory.EntitlementsSlotHash));
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(entitlements.DerBlob)), Convert.ToHexString(directory.DerEntitlementsSlotHash));
+        Assert.True(MachOInspector.TryExtractCodeSignatureCertificates(finalBytes, finalImage!, out var finalCerts, out var certError), certError);
+        Assert.Equal(3, finalCerts.Count);
+        Assert.Contains(finalCerts, cert => Convert.ToHexString(SHA256.HashData(cert)).ToLowerInvariant() == fixture.CertificateSha256);
         var request = Assert.Single(runner.Requests);
         Assert.Equal(plumesign, request.FileName);
         var arguments = request.Arguments.ToList();
         Assert.Equal("sign", arguments[0]);
+        Assert.EndsWith("Dummy.app", arguments[arguments.IndexOf("--package") + 1], StringComparison.Ordinal);
         Assert.Equal(identityPem, arguments[arguments.IndexOf("--pem") + 1]);
         Assert.DoesNotContain("--apple-id", arguments);
         Assert.Equal(profilePath, arguments[arguments.IndexOf("--provision") + 1]);
         PcFreeDirectoryCleanup.DeleteQuietly(outcome.TemporaryDirectory);
+    }
+
+    [Fact]
+    public void SelfSignerRejectsMachOWithoutCodeSignatureAndLinkedit()
+    {
+        using var fixture = new Fixture();
+        var unsignedBytes = fixture.BuildMachO(signed: false);
+        Assert.False(PcFreeSelfSigner.TrySelfSign(unsignedBytes, TargetBundleId, TeamId, fixture.CertificateDer, fixture.KeyPem, DateTimeOffset.UtcNow, out _, out var error));
+        Assert.NotNull(error);
+        Assert.Contains("LC_CODE_SIGNATURE", error, StringComparison.Ordinal);
     }
 
     private static void WriteSignedIpa(string path, byte[] profile)
@@ -331,18 +374,20 @@ public sealed class PcFreeExportTests
             return new BuiltProfile(BuildCms(Encoding.UTF8.GetBytes(plist), CertificateDer), CertificateDer);
         }
 
-        public byte[] BuildMachO(bool signed)
+        public byte[] BuildMachO(bool signed, bool frameworkShaped = false)
         {
             const int headerSize = 32;
             const int segmentCommandSize = 72 + 80;
+            const int linkeditCommandSize = 72;
             const int codeSignatureCommandSize = 16;
-            int commandCount = signed ? 2 : 1;
-            int commandsSize = segmentCommandSize + (signed ? codeSignatureCommandSize : 0);
+            int commandCount = signed ? 3 : 1;
+            int commandsSize = segmentCommandSize + (signed ? linkeditCommandSize + codeSignatureCommandSize : 0);
             const int sectionOffset = 512;
             const int sectionSize = 16;
-            const int signatureOffset = sectionOffset + sectionSize;
-            byte[] signature = signed ? BuildCodeSignature(CertificateDer) : Array.Empty<byte>();
-            var image = new byte[signatureOffset + signature.Length];
+            const int limit = sectionOffset + sectionSize;
+            const int reserved = 4096;
+            byte[] draftSignature = signed ? BuildCodeSignature(CertificateDer, frameworkShaped) : Array.Empty<byte>();
+            var image = new byte[signed ? limit + reserved : limit];
             WriteUInt32(image, 0, 0xFEEDFACF);
             WriteUInt32(image, 4, MachOInspector.CpuTypeArm64);
             WriteUInt32(image, 8, 0);
@@ -355,6 +400,10 @@ public sealed class PcFreeExportTests
             WriteUInt32(image, offset, MachOInspector.LcSegment64);
             WriteUInt32(image, offset + 4, segmentCommandSize);
             WriteName(image, offset + 8, "__TEXT");
+            WriteUInt64(image, offset + 24, 0);
+            WriteUInt64(image, offset + 32, 16384);
+            WriteUInt64(image, offset + 40, 0);
+            WriteUInt64(image, offset + 48, (ulong)limit);
             WriteUInt32(image, offset + 64, 1); // nsects
             int section = offset + 72;
             WriteName(image, section, "__text");
@@ -368,30 +417,127 @@ public sealed class PcFreeExportTests
             offset += segmentCommandSize;
             if (signed)
             {
+                // __LINKEDIT segment covering the draft signature reservation, plus
+                // LC_CODE_SIGNATURE pointing at the end of the code pages. PcFreeSelfSigner
+                // truncates at that offset and rewrites both commands for the real signature.
+                WriteUInt32(image, offset, MachOInspector.LcSegment64);
+                WriteUInt32(image, offset + 4, linkeditCommandSize);
+                WriteName(image, offset + 8, "__LINKEDIT");
+                WriteUInt64(image, offset + 24, 0);
+                WriteUInt64(image, offset + 32, 16384);
+                WriteUInt64(image, offset + 40, (ulong)limit);
+                WriteUInt64(image, offset + 48, reserved);
+                WriteUInt32(image, offset + 64, 0);
+                offset += linkeditCommandSize;
                 WriteUInt32(image, offset, MachOInspector.LcCodeSignature);
                 WriteUInt32(image, offset + 4, codeSignatureCommandSize);
-                WriteUInt32(image, offset + 8, (uint)signatureOffset);
-                WriteUInt32(image, offset + 12, (uint)signature.Length);
-                signature.CopyTo(image, signatureOffset);
+                WriteUInt32(image, offset + 8, (uint)limit);
+                WriteUInt32(image, offset + 12, reserved);
+                draftSignature.CopyTo(image, limit);
             }
             return image;
         }
 
-        private byte[] BuildCodeSignature(byte[] certDer)
+        private byte[] BuildCodeSignature(byte[] certDer, bool frameworkShaped)
         {
             var cms = BuildCms(Encoding.UTF8.GetBytes("<?xml version=\"1.0\"?><plist/>"), certDer);
-            var payload = new byte[8 + cms.Length];
-            WriteUInt32BigEndian(payload, 0, 0xFADE0B01);
-            WriteUInt32BigEndian(payload, 4, (uint)payload.Length);
-            cms.CopyTo(payload, 8);
-            var superBlob = new byte[20 + payload.Length];
+            var cmsBlob = new byte[8 + cms.Length];
+            WriteUInt32BigEndian(cmsBlob, 0, 0xFADE0B01);
+            WriteUInt32BigEndian(cmsBlob, 4, (uint)cmsBlob.Length);
+            cms.CopyTo(cmsBlob, 8);
+            var codeDirectory = BuildCodeDirectory(frameworkShaped);
+            var requirements = BuildRequirements();
+            var entitlements = BuildEntitlements();
+            var blobs = new[] { (0u, codeDirectory), (0x2u, requirements), (0x5u, entitlements), (0x10000u, cmsBlob) };
+            int headerSize = 12 + blobs.Length * 8;
+            int total = headerSize + blobs.Sum(blob => blob.Item2.Length);
+            var superBlob = new byte[total];
             WriteUInt32BigEndian(superBlob, 0, 0xFADE0CC0);
-            WriteUInt32BigEndian(superBlob, 4, (uint)superBlob.Length);
-            WriteUInt32BigEndian(superBlob, 8, 1);
-            WriteUInt32BigEndian(superBlob, 12, 0x10000);
-            WriteUInt32BigEndian(superBlob, 16, 20);
-            payload.CopyTo(superBlob, 20);
+            WriteUInt32BigEndian(superBlob, 4, (uint)total);
+            WriteUInt32BigEndian(superBlob, 8, (uint)blobs.Length);
+            int offset = headerSize;
+            for (int i = 0; i < blobs.Length; i++)
+            {
+                WriteUInt32BigEndian(superBlob, 12 + i * 8, blobs[i].Item1);
+                WriteUInt32BigEndian(superBlob, 16 + i * 8, (uint)offset);
+                blobs[i].Item2.CopyTo(superBlob, offset);
+                offset += blobs[i].Item2.Length;
+            }
             return superBlob;
+        }
+
+        // Mirrors the real signed GamePack CodeDirectory: a bare nested dylib has
+        // identifier GamePack-<TID> with Info.plist/CodeResources/application slots
+        // (-1/-3/-4) zero; the framework-bundle shape seals Info.plist and
+        // CodeResources hashes into -1/-3 and is what AMFI rejects from Documents.
+        private static byte[] BuildCodeDirectory(bool frameworkShaped)
+        {
+            string identifier = frameworkShaped
+                ? "com.kratos.3ds2apple.gamepack." + TitleId.ToLowerInvariant()
+                : "GamePack-" + TitleId;
+            var identifierBytes = Encoding.UTF8.GetBytes(identifier);
+            var teamBytes = Encoding.UTF8.GetBytes(TeamId);
+            const int specialSlots = 5;
+            const int codeSlots = 2;
+            const int hashSize = 32;
+            int hashOffset = 88 + identifierBytes.Length + 1 + teamBytes.Length + 1 + specialSlots * hashSize;
+            var directory = new byte[hashOffset + codeSlots * hashSize];
+            WriteUInt32BigEndian(directory, 0, 0xFADE0C02);
+            WriteUInt32BigEndian(directory, 4, (uint)directory.Length);
+            WriteUInt32BigEndian(directory, 8, 0x20400);
+            WriteUInt32BigEndian(directory, 12, 0);
+            WriteUInt32BigEndian(directory, 16, (uint)hashOffset);
+            WriteUInt32BigEndian(directory, 20, 88);
+            WriteUInt32BigEndian(directory, 24, specialSlots);
+            WriteUInt32BigEndian(directory, 28, codeSlots);
+            WriteUInt32BigEndian(directory, 32, 523181040);
+            directory[36] = hashSize;
+            directory[37] = 2;
+            directory[38] = 0;
+            directory[39] = 12;
+            WriteUInt32BigEndian(directory, 48, (uint)(88 + identifierBytes.Length + 1));
+            identifierBytes.CopyTo(directory, 88);
+            teamBytes.CopyTo(directory, 88 + identifierBytes.Length + 1);
+            for (int slot = 1; slot <= specialSlots; slot++)
+            {
+                var hash = new byte[hashSize];
+                string? label = slot switch
+                {
+                    2 => "requirements",
+                    5 => "entitlements",
+                    1 when frameworkShaped => "Info.plist",
+                    3 when frameworkShaped => "CodeResources",
+                    _ => null,
+                };
+                if (label is not null)
+                {
+                    SHA256.HashData(Encoding.UTF8.GetBytes(label)).CopyTo(hash, 0);
+                }
+                hash.CopyTo(directory, hashOffset - slot * hashSize);
+            }
+            for (int i = 0; i < codeSlots; i++)
+            {
+                SHA256.HashData(Encoding.UTF8.GetBytes("code-page-" + i)).CopyTo(directory, hashOffset + i * hashSize);
+            }
+            return directory;
+        }
+
+        private static byte[] BuildRequirements()
+        {
+            var blob = new byte[16];
+            WriteUInt32BigEndian(blob, 0, 0xFADE0C01);
+            WriteUInt32BigEndian(blob, 4, (uint)blob.Length);
+            return blob;
+        }
+
+        private static byte[] BuildEntitlements()
+        {
+            var xml = Encoding.UTF8.GetBytes("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict/></plist>");
+            var blob = new byte[8 + xml.Length];
+            WriteUInt32BigEndian(blob, 0, 0xFADE7171);
+            WriteUInt32BigEndian(blob, 4, (uint)blob.Length);
+            xml.CopyTo(blob, 8);
+            return blob;
         }
 
         public void Dispose()

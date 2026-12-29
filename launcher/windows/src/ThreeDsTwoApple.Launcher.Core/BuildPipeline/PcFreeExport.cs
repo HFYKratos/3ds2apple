@@ -1,6 +1,7 @@
 using System.Formats.Asn1;
 using System.Globalization;
 using System.IO.Compression;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -46,7 +47,9 @@ public sealed record PcFreeSigningIdentity(
     string IdentityPemPath,
     string ProfilePath,
     string TemporaryDirectory,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    string? BundleId = null,
+    byte[]? LeafCertificateDer = null);
 
 /// <summary>Verified signed GamePack output of <see cref="PcFreePackSigner"/>.</summary>
 public sealed record PcFreeSignedPack(
@@ -381,6 +384,31 @@ public sealed record MachOImage(
     long? CodeSignatureSize,
     IReadOnlyDictionary<string, MachOSection> Sections);
 
+/// <summary>
+/// The CodeDirectory fields that decide whether a signed GamePack has the shape of a
+/// bare nested dylib (loadable from Documents/GamePacks) or of a framework binary
+/// whose Info.plist/CodeResources hashes are sealed into special slots 1 and 3.
+/// </summary>
+public sealed record MachOCodeDirectory(
+    string Identifier,
+    string? TeamId,
+    uint Version,
+    uint Flags,
+    int HashType,
+    int PageSizeShift,
+    int SpecialSlotCount,
+    bool InfoSlotZero,
+    bool RequirementsSlotZero,
+    bool ResourcesSlotZero,
+    bool ApplicationSlotZero,
+    bool EntitlementsSlotZero,
+    bool ReservedSlotZero,
+    bool DerEntitlementsSlotZero,
+    bool HasDerEntitlementsBlob,
+    byte[] RequirementsSlotHash,
+    byte[] EntitlementsSlotHash,
+    byte[] DerEntitlementsSlotHash);
+
 /// <summary>Minimal Mach-O 64 (little-endian) inspector used to validate the signed GamePack.</summary>
 public static class MachOInspector
 {
@@ -541,6 +569,163 @@ public static class MachOInspector
 
     private static uint ReadUInt32BigEndian(ReadOnlySpan<byte> data, int offset) =>
         ((uint)data[offset] << 24) | ((uint)data[offset + 1] << 16) | ((uint)data[offset + 2] << 8) | data[offset + 3];
+
+    /// <summary>
+    /// Parses the CodeDirectory (superblob slot 0) of a signed Mach-O. The signed
+    /// GamePack must be a bare nested dylib: identifier <c>GamePack-&lt;TID&gt;</c>,
+    /// special slots -1 (Info.plist), -3 (CodeResources) and -4 (application) zero,
+    /// and the requirements (-2) / entitlements (-5) slots populated. A framework
+    /// bundle signature seals Info.plist and CodeResources into slots -1/-3 and is
+    /// rejected by AMFI once the dylib is copied standalone into the app container.
+    /// </summary>
+    public static bool TryParseCodeDirectory(byte[] binary, MachOImage image, out MachOCodeDirectory? directory, out string? error)
+    {
+        directory = null;
+        error = null;
+        if (image.CodeSignatureOffset is not { } offset || image.CodeSignatureSize is not { } size
+            || offset < 0 || size < 12 || offset + size > binary.LongLength || offset > int.MaxValue || size > int.MaxValue)
+        {
+            error = "the GamePack has no readable code signature";
+            return false;
+        }
+        var blob = binary.AsSpan((int)offset, (int)size);
+        if (ReadUInt32BigEndian(blob, 0) != 0xFADE0CC0)
+        {
+            error = "the GamePack's code signature is not an Apple SuperBlob";
+            return false;
+        }
+        uint count = ReadUInt32BigEndian(blob, 8);
+        int directoryOffset = -1;
+        bool hasDerEntitlementsBlob = false;
+        for (uint i = 0; i < count; i++)
+        {
+            int entry = 12 + (int)i * 8;
+            if (entry + 8 > blob.Length)
+            {
+                break;
+            }
+            uint slotType = ReadUInt32BigEndian(blob, entry);
+            if (slotType == 7)
+            {
+                hasDerEntitlementsBlob = true;
+            }
+            if (slotType == 0)
+            {
+                directoryOffset = (int)ReadUInt32BigEndian(blob, entry + 4);
+                if (hasDerEntitlementsBlob)
+                {
+                    break;
+                }
+            }
+        }
+        if (directoryOffset < 0 || directoryOffset + 44 > blob.Length)
+        {
+            error = "the GamePack's code signature has no CodeDirectory slot";
+            return false;
+        }
+        var cd = blob.Slice(directoryOffset);
+        if (ReadUInt32BigEndian(cd, 0) != 0xFADE0C02)
+        {
+            error = "the GamePack's CodeDirectory has an invalid header";
+            return false;
+        }
+        uint length = ReadUInt32BigEndian(cd, 4);
+        if (length < 44 || length > cd.Length)
+        {
+            error = "the GamePack's CodeDirectory length is invalid";
+            return false;
+        }
+        uint version = ReadUInt32BigEndian(cd, 8);
+        uint flags = ReadUInt32BigEndian(cd, 12);
+        int hashOffset = (int)ReadUInt32BigEndian(cd, 16);
+        int identOffset = (int)ReadUInt32BigEndian(cd, 20);
+        int specialSlots = (int)ReadUInt32BigEndian(cd, 24);
+        int codeSlots = (int)ReadUInt32BigEndian(cd, 28);
+        int hashSize = cd[36];
+        int hashType = cd[37];
+        int pageSizeShift = cd[39];
+        if (specialSlots < 5 || specialSlots > 64 || hashSize < 16 || hashSize > 64)
+        {
+            error = "the GamePack's CodeDirectory special slot layout is invalid";
+            return false;
+        }
+        if (identOffset < 44 || identOffset >= (int)length)
+        {
+            error = "the GamePack's CodeDirectory identifier is invalid";
+            return false;
+        }
+        var identifier = ReadCString(cd, identOffset, (int)length) ?? string.Empty;
+        string? team = null;
+        if (version >= 0x20200 && length >= 52)
+        {
+            int teamOffset = (int)ReadUInt32BigEndian(cd, 48);
+            if (teamOffset > 0 && teamOffset < (int)length)
+            {
+                team = ReadCString(cd, teamOffset, (int)length);
+            }
+        }
+        if (hashOffset < specialSlots * hashSize || hashOffset + codeSlots * hashSize > (int)length)
+        {
+            error = "the GamePack's CodeDirectory hash slots are invalid";
+            return false;
+        }
+        directory = new MachOCodeDirectory(
+            identifier,
+            team,
+            version,
+            flags,
+            hashType,
+            pageSizeShift,
+            specialSlots,
+            SlotIsZero(cd, hashOffset - 1 * hashSize, hashSize),
+            SlotIsZero(cd, hashOffset - 2 * hashSize, hashSize),
+            SlotIsZero(cd, hashOffset - 3 * hashSize, hashSize),
+            SlotIsZero(cd, hashOffset - 4 * hashSize, hashSize),
+            SlotIsZero(cd, hashOffset - 5 * hashSize, hashSize),
+            specialSlots >= 6 ? SlotIsZero(cd, hashOffset - 6 * hashSize, hashSize) : true,
+            specialSlots >= 7 ? SlotIsZero(cd, hashOffset - 7 * hashSize, hashSize) : true,
+            hasDerEntitlementsBlob,
+            SlotHash(cd, hashOffset, hashSize, 2, specialSlots),
+            SlotHash(cd, hashOffset, hashSize, 5, specialSlots),
+            SlotHash(cd, hashOffset, hashSize, 7, specialSlots));
+        return true;
+    }
+
+    private static byte[] SlotHash(ReadOnlySpan<byte> cd, int hashOffset, int hashSize, int slot, int specialSlots)
+    {
+        var hash = new byte[hashSize];
+        if (slot <= specialSlots)
+        {
+            cd.Slice(hashOffset - slot * hashSize, hashSize).CopyTo(hash);
+        }
+        return hash;
+    }
+
+    private static bool SlotIsZero(ReadOnlySpan<byte> data, int offset, int length)
+    {
+        for (int i = 0; i < length; i++)
+        {
+            if (data[offset + i] != 0)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static string? ReadCString(ReadOnlySpan<byte> data, int offset, int limit)
+    {
+        if (offset < 0 || offset >= limit)
+        {
+            return null;
+        }
+        int end = offset;
+        while (end < limit && data[end] != 0)
+        {
+            end++;
+        }
+        return Encoding.UTF8.GetString(data.Slice(offset, end - offset));
+    }
 }
 
 /// <summary>
@@ -676,7 +861,12 @@ public static class PcFreeIdentityLocator
                     }
                 }
                 File.WriteAllBytes(profilePath, profileBytes);
-                identity = new PcFreeSigningIdentity(profile.TeamId, matchedSha, profile.ExpirationDate, expired, ipaPath, identityPath, profilePath, tempDirectory, warnings);
+                var bundleId = profile.ApplicationIdentifier[(profile.TeamId.Length + 1)..];
+                if (bundleId.Length == 0 || bundleId.Contains('*'))
+                {
+                    bundleId = null;
+                }
+                identity = new PcFreeSigningIdentity(profile.TeamId, matchedSha, profile.ExpirationDate, expired, ipaPath, identityPath, profilePath, tempDirectory, warnings, bundleId, matchedCert);
                 return new PcFreeIdentityStatus(true, profile.TeamId, matchedSha, profile.ExpirationDate, ipaPath, null, warnings);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -828,13 +1018,18 @@ public static class PcFreeIdentityLocator
 }
 
 /// <summary>
-/// Offline GamePack signer for the PC-free export: wraps the unsigned GamePack in
-/// a minimal .framework bundle, runs the official plumesign CLI with the resolved
-/// development identity (no Apple ID / online session) and verifies the result
-/// (code signature, CMS certificate, unchanged stored sections).
+/// Offline GamePack signer for the PC-free export: puts the unsigned GamePack into
+/// a throwaway minimal .app as <c>Frameworks/GamePack-&lt;TID&gt;.dylib</c>, runs the
+/// official plumesign CLI with the resolved development identity (no Apple ID /
+/// online session) and verifies the nested dylib result (bare-dylib CodeDirectory,
+/// code signature, CMS certificate, unchanged stored sections). Signing the
+/// GamePack inside a .framework instead seals Info.plist/CodeResources into the
+/// CodeDirectory, which AMFI rejects once the dylib is copied standalone into
+/// Documents/GamePacks.
 /// </summary>
 public sealed class PcFreePackSigner
 {
+    private const string DummyExecutableResourceName = "ThreeDsTwoApple.Launcher.Core.PcFreeDummyExecutable";
     private readonly IProcessRunner _runner;
     private readonly string _plumesignPath;
 
@@ -881,26 +1076,42 @@ public sealed class PcFreePackSigner
                     null, null);
             }
             tempDirectory = Path.Combine(workDirectory, Guid.NewGuid().ToString("N"));
-            var framework = Path.Combine(tempDirectory, "GamePack.framework");
-            Directory.CreateDirectory(framework);
-            var frameworkBinary = Path.Combine(framework, "GamePack");
-            await File.WriteAllBytesAsync(frameworkBinary, unsignedBytes, cancellationToken).ConfigureAwait(false);
+            // plumesign signs a nested dylib cleanly only as part of an app bundle: sign a
+            // throwaway minimal .app so the GamePack gets the same bare nested-dylib
+            // CodeDirectory shape as the GamePack embedded in the signed app (identifier
+            // GamePack-<TID>; no Info.plist/CodeResources special-slot hashes).
+            var app = Path.Combine(tempDirectory, "Dummy.app");
+            var frameworks = Path.Combine(app, "Frameworks");
+            Directory.CreateDirectory(frameworks);
+            var packFileName = "GamePack-" + titleId.ToUpperInvariant() + ".dylib";
+            var nestedPath = Path.Combine(frameworks, packFileName);
+            await File.WriteAllBytesAsync(nestedPath, unsignedBytes, cancellationToken).ConfigureAwait(false);
+            var dummyPath = Path.Combine(app, "Dummy");
+            using (var resource = typeof(PcFreePackSigner).Assembly.GetManifestResourceStream(DummyExecutableResourceName)
+                       ?? throw new InvalidOperationException("the embedded PC-free signer helper executable is missing"))
+            await using (var file = new FileStream(dummyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await resource.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+            }
+            var bundleId = string.IsNullOrWhiteSpace(identity.BundleId) ? "com.kratos.3ds2apple" : identity.BundleId!;
             var infoPlist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                 + "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                 + "<plist version=\"1.0\"><dict>\n"
-                + "<key>CFBundleIdentifier</key><string>com.kratos.3ds2apple.gamepack." + titleId.ToLowerInvariant() + "</string>\n"
-                + "<key>CFBundleName</key><string>GamePack</string>\n"
-                + "<key>CFBundleExecutable</key><string>GamePack</string>\n"
-                + "<key>CFBundlePackageType</key><string>FMWK</string>\n"
+                + "<key>CFBundleIdentifier</key><string>" + XmlEscape(bundleId) + "</string>\n"
+                + "<key>CFBundleName</key><string>Dummy</string>\n"
+                + "<key>CFBundleExecutable</key><string>Dummy</string>\n"
+                + "<key>CFBundlePackageType</key><string>APPL</string>\n"
                 + "<key>CFBundleShortVersionString</key><string>1.0</string>\n"
+                + "<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>\n"
                 + "<key>CFBundleVersion</key><string>1</string>\n"
                 + "<key>MinimumOSVersion</key><string>16.0</string>\n"
+                + "<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>\n"
                 + "</dict></plist>\n";
-            await File.WriteAllTextAsync(Path.Combine(framework, "Info.plist"), infoPlist, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(app, "Info.plist"), infoPlist, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
             var arguments = new List<string>
             {
                 "sign",
-                "--package", framework,
+                "--package", app,
                 "--pem", identity.IdentityPemPath,
             };
             if (!identity.ProfileExpired && File.Exists(identity.ProfilePath))
@@ -934,11 +1145,11 @@ public sealed class PcFreePackSigner
                     "plumesign could not sign the GamePack offline" + (process.TimedOut ? " (timed out)" : " (exit " + process.ExitCode + ")")
                     + (tail.Length > 0 ? ": " + tail : string.Empty), signLog, tempDirectory);
             }
-            if (!File.Exists(frameworkBinary))
+            if (!File.Exists(nestedPath))
             {
                 return new PcFreeSignOutcome(null, "plumesign reported success but the signed GamePack is missing.", signLog, tempDirectory);
             }
-            var signedBytes = await File.ReadAllBytesAsync(frameworkBinary, cancellationToken).ConfigureAwait(false);
+            var signedBytes = await File.ReadAllBytesAsync(nestedPath, cancellationToken).ConfigureAwait(false);
             if (!MachOInspector.TryParse(signedBytes, out var signedImage, out var signedError) || signedImage is null)
             {
                 return new PcFreeSignOutcome(null, "The signed GamePack is not a valid Mach-O dylib: " + signedError, signLog, tempDirectory);
@@ -967,6 +1178,91 @@ public sealed class PcFreePackSigner
                     "The GamePack signature certificate does not match the resolved signing identity (" + identity.CertificateSha256[..12] + "…).",
                     signLog, tempDirectory);
             }
+            if (!MachOInspector.TryParseCodeDirectory(signedBytes, signedImage, out var draftCodeDirectory, out var codeDirectoryError) || draftCodeDirectory is null)
+            {
+                return new PcFreeSignOutcome(null,
+                    "The plumesign draft GamePack CodeDirectory could not be read: " + (codeDirectoryError ?? "unknown error"),
+                    signLog, tempDirectory);
+            }
+            var expectedDraftIdentifier = "GamePack-" + titleId.ToUpperInvariant();
+            if (!string.Equals(draftCodeDirectory.Identifier, expectedDraftIdentifier, StringComparison.Ordinal))
+            {
+                return new PcFreeSignOutcome(null,
+                    "The plumesign draft GamePack is not a bare nested dylib: CodeDirectory identifier is '" + draftCodeDirectory.Identifier + "' (expected '" + expectedDraftIdentifier + "').",
+                    signLog, tempDirectory);
+            }
+            if (!string.Equals(draftCodeDirectory.TeamId, identity.TeamId, StringComparison.Ordinal))
+            {
+                return new PcFreeSignOutcome(null, "The plumesign draft GamePack CodeDirectory team does not match " + identity.TeamId + ".", signLog, tempDirectory);
+            }
+            if (!draftCodeDirectory.InfoSlotZero || !draftCodeDirectory.ResourcesSlotZero || !draftCodeDirectory.ApplicationSlotZero || draftCodeDirectory.EntitlementsSlotZero)
+            {
+                return new PcFreeSignOutcome(null,
+                    "The plumesign draft GamePack is not a bare nested dylib (bundle slots or entitlements are unexpected).",
+                    signLog, tempDirectory);
+            }
+            var targetBundleId = identity.BundleId;
+            var leafCertificate = identity.LeafCertificateDer;
+            if (string.IsNullOrWhiteSpace(targetBundleId) || leafCertificate is null || leafCertificate.Length == 0)
+            {
+                return new PcFreeSignOutcome(null,
+                    "The resolved signing identity does not carry the installed app's bundle id / leaf certificate; deploy (sign) the app once so the GamePack can be bound to it.",
+                    signLog, tempDirectory);
+            }
+            // plumesign only writes XML entitlements for a dylib; iOS 16 amfid rejects a loose
+            // dylib without the DER entitlements slot (missing DER entitlements / 0xe8008029).
+            // Replace the draft signature with the S2Arm selfsign shape: app bundle id,
+            // app id + team id XML+DER entitlements, 16 KiB pages, CMS with Apple cdhashes.
+            var identityPem = await File.ReadAllTextAsync(identity.IdentityPemPath, cancellationToken).ConfigureAwait(false);
+            log?.Invoke("PC-free export: re-signing the GamePack with DER entitlements (application-identifier " + identity.TeamId + "." + targetBundleId + ", team " + identity.TeamId + ")");
+            if (!PcFreeSelfSigner.TrySelfSign(signedBytes, targetBundleId!, identity.TeamId, leafCertificate!, identityPem, DateTimeOffset.UtcNow, out var finalBytes, out var selfSignError))
+            {
+                return new PcFreeSignOutcome(null, selfSignError ?? "The GamePack could not be re-signed with DER entitlements.", signLog, tempDirectory);
+            }
+            if (!MachOInspector.TryParse(finalBytes, out var finalImage, out var finalMachoError) || finalImage is null)
+            {
+                return new PcFreeSignOutcome(null, "The final signed GamePack is not a valid Mach-O dylib: " + finalMachoError, signLog, tempDirectory);
+            }
+            if (finalImage.CpuType != MachOInspector.CpuTypeArm64 || finalImage.FileType != MachOInspector.FileTypeDylib || finalImage.CodeSignatureOffset is null)
+            {
+                return new PcFreeSignOutcome(null, "The final signed GamePack lost its arm64 dylib code signature.", signLog, tempDirectory);
+            }
+            if (!MachOInspector.TryCompareStoredSections(unsignedBytes, unsignedImage, finalBytes, finalImage, out var finalSectionError))
+            {
+                return new PcFreeSignOutcome(null, finalSectionError ?? "The final signed GamePack changed its stored sections.", signLog, tempDirectory);
+            }
+            if (!MachOInspector.TryExtractCodeSignatureCertificates(finalBytes, finalImage, out var finalCertificates, out var finalCertificateError))
+            {
+                return new PcFreeSignOutcome(null, "The final GamePack signature could not be read: " + (finalCertificateError ?? "unknown error"), signLog, tempDirectory);
+            }
+            if (finalCertificates.Count < 3 || !finalCertificates.Any(cert => string.Equals(Convert.ToHexString(SHA256.HashData(cert)), identity.CertificateSha256, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new PcFreeSignOutcome(null, "The final GamePack signature does not carry the expected certificate chain (leaf + WWDR G3 + Apple Root).", signLog, tempDirectory);
+            }
+            if (!MachOInspector.TryParseCodeDirectory(finalBytes, finalImage, out var finalCodeDirectory, out var finalCodeDirectoryError) || finalCodeDirectory is null)
+            {
+                return new PcFreeSignOutcome(null, "The final GamePack CodeDirectory could not be read: " + (finalCodeDirectoryError ?? "unknown error"), signLog, tempDirectory);
+            }
+            var expectedEntitlements = PcFreeSelfSigner.BuildEntitlements(identity.TeamId + "." + targetBundleId, identity.TeamId);
+            var expectedRequirementsHash = SHA256.HashData(new byte[] { 0xFA, 0xDE, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x00 });
+            var expectedEntitlementsHash = SHA256.HashData(expectedEntitlements.XmlBlob);
+            var expectedDerEntitlementsHash = SHA256.HashData(expectedEntitlements.DerBlob);
+            if (!string.Equals(finalCodeDirectory.Identifier, targetBundleId, StringComparison.Ordinal)
+                || !string.Equals(finalCodeDirectory.TeamId, identity.TeamId, StringComparison.Ordinal)
+                || finalCodeDirectory.PageSizeShift != 14
+                || finalCodeDirectory.SpecialSlotCount < 7
+                || !finalCodeDirectory.InfoSlotZero || !finalCodeDirectory.ResourcesSlotZero || !finalCodeDirectory.ApplicationSlotZero || !finalCodeDirectory.ReservedSlotZero
+                || finalCodeDirectory.RequirementsSlotZero || finalCodeDirectory.EntitlementsSlotZero || finalCodeDirectory.DerEntitlementsSlotZero
+                || !finalCodeDirectory.HasDerEntitlementsBlob
+                || !finalCodeDirectory.RequirementsSlotHash.AsSpan().SequenceEqual(expectedRequirementsHash)
+                || !finalCodeDirectory.EntitlementsSlotHash.AsSpan().SequenceEqual(expectedEntitlementsHash)
+                || !finalCodeDirectory.DerEntitlementsSlotHash.AsSpan().SequenceEqual(expectedDerEntitlementsHash))
+            {
+                return new PcFreeSignOutcome(null,
+                    "The re-signed GamePack CodeDirectory is not the required DER-entitlements shape (identifier " + targetBundleId + ", XML+DER entitlements slots, 16 KiB pages).",
+                    signLog, tempDirectory);
+            }
+            signedBytes = finalBytes;
             var signedPath = Path.Combine(tempDirectory, "GamePack-" + titleId.ToUpperInvariant() + ".dylib");
             await File.WriteAllBytesAsync(signedPath, signedBytes, cancellationToken).ConfigureAwait(false);
             var signed = new PcFreeSignedPack(
@@ -995,6 +1291,9 @@ public sealed class PcFreePackSigner
     // the launcher log, evidence and diagnostics (the certificate hashes are enough).
     private static string MaskEmail(string line) =>
         Regex.Replace(line, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "<email>");
+
+    private static string XmlEscape(string value) =>
+        System.Security.SecurityElement.Escape(value) ?? value;
 }
 
 internal static class PcFreeDirectoryCleanup
