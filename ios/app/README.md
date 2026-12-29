@@ -1,6 +1,6 @@
 # iOS app
 
-> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` currently carries the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification pending**, evidence under `verification-0.6.7/` once QA runs). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
+> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` currently carries the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification (2026-12-29, suffix bundle id) executed on diag #2 — see `verification-0.6.7/README.md §19`; 4 fixes and executed regression PASS, Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED (A DVT fault); no full-matrix or release PASS claimed**; evidence under `verification-0.6.7/`). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
 > This revision documents the current app behaviour on `main`: the **unreleased fix-only 0.6.7** changes are stale-CoreMotion-callback guards for motion logging (O-MOTION-STATE-FLAP), independent cheat row/pencil/switch accessibility identifiers and labels (O-CHEAT-IDS), a pinned Add/Import action card above the cheat list (O-CHEAT-SCROLL), and a pinned validation-error banner in the cheat editor (O-EDITOR-KEYBOARD); O-EDITOR-UNDERLYING-A11Y is documented as a WDA snapshot characteristic, not an app change. The **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; 0.6.7 A verification is pending and no 0.6.7 A PASS is claimed here — see Known limitations.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
@@ -1877,8 +1877,8 @@ aiming. The touch pad remains two-axis and produces no yaw.
     decimal, `ry` = yaw rate; signed), and one line on start/orientation change:
     `motion: orientation=portrait|landscapeHomeRight|landscapeHomeLeft (3-axis
     mapping)` (never "auto-recentered"; 3-axis does not recenter). The active
-    line stops once sampling stops. **0.6.7 fix (unreleased; A verification
-    pending):** `CoreMotionTiltSource` accepts samples only while `waiting`/
+    line stops once sampling stops. **0.6.7 fix (unreleased; A-verified on
+    diag #2, 2026-12-29):** `CoreMotionTiltSource` accepts samples only while `waiting`/
     `active`, so a callback already queued on the main queue when sampling stops
     cannot revive the source or forward a stale sample; `ROMSession` also ignores
     an `active` state change while `motionShouldRun` is false and logs the 1/s
@@ -1892,7 +1892,7 @@ aiming. The touch pad remains two-axis and produces no yaw.
     static-analysis finding, not observed on 0.6.6. Both are removed in code;
     judge 0.6.7 with the strict window: no `state=active` and no `mode=3axis`
     between pause and resume. **M-3A-STATE diag #1 finding / diag #2 fix
-    (2026-12-29; A verification pending, no PASS claimed):** the first 0.6.7
+    (2026-12-29; diag #2 A-verified: strict 48/48 PASS — see verification-0.6.7/):** the first 0.6.7
     suffix build (`0409d4f0…`) could stay at `state=waiting` after
     Home→foreground or Control Centre open/close (no `state=active` or
     `mode=3axis` for ≥7 s) until the in-game menu was opened and closed.
@@ -1998,9 +1998,9 @@ Citra/Azahar Gateway-compatible text format is read, and everything stays local.
   a blocked Save writes nothing, opens no alert and keeps the editor dirty. The
   message is recomputed as the draft changes and disappears once the blocking
   problem is fixed (a write/delete error clears on the next draft change).
-  (0.6.7, unreleased; A verification
-  pending — the 0.6.6 limitation where the inline error sat under the keyboard
-  is removed.)
+  (0.6.7, unreleased; pinned error banner verified on A diag #2 (0.94 s ≤ 1 s;
+  see verification-0.6.7/) — the 0.6.6 limitation where the inline error sat
+  under the keyboard is removed.)
   Delete (`cheat-editor-delete`, edit only) asks `Delete “<name>”?` (`Delete` /
   `Cancel`), writes the remaining entries and reloads the runtime; deleting the
   last entry writes a **0-byte file** (the file is kept, not deleted), so the
@@ -2283,7 +2283,7 @@ files.
   identifier) is closed — A-device XML on diag #4 (base `04c198a`, round
   `0015-066b1`, signed `b6a091f7…`; landscape (406, 56), portrait (187.5, 108))
   and QA pad re-check 14/14 PASS are in the QA evidence. **0.6.7 fix
-  (unreleased; A verification pending):** stale CoreMotion callbacks and an
+  (unreleased; A-verified on diag #2, 2026-12-29):** stale CoreMotion callbacks and an
   `active` state while motion should not run are ignored (see Motion logs), so
   a pause logs `state=waiting` without a transient `state=active` or zero data
   line.
@@ -2326,8 +2326,10 @@ files.
   cheats gameplay effects beyond a bloom-code patch trigger (OBS; no game-effect
   PASS), in-game NFC, a privacy-cover app-switcher card, a software-keyboard re-run,
   Local Play (not retested by instruction) and a full Amiibo regression (partial).
-  **0.6.7 (unreleased, fix-only; A verification pending — QA evidence to follow)
-  changes:** the four 0.6.6 observations are addressed in code —
+  **0.6.7 (unreleased, fix-only; A verification 2026-12-29 on suffix bundle id
+  — diag #2: 4 fixes, gate and executed regression PASS; Import picker 4/7
+  and Reset/edit-reg/diag/final UNTESTED due to an A DVT fault; see
+  verification-0.6.7/README.md §19) changes:** the four 0.6.6 observations are addressed in code —
   O-MOTION-STATE-FLAP (stale CoreMotion callbacks ignored; the `active` state
   and the 1/s data line require motion to be allowed), O-CHEAT-IDS (row/pencil/
   switch expose `menu-cheat-row-<i>` / `menu-cheat-edit-<i>` /
@@ -2341,8 +2343,10 @@ files.
   Home→foreground / Control Centre (M-3A-STATE: `state=waiting` with no data
   until the next menu toggle); diag #2 passes the new scene phase explicitly to
   the motion suppression and reconciles an already-running source (see Motion
-  logs). **No 0.6.7 A PASS is claimed in this revision**; A verification of
-  diag #2 and QA evidence under `verification-0.6.7/` close it.
+  logs). **0.6.7 is unreleased; A verification (2026-12-29, suffix bundle id) covers
+  diag #2: 4 fixes and executed regression PASS, no product FAIL; Import picker
+  4/7 and Reset/edit-reg/diag/final are UNTESTED (A DVT fault), so no full-matrix
+  PASS is claimed**; evidence under `verification-0.6.7/` (README §19).
   O-EDITOR-UNDERLYING-A11Y is not an app change: WDA's accessibility snapshot
   includes hidden underlying game-view nodes (`visible=false accessible=false`;
   these are not VoiceOver-focusable) and menu/header nodes behind the editor
