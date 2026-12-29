@@ -183,7 +183,9 @@ func runPortablePackageRulesTests() {
     tests.test("manifest shape: DLC must belong to the base game, be sorted and consistent") {
         let valid = makeManifest(dlc: [makeDLC()])
         try PortablePackageRules.validateManifestShape(valid, appTeamID: testTeam)
-        let unsorted = makeManifest(dlc: [makeDLC(titleID: "0004008C00197101"), makeDLC()])
+        // An unsorted/duplicate DLC list: two entries with the same DLC title ID
+        // (a different low 32 bits would already be rejected as another game).
+        let unsorted = makeManifest(dlc: [makeDLC(), makeDLC()])
         expectImportError("bad-manifest") {
             try PortablePackageRules.validateManifestShape(unsorted, appTeamID: testTeam)
         }
@@ -499,9 +501,18 @@ private func makeSyntheticDylib(superBlob: [UInt8]?,
         let nameBytes = Array(name.utf8) + [0]
         var size = 24 + nameBytes.count
         size = (size + 7) & ~7
-        var command = le32(0x0C) + le32(UInt32(size)) + le32(24) + le32(0) + le32(0) + nameBytes
+        // dylib_command: cmd, cmdsize, name.offset, timestamp, current_version,
+        // compatibility_version (24 bytes), then the NUL-terminated name.
+        var command = le32(0x0C) + le32(UInt32(size)) + le32(24) + le32(0) + le32(0) + le32(0) + nameBytes
         while command.count < size { command.append(0) }
         commands += command
+        count += 1
+    }
+    if superBlob == nil && loadDylibs.isEmpty {
+        // An unsigned-but-valid dylib header still has a load command (LC_UUID);
+        // without it the fixture would fail the ncmds > 0 check instead of the
+        // missing-LC_CODE_SIGNATURE check under test.
+        commands += le32(0x1B) + le32(24) + Array(repeating: 0, count: 16)
         count += 1
     }
     if let superBlob {
