@@ -16,9 +16,11 @@ The PC-free GamePack signing shape in the launcher is a C# port of the S2Arm
 - Apple public certificates embedded for the CMS chain: WWDR G3 (`dcf21878…`, 1109 B)
   and Apple Root CA (`b0b1730e…`, 1215 B) under
   `launcher/windows/src/ThreeDsTwoApple.Launcher.Core/Resources/`.
-- The tiny arm64 dummy executable (`Resources/PcFreeDummyExecutable`, 32,936 B) is
-  built from `int main(void){return 0;}` with clang/ld64.lld and only exists so
-  plumesign can produce the draft signature that the selfsign step replaces.
+- The tiny arm64 dummy executable (`Resources/PcFreeDummyExecutable`, 32,936 B,
+  SHA-256 `ee976ae33781f3f8e0013a0102b5389b4c3290ccb88cc8421433cd6753e318ff`) is
+  built from `int main(void){return 0;}` with clang/ld64.lld (minimal Mach-O with
+  only `__mh_execute_header`/`_main`) and only exists so plumesign can produce the
+  draft signature that the selfsign step replaces.
 - This port was developed in parallel with gpu's PoC (outside the repository); the
   CodeDirectory produced by the launcher matches the device-verified A-variant
   fixture (`CDHash 8bdfee8c3560dd28a0d759293ce882eb6d9d579f73b7e6c93e39890ae4a8b9d0`).

@@ -19,4 +19,6 @@ full so the upstream attribution is not altered.
 
 3ds2apple records the port and modifications in `NOTICE`, `THIRD_PARTY_LICENSES.md`
 section 2.9 and `THIRD_PARTY.md` (Runtime and tooling). From 0.7.0 the release
-packages carry `licenses/s2arm/NOTICE` alongside `licenses/Apache-2.0.txt`.
+packages are to carry `licenses/s2arm/NOTICE` alongside `licenses/Apache-2.0.txt`;
+release gate: launcher packaging and `scripts/release/verify-release.sh` must
+include and verify this file before the 0.7.0 release.
