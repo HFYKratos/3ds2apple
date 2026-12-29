@@ -4,11 +4,12 @@
 //
 //  0.7.0 PC-free trust checks for a signed GamePack dylib before dlopen():
 //
-//  1. App team: the app reads its own Apple Developer Team ID at run time.
-//     SecTaskCopyValueForEntitlement(application-identifier) is tried first
-//     (the "<TEAM>.<bundle id>" prefix); when that is unavailable the bundle's
-//     embedded.mobileprovision is parsed for TeamIdentifier[0]. The value is
-//     never hardcoded. No team -> the importer refuses every package.
+//  1. App team: the app reads its own Apple Developer Team ID at run time from
+//     the bundle's embedded.mobileprovision (TeamIdentifier[0]). The value is
+//     never hardcoded. (The SecTask entitlement APIs are not exposed by the
+//     iOS SDK, so the embedded profile is the runtime source; a build without
+//     an embedded profile cannot determine its team and refuses every
+//     package, fail-closed.)
 //
 //  2. Mach-O: thin 64-bit little-endian arm64 MH_DYLIB with LC_CODE_SIGNATURE.
 //     Fat/universal binaries, MH_EXECUTE, other CPU types and non-system
@@ -31,37 +32,19 @@
 
 import CryptoKit
 import Foundation
-#if canImport(Security)
-import Security
-#endif
 
 // MARK: - App signing identity
 
 /// Reads the app's own Apple Developer Team ID at run time (never hardcoded).
+/// The iOS SDK does not expose the SecTask entitlement APIs, so the bundle's
+/// embedded.mobileprovision is the runtime source; no profile/team means every
+/// signed package is refused (fail-closed), never a hardcoded fallback.
 enum AppSigningIdentity {
     static func currentTeamID(bundle: Bundle = .main) -> String? {
-        if let team = teamIDFromEntitlement(), PortablePackageRules.isTeamID(team) {
-            return team
-        }
         if let team = teamIDFromProfile(bundle: bundle), PortablePackageRules.isTeamID(team) {
             return team
         }
         return nil
-    }
-
-    /// "application-identifier" entitlement: "<TEAM>.<bundle id>".
-    static func teamIDFromEntitlement() -> String? {
-        #if canImport(Security)
-        guard let task = SecTaskCreateFromSelf(nil),
-              let value = SecTaskCopyValueForEntitlement(task, "application-identifier" as CFString, nil) as? String else {
-            return nil
-        }
-        guard let dot = value.firstIndex(of: ".") else { return nil }
-        let team = String(value[..<dot])
-        return PortablePackageRules.isTeamID(team) ? team : nil
-        #else
-        return nil
-        #endif
     }
 
     /// embedded.mobileprovision: a CMS blob embedding an XML plist whose
