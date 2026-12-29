@@ -153,13 +153,13 @@ implemented by the runtime in `ios/zakuro-ios`; a pack registers itself with
 package the desktop launchers expose as **Export .32a / Import .32a**. It is a
 ZIP container named `<build-slug>.32a` with these root entries:
 
-    manifest.json                  schema v1/v2, the single source of truth (first entry)
-    GamePack-<TITLEID>.dylib       real arm64 Mach-O GamePack
+    manifest.json                  schema v1/v2/v3, the single source of truth (first entry)
+    GamePack-<TITLEID>.dylib       real arm64 Mach-O GamePack (signed in schema v3)
     GameInfo.json                  package manifest as exported (records the bundled ROM)
     cover.png                      optional SMDH cover
     GameRom.<ext>                  optional copy of the user's ROM
-    update.cia                     optional decrypted update CIA (schema v2 only)
-    dlc/<DLC_TITLEID>.cia          optional decrypted DLC CIA, data-only (schema v2 only)
+    update.cia                     optional decrypted update CIA (schema v2/v3 only)
+    dlc/<DLC_TITLEID>.cia          optional decrypted DLC CIA, data-only (schema v2/v3 only)
 
 **manifest schema v1** fields: `format` (`3ds2apple-build`), `schemaVersion` (1),
 `titleID`, `displayName`, `productCode`, `aotVersion`, `appVersion`, `builtAt`
@@ -188,13 +188,52 @@ is carried; readers accept v1 and v2. It adds:
 - A schema-v2 manifest without payload data is refused, as is a v1 manifest that
   contains `update`/`dlc` fields.
 
+**Schema v3 (PC-free signed package, 0.7.0)** is written only when the caller
+passes `--signed-pack`; without it an export with no payload stays v1 and an
+export with update/DLC stays v2. v1/v2 bytes and rules are unchanged, so older
+readers still import them. It adds the top-level `signature` object:
+
+- `format` (fixed `apple-codesign-cms`), `kind` (fixed `apple-development`;
+  ad-hoc and distribution signatures are refused), `teamId` (10 upper-case
+  letters/digits), `certificateSha256` (lower-case hex SHA-256 of the leaf
+  code-signing certificate DER), optional `certificateSerial`, `unsignedBytes`
+  and `unsignedSha256` (size/SHA-256 of the GamePack before signing).
+- `pack.bytes`/`pack.sha256` describe the **signed** dylib, `update.aotPackSha256`
+  equals the signed `pack.sha256`, and the packaged `GameInfo.json` is
+  normalized so its `pack` records the signed size/SHA-256; `gameInfoSha256` is
+  the SHA-256 of that normalized `GameInfo.json`.
+- Update/DLC payloads are optional in v3: a pack-only export carries no ROM,
+  update or DLC and keeps existing game data on the device.
+- The builder never signs and never sees a private key: the launcher signs the
+  dylib with the installed app's identity/team and passes the signed file plus
+  the metadata. The manifest's `signature` fields are **not authenticated by
+  the builder**; the device must verify the dylib's CMS signature/team before
+  `dlopen`, and the desktop importer only checks the v3 shape plus the thin
+  arm64 `MH_DYLIB`/`LC_CODE_SIGNATURE` structure.
+- Old readers must refuse `schemaVersion` 3 with a clear "newer than this
+  launcher understands" error rather than silently ignoring `signature`.
+
     target/debug/3ds2apple-pack --out out builds export --title-id <TITLEID>
     target/debug/3ds2apple-pack --out out builds export --all
     # schema v2: carry the decrypted update the GamePack was built from + one DLC
     target/debug/3ds2apple-pack --out out builds export --title-id <TITLEID> \
         --update <update.cia> --aot-update <TITLEID>:<VERSION>:<SHA256> --dlc <dlc.cia>
+    # schema v3 (PC-free): signed GamePack + signing identity metadata, one title
+    target/debug/3ds2apple-pack --out out builds export --title-id <TITLEID> \
+        --signed-pack <signed-GamePack.dylib> \
+        --signature-team <TEAMID> --signature-cert-sha256 <HEX> \
+        [--signature-cert-serial <HEX>] [--signature-kind apple-development]
     target/debug/3ds2apple-pack --out out builds list --json
     target/debug/3ds2apple-pack --out out builds import <file>.32a [--replace]
+
+The signed export requires exactly one explicit `--title-id` (never `--all`),
+`--signature-team` and `--signature-cert-sha256`; `--signed-pack` must be a
+thin arm64 `MH_DYLIB` with a well-formed `LC_CODE_SIGNATURE` and must exist.
+The package keeps `packages/<TITLEID>/GamePack.dylib` unsigned as provenance;
+only the `.32a` entry and its `pack`/`GameInfo.json` records use the signed
+bytes. `builds export`/`builds list` JSON add `schemaVersion`, `signed`,
+`signature`, `unsignedPackBytes`/`unsignedPackSha256` (and `teamId`/
+`certificateSha256` on import/list summaries) without removing existing fields.
 
 Export writes atomically into `<out>/builds/` and bundles the user's ROM when it
 can find one (the package's `GameRom.<ext>`, the queued ROM path, then
@@ -207,9 +246,10 @@ wrong title family/base game and identity mismatches are refused) and reuses the
 package that cannot fit the **ZIP32** container: no ZIP64, so every entry and the
 whole archive must stay below 4 GiB.
 
-Import validates the ZIP structure, manifest schema/version (1 or 2), title ID,
-pack SHA-256 + Mach-O magic, `GameInfo.json` hash/shape and every optional
-payload hash before installing into `<out>/packages/<TITLEID>/`; an existing
+Import validates the ZIP structure, manifest schema/version (1, 2 or 3),
+title ID, pack SHA-256 + Mach-O magic (for v3 also thin arm64 `MH_DYLIB` +
+`LC_CODE_SIGNATURE`), `GameInfo.json` hash/shape and every optional payload
+hash before installing into `<out>/packages/<TITLEID>/`; an existing
 package is only replaced with `--replace`, and unrelated files in it are never
 deleted. Schema-v2 payloads are recovered into the package directory
 (`packages/<TITLEID>/update.cia`, `packages/<TITLEID>/dlc/<TITLEID>.cia`); a

@@ -344,6 +344,26 @@ struct BuildsExportArgs {
     /// extension. Requires one explicit --title-id.
     #[arg(long, value_name = "FILE")]
     dlc: Vec<PathBuf>,
+    /// Signed GamePack-<TITLEID>.dylib (produced by the launcher with the
+    /// installed app's identity/team) for a PC-free schema-v3 package. The
+    /// package keeps the unsigned GamePack as provenance. Requires
+    /// --signature-team and --signature-cert-sha256 and exactly one --title-id.
+    #[arg(long, value_name = "FILE")]
+    signed_pack: Option<PathBuf>,
+    /// Apple Developer Team ID the signed GamePack belongs to (10 upper-case
+    /// letters/digits); required with --signed-pack.
+    #[arg(long, value_name = "TEAM")]
+    signature_team: Option<String>,
+    /// Lower-case hex SHA-256 of the leaf code-signing certificate DER; required
+    /// with --signed-pack.
+    #[arg(long, value_name = "HEX")]
+    signature_cert_sha256: Option<String>,
+    /// Optional hex serial of the leaf code-signing certificate.
+    #[arg(long, value_name = "HEX")]
+    signature_cert_serial: Option<String>,
+    /// Signature kind recorded in schema v3 (only apple-development is accepted).
+    #[arg(long, default_value = "apple-development", value_name = "KIND")]
+    signature_kind: String,
 }
 
 #[derive(Debug, Args)]
@@ -1257,6 +1277,38 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
             aot: parse_aot_update_identity(identity)?,
         }),
     };
+    // PC-free signing flags always travel together and describe exactly one
+    // title's signed GamePack. Without them the export stays schema v1/v2.
+    let signature_requested = args.signed_pack.is_some()
+        || args.signature_team.is_some()
+        || args.signature_cert_sha256.is_some()
+        || args.signature_cert_serial.is_some()
+        || args.signature_kind != "apple-development";
+    let signature = if signature_requested {
+        if args.all || args.title_ids.len() != 1 {
+            return Err(PackError::invalid(
+                "--signed-pack/--signature-team/--signature-cert-sha256 describe one title's signed GamePack; export exactly one explicit --title-id with them",
+            ));
+        }
+        let signed_pack = args.signed_pack.clone().ok_or_else(|| {
+            PackError::invalid("--signature-team/--signature-cert-sha256 need --signed-pack FILE (the signed GamePack dylib)")
+        })?;
+        let team_id = args.signature_team.clone().ok_or_else(|| {
+            PackError::invalid("--signed-pack needs --signature-team TEAM")
+        })?;
+        let certificate_sha256 = args.signature_cert_sha256.clone().ok_or_else(|| {
+            PackError::invalid("--signed-pack needs --signature-cert-sha256 HEX")
+        })?;
+        Some(builds::ExportSignature {
+            signed_pack,
+            kind: args.signature_kind.clone(),
+            team_id,
+            certificate_sha256,
+            certificate_serial: args.signature_cert_serial.clone(),
+        })
+    } else {
+        None
+    };
     let options = builds::ExportOptions {
         output_dir: args.output_dir.clone(),
         platform: args
@@ -1284,6 +1336,7 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
         update,
         dlc: args.dlc.clone(),
         built_at: None,
+        signature,
     };
     let report = builds::export(out, title_ids.as_deref(), &options)?;
     if json {
@@ -1297,7 +1350,7 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
         for build in &report.builds {
             println!("  {}", build.path);
             println!(
-                "    {}  {}  {} bytes  rom {}  schema v{}  update {}  dlc {}",
+                "    {}  {}  {} bytes  rom {}  schema v{}  signed {}  pack {} bytes/{}  update {}  dlc {}",
                 build.title_id,
                 build.display_name,
                 build.bytes,
@@ -1306,7 +1359,13 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
                 } else {
                     "not included"
                 },
-                if build.update_included { 2 } else { 1 },
+                build.schema_version,
+                match &build.signature {
+                    Some(signature) => format!("{} ({})", signature.team_id, signature.certificate_sha256),
+                    None => "no".to_string(),
+                },
+                build.pack_bytes,
+                build.pack_sha256,
                 match build.update_version {
                     Some(version) => format!("v{version}"),
                     None => "none".to_string(),
@@ -1343,8 +1402,14 @@ fn cmd_builds_import(out: &Path, args: BuildsImportArgs, json: bool) -> Result<i
         println!("imported {}  {}", imported.title_id, imported.display_name);
         println!("  package: {}", imported.package_dir);
         println!(
-            "  pack: {} bytes sha256 {}",
-            imported.pack_bytes, imported.pack_sha256
+            "  pack: {} bytes sha256 {}  schema v{}  signed {}",
+            imported.pack_bytes,
+            imported.pack_sha256,
+            imported.schema_version,
+            match &imported.signature {
+                Some(signature) => format!("{} ({})", signature.team_id, signature.certificate_sha256),
+                None => "no".to_string(),
+            }
         );
         if let Some(update) = &imported.update {
             println!(
@@ -1402,13 +1467,17 @@ fn cmd_builds_list(out: &Path, json: bool) -> Result<i32> {
     }
     for summary in &summaries {
         println!(
-            "{}  {:<8}  {:<32}  {:>10}  {}  {:<8}  rom={}  update={}  dlc={}  {}",
+            "{}  {:<8}  {:<32}  {:>10}  {}  {:<8}  signed={}  rom={}  update={}  dlc={}  {}",
             summary.title_id,
             format!("v{}", summary.schema_version),
             truncate(&summary.display_name, 32),
             format_bytes(summary.bytes),
             summary.built_at,
             summary.platform,
+            match &summary.team_id {
+                Some(team) => team.as_str(),
+                None => "no",
+            },
             if summary.rom_included { "yes" } else { "no" },
             match summary.update_version {
                 Some(version) => format!("v{version}"),

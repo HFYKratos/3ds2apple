@@ -35,7 +35,7 @@
 //! and a failed replacement restores the previous managed files.
 
 use std::collections::BTreeSet;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -62,8 +62,20 @@ const PAYLOAD_ENTRY_COMPRESSION: ZipCompression = ZipCompression::Fast;
 
 /// Manifest format identifier written to every .32a.
 pub const BUILD_FORMAT: &str = "3ds2apple-build";
-/// Manifest schema version written when update/DLC payloads are carried.
-pub const BUILD_SCHEMA_VERSION: u32 = 2;
+/// Newest manifest schema version this module understands (schema v3 adds the
+/// PC-free signing block; v1/v2 stay readable and are written byte-for-byte as
+/// before when no signature is requested).
+pub const BUILD_SCHEMA_VERSION: u32 = 3;
+/// Schema version written when update/DLC payloads are carried without a
+/// PC-free signature (v2 stays a pure payload increment over v1).
+pub const PAYLOAD_SCHEMA_VERSION: u32 = 2;
+/// Schema version written when the GamePack is signed for PC-free import.
+pub const SIGNED_BUILD_SCHEMA_VERSION: u32 = 3;
+/// Signature format identifier recorded in schema-v3 manifests.
+pub const SIGNATURE_FORMAT: &str = "apple-codesign-cms";
+/// Only Apple development signing (get-task-allow sideloaded app) is accepted
+/// for PC-free imports; ad-hoc and distribution signatures are refused.
+pub const SIGNATURE_KIND_DEVELOPMENT: &str = "apple-development";
 /// Oldest manifest schema version still accepted (no update/DLC payloads).
 pub const MIN_BUILD_SCHEMA_VERSION: u32 = 1;
 /// File extension of a build package.
@@ -176,6 +188,37 @@ pub struct BuildPackRef {
     pub format: String,
     #[serde(rename = "abiVersion", default = "default_pack_abi_version")]
     pub abi_version: u32,
+}
+
+/// PC-free signing block (manifest schema v3).
+///
+/// `pack.bytes`/`pack.sha256` describe the **signed** GamePack dylib; this
+/// block records the signing identity and the pre-signing bytes so a device can
+/// reject unsigned/ad-hoc/other-team packages and an auditor can see exactly
+/// which build was signed. The values are produced by the launcher from the
+/// actual signing identity/profile; the manifest itself is not a signature —
+/// the device must verify the dylib's CMS signature and team before `dlopen`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildSignatureRef {
+    /// Fixed `apple-codesign-cms`.
+    pub format: String,
+    /// Fixed `apple-development` (the sideloaded app and dylib are both signed
+    /// with an Apple development certificate for the same team).
+    pub kind: String,
+    /// Apple Developer Team ID (10 upper-case letters/digits) the dylib is
+    /// signed for; the device compares this with its own app team.
+    #[serde(rename = "teamId")]
+    pub team_id: String,
+    /// Lower-case hex SHA-256 of the leaf code-signing certificate DER.
+    pub certificate_sha256: String,
+    /// Optional hex serial number of the leaf code-signing certificate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate_serial: Option<String>,
+    /// Size of the unsigned GamePack dylib before signing.
+    pub unsigned_bytes: u64,
+    /// Lower-case hex SHA-256 of the unsigned GamePack dylib before signing.
+    pub unsigned_sha256: String,
 }
 
 /// Bundled game data reference. When included is false every other field is absent.
@@ -309,6 +352,9 @@ pub struct BuildManifest {
     #[serde(rename = "buildOptions", default)]
     pub build_options: BuildOptions,
     pub pack: BuildPackRef,
+    /// PC-free signing metadata (schema v3 only); absent for v1/v2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<BuildSignatureRef>,
     #[serde(rename = "gameInfoSha256")]
     pub game_info_sha256: String,
     #[serde(
@@ -464,25 +510,49 @@ impl BuildManifest {
         Ok(())
     }
 
-    /// Validate the schema-v2 update/DLC payload block against the schema rules.
+    /// Validate the schema-v2 payload block and the schema-v3 signing block.
     ///
-    /// A v1 manifest must not carry the v2 payload fields (that would silently
-    /// hide game data from an older reader), and a v2 manifest must actually
-    /// carry something, otherwise the version number would be meaningless.
+    /// - v1: no update/DLC payload and no signature.
+    /// - v2: exactly the v2 payload increment over v1 (at least one payload, no
+    ///   signature).
+    /// - v3: the PC-free signed form; requires the signature block and may also
+    ///   carry the v2 update/DLC payloads.
     fn validate_payloads(&self) -> Result<()> {
         let carries_payload = self.update.is_some() || !self.dlc.is_empty();
-        if self.schema_version == MIN_BUILD_SCHEMA_VERSION {
-            if carries_payload {
-                return Err(PackError::invalid(
-                    "build manifest schemaVersion 1 must not carry an update or DLC payload; write schemaVersion 2 instead",
-                ));
+        match self.schema_version {
+            MIN_BUILD_SCHEMA_VERSION => {
+                if carries_payload || self.signature.is_some() {
+                    return Err(PackError::invalid(
+                        "build manifest schemaVersion 1 must not carry an update/DLC payload or signature; write schemaVersion 2 or 3 instead",
+                    ));
+                }
+                return Ok(());
             }
-            return Ok(());
-        }
-        if !carries_payload {
-            return Err(PackError::invalid(
-                "build manifest schemaVersion 2 requires an update or DLC payload; a package without them stays schemaVersion 1",
-            ));
+            PAYLOAD_SCHEMA_VERSION => {
+                if !carries_payload {
+                    return Err(PackError::invalid(
+                        "build manifest schemaVersion 2 requires an update or DLC payload; a package without them stays schemaVersion 1",
+                    ));
+                }
+                if self.signature.is_some() {
+                    return Err(PackError::invalid(
+                        "build manifest schemaVersion 2 must not carry a signature; write schemaVersion 3 for a PC-free signed package",
+                    ));
+                }
+            }
+            SIGNED_BUILD_SCHEMA_VERSION => {
+                let signature = self.signature.as_ref().ok_or_else(|| {
+                    PackError::invalid(
+                        "build manifest schemaVersion 3 requires a signature block (PC-free signed packages)",
+                    )
+                })?;
+                signature.validate()?;
+            }
+            other => {
+                return Err(PackError::invalid(format!(
+                    "unsupported build manifest schemaVersion {other} (expected {MIN_BUILD_SCHEMA_VERSION}..={BUILD_SCHEMA_VERSION})"
+                )));
+            }
         }
         if let Some(update) = &self.update {
             update.validate(&self.title_id, &self.pack.sha256)?;
@@ -531,6 +601,54 @@ impl BuildPackRef {
                 self.abi_version, GAMEPACK_ABI_VERSION
             )));
         }
+        Ok(())
+    }
+}
+
+impl BuildSignatureRef {
+    /// Validate the schema-v3 signing metadata shape. Cryptographic
+    /// verification (CMS certificate chain and team) belongs to the device and
+    /// to the launcher; this checks names/lengths so a malformed manifest is
+    /// refused on every path.
+    fn validate(&self) -> Result<()> {
+        if self.format != SIGNATURE_FORMAT {
+            return Err(PackError::invalid(format!(
+                "signature.format must be {SIGNATURE_FORMAT:?} (got {:?})",
+                self.format
+            )));
+        }
+        if self.kind != SIGNATURE_KIND_DEVELOPMENT {
+            return Err(PackError::invalid(format!(
+                "signature.kind must be {SIGNATURE_KIND_DEVELOPMENT:?} (got {:?}); ad-hoc and distribution signatures are not accepted for PC-free packages",
+                self.kind
+            )));
+        }
+        if self.team_id.len() != 10
+            || !self
+                .team_id
+                .chars()
+                .all(|character| character.is_ascii_uppercase() || character.is_ascii_digit())
+        {
+            return Err(PackError::invalid(format!(
+                "signature.teamId must be 10 upper-case letters/digits (got {:?})",
+                self.team_id
+            )));
+        }
+        require_sha256("signature.certificateSha256", &self.certificate_sha256)?;
+        if let Some(serial) = &self.certificate_serial {
+            if serial.is_empty()
+                || serial.len() > 64
+                || !serial.chars().all(|character| character.is_ascii_hexdigit())
+            {
+                return Err(PackError::invalid(format!(
+                    "signature.certificateSerial must be 1..=64 hex digits when present (got {serial:?})"
+                )));
+            }
+        }
+        if self.unsigned_bytes == 0 {
+            return Err(PackError::invalid("signature.unsignedBytes must be > 0"));
+        }
+        require_sha256("signature.unsignedSha256", &self.unsigned_sha256)?;
         Ok(())
     }
 }
@@ -804,6 +922,150 @@ pub fn now_iso8601_utc() -> String {
     format_iso8601_utc(seconds)
 }
 
+/// Minimal structural facts about a thin arm64 Mach-O dylib.
+///
+/// PC-free packages must carry a signed arm64 `MH_DYLIB` (not an executable,
+/// not a fat binary) with a `LC_CODE_SIGNATURE` load command. This module does
+/// not verify the CMS/certificate — the device's code-signing subsystem and the
+/// app/launcher do that; the builder only refuses a structurally wrong file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MachoDylibInfo {
+    pub cputype: u32,
+    pub filetype: u32,
+    pub has_code_signature: bool,
+    pub code_signature_bytes: Option<u64>,
+}
+
+/// Inspect a thin arm64 Mach-O dylib at `path` without reading the whole file.
+/// The file must be a 64-bit little-endian Mach-O, cputype ARM64, filetype
+/// `MH_DYLIB` (6); `has_code_signature` reports a well-formed
+/// `LC_CODE_SIGNATURE` whose range fits inside the file.
+pub fn inspect_macho_arm64_dylib(path: &Path) -> Result<MachoDylibInfo> {
+    let mut file = std::fs::File::open(path).map_err(|error| PackError::io(path, error))?;
+    let total = file.metadata().map_err(|error| PackError::io(path, error))?.len();
+    if total < 32 {
+        return Err(PackError::invalid(format!(
+            "{}: not a Mach-O dylib ({} bytes)",
+            path.display(),
+            total
+        )));
+    }
+    let mut header = [0_u8; 32];
+    file.read_exact(&mut header)
+        .map_err(|error| PackError::io(path, error))?;
+    inspect_macho_header(&header, total, || {
+        // Read the load commands after the 32-byte header.
+        let mut file = std::fs::File::open(path).map_err(|error| PackError::io(path, error))?;
+        let mut rest = vec![0_u8; total.saturating_sub(32).min(4 * 1024 * 1024) as usize];
+        use std::io::Seek;
+        file.seek(std::io::SeekFrom::Start(32))
+            .map_err(|error| PackError::io(path, error))?;
+        file.read_exact(&mut rest)
+            .map_err(|error| PackError::io(path, error))?;
+        let sizeofcmds = u32::from_le_bytes([header[20], header[21], header[22], header[23]]) as usize;
+        if sizeofcmds > rest.len() {
+            return Err(PackError::invalid(format!(
+                "{}: truncated Mach-O load commands (sizeofcmds {} > available {})",
+                path.display(),
+                sizeofcmds,
+                rest.len()
+            )));
+        }
+        Ok(rest[..sizeofcmds].to_vec())
+    })
+}
+
+/// Inspect an in-memory header + load commands (used by tests and import where
+/// the bytes are already available). `total_bytes` is the full file size for
+/// the signature-range check.
+pub fn inspect_macho_arm64_dylib_bytes(header_and_cmds: &[u8], total_bytes: u64) -> Result<MachoDylibInfo> {
+    if header_and_cmds.len() < 32 {
+        return Err(PackError::invalid("not a Mach-O dylib (short header)"));
+    }
+    let header = &header_and_cmds[..32];
+    let sizeofcmds = u32::from_le_bytes([header[20], header[21], header[22], header[23]]) as usize;
+    if header_and_cmds.len() < 32 + sizeofcmds {
+        return Err(PackError::invalid("truncated Mach-O load commands"));
+    }
+    inspect_macho_header(header, total_bytes, || Ok(header_and_cmds[32..32 + sizeofcmds].to_vec()))
+}
+
+fn inspect_macho_header(
+    header: &[u8],
+    total_bytes: u64,
+    read_cmds: impl FnOnce() -> Result<Vec<u8>>,
+) -> Result<MachoDylibInfo> {
+    if header[..4] != [0xCF, 0xFA, 0xED, 0xFE] {
+        return Err(PackError::invalid(
+            "not a 64-bit little-endian Mach-O dylib (bad magic; fat/32-bit binaries are not accepted for PC-free packs)",
+        ));
+    }
+    let cputype = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+    let filetype = u32::from_le_bytes([header[12], header[13], header[14], header[15]]);
+    let ncmds = u32::from_le_bytes([header[16], header[17], header[18], header[19]]) as usize;
+    if cputype != 0x0100_000C {
+        return Err(PackError::invalid(format!(
+            "PC-free GamePack must be a thin arm64 Mach-O dylib (cputype 0x{cputype:08x}, expected 0x0100000c)"
+        )));
+    }
+    if filetype != 6 {
+        return Err(PackError::invalid(format!(
+            "PC-free GamePack must be a Mach-O dylib (MH_DYLIB filetype 6, got filetype {filetype})"
+        )));
+    }
+    let cmds = read_cmds()?;
+    let mut offset = 0_usize;
+    let mut code_signature_bytes = None;
+    for _ in 0..ncmds {
+        if offset + 8 > cmds.len() {
+            return Err(PackError::invalid("truncated Mach-O load command header"));
+        }
+        let cmd = u32::from_le_bytes([cmds[offset], cmds[offset + 1], cmds[offset + 2], cmds[offset + 3]]);
+        let cmdsize = u32::from_le_bytes([
+            cmds[offset + 4],
+            cmds[offset + 5],
+            cmds[offset + 6],
+            cmds[offset + 7],
+        ]) as usize;
+        if cmdsize < 8 || offset + cmdsize > cmds.len() {
+            return Err(PackError::invalid("malformed Mach-O load command size"));
+        }
+        if cmd == 0x1D {
+            if cmdsize < 16 {
+                return Err(PackError::invalid("malformed LC_CODE_SIGNATURE load command"));
+            }
+            let dataoff = u32::from_le_bytes([
+                cmds[offset + 8],
+                cmds[offset + 9],
+                cmds[offset + 10],
+                cmds[offset + 11],
+            ]) as u64;
+            let datasize = u32::from_le_bytes([
+                cmds[offset + 12],
+                cmds[offset + 13],
+                cmds[offset + 14],
+                cmds[offset + 15],
+            ]) as u64;
+            if datasize < 12 {
+                return Err(PackError::invalid("LC_CODE_SIGNATURE is empty or truncated"));
+            }
+            if dataoff.checked_add(datasize).map_or(true, |end| end > total_bytes) {
+                return Err(PackError::invalid(format!(
+                    "LC_CODE_SIGNATURE range ({dataoff}+{datasize}) is outside the {total_bytes}-byte file"
+                )));
+            }
+            code_signature_bytes = Some(datasize);
+        }
+        offset += cmdsize;
+    }
+    Ok(MachoDylibInfo {
+        cputype,
+        filetype,
+        has_code_signature: code_signature_bytes.is_some(),
+        code_signature_bytes,
+    })
+}
+
 /// One schema-v2 update payload to carry in a .32a, with the identity of the
 /// update the exported GamePack was compiled from.
 #[derive(Debug, Clone)]
@@ -813,6 +1075,25 @@ pub struct ExportUpdate {
     /// Identity the launcher recorded for the update the AOT build used; the CLI
     /// cross-checks it against the CIA it reads.
     pub aot: AotUpdateIdentity,
+}
+
+/// PC-free signing input for `builds export`: the launcher has already signed
+/// the GamePack dylib with the installed app's identity/team and passes the
+/// signed file plus the signing metadata here. The builder never signs and
+/// never sees the private key.
+#[derive(Debug, Clone)]
+pub struct ExportSignature {
+    /// Signed `GamePack-<TITLEID>.dylib` produced by the launcher (arm64
+    /// MH_DYLIB with LC_CODE_SIGNATURE; CMS verified by launcher/device).
+    pub signed_pack: PathBuf,
+    /// Fixed `apple-development` (only development signatures are accepted).
+    pub kind: String,
+    /// 10-character Apple Developer Team ID.
+    pub team_id: String,
+    /// Lower-case hex SHA-256 of the leaf signing certificate DER.
+    pub certificate_sha256: String,
+    /// Optional hex serial of the leaf signing certificate.
+    pub certificate_serial: Option<String>,
 }
 
 /// Options for exporting build packages.
@@ -839,6 +1120,9 @@ pub struct ExportOptions {
     pub dlc: Vec<PathBuf>,
     /// Fixed timestamp for tests.
     pub built_at: Option<String>,
+    /// PC-free signing input (schema v3). When present exactly one explicit
+    /// title is exported; when absent the export stays schema v1/v2.
+    pub signature: Option<ExportSignature>,
 }
 
 impl Default for ExportOptions {
@@ -854,6 +1138,7 @@ impl Default for ExportOptions {
             update: None,
             dlc: Vec::new(),
             built_at: None,
+            signature: None,
         }
     }
 }
@@ -875,6 +1160,20 @@ pub struct ExportedBuild {
     pub path: String,
     pub bytes: u64,
     pub sha256: String,
+    /// Manifest schema version written by this export (1, 2 or 3).
+    #[serde(rename = "schemaVersion")]
+    pub schema_version: u32,
+    /// Whether the GamePack dylib is signed (PC-free, schema v3).
+    pub signed: bool,
+    /// Signing metadata when signed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<BuildSignatureRef>,
+    /// Size of the unsigned GamePack before signing (signed exports only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsigned_pack_bytes: Option<u64>,
+    /// SHA-256 of the unsigned GamePack before signing (signed exports only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsigned_pack_sha256: Option<String>,
     pub rom_included: bool,
     /// Whether a decrypted update CIA is carried (schema v2).
     pub update_included: bool,
@@ -918,6 +1217,14 @@ pub struct ImportedBuild {
     pub package_dir: String,
     pub pack_bytes: u64,
     pub pack_sha256: String,
+    /// Manifest schema version (1, 2 or 3).
+    #[serde(rename = "schemaVersion")]
+    pub schema_version: u32,
+    /// Whether the imported GamePack is signed (schema v3).
+    pub signed: bool,
+    /// Signing metadata when signed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<BuildSignatureRef>,
     pub rom_included: bool,
     /// Carried update metadata (schema v2), nil for a v1 package.
     pub update: Option<BuildUpdateRef>,
@@ -956,6 +1263,18 @@ pub struct BuildSummary {
     pub dlc_bytes: u64,
     pub pack_bytes: u64,
     pub pack_sha256: String,
+    /// Whether the package GamePack is signed (schema v3).
+    pub signed: bool,
+    /// Signing team when signed.
+    #[serde(rename = "teamId", default, skip_serializing_if = "Option::is_none")]
+    pub team_id: Option<String>,
+    /// Leaf signing certificate SHA-256 when signed.
+    #[serde(
+        rename = "certificateSha256",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub certificate_sha256: Option<String>,
 }
 
 /// Resolved user ROM ready to be bundled.
@@ -1049,6 +1368,11 @@ pub fn export(
             "--update/--aot-update/--dlc carry one title's data; export exactly one explicit --title-id with them (not --all and not several titles)",
         ));
     }
+    if options.signature.is_some() && titles.len() != 1 {
+        return Err(PackError::invalid(
+            "--signed-pack/--signature-team/--signature-cert-sha256 describe one title's signed GamePack; export exactly one explicit --title-id with them (not --all and not several titles)",
+        ));
+    }
 
     let mut builds = Vec::new();
     let mut errors = Vec::new();
@@ -1111,6 +1435,53 @@ fn export_one(
         )));
     }
 
+    // PC-free signing (schema v3): the package keeps the unsigned GamePack so
+    // every export can record the unsigned provenance; the launcher hands us the
+    // signed dylib it produced with the installed app's identity/team. The
+    // signed bytes become the entry and pack.bytes/sha256; the packaged
+    // GameInfo.json is normalized to the same signed pack record so desktop
+    // import and the device importer see one canonical pack hash.
+    let unsigned_pack_bytes = pack_hash.bytes;
+    let unsigned_pack_sha256 = pack_hash.sha256.clone();
+    let mut pack_entry_path = pack_path.clone();
+    let mut effective_pack_bytes = pack_ref.bytes;
+    let mut effective_pack_sha256 = pack_ref.sha256.clone();
+    let mut signature_ref: Option<BuildSignatureRef> = None;
+    if let Some(signature) = &options.signature {
+        let macho = inspect_macho_arm64_dylib(&signature.signed_pack).map_err(|error| {
+            PackError::invalid(format!(
+                "{title}: signed GamePack {}: {error}",
+                signature.signed_pack.display()
+            ))
+        })?;
+        if !macho.has_code_signature {
+            return Err(PackError::invalid(format!(
+                "{title}: signed GamePack {} has no LC_CODE_SIGNATURE; sign it with the installed app's identity/team before exporting a PC-free .32a",
+                signature.signed_pack.display()
+            )));
+        }
+        let signed_hash = hash_file(&signature.signed_pack)?;
+        let reference = BuildSignatureRef {
+            format: SIGNATURE_FORMAT.to_string(),
+            kind: signature.kind.trim().to_string(),
+            team_id: signature.team_id.trim().to_string(),
+            certificate_sha256: signature.certificate_sha256.trim().to_ascii_lowercase(),
+            certificate_serial: signature
+                .certificate_serial
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string),
+            unsigned_bytes: unsigned_pack_bytes,
+            unsigned_sha256: unsigned_pack_sha256.clone(),
+        };
+        reference.validate()?;
+        pack_entry_path = signature.signed_pack.clone();
+        effective_pack_bytes = signed_hash.bytes;
+        effective_pack_sha256 = signed_hash.sha256.clone();
+        signature_ref = Some(reference);
+    }
+
     let game_info_path = package_dir.join(GAME_INFO_FILE);
     let game_info_file_bytes =
         std::fs::read(&game_info_path).map_err(|error| PackError::io(&game_info_path, error))?;
@@ -1144,10 +1515,12 @@ fn export_one(
     // Schema-v2 payloads (decrypted update + data-only DLC). They are resolved
     // and validated before the manifest is built, so the manifest's identity
     // fields always describe files that were actually read and hashed.
-    let update = resolve_export_update(&title, &pack_ref.sha256, options)?;
+    let update = resolve_export_update(&title, &effective_pack_sha256, options)?;
     let dlc = resolve_export_dlc(&title, options)?;
-    let schema_version = if update.is_some() || !dlc.is_empty() {
-        BUILD_SCHEMA_VERSION
+    let schema_version = if signature_ref.is_some() {
+        SIGNED_BUILD_SCHEMA_VERSION
+    } else if update.is_some() || !dlc.is_empty() {
+        PAYLOAD_SCHEMA_VERSION
     } else {
         MIN_BUILD_SCHEMA_VERSION
     };
@@ -1172,6 +1545,13 @@ fn export_one(
                 file_name: resolved.file_name.clone(),
                 bytes: resolved.bytes,
             },
+        });
+    }
+    if signature_ref.is_some() {
+        export_info.pack = Some(gameinfo::PackFile {
+            sha256: effective_pack_sha256.clone(),
+            bytes: effective_pack_bytes,
+            format: PackFormat::Macho,
         });
     }
     export_info.validate()?;
@@ -1200,11 +1580,12 @@ fn export_one(
         build_options: options.build_options.clone(),
         pack: BuildPackRef {
             file: pack_file_name(&title),
-            bytes: pack_ref.bytes,
-            sha256: pack_ref.sha256.clone(),
+            bytes: effective_pack_bytes,
+            sha256: effective_pack_sha256.clone(),
             format: PACK_FORMAT_MACHO.to_string(),
             abi_version: GAMEPACK_ABI_VERSION,
         },
+        signature: signature_ref.clone(),
         game_info_sha256,
         cover_sha256,
         rom: match &rom {
@@ -1235,7 +1616,7 @@ fn export_one(
     let update_bytes = update.as_ref().map_or(0, |resolved| resolved.manifest.bytes);
     let mut planned_entries: Vec<(&str, u64)> = vec![
         (MANIFEST_FILE, manifest_json.len() as u64),
-        (manifest.pack.file.as_str(), pack_ref.bytes),
+        (manifest.pack.file.as_str(), effective_pack_bytes),
         (GAME_INFO_FILE, game_info_bytes.len() as u64),
     ];
     if let Some(bytes) = cover_bytes.as_ref() {
@@ -1262,7 +1643,7 @@ fn export_one(
             &temporary,
             &manifest_json,
             &manifest,
-            &pack_path,
+            &pack_entry_path,
             &game_info_bytes,
             cover_bytes.as_deref(),
             rom.as_ref(),
@@ -1293,13 +1674,18 @@ fn export_one(
         path: path_string(&destination),
         bytes: package_hash.bytes,
         sha256: package_hash.sha256,
+        schema_version,
+        signed: signature_ref.is_some(),
+        signature: signature_ref.clone(),
+        unsigned_pack_bytes: signature_ref.as_ref().map(|_| unsigned_pack_bytes),
+        unsigned_pack_sha256: signature_ref.as_ref().map(|_| unsigned_pack_sha256.clone()),
         rom_included: rom.is_some(),
         update_included: update.is_some(),
         update_version: update.as_ref().map(|resolved| resolved.manifest.version),
         dlc_count: dlc.len(),
         dlc_bytes,
-        pack_bytes: pack_ref.bytes,
-        pack_sha256: pack_ref.sha256,
+        pack_bytes: effective_pack_bytes,
+        pack_sha256: effective_pack_sha256,
         warnings: {
             if update.is_some() && update_bytes > 0 {
                 warnings.push(format!(
@@ -1904,6 +2290,9 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
         package_dir: path_string(&package_dir),
         pack_bytes: manifest.pack.bytes,
         pack_sha256: manifest.pack.sha256.clone(),
+        schema_version: manifest.schema_version,
+        signed: manifest.signature.is_some(),
+        signature: manifest.signature.clone(),
         rom_included: staged.rom_file.is_some(),
         update: manifest.update.clone(),
         dlc: manifest.dlc.clone(),
@@ -2176,6 +2565,20 @@ fn import_into_staging(
         if read < 4 || !gameinfo::looks_like_macho(&prefix[..read]) {
             return Err(PackError::invalid(format!(
                 "{title}: the GamePack inside the build package is not a Mach-O dylib"
+            )));
+        }
+    }
+    // Schema v3 (PC-free signed package): the entry must be a thin arm64
+    // MH_DYLIB with LC_CODE_SIGNATURE. Cryptographic verification (CMS
+    // certificate/team) is done by the launcher export and by the device
+    // importer; the desktop importer refuses structurally unsigned files.
+    if manifest.schema_version >= SIGNED_BUILD_SCHEMA_VERSION {
+        let macho = inspect_macho_arm64_dylib(&pack_stage).map_err(|error| {
+            PackError::invalid(format!("{title}: signed GamePack: {error}"))
+        })?;
+        if !macho.has_code_signature {
+            return Err(PackError::invalid(format!(
+                "{title}: the signed GamePack inside the build package has no LC_CODE_SIGNATURE"
             )));
         }
     }
@@ -2529,6 +2932,12 @@ fn summarize_build(path: &Path) -> Result<BuildSummary> {
         dlc_bytes: manifest.dlc.iter().map(|dlc| dlc.bytes).sum(),
         pack_bytes: manifest.pack.bytes,
         pack_sha256: manifest.pack.sha256.clone(),
+        signed: manifest.signature.is_some(),
+        team_id: manifest.signature.as_ref().map(|signature| signature.team_id.clone()),
+        certificate_sha256: manifest
+            .signature
+            .as_ref()
+            .map(|signature| signature.certificate_sha256.clone()),
     })
 }
 
@@ -2609,6 +3018,7 @@ mod tests {
                 format: PACK_FORMAT_MACHO.to_string(),
                 abi_version: GAMEPACK_ABI_VERSION,
             },
+            signature: None,
             game_info_sha256: "b".repeat(64),
             cover_sha256: None,
             rom: default_absent_rom(),
@@ -3082,7 +3492,7 @@ mod tests {
         );
 
         let manifest = package_manifest(Path::new(&build.path));
-        assert_eq!(manifest.schema_version, BUILD_SCHEMA_VERSION);
+        assert_eq!(manifest.schema_version, PAYLOAD_SCHEMA_VERSION);
         let update_ref = manifest.update.as_ref().expect("update block");
         assert_eq!(update_ref.file, UPDATE_ENTRY_FILE);
         assert_eq!(update_ref.title_id, format!("{UPDATE_TITLE:016X}"));
@@ -3095,7 +3505,7 @@ mod tests {
 
         let (summaries, errors) = list(&root).unwrap();
         assert!(errors.is_empty());
-        assert_eq!(summaries[0].schema_version, BUILD_SCHEMA_VERSION);
+        assert_eq!(summaries[0].schema_version, PAYLOAD_SCHEMA_VERSION);
         assert!(summaries[0].update_included);
         assert_eq!(summaries[0].update_version, Some(4224));
         assert_eq!(summaries[0].dlc_count, 1);
@@ -3245,7 +3655,7 @@ mod tests {
     #[test]
     fn schema_v2_manifest_payload_rules() {
         let mut v2 = sample_manifest();
-        v2.schema_version = BUILD_SCHEMA_VERSION;
+        v2.schema_version = PAYLOAD_SCHEMA_VERSION;
         // A v2 manifest without payloads is invalid (the writer must stay v1).
         assert!(v2.clone().validate().is_err());
 
@@ -3499,5 +3909,236 @@ mod tests {
             std::fs::read(package_dir.join("user-notes.txt")).unwrap(),
             b"keep me"
         );
+    }
+
+    /// Synthetic thin arm64 Mach-O dylib with an optional LC_CODE_SIGNATURE.
+    /// Not a runnable pack; enough for the builder's structural checks.
+    fn synthetic_arm64_dylib(cputype: u32, filetype: u32, code_signature: bool) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&[0xCF, 0xFA, 0xED, 0xFE]);
+        bytes.extend_from_slice(&cputype.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&filetype.to_le_bytes());
+        let ncmds = if code_signature { 1_u32 } else { 0 };
+        let sizeofcmds = if code_signature { 16_u32 } else { 0 };
+        bytes.extend_from_slice(&ncmds.to_le_bytes());
+        bytes.extend_from_slice(&sizeofcmds.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        if code_signature {
+            let dataoff = 32_u32 + 16_u32;
+            bytes.extend_from_slice(&0x1D_u32.to_le_bytes());
+            bytes.extend_from_slice(&16_u32.to_le_bytes());
+            bytes.extend_from_slice(&dataoff.to_le_bytes());
+            bytes.extend_from_slice(&16_u32.to_le_bytes());
+            bytes.extend_from_slice(&[0xAB; 16]);
+        }
+        bytes
+    }
+
+    fn valid_signature() -> BuildSignatureRef {
+        BuildSignatureRef {
+            format: SIGNATURE_FORMAT.to_string(),
+            kind: SIGNATURE_KIND_DEVELOPMENT.to_string(),
+            team_id: "Y9G6H5HXCS".to_string(),
+            certificate_sha256: "d".repeat(64),
+            certificate_serial: Some("0592F58DF52EC6ABA953E280FDA9DFEE".to_string()),
+            unsigned_bytes: 4096,
+            unsigned_sha256: "a".repeat(64),
+        }
+    }
+
+    fn signed_options(signed_pack: &Path) -> ExportOptions {
+        let mut options = base_options();
+        options.signature = Some(ExportSignature {
+            signed_pack: signed_pack.to_path_buf(),
+            kind: SIGNATURE_KIND_DEVELOPMENT.to_string(),
+            team_id: "Y9G6H5HXCS".to_string(),
+            certificate_sha256: "d".repeat(64),
+            certificate_serial: Some("0592F58DF52EC6ABA953E280FDA9DFEE".to_string()),
+        });
+        options
+    }
+
+    #[test]
+    fn signed_pack_export_and_import_round_trip_schema_v3() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let signed_path = temp.path().join("GamePack-signed.dylib");
+        let signed_bytes = synthetic_arm64_dylib(0x0100_000C, 6, true);
+        std::fs::write(&signed_path, &signed_bytes).unwrap();
+        let signed_sha = sha256_hex(&signed_bytes);
+        let options = signed_options(&signed_path);
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options).unwrap();
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        let build = &report.builds[0];
+        assert_eq!(build.schema_version, SIGNED_BUILD_SCHEMA_VERSION);
+        assert!(build.signed);
+        assert_eq!(build.pack_bytes, signed_bytes.len() as u64);
+        assert_eq!(build.pack_sha256, signed_sha);
+        assert_eq!(build.unsigned_pack_bytes, Some(4096));
+        let signature = build.signature.as_ref().expect("signature metadata");
+        assert_eq!(signature.team_id, "Y9G6H5HXCS");
+        assert_eq!(signature.certificate_sha256, "d".repeat(64));
+        assert_eq!(signature.unsigned_sha256, sha256_hex(&fake_macho()));
+
+        let manifest = package_manifest(Path::new(&build.path));
+        assert_eq!(manifest.schema_version, 3);
+        assert_eq!(manifest.pack.bytes, signed_bytes.len() as u64);
+        assert_eq!(manifest.pack.sha256, signed_sha);
+        assert_eq!(manifest.signature.as_ref().unwrap(), signature);
+        // The packaged GameInfo.json is normalized to the signed pack record.
+        let info_bytes = read_package_entry(Path::new(&build.path), GAME_INFO_FILE);
+        assert_eq!(sha256_hex(&info_bytes), manifest.game_info_sha256);
+        let info = GameInfo::from_json(std::str::from_utf8(&info_bytes).unwrap(), Path::new("GameInfo.json")).unwrap();
+        let info_pack = info.pack.unwrap();
+        assert_eq!(info_pack.bytes, signed_bytes.len() as u64);
+        assert_eq!(info_pack.sha256, signed_sha);
+        // The entry bytes equal the signed dylib.
+        assert_eq!(read_package_entry(Path::new(&build.path), &manifest.pack.file), signed_bytes);
+
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        let imported = import(&root2, Path::new(&build.path), &ImportOptions::default()).unwrap();
+        assert_eq!(imported.schema_version, 3);
+        assert!(imported.signed);
+        assert_eq!(imported.signature.as_ref().unwrap(), signature);
+        let imported_pack = std::fs::read(gameinfo::package_dir(&root2, TITLE_ID).join(GAME_PACK_FILE)).unwrap();
+        assert_eq!(imported_pack, signed_bytes);
+        assert!(gameinfo::verify_package(&gameinfo::package_dir(&root2, TITLE_ID)).unwrap().ok);
+
+        let (summaries, errors) = list(&root).unwrap();
+        assert!(errors.is_empty());
+        assert_eq!(summaries[0].schema_version, 3);
+        assert!(summaries[0].signed);
+        assert_eq!(summaries[0].team_id.as_deref(), Some("Y9G6H5HXCS"));
+        assert_eq!(summaries[0].certificate_sha256.as_deref(), Some("d".repeat(64).as_str()));
+    }
+
+    #[test]
+    fn signed_export_rejects_unsigned_or_wrong_arch_pack() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, false, false);
+        let unsigned_path = temp.path().join("unsigned.dylib");
+        std::fs::write(&unsigned_path, fake_macho()).unwrap();
+        let error = export_error(&root, &signed_options(&unsigned_path));
+        assert!(error.contains("not a 64-bit little-endian Mach-O") || error.contains("arm64"), "{error}");
+
+        let no_codesig_path = temp.path().join("no-codesig.dylib");
+        std::fs::write(&no_codesig_path, synthetic_arm64_dylib(0x0100_000C, 6, false)).unwrap();
+        let error = export_error(&root, &signed_options(&no_codesig_path));
+        assert!(error.contains("LC_CODE_SIGNATURE"), "{error}");
+
+        let wrong_arch_path = temp.path().join("x86_64.dylib");
+        std::fs::write(&wrong_arch_path, synthetic_arm64_dylib(0x0100_0007, 6, true)).unwrap();
+        let error = export_error(&root, &signed_options(&wrong_arch_path));
+        assert!(error.contains("arm64"), "{error}");
+
+        let executable_path = temp.path().join("exe.dylib");
+        std::fs::write(&executable_path, synthetic_arm64_dylib(0x0100_000C, 2, true)).unwrap();
+        let error = export_error(&root, &signed_options(&executable_path));
+        assert!(error.contains("MH_DYLIB"), "{error}");
+    }
+
+    #[test]
+    fn schema_v3_signature_rules_and_json_shape() {
+        let mut v3 = sample_manifest();
+        v3.schema_version = 3;
+        assert!(v3.clone().validate().is_err(), "v3 without signature must fail");
+        v3.signature = Some(valid_signature());
+        v3.validate().unwrap();
+        let json = v3.to_json().unwrap();
+        assert!(json.contains("\"schemaVersion\": 3"), "{json}");
+        assert!(json.contains("\"signature\""), "{json}");
+        assert!(json.contains("\"certificateSha256\""), "{json}");
+        assert!(json.contains("\"unsignedBytes\""), "{json}");
+        assert!(json.contains("\"teamId\": \"Y9G6H5HXCS\""), "{json}");
+        assert!(!json.contains("certificate_sha256"), "{json}");
+        assert!(!json.contains("unsigned_bytes"), "{json}");
+
+        let mut bad = v3.clone();
+        bad.signature.as_mut().unwrap().kind = "ad-hoc".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = v3.clone();
+        bad.signature.as_mut().unwrap().team_id = "short".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = v3.clone();
+        bad.signature.as_mut().unwrap().certificate_sha256 = "D".repeat(64);
+        assert!(bad.validate().is_err());
+        let mut bad = v3.clone();
+        bad.signature.as_mut().unwrap().unsigned_bytes = 0;
+        assert!(bad.validate().is_err());
+        let mut bad = v3.clone();
+        bad.signature.as_mut().unwrap().certificate_serial = Some("xyz".to_string());
+        assert!(bad.validate().is_err());
+
+        // v2 and v1 must not carry the v3 signature block.
+        let mut v2 = sample_manifest();
+        v2.schema_version = PAYLOAD_SCHEMA_VERSION;
+        v2.update = Some(valid_update_ref(&v2.pack.sha256));
+        v2.signature = Some(valid_signature());
+        assert!(v2.validate().is_err());
+        let mut v1 = sample_manifest();
+        v1.signature = Some(valid_signature());
+        assert!(v1.validate().is_err());
+    }
+
+    #[test]
+    fn importing_v3_with_tampered_signature_metadata_is_refused() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, false, false);
+        let signed_path = temp.path().join("GamePack-signed.dylib");
+        std::fs::write(&signed_path, synthetic_arm64_dylib(0x0100_000C, 6, true)).unwrap();
+        let options = signed_options(&signed_path);
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options).unwrap().builds.remove(0);
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        import(&root2, Path::new(&build.path), &ImportOptions::default()).unwrap();
+
+        let tampered = temp.path().join("tampered-signature.32a");
+        rewrite_zip(Path::new(&build.path), &tampered, |name, bytes| {
+            if name != MANIFEST_FILE {
+                return bytes;
+            }
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value["signature"]["kind"] = serde_json::Value::from("ad-hoc");
+            serde_json::to_vec_pretty(&value).unwrap()
+        });
+        let error = import(&root2, &tampered, &ImportOptions { replace: true }).unwrap_err();
+        assert!(error.to_string().contains("signature.kind"), "{error}");
+        assert!(root2.join("packages").join(TITLE_ID).join(GAME_PACK_FILE).is_file());
+    }
+
+    #[test]
+    fn signed_export_records_update_binding_to_signed_pack() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let signed_path = temp.path().join("GamePack-signed.dylib");
+        std::fs::write(&signed_path, synthetic_arm64_dylib(0x0100_000C, 6, true)).unwrap();
+        let signed_sha = sha256_hex(&std::fs::read(&signed_path).unwrap());
+        let (update_path, _) = write_payload_files(temp.path());
+        let mut options = signed_options(&signed_path);
+        // The update identity still names the update CIA; aotPackSha256 is
+        // filled by the builder from the signed pack hash.
+        let inspected = crate::update::inspect(&update_path).unwrap();
+        let update_hash = hash_file(&update_path).unwrap();
+        options.update = Some(ExportUpdate {
+            path: update_path,
+            aot: AotUpdateIdentity {
+                title_id: inspected.update_title_id,
+                version: inspected.version,
+                sha256: update_hash.sha256,
+            },
+        });
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options).unwrap();
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        let manifest = package_manifest(Path::new(&report.builds[0].path));
+        assert_eq!(manifest.schema_version, 3);
+        assert_eq!(manifest.update.as_ref().unwrap().aot_pack_sha256, signed_sha);
+        assert_eq!(manifest.pack.sha256, signed_sha);
     }
 }
