@@ -347,7 +347,6 @@
 "Reset this orientation" = "重置此方向";
 "Reset both control layouts" = "重置两个方向的按键布局";
 
-
 /* --- 0.1.2 settings-ui（task-15）：动态分辨率说明、关于页、精简的 HUD 原因 --- */
 "%ldx is %ld×%ld." = "%ldx 为 %ld×%ld。";
 "Links" = "链接";
@@ -378,7 +377,6 @@
 "Select a game above to manage its battery saves." = "在上方选择游戏后即可管理它的电池存档。";
 "Start this game to save or load a state." = "启动该游戏后才能保存或加载即时存档。";
 
-
 /* --- 0.1.2 文字输入（3DS 软件键盘覆盖层） --------------------------------
    scope: text-input（task-18）。追加块；合并 0.1.2 时新键保持在此块内。
    键盘的提示语与按钮文字来自游戏本身，原样显示；这里是覆盖层的框架文字与
@@ -391,7 +389,6 @@
 "Text cannot be empty or only spaces." = "不能为空，也不能只有空格。";
 "Text cannot be only spaces." = "不能只有空格。";
 "Enter exactly %ld characters." = "请输入正好 %ld 个字符。";
-
 
 /* --- 0.1.2 布局编辑器（layout-ux） --------------------------------------- */
 
@@ -416,7 +413,6 @@
 "the folder “%@” is not inside Documents/Games." = "文件夹“%@”不在 Documents/Games 中。";
 "“%@” is outside its expected folder; not deleted." = "“%@”不在预期的文件夹中，未删除。";
 "Deleted games stay hidden until the desktop launcher pushes their game data again." = "已删除的游戏会保持隐藏，直到桌面启动器再次推送它的游戏数据。";
-
 
 /* --- 0.1.3 布局简化（task-27）：默认 / 自定义 + 全屏编辑器 --- */
 
@@ -703,8 +699,6 @@
 "The cheat file could not be saved." = "无法保存金手指文件。";
 "The runtime did not return the cheat list." = "运行时未返回金手指列表。";
 "The runtime's cheat list could not be read: %@" = "无法读取运行时的金手指列表：%@";
-
-
 
 /* Controller skins (0.3.3) */
 "No skins installed." = "尚未安装皮肤。";
@@ -1197,8 +1191,6 @@
 "Local network access is not confirmed" = "本地网络权限尚未确认";
 "3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway." = "3ds2apple 无法证明已获得本地网络权限。iOS 可能在本页面首次使用房间功能时询问权限；你也可以直接尝试加入房间。";
 
-
-
 /* 0.6.1 task-48：自动发现/中继 UI 文案。 */
 "Active" = "活跃";
 "Another device" = "另一台设备";
@@ -1265,28 +1257,6 @@
 "How many times larger the large screen is than the small screen in the Large screen layout." = "在“大屏幕”布局中，大屏幕比小屏幕大多少倍。";
 "Only the Large screen landscape layout uses this proportion." = "只有横屏“大屏幕”布局使用此比例。";
 // 0.6.5 — 运动倾斜（两轴）与用户自备 amiibo 密钥
-"Motion" = "运动倾斜";
-"Enable motion tilt" = "启用运动倾斜";
-"Tilt source" = "倾斜来源";
-"Device motion" = "设备运动";
-"Touch pad" = "触控倾斜板";
-"Current tilt" = "当前倾角";
-"Motion tilt" = "运动倾斜";
-"Sensitivity" = "灵敏度";
-"Tilt limit" = "最大倾角";
-"Invert X axis" = "反转 X 轴";
-"Invert Y axis" = "反转 Y 轴";
-"Tilt shaping" = "倾斜调节";
-"Top centre" = "顶部居中";
-"Shown only while a game runs with Touch pad as the source: drag to tilt and release to recenter. App-only: it is not part of the control layout or control editing." = "仅在游戏运行且来源为触控倾斜板时显示：拖动倾斜，松手回中。仅应用内：不属于控制布局或控制编辑。";
-"Motion sensors" = "运动传感器";
-"Sources and privacy" = "来源与隐私";
-"Waiting for game" = "等待游戏运行";
-"Active: Touch pad" = "使用中：触控倾斜板";
-"Active: Device motion" = "使用中：设备运动";
-"Permission denied or no data" = "权限被拒绝或无运动数据";
-"Unavailable on this device" = "此设备不可用";
-"This device has no device-motion sensor. Switch the source to Touch pad." = "此设备没有设备运动传感器。请将来源切换为触控倾斜板。";
 "Motion pad" = "倾斜摇杆";
 "Drag to tilt; release to recenter." = "拖动倾斜；松手回中。";
 "Amiibo keys" = "amiibo 密钥";
@@ -1358,19 +1328,6 @@
 "%ld lines not run" = "%ld 行未执行";
 
 // 0.6.6 — 三轴运动（原始设备运动 + 两轴触控倾斜板）
-"Adds three-axis motion from the device (gravity + rotation rate, including yaw) or a two-axis touch pad. Off by default; samples only while a game runs." = "添加来自设备的三轴运动（重力 + 角速度，含偏航）或两轴触控倾斜板。默认关闭；仅在游戏运行时采样。";
-"Device motion sends raw three-axis gravity + rotation rate (including yaw) from the device sensors. Touch pad shows an app-only two-axis tilt pad while a game runs." = "设备运动直接发送设备传感器的原始三轴重力 + 角速度（含偏航）。触控倾斜板在游戏运行时显示一个仅应用内的两轴倾斜板。";
-"Read-only: touch-pad tilt X / Y in degrees. Device motion is raw three-axis; its live gravity and rotation-rate values are in the AppLog once a second while a game runs. Opening this page pauses play, so it reads 0 while the page is open." = "只读：触控倾斜板的 X / Y 倾角（度）。设备运动为原始三轴数据；其实时重力与角速度值见 AppLog（游戏运行时每秒一行）。打开本页会暂停游戏，因此页面打开时读数为 0。";
-"Device motion is raw three-axis (gravity + rotation rate, including yaw) and is not shaped. Touch pad is two-axis with the shaping below and springs back when released. Menus, the keyboard, control editing, the privacy cover and background pause sampling; Device motion resumes raw and Touch pad recentres. Logs and diagnostics carry only derived tilt/gravity/rate summaries (at most once a second); the raw sensor stream is never recorded or uploaded." = "设备运动为原始三轴数据（重力 + 角速度，含偏航），不经过倾斜调节。触控倾斜板为两轴并应用下方调节，松手回中。菜单、软键盘、控制编辑、隐私遮罩与后台都会暂停采样；设备运动恢复后直接使用原始数据，触控倾斜板恢复时回中。日志与诊断仅包含派生的倾角/重力/角速度摘要（每秒至多一行）；原始传感器数据流不会被记录或上传。";
-"Touch-pad gain after the deadzone; 1.0× leaves the tilt unchanged." = "触控倾斜板死区之后的增益；1.0× 不改变倾斜幅度。";
-"Largest touch-pad tilt sent to the console, in degrees." = "发送给主机的触控倾斜板最大倾角（度）。";
-"Touch-pad tilts smaller than this count as centred, in degrees." = "触控倾斜板小于该值的倾斜视为居中（度）。";
-"Flip the sign of the X tilt on the touch pad." = "翻转触控倾斜板的 X 轴倾角符号。";
-"Flip the sign of the Y tilt on the touch pad." = "翻转触控倾斜板的 Y 轴倾角符号。";
-"Only the Touch pad uses these: sensitivity, tilt limit, deadzone and invert shape its two-axis tilt. Device motion is raw three-axis (gravity + rotation rate) and is not shaped." = "仅触控倾斜板使用这些设置：灵敏度、最大倾角、死区与反转调节其两轴倾斜。设备运动为原始三轴数据（重力 + 角速度），不经过调节。";
-"Three-axis: gravity + rotation rate, including yaw. Used only while a game runs. If access is denied or no data arrives, motion stays upright/zero and the source does not switch by itself; pick Touch pad instead. Unavailable on the simulator." = "三轴：重力 + 角速度，含偏航。仅在游戏运行时使用。如果权限被拒绝或没有数据，运动保持直立/为零，且不会自动切换来源；请改选触控倾斜板。模拟器上不可用。";
-"No game with three-axis motion is verified on this build; use the status row and logs to check the simulated motion. The touch pad remains two-axis (no yaw)." = "本构建尚未验证带三轴运动的游戏；请用状态行与日志核对模拟的运动值。触控倾斜板仍为两轴（无偏航）。";
-"Motion stays upright/zero. Switch the source to Touch pad to tilt without the sensor." = "运动保持直立/为零。切换到触控倾斜板即可在没有传感器的情况下倾斜。";
 
 // 0.6.6 — cheat editor invalid-line warning/confirmation
 "%ld line(s) are not valid code (line %@); expected 8 hex + space + 8 hex; they are kept but will not run." = "有 %ld 行不是有效代码（第 %@ 行）；应为 8 位十六进制 + 空格 + 8 位十六进制；这些行会保留但不会执行。";

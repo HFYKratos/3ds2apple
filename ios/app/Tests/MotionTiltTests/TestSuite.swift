@@ -1,7 +1,10 @@
 //
 //  TestSuite.swift
-//  MotionTiltTests: the 2-axis tilt math vectors from the 0.6.5 motion contract
-//  (v1.3, sections 10.2-10.5) plus the InputState tilt/clear paths.
+//  MotionTiltTests: the motion pure math. 0.6.5 2-axis tilt vectors (kept for
+//  the dormant touch-pad math), 0.6.6 three-axis Device-motion mapping and the
+//  InputState tilt/3-axis/clear paths. 0.7.0 fixes motion on with the 0.6.7
+//  default configuration: the defaults test below asserts enabled=true,
+//  source=coreMotion and the fixed shaping values (1.0 / 45 / 3 / no invert).
 //
 
 import Foundation
@@ -204,10 +207,12 @@ func runMotionTiltTests() {
         tests.expect(abs(huge.x) <= .pi / 2 + 0.0001 && abs(huge.y) <= .pi / 2 + 0.0001)
     }
 
-    tests.test("settings defaults, ranges and non-finite sanitising") {
+    tests.test("0.7.0 fixed defaults (always on), ranges and non-finite sanitising") {
         let d = MotionTiltSettings.default
-        tests.expectEqual(d.enabled, false)
+        tests.expectEqual(d.enabled, true, "0.7.0 motion is always on")
         tests.expectEqual(d.source, .coreMotion)
+        tests.expectEqual(MotionTiltDefaults.enabled, true)
+        tests.expectEqual(MotionTiltDefaults.source, .coreMotion)
         tests.expectEqual(d.sensitivity, 1.0)
         tests.expectEqual(d.tiltClampDegrees, 45.0)
         tests.expectEqual(d.deadzoneDegrees, 3.0)
@@ -443,7 +448,9 @@ func runMotionTiltTests() {
         tests.expectEqual(initial.motionRateY, 0)
         tests.expectEqual(initial.motionRateZ, 0)
         tests.expectEqual(initial.tiltX, 0)
-        tests.expect(!initial.motionThreeAxis, "motion off keeps the 2-axis fallback")
+        // InputState starts on the dormant 2-axis fallback; ROMSession sets
+        // motionThreeAxis=true for the fixed 0.7.0 three-axis source.
+        tests.expect(!initial.motionThreeAxis)
 
         state.setMotionDevice(gravityX: 0.5, gravityY: -0.866, gravityZ: 0, rateX: 0, rateY: 90, rateZ: 0)
         let active = state.snapshot()

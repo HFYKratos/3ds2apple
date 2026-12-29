@@ -430,13 +430,11 @@ struct GameView: View {
             let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
             let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
             let editGeometry = ControlEditGeometry(container: stage, content: content)
-            // 0.6.6 motion-pad accessibility: the "screens" identifier lives only on
-            // the game-content container below; the touch tilt pad is a sibling of
-            // that container (after its closing brace), so the pad's own
-            // accessibilityIdentifier("motion-pad") is not overridden by the
-            // ancestor identifier. (0.6.5 and the first 0.6.6 build exposed
-            // name="screens" on the pad node because the identifier sat on the
-            // whole root ZStack.)
+            // The "screens" accessibility identifier lives on the game-content
+            // container below (picture, skin layers, app controls, editor canvas,
+            // HUD and quick-save toast). 0.7.0 retired the app-only touch tilt
+            // pad from the UI, so there is no pad sibling inside this ZStack any
+            // more.
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     // The picture, the whole skin (background art, item art, hit
@@ -572,27 +570,6 @@ struct GameView: View {
                 .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1),
                        alignment: .topLeading)
                 .accessibilityIdentifier("screens")
-
-                // 0.6.5 app-only touch tilt pad: 96 pt circle at the top centre
-                // of the full window (portrait y = safeTop + 64, landscape y =
-                // safeTop + 56). 0.6.6: it is a sibling of the "screens"
-                // accessibility container (not a descendant), so its own
-                // identifier ("motion-pad") is not overridden by that ancestor.
-                // It sits above the skin/controls and below the in-game menu,
-                // keyboard and privacy cover (which live in the outer ZStack);
-                // touches outside the circle pass through. It is not part of
-                // ControlLayout or the control editor (Edit a11y stays 16) and
-                // is hidden while editing.
-                if showsMotionPad {
-                    let safeTop = GameViewDeviceMetrics.current().insets(for: orientation).top
-                    MotionTiltPadView(
-                        onChanged: { dx, dy in model.setMotionPadTilt(dx: dx, dy: dy) },
-                        onReleased: { model.releaseMotionPadTilt() }
-                    )
-                    .position(x: fullSize.width / 2,
-                              y: safeTop + (isLandscape ? 56 : 64))
-                    .zIndex(6)
-                }
 
             }
             .frame(width: max(fullSize.width, 1), height: max(fullSize.height, 1),
@@ -1954,14 +1931,6 @@ struct GameView: View {
             sheetPresented: sheetPresented ?? (sheet != nil),
             confirmationPresented: confirmationPresented ?? isConfirmationPresented,
             loaded: loaded ?? isLoaded))
-    }
-
-    /// The app-only touch tilt pad: only while a game runs with motion enabled
-    /// and Touch pad as the source, and never behind a menu/keyboard/privacy
-    /// surface or while editing controls (Edit a11y stays 16).
-    private var showsMotionPad: Bool {
-        settings.motionEnabled && settings.motionSource == .touchPad
-            && isLoaded && !isPreviewingGame && isGameInputEnabled && !model.isPaused
     }
 
     private var isTouchscreenEnabled: Bool { isLoaded && isGameInputEnabled }

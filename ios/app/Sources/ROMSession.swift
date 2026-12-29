@@ -465,7 +465,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// a preview or the privacy cover is up (the menu's pause lands 0.3 s after
     /// the animation starts; the privacy cover never pauses the runtime).
     private var motionSuppressed = true
-    private var motionRuntimeStatus: MotionRuntimeStatus = .off
+    /// 0.7.0: motion is always enabled (no disabled path), so a fresh session
+    /// starts at `waiting`; `updateMotionRuntime` logs the first real transition.
+    private var motionRuntimeStatus: MotionRuntimeStatus = .waiting
     /// Last touch-pad tilt sent to InputState/FFI, radians (+x right, +y down);
     /// zero for Device motion.
     private var motionLastTilt = MotionTiltVector.zero
@@ -1788,8 +1790,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         AppLog.log("[3ds2apple] runtime reset requested")
         motionSuppressed = true
         stopMotionSource()
-        setMotionRuntimeStatus(currentMotionSettings().enabled ? .waiting : .off,
-                               source: currentMotionSettings().source)
+        setMotionRuntimeStatus(.waiting, source: .coreMotion)
         isPaused = false
         stopFrameLoop()
         stopAudio()
@@ -2264,9 +2265,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         return nil
     }
 
-    // MARK: - Motion (0.6.6: raw 3-axis Device motion + 2-axis touch pad)
+    // MARK: - Motion (0.7.0: always-on raw 3-axis Device motion; touch pad dormant)
 
-    /// Snapshot for Settings -> Motion and the diagnostics report. Main queue.
+    /// Snapshot for the diagnostics report. Main queue.
     func motionStatusSnapshot() -> MotionStatusSnapshot {
         let settings = currentMotionSettings()
         return MotionStatusSnapshot(enabled: settings.enabled,
@@ -2275,17 +2276,6 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                                     tilt: motionLastTilt,
                                     gravity: motionDeviceGravity,
                                     rate: motionDeviceRate)
-    }
-
-    /// Settings -> Motion changed the master switch or the source: stop the old
-    /// source, clear the tilt/3-axis sample and restart according to the new
-    /// settings.
-    func motionSettingsChanged() {
-        let settings = currentMotionSettings()
-        inputState.setMotionThreeAxis(effectiveMotionSource(settings) == .coreMotion)
-        stopMotionSource()
-        motionHasOrientation = false
-        updateMotionRuntime()
     }
 
     /// GameView suppresses motion while the in-game menu, the control editor, a
@@ -2298,7 +2288,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Touch tilt pad drag: dx/dy are the finger offset in points from the pad
-    /// centre (right/down positive). Runs on the main queue from the pad view.
+    /// centre (right/down positive). 0.7.0 retired the pad from the UI: this and
+    /// `releaseMotionPadTilt` stay dormant (the fixed CoreMotion source never
+    /// selects `.touchPad`) for the dormant pad view/math; no caller remains in
+    /// GameView.
     func setMotionPadTilt(dx: Double, dy: Double) {
         let settings = currentMotionSettings()
         guard settings.enabled, settings.source == .touchPad, motionShouldRun else {
@@ -2324,39 +2317,37 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     // MARK: Motion internals (main queue)
 
+    /// 0.7.0 fixed configuration: always enabled, CoreMotion raw three-axis,
+    /// 0.6.7 default shaping values (unused by the raw 3-axis path).
     private func currentMotionSettings() -> MotionTiltSettings {
         AppSettings.shared.motionTiltSettings
     }
 
-    /// Which slot the frame loop and the explicit clears use: raw 3-axis
-    /// (zk_set_motion, upright when no sample is active) only while motion is
-    /// enabled with Device motion as the source; otherwise the 2-axis touch-pad
-    /// slot (zk_set_tilt), which also keeps the 0.6.5 flat fallback whenever
-    /// motion is off or the pad is selected.
+    /// Which slot the frame loop and the explicit clears use. 0.7.0 fixes this
+    /// to raw 3-axis `zk_set_motion` (upright when no sample is active); the
+    /// 0.6.5 two-axis touch-pad slot is retired from the UI and only its dormant
+    /// internals/tests remain.
     private func effectiveMotionSource(_ settings: MotionTiltSettings) -> MotionSource {
-        settings.enabled && settings.source == .coreMotion ? .coreMotion : .touchPad
+        .coreMotion
     }
 
     /// Motion samples only while a game is loaded and actually running, the app
     /// is active and no menu/editor/keyboard/privacy surface owns the screen.
+    /// Motion is always enabled in 0.7.0 (no setting or legacy pref gates it).
     private var motionShouldRun: Bool {
         guard case .loaded = phase else { return false }
-        guard AppSettings.shared.motionEnabled else { return false }
         return !isPaused && keyboardRequest == nil && !backgroundSuspended
             && !scenePauseActive && !motionSuppressed
     }
 
-    /// Reconciles the running source and status with the current settings and
+    /// Reconciles the running source and status with the fixed configuration and
     /// lifecycle gates. Idempotent; every pause/resume/keyboard/background/
-    /// load/suppression/settings transition calls it on the main queue.
+    /// load/suppression transition calls it on the main queue. 0.7.0 has no
+    /// disabled path: when it cannot sample it reports waiting (or the retained
+    /// no-data/unavailable fail-safe state), never `off`.
     private func updateMotionRuntime() {
         let settings = currentMotionSettings()
         inputState.setMotionThreeAxis(effectiveMotionSource(settings) == .coreMotion)
-        guard settings.enabled else {
-            stopMotionSource()
-            setMotionRuntimeStatus(.off, source: settings.source)
-            return
-        }
         guard motionShouldRun else {
             stopMotionSource()
             setMotionRuntimeStatus(motionWaitingStatus(for: settings), source: settings.source)
@@ -2364,9 +2355,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
         switch settings.source {
         case .touchPad:
-            // The pad itself is driven by setMotionPadTilt; while the game runs
-            // the source is active and the summary timer reports the tilt. The
-            // 3-axis slot stays at the upright fail-safe and is not pushed.
+            // Dormant in 0.7.0: the fixed configuration always selects
+            // `.coreMotion`, so this branch is unreachable; it stays for the
+            // retired pad internals/tests only.
             stopCoreMotionOnly()
             inputState.clearMotionDevice()
             startMotionLogTimerIfNeeded()
@@ -2402,9 +2393,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// The status shown when motion is enabled but not sampling: a previously
-    /// failed CoreMotion start keeps its denial/unavailable state; otherwise the
-    /// page says it is waiting for a running game.
+    /// The status shown while motion cannot sample (always enabled in 0.7.0): a
+    /// previously failed CoreMotion start keeps its no-data/unavailable state;
+    /// otherwise it reports waiting for a running game.
     private func motionWaitingStatus(for settings: MotionTiltSettings) -> MotionRuntimeStatus {
         if settings.source == .coreMotion {
             if !motionCoreMotion.isAvailable { return .unavailable }
@@ -2534,9 +2525,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Logs the current motion summary at most once per second while a source
-    /// is active. Touch pad keeps the 0.6.5 format (tilt degrees); Device motion
-    /// logs the mapped screen-frame S values: gravity g (3 decimals) and rate
-    /// deg/s (1 decimal, ry = yaw rate), never the raw sensor stream.
+    /// is active. 0.7.0 always logs Device motion's mapped screen-frame S
+    /// values: gravity g (3 decimals) and rate deg/s (1 decimal, ry = yaw
+    /// rate), never the raw sensor stream (the Touch pad branch is dormant).
     /// 0.6.7: never logs while motion must not run (pause/menu/Edit/keyboard/
     /// privacy/background) or the runtime status is not active, so a stale
     /// timer or a queued callback cannot emit a zero `mode=3axis` line.
@@ -2571,7 +2562,6 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let stateName: String
         switch status {
         case .active: stateName = "active"
-        case .off: stateName = "off"
         case .waiting: stateName = "waiting"
         case .noData: stateName = "no-data"
         case .unavailable: stateName = "unavailable"
@@ -2620,15 +2610,13 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// Pushes this frame's motion source to the runtime right before
-    /// zk_set_cstick()/zk_set_input(): the raw 3-axis Device motion sample (S
-    /// frame; InputState holds the latest mapped sample or the upright
-    /// fail-safe when no sample is active) for coreMotion, or the 2-axis
-    /// touch-pad tilt for touchPad. The two FFI slots are independent and
-    /// zk_set_input consumes both each frame, so only the selected source's
-    /// slot is set; a paused/inactive Device motion frame pushes the upright
-    /// (0,-1,0) rather than a stale sample, and a Touch pad frame intentionally
-    /// falls back to the 2-axis flat model.
+    /// Pushes this frame's motion slot to the runtime right before
+    /// zk_set_cstick()/zk_set_input(): 0.7.0 always uses the raw 3-axis Device
+    /// motion slot (`zk_set_motion`, S frame; InputState holds the latest mapped
+    /// sample or the upright fail-safe when no sample is active). The else
+    /// branch (2-axis `zk_set_tilt`) is dormant for the retired touch pad; a
+    /// paused/inactive Device motion frame pushes the upright (0,-1,0) rather
+    /// than a stale sample.
     private func applyMotionForFrame(system: zk_system_t, input: InputSnapshot) {
         if input.motionThreeAxis {
             MotionBridge.setMotion(system,

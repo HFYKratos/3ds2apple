@@ -2,10 +2,13 @@
 //  MotionTilt.swift
 //  3ds2apple
 //
-//  Motion (0.6.5 2-axis tilt + 0.6.6 3-axis CoreMotion): the pure
-//  settings/math shared by the Settings -> Motion page, the touch tilt pad,
-//  the CoreMotion source and the frame loop. Foundation-only so
-//  MotionTiltTests can compile it with swiftc on the VM.
+//  Motion (0.6.5 2-axis tilt + 0.6.6 3-axis CoreMotion + 0.7.0 always-on):
+//  the pure settings/math shared by the CoreMotion source, the frame loop and
+//  the diagnostics report. Foundation-only so MotionTiltTests can compile it
+//  with swiftc on the VM. 0.7.0 removes the Settings -> Motion page and fixes
+//  motion on with the 0.6.7 default configuration (CoreMotion raw three-axis;
+//  the touch pad and its shaping are retired from the UI and kept dormant here
+//  for the old pure-test vectors).
 //
 //  Contracts: .internal/0.6.5-motion-contract.md (v1.5) and
 //  .internal/0.6.6-motion-contract.md (v2.1).
@@ -25,26 +28,31 @@
 //    Recenter are kept in MotionTiltMath only for the old pure-test vectors;
 //    the 0.6.6 Device motion path does not use them.
 //
-//  Logs/diagnostics keep derived values only (tilt degrees for the pad;
-//  mapped S gravity g and rate deg/s at most once a second): the raw sensor
-//  stream (attitude/quaternions/per-frame samples) is never logged or stored.
+//  Logs/diagnostics keep derived values only (mapped S gravity g and rate
+//  deg/s at most once a second; tilt degrees only for the dormant pad): the
+//  raw sensor stream (attitude/quaternions/per-frame samples) is never logged
+//  or stored.
 //
 
 import Foundation
 
-/// Where the app's 2-axis tilt comes from.
+/// Where motion comes from. 0.7.0 fixes the source to CoreMotion three-axis
+/// Device motion; the 0.6.5 touch-pad case is retired from the UI and kept
+/// dormant for the old pure-test vectors and snapshot helpers.
 enum MotionSource: String, CaseIterable, Identifiable, Hashable {
     /// Device orientation from CoreMotion device motion (needs a running game).
     case coreMotion = "coreMotion"
-    /// The app-only touch tilt pad shown at the top of the game view.
+    /// The retired app-only touch tilt pad (dormant in 0.7.0).
     case touchPad = "touchPad"
 
     var id: String { rawValue }
 }
 
-/// Defaults and documented ranges (contract section 5.1).
+/// Defaults and documented ranges (contract section 5.1). 0.7.0 fixes motion
+/// on (CoreMotion raw three-axis) with the 0.6.7 default shaping values; the
+/// ranges remain for `sanitized()` and the dormant pad math/tests.
 enum MotionTiltDefaults {
-    static let enabled = false
+    static let enabled = true
     static let source: MotionSource = .coreMotion
     static let sensitivity = 1.0
     static let sensitivityRange = 0.5...2.0
@@ -59,7 +67,10 @@ enum MotionTiltDefaults {
     static let invertY = false
 }
 
-/// The user's persisted motion settings (AppSettings UI.motion* keys).
+/// The motion configuration value. 0.7.0 has no persisted UI.motion* settings
+/// and no Motion settings page; `default` is the fixed always-on CoreMotion
+/// three-axis configuration (the 0.6.7 defaults), and `sanitized()` remains for
+/// the dormant pad math and restore/migration helpers.
 struct MotionTiltSettings: Equatable {
     var enabled: Bool = MotionTiltDefaults.enabled
     var source: MotionSource = MotionTiltDefaults.source
@@ -213,10 +224,12 @@ enum MotionDeviceOrientation: String, CaseIterable {
     case landscapeHomeLeft
 }
 
-/// The runtime's current motion state (diagnostics status raw values).
+/// The runtime's current motion state (diagnostics status raw values). 0.7.0
+/// has no disabled path, so `off` is gone; motion is always enabled and
+/// reports `waiting` while it cannot sample.
 enum MotionRuntimeStatus: String {
-    case off
-    /// Enabled but not sampling: no game loaded, paused/menu/keyboard/editor,
+    /// Always enabled in 0.7.0 but not sampling: no game loaded, paused/menu/
+    /// keyboard/editor,
     /// privacy cover/background, or waiting for the first CoreMotion sample.
     case waiting
     case active
@@ -228,21 +241,22 @@ enum MotionRuntimeStatus: String {
     case unavailable
 }
 
-/// Snapshot the Settings -> Motion page polls (twice a second) and the
-/// diagnostics report reads. `tilt` is the 2-axis touch-pad tilt in radians
-/// (+x right, +y down; zero for Device motion); `gravity`/`rate` are the
-/// mapped screen-frame S values of the raw 3-axis Device motion source (g and
-/// deg/s; zero for Touch pad or while no 3-axis sample is active).
+/// Snapshot the diagnostics report (and pure tests) reads. 0.7.0 fixes
+/// `enabled=true`/`source=.coreMotion`; `tilt` is the dormant 2-axis touch-pad
+/// tilt in radians (+x right, +y down; always zero for Device motion);
+/// `gravity`/`rate` are the mapped screen-frame S values of the raw 3-axis
+/// Device motion source (g and deg/s; zero while no sample is active).
 struct MotionStatusSnapshot: Equatable {
-    var enabled: Bool = false
+    var enabled: Bool = true
     var source: MotionSource = .coreMotion
-    var status: MotionRuntimeStatus = .off
+    var status: MotionRuntimeStatus = .waiting
     var tilt: MotionTiltVector = .zero
     var gravity: MotionVector3 = .zero
     var rate: MotionVector3 = .zero
 
     var active: Bool { status == .active }
-    /// `3axis` for Device motion, `2axis` for the touch pad (diagnostics).
+    /// `3axis` for Device motion (always in 0.7.0); `2axis` only for the
+    /// dormant touch-pad snapshot helper.
     var modeName: String { source == .coreMotion ? "3axis" : "2axis" }
 }
 

@@ -929,23 +929,13 @@ final class AppSettings: ObservableObject {
     /// reloaded for it).
     @Published var new3DSMode: Bool
 
-    // MARK: Motion (2-axis tilt, 0.6.5)
+    // MARK: Motion (0.7.0: always on, fixed three-axis configuration)
 
-    /// Master switch for the app's 2-axis tilt input (no yaw). Default off;
-    /// the sources only sample while a game runs and the app is active.
-    @Published var motionEnabled: Bool
-    /// Where the tilt comes from: device motion (CoreMotion, default) or the
-    /// app-only touch tilt pad.
-    @Published var motionSource: MotionSource
-    /// Raw-tilt gain, 0.5...2.0 (default 1.0).
-    @Published var motionSensitivity: Double
-    /// Maximum output tilt in degrees, 15...90 (default 45).
-    @Published var motionTiltClamp: Double
-    /// Radial deadzone in degrees, 0...10 (default 3).
-    @Published var motionDeadzone: Double
-    /// Flip the final sign of the X / Y tilt (all sources, including the pad).
-    @Published var motionInvertX: Bool
-    @Published var motionInvertY: Bool
+    // No stored or persisted motion settings: 0.7.0 removes the Settings ->
+    // Motion page and fixes motion on (CoreMotion raw three-axis, 0.6.7 default
+    // shaping values). `motionEnabled`/`motionSource`/`motionTiltSettings` are
+    // read-only computed values (see Helpers); the old UI.motion* keys are
+    // ignored and removed on load.
 
     /// Console profile (System page): user name, MAC address, play
     /// coins and hourly steps. All are applied by the next load; the device ID
@@ -1479,37 +1469,15 @@ final class AppSettings: ObservableObject {
         let storedAmiiboName = defaults.string(forKey: Keys.amiiboFileName)
         amiiboFileName = (storedAmiiboName?.isEmpty == false) ? storedAmiiboName : nil
         amiiboSelectionCleared = Self.bool(defaults, Keys.amiiboSelectionCleared, fallback: false)
-        // Motion (2-axis tilt, 0.6.5): off by default. The source string falls
-        // back to CoreMotion when missing/unknown; every number is clamped to
-        // its range (a corrupt or out-of-range stored value cannot reach the
-        // tilt pipeline). Everything is read into locals first and only then
-        // stored: Swift forbids reading `self` properties or calling instance
-        // methods before all stored properties are initialized.
-        let motionEnabledValue = Self.bool(defaults, Keys.motionEnabled, fallback: MotionTiltDefaults.enabled)
-        let motionSourceValue = defaults.string(forKey: Keys.motionSource)
-            .flatMap(MotionSource.init(rawValue:)) ?? MotionTiltDefaults.source
-        let motionSensitivityValue = (defaults.object(forKey: Keys.motionSensitivity) as? Double)
-            ?? MotionTiltDefaults.sensitivity
-        let motionTiltClampValue = (defaults.object(forKey: Keys.motionTiltClamp) as? Double)
-            ?? MotionTiltDefaults.tiltClampDegrees
-        let motionDeadzoneValue = (defaults.object(forKey: Keys.motionDeadzone) as? Double)
-            ?? MotionTiltDefaults.deadzoneDegrees
-        let motionInvertXValue = Self.bool(defaults, Keys.motionInvertX, fallback: MotionTiltDefaults.invertX)
-        let motionInvertYValue = Self.bool(defaults, Keys.motionInvertY, fallback: MotionTiltDefaults.invertY)
-        let motionClean = MotionTiltSettings(enabled: motionEnabledValue,
-                                             source: motionSourceValue,
-                                             sensitivity: motionSensitivityValue,
-                                             tiltClampDegrees: motionTiltClampValue,
-                                             deadzoneDegrees: motionDeadzoneValue,
-                                             invertX: motionInvertXValue,
-                                             invertY: motionInvertYValue).sanitized()
-        motionEnabled = motionEnabledValue
-        motionSource = motionSourceValue
-        motionSensitivity = motionClean.sensitivity
-        motionTiltClamp = motionClean.tiltClampDegrees
-        motionDeadzone = motionClean.deadzoneDegrees
-        motionInvertX = motionInvertXValue
-        motionInvertY = motionInvertYValue
+        // 0.7.0: motion is always on (fixed CoreMotion three-axis, 0.6.7
+        // default shaping values). The old 0.6.x UI.motion* settings are never
+        // read again; remove them on load so stale values (motionEnabled=false,
+        // source=touchPad, old shaping) cannot affect behaviour and do not
+        // linger in prefs. Idempotent; only these seven keys are removed, and
+        // no other key is touched.
+        for key in Keys.legacyMotionKeys {
+            defaults.removeObject(forKey: key)
+        }
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
@@ -1655,14 +1623,6 @@ final class AppSettings: ObservableObject {
             defaults.removeObject(forKey: Keys.amiiboFileName)
         }
         defaults.set(amiiboSelectionCleared, forKey: Keys.amiiboSelectionCleared)
-        sanitizeMotionSettings()
-        defaults.set(motionEnabled, forKey: Keys.motionEnabled)
-        defaults.set(motionSource.rawValue, forKey: Keys.motionSource)
-        defaults.set(motionSensitivity, forKey: Keys.motionSensitivity)
-        defaults.set(motionTiltClamp, forKey: Keys.motionTiltClamp)
-        defaults.set(motionDeadzone, forKey: Keys.motionDeadzone)
-        defaults.set(motionInvertX, forKey: Keys.motionInvertX)
-        defaults.set(motionInvertY, forKey: Keys.motionInvertY)
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
         defaults.set(macAddress, forKey: Keys.macAddress)
@@ -2388,7 +2348,9 @@ final class AppSettings: ObservableObject {
         /// Amiibo page: the active tag was explicitly unloaded (do not auto-load
         /// the first dump on the next game load).
         static let amiiboSelectionCleared = "UI.amiiboSelectionCleared"
-        /// Motion (2-axis tilt, 0.6.5): switch, source and shaping.
+        /// 0.6.x Motion settings (legacy). 0.7.0 removes the Motion settings
+        /// page and fixes motion on; these keys are never read or written again
+        /// and `AppSettings` removes them on load (the legacy cleanup list).
         static let motionEnabled = "UI.motionEnabled"
         static let motionSource = "UI.motionSource"
         static let motionSensitivity = "UI.motionSensitivity"
@@ -2396,6 +2358,10 @@ final class AppSettings: ObservableObject {
         static let motionDeadzone = "UI.motionDeadzone"
         static let motionInvertX = "UI.motionInvertX"
         static let motionInvertY = "UI.motionInvertY"
+        static let legacyMotionKeys: [String] = [
+            motionEnabled, motionSource, motionSensitivity, motionTiltClamp,
+            motionDeadzone, motionInvertX, motionInvertY,
+        ]
         /// New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
         /// Console profile (next game load).
@@ -2454,28 +2420,17 @@ final class AppSettings: ObservableObject {
 
     // MARK: - Helpers
 
-    // MARK: - Motion (2-axis tilt)
+    // MARK: - Motion (0.7.0: always on, fixed three-axis configuration)
 
-    /// The current motion settings as the pure value the tilt math consumes.
-    /// Out-of-range numbers are clamped by `MotionTiltSettings.sanitized()`.
-    var motionTiltSettings: MotionTiltSettings {
-        MotionTiltSettings(enabled: motionEnabled,
-                           source: motionSource,
-                           sensitivity: motionSensitivity,
-                           tiltClampDegrees: motionTiltClamp,
-                           deadzoneDegrees: motionDeadzone,
-                           invertX: motionInvertX,
-                           invertY: motionInvertY).sanitized()
-    }
-
-    /// Clamps the stored motion numbers into their documented ranges (called
-    /// on load and before persisting; never touches the switch/source/inverts).
-    func sanitizeMotionSettings() {
-        let clean = motionTiltSettings
-        motionSensitivity = clean.sensitivity
-        motionTiltClamp = clean.tiltClampDegrees
-        motionDeadzone = clean.deadzoneDegrees
-    }
+    /// 0.7.0: motion is always enabled, the source is fixed to raw CoreMotion
+    /// three-axis Device motion and the fixed shaping values are the 0.6.7
+    /// defaults (sensitivity 1.0, tilt limit 45 degrees, deadzone 3 degrees, no
+    /// invert). These read-only values keep `DiagnosticsReport` and `ROMSession`
+    /// on the fixed configuration; there is no Motion settings page and no
+    /// persisted UI.motion* state.
+    var motionEnabled: Bool { MotionTiltDefaults.enabled }
+    var motionSource: MotionSource { MotionTiltDefaults.source }
+    var motionTiltSettings: MotionTiltSettings { .default }
 
     private static func bool(_ defaults: UserDefaults, _ key: String, fallback: Bool) -> Bool {
         guard defaults.object(forKey: key) != nil else { return fallback }

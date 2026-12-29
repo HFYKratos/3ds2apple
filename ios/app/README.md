@@ -1,7 +1,7 @@
 # iOS app
 
-> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` currently carries the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification (2026-12-29, suffix bundle id) executed on diag #2 — see `verification-0.6.7/README.md §19`; 4 fixes and executed regression PASS, Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED (A DVT fault); no full-matrix or release PASS claimed**; evidence under `verification-0.6.7/`). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
-> This revision documents the current app behaviour on `main`: the **unreleased fix-only 0.6.7** changes are stale-CoreMotion-callback guards for motion logging (O-MOTION-STATE-FLAP), independent cheat row/pencil/switch accessibility identifiers and labels (O-CHEAT-IDS), a pinned Add/Import action card above the cheat list (O-CHEAT-SCROLL), and a pinned validation-error banner in the cheat editor (O-EDITOR-KEYBOARD); O-EDITOR-UNDERLYING-A11Y is documented as a WDA snapshot characteristic, not an app change. The **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; 0.6.7 A verification is pending and no 0.6.7 A PASS is claimed here — see Known limitations.
+> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` carries the **unreleased 0.7.0 gyroscope-default-on** development changes (motion always on with the fixed 0.6.7 default configuration / CoreMotion raw three-axis; Settings → Motion category and page removed; the two-axis touch-pad source retired from the UI with dormant internals; legacy `UI.motion*` keys ignored and removed on load; **0.7.0 A verification pending — no 0.7.0 A PASS claimed**) and the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification (2026-12-29, suffix bundle id) executed on diag #2 — see `verification-0.6.7/README.md §19`; 4 fixes and executed regression PASS, Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED (A DVT fault); no full-matrix or release PASS claimed**; evidence under `verification-0.6.7/`). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
+> This revision documents the current app behaviour on `main`: the **unreleased 0.7.0** changes make motion always on with the fixed 0.6.7 default configuration (CoreMotion raw three-axis: sensitivity 1.0 / tilt limit 45° / deadzone 3° / no invert; the raw 3-axis path does not use shaping), remove the Settings → Motion category/page and its rows, retire the two-axis touch pad from the UI (dormant internals/tests only, no `motion-pad` node), ignore and remove the legacy `UI.motion*` prefs on load, and keep the 0.6.7 stop-window strictness and diagnostics/log fields (`motion_enabled=1`, `motion_source=coreMotion`, `motion_mode=3axis`; export while paused/no game reports `motion_status=waiting`). The **unreleased fix-only 0.6.7** changes are stale-CoreMotion-callback guards for motion logging (O-MOTION-STATE-FLAP), independent cheat row/pencil/switch accessibility identifiers and labels (O-CHEAT-IDS), a pinned Add/Import action card above the cheat list (O-CHEAT-SCROLL), and a pinned validation-error banner in the cheat editor (O-EDITOR-KEYBOARD); O-EDITOR-UNDERLYING-A11Y is documented as a WDA snapshot characteristic, not an app change. The **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; 0.6.7 A verification (suffix bundle id, 2026-12-29) is recorded in `verification-0.6.7/README.md §19` (executed matrix PASS; Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED; no full-matrix PASS); **0.7.0 A verification is pending and no 0.7.0 A PASS is claimed** — see Known limitations.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -37,7 +37,7 @@ views do not carry duplicated strings.
 | **Single-game launch** | Only in a single-game IPA (`autoLaunch`): this screen replaces Home. It runs the launch scan and starts its one game automatically; on a data problem it shows the error with **Try again**. There is no library and no import. |
 | **Home** | The library from the build's `GameCatalog.json`, joined with the game data pushed into `Documents/Games` (or the ROM embedded in a self-contained single-game IPA). Each card has a square art area at the icon's native 1:1 aspect: the game's own SMDH cover art (launcher-pushed `cover.png`, else the build's bundled cover, else the gradient placeholder) fills the square edge to edge with no inset frame, and a corner badge appears only when a game needs attention (**Checking** / **Data missing** / **Error**; a ready game has no AOT badge, since the app only runs AOT code and the AOT state stays in the internal log and diagnostics report). Under the art the card shows the title for the app language (up to two lines, truncated), the publisher, then the pushed game size · last-played state. There is **no explanatory paragraph under the grid**. iPhone shows two columns, iPad three. Tapping a game starts it; a game without pushed data explains that the launcher must push it, a broken push lists the exact validation error. Pull-to-refresh rescans Documents, and the library also rescans at launch and when the app returns to the foreground; there is no refresh button. Long-pressing a card opens its context menu; **Delete Game** asks a second confirmation and then deletes the game. The empty state explains the desktop launcher. No on-phone import. Settings entry. |
 | **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the landscape / portrait screen layout choices. **Stage:** without a skin (stock) the picture, app vector controls, HUD and layout editors live in the safe-area content box (`GameViewContentStage`), and only the black window background is edge-to-edge. With a skin active the stage is the **whole window**: the skin background art, item art, hit frames, outputFrames/holes, screens, touch mapping, app vector controls, Settings gear, HUD and control editor all share full-window coordinates, so the skin fills the display including notch / Dynamic Island / home-indicator areas and nothing drifts against it. The app-only Quick save/load margin anchors stay in the safe-area page margins in both modes. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off only that button stays on screen at its HOME-slot place, drawn above the skin layer (also while the controls are auto-hidden; if the skin declares Home, the app button sits at the same slot). The game view hides the system status bar. There is no title bar or reserved control pad. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
-| **Settings** | A system-Settings-app style page: a large title, one inset-grouped card of eleven category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Local Play (Experimental), Skin management, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens" below. |
+| **Settings** | A system-Settings-app style page: a large title, one inset-grouped card of eleven category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Local Play (Experimental), Skin management, Graphics, Layout, Sound, Debug and Other; the Motion category was removed in 0.7.0 — motion is always on with fixed defaults) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
 | **About** | Product page: app icon, name, version and build, one-line positioning, project and licence links (Repository, Releases, Issues, README, Licence, GPL compliance, Third-party notices, Project notices and Apache-2.0 (0.6.0 and earlier)), acknowledgements (including Azahar/Citra-derived NWM_UDS code under GPL-3.0-or-later) and the legal notice (GPL-3.0-or-later from 0.6.1; 0.6.0 and earlier Apache-2.0). A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the internal log (`Documents/logs`) and internal diagnostics report. |
 | **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; it is the only app-menu button and can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows; light/dark follow the system. The presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation, and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons. Rows: **Save state**, **Virtual control options**, **Amiibo**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise** (toggle), **Game data** (only when the game has DLC), **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native `NavigationStack(path:)` push/pop: content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
@@ -382,7 +382,7 @@ footnote style) and end in a switch, an inline slider, a secondary value or a
 disclosure chevron. Choice rows push the iOS selection page — one row per choice
 with the system blue checkmark on the current value. Light/dark follow the system.
 
-The eleven categories are General / System / Camera / Gamepad / Local Play (Experimental) / Skin management / Graphics / Layout / Sound / Debug / Other.
+The eleven categories are General / System / Camera / Gamepad / Local Play (Experimental) / Skin management / Graphics / Layout / Sound / Debug / Other. (0.7.0 removed the Motion category; gyroscope motion is always on with fixed defaults and has no settings page — see Motion.)
 
 - **General**: **Speed** — **Run speed limit** (on: capped speed; off: uncapped,
   hot, fast drain, muted, with a **High power use** warning), **Default speed**
@@ -1439,7 +1439,7 @@ tests), plus **MotionTiltTests 17**, **CheatTests 14** and **AmiiboTests 16** (3
 checks across the pure suites run on the build VM). **MotionTiltTests 17** covers
 the 0.6.5 two-axis tilt math (pipeline, deadzone/sensitivity/clamp/invert,
 touch-pad geometry, the old 2-axis CoreMotion mapping/recenter vectors kept for
-compatibility, hard clamp, settings ranges and `InputState` tilt/clear paths) and
+compatibility, hard clamp, fixed 0.7.0 defaults (enabled=true / coreMotion / 1.0 / 45 / 3 / no invert; sanitising ranges kept), and `InputState` tilt/clear paths) and
 the 0.6.6 three-axis mapping (20 contract v2.1 device→S vectors for portrait /
 home-right / home-left including yaw, roll, pitch and the corrected home-left
 yaw row; sanitize/clamp/NaN; snapshot helpers; `InputState` 3-axis/clear/fallback
@@ -1461,7 +1461,7 @@ the readback-filter tests in `SkinScreenFilterApplyTests.swift` on the macOS
 build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
 `FreeRunPacerTests`, `BundledGameDataTests`, `MotionTiltTests` (17 checks: two-axis
-tilt math + 0.6.6 three-axis mapping/sanitize/InputState), `CheatTests` (14
+tilt math (dormant) + 0.6.6 three-axis mapping/sanitize/InputState + 0.7.0 fixed always-on defaults), `CheatTests` (14
 checks: cheat document/editor/file model + C-15 fixtures) and `AmiiboTests` (16
 checks: file names/list/import, pre-write backups, restore, removal, the runtime
 status JSON parser and the user-supplied key store/stage/install/remove; each
@@ -1486,7 +1486,7 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1254 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1219 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
 tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
 1162 -> 1137, the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158, the 0.6.5
@@ -1495,7 +1495,9 @@ diagnostics export, three-axis Motion page and in-game cheat editor/Import/empty
 state keys while removing replaced two-axis Motion wording and obsolete cheat keys
 1219 -> 1253; the Azahar alignment adds three Large-screen-proportion keys, and
 the skin/preview/edit changes needed no new keys; 0.6.7 adds the cheat-pencil
-label key `Edit cheat, %@` 1253 -> 1254). `perf-selfcheck` and `library-selfcheck` are expected
+label key `Edit cheat, %@` 1253 -> 1254; 0.7.0 removes the Motion settings page
+and its 35 now-unreferenced keys 1254 -> 1219, keeping the two dormant pad-view
+keys `Motion pad` / `Drag to tilt; release to recenter.`). `perf-selfcheck` and `library-selfcheck` are expected
 to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
@@ -1535,7 +1537,7 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1254 keys each: the 0.6.3
+removed is deleted from both. The current tables carry 1219 keys each: the 0.6.3
 post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
 0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
 app; old Save Manager labels and the old diagnostics labels were dropped from the
@@ -1545,7 +1547,8 @@ tables and the README was aligned with the actual labels/fields) and removed the
 (1158 -> 1219), and 0.6.6 added the diagnostics export, three-axis Motion page and
 in-game cheat editor/Import/empty-state keys while removing the replaced two-axis
 Motion strings and obsolete cheat keys (1219 -> 1253), and 0.6.7 added the
-cheat-pencil label key `Edit cheat, %@` (1253 -> 1254).
+cheat-pencil label key `Edit cheat, %@` (1253 -> 1254); 0.7.0 removed the 35
+Motion settings-page keys (1254 -> 1219; the two dormant pad-view keys stay).
 Seven legacy entries are kept on purpose because
 `perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
 `Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
@@ -1754,30 +1757,40 @@ launcher deliberately gives them the same namespace.
   refuses a state from another game or runtime version without touching the running
   console.
 
-## Motion (three-axis Device motion + two-axis touch pad)
+## Motion (three-axis Device motion; always on)
 
-0.6.6 moves the optional, off-by-default motion input to **raw three-axis Device
-motion** (gravity + rotation rate, including yaw) while keeping the 0.6.5
-**two-axis touch pad** and its shaping. `Settings → Motion`
-(`settings-category-motion`) keeps the same persisted `UI.motion*` keys and
-defaults; there are no new `UI.motion*` keys and no Recenter row (0.6.5's 2-axis
-CoreMotion tilt, pose baseline and auto/manual recenter are retired). **No game
-with three-axis motion is verified on this build**, so validation covers the
-settings, the pad, the sensor path (where physical tilting is possible),
-FFI/runtime host tests, zeroing paths and logs/diagnostics — not in-game motion
-aiming. The touch pad remains two-axis and produces no yaw.
+**0.7.0 (unreleased; A verification pending — no 0.7.0 A PASS claimed)** makes
+motion **always enabled** with the **fixed 0.6.7 default configuration**
+(CoreMotion raw three-axis Device motion: gravity + rotation rate, including
+yaw; sensitivity 1.0 / tilt limit 45° / deadzone 3° / invert X/Y off — the raw
+3-axis path does not use shaping anyway). The **Settings → Motion category and
+page are removed** (no `settings-category-motion`, `motion-enable`,
+`motion-source`, `motion-status`, `motion-tilt`, `motion-sensitivity`,
+`motion-tilt-clamp`, `motion-deadzone`, `motion-invert-x/y` rows), and the
+**two-axis touch-pad source is retired from the UI**: there is no touch-pad
+selector and no `motion-pad` node in the game or Edit views (`MotionTiltPadView`,
+the pad math, `MotionSource.touchPad`, the `ROMSession` pad methods and the old
+0.6.5 pure-test vectors remain dormant; 3-axis logs/behaviour and Edit's 16
+`control-edit-*` elements are unchanged). The old `UI.motion*` prefs are never
+read again: `AppSettings` removes the seven `UI.motionEnabled`, `UI.motionSource`,
+`UI.motionSensitivity`, `UI.motionTiltClamp`, `UI.motionDeadzone`,
+`UI.motionInvertX` and `UI.motionInvertY` keys on load (idempotent; no other key
+touched), so stale values (`motionEnabled=false`, `touchPad`, old shaping) cannot
+affect behaviour and do not linger; Reset All Settings is unchanged. 0.6.6's raw
+3-axis mapping, 0.6.7's stale-callback guards and the M-3A-strict stop/resume
+window (menu/Edit/keyboard/privacy/background/Control Centre) still apply. **No
+game with three-axis motion is verified on this build**, so validation covers
+the sensor path (where physical tilting is possible), FFI/runtime host tests,
+zeroing paths and logs/diagnostics — not in-game motion aiming.
 
-- **Settings → Motion rows** (`settings-category-motion`): `motion-enable`
-  (default **Off**); `motion-source` — **Device motion** (default) or **Touch
-  pad** (stored values `coreMotion` / `touchPad`); `motion-status` (Off / Waiting
-  for game / Active: Device motion / Active: Touch pad / Permission denied or no
-  data / Unavailable on this device); `motion-tilt` (read-only touch-pad tilt
-  x / y degrees; Device motion is raw three-axis and shows 0 there — live
-  3-axis values are in the log once a second); shaping: `motion-sensitivity`
-  0.5–2.0 (default 1.0), `motion-tilt-clamp` 15–90° (default 45°),
-  `motion-deadzone` 0–10° (default 3°), `motion-invert-x`, `motion-invert-y`.
-  Reset All Settings restores the defaults. The shaping section says, and only
-  applies to, the Touch pad; Device motion is raw.
+- **No Settings → Motion page (0.7.0).** The Motion category was removed from
+  Settings (the main page has the eleven categories listed under Settings
+  screens); motion has no user-facing switch, source selector, sliders, invert
+  rows or status/tilt rows. The fixed configuration is `enabled=true`,
+  `source=coreMotion`, `sensitivity=1.0`, `tiltClampDegrees=45`,
+  `deadzoneDegrees=3`, `invertX=false`, `invertY=false`; the older `UI.motion*`
+  keys are ignored and removed on load (above). The 0.6.5/0.6.6 settings-page
+  copy and its L10n keys were deleted from both tables.
 - **Device motion (raw 3-axis)**: `CMMotionManager` deviceMotion at 60 Hz; each
   sample reads `deviceMotion.gravity` (g) and `deviceMotion.rotationRate`
   (rad/s; converted to °/s). Attitude and quaternion are never read, stored,
@@ -1805,72 +1818,48 @@ aiming. The touch pad remains two-axis and produces no yaw.
   screen down → `(0,0,+1)`. On the home-left landscape mapping a physical right
   yaw is device `rx=−90 °/s` → S `ry=+90`; home-right is device `rx=+90` → S
   `ry=+90`.
-- **When motion runs and what the frame loop pushes**: only while a game is
-  loaded and running, motion is enabled, the app is active, and no in-game menu
-  (including the 0.3 s before its pause lands), control editor, settings or
-  confirmation sheet, 3DS software keyboard, privacy cover or background state
-  holds the screen.
-  - Motion **off** or **Touch pad** source: the frame loop pushes
-    `zk_set_tilt(system, input.tiltX, input.tiltY)` (zero when off / pad
-    centred) — the 0.6.5 flat two-axis fallback, so turning motion off changes
-    nothing for existing users.
-  - Motion on with **Device motion**: active frames push the raw 3-axis slot
-    `zk_set_motion`; frames that still pump `zk_set_input` while sampling is
-    suppressed (menu animation, keyboard/editor/privacy/background paths) push
-    the explicit upright fail-safe `(0,−1,0, 0,0,0)` (HID accel `(0,0,−512)`),
-    never a stale sample. Stopping, pausing, source switching, `no-data` and
-    `unavailable` clear the values and queue an explicit clear on the runtime
-    queue (`zk_set_motion(0,−1,0,0,0,0)` for Device motion; `zk_set_tilt(0,0)`
-    for Touch pad/off). The two FFI slots are independent, consume-once and
-    `zk_set_input` consumes both each frame; switching source never leaves a
-    stale 3-axis or tilt value, and a Touch pad frame intentionally falls back
-    to the 2-axis flat model.
+- **When motion runs and what the frame loop pushes**: motion is always enabled
+  in 0.7.0 (no switch or pref gates it); it samples only while a game is loaded
+  and running, the app is active, and no in-game menu (including the 0.3 s
+  before its pause lands), control editor, settings or confirmation sheet, 3DS
+  software keyboard, privacy cover or background state holds the screen.
+  - Active frames push the raw 3-axis slot `zk_set_motion`; frames that still
+    pump `zk_set_input` while sampling is suppressed (menu animation,
+    keyboard/editor/privacy/background paths) push the explicit upright
+    fail-safe `(0,−1,0, 0,0,0)` (HID accel `(0,0,−512)`), never a stale sample.
+    Stopping, pausing, `no-data` and `unavailable` clear the values and queue an
+    explicit clear on the runtime queue (`zk_set_motion(0,−1,0,0,0,0)`); the
+    retired touch-pad `zk_set_tilt` paths are dormant and not reached in 0.7.0.
+    The FFI slot is consume-once and `zk_set_input` consumes it each frame.
   - `NSMotionUsageDescription` (en/zh) says the device's motion sensors are used
     while a game runs to simulate tilting and turning the console (three-axis:
     gravity and rotation rate, including yaw); only derived tilt/gravity/rate
     summaries are logged locally and the raw sensor stream is never recorded or
     uploaded; no location is requested. On iOS 16 `CMMotionManager` deviceMotion
     may not show a system permission prompt; if access is denied or no sample
-    arrives within 1.5 s the state becomes `Permission denied or no data`
-    (`state=no-data` in the log), the slot stays upright/zero and the source is
-    **not** switched silently — pick Touch pad. `isDeviceMotionAvailable ==
-    false` (simulator) shows `Unavailable on this device`. Because raw samples
+    arrives within 1.5 s the diagnostics status reports `no-data`
+    (`state=no-data` in the log; the old settings-page label is gone), the slot
+    stays upright/zero and the source is **not** switched (there is no Touch pad
+    fallback in 0.7.0). `isDeviceMotionAvailable == false` (simulator) reports
+    `unavailable` in logs/diagnostics. Because raw samples
     resume directly and there is no baseline, pausing, resuming and orientation
     changes do not "recenter" and never inject a jump; the physical direction
     table is a manual A-device QA item, not verified in-game motion.
-- **Touch pad** (`motion-pad`): unchanged from 0.6.5 — an app-only 96 pt circle
-  at the top centre of the game window (portrait centre y = safe top + 64,
-  landscape safe top + 56; on the test iPhone portrait (187.5, 108), landscape
-  (406, 56)); appears only while motion is enabled, the source is Touch pad, a
-  game is running and no menu/editor/keyboard/privacy cover/background is up;
-  touches outside pass through, first finger only; a 36 pt drag radius maps to
-  raw ±90°; release/cancel/pause recentres immediately. Shaping (radial deadzone
-  → `min((r − deadzone) × sensitivity, clamp) / r` → invert X/Y → radians with
-  ±π/2 hard clamp) applies only to this pad. It is not part of `ControlLayout`,
-  `ControlEditGeometry`, Toggle controls or `control-*`; the editor hides it and
-  keeps its 16 `control-edit-*` elements. **0.6.6 fix (verified on the A
-  device):** the pad is now `.accessibilityElement(children: .ignore)` + label
-  + hint + traits and then `.accessibilityIdentifier("motion-pad")` **last**,
-  and `GameView`'s `screens` accessibility container covers only the
-  game-content subtree with the pad as its **sibling** (the first 0.6.6 build
-  still reported `screens` because the identifier sat on the whole root ZStack
-  and overrode descendants). Its accessibility node reports `name=motion-pad`
-  (label still 倾斜摇杆 / Motion pad) instead of the parent `screens`
-  identifier, closing the 0.6.5 limitation. A-device evidence (diag #4, base
-  `04c198a`, round `0015-066b1`, signed IPA `b6a091f7…` / 190,813,922 B):
-  `Button name=motion-pad label=倾斜摇杆` at landscape (358, 8, 96, 96) /
-  centre (406, 56) and portrait (187.5, 108, 97, 96); 8-direction
-  drag/clamp/deadzone/release, outside pass-through, menu waiting/resume,
-  Edit 16/16 + pad hidden + Cancel restore and baseline restore all passed
-  (QA pad re-check 14/14 PASS).
+- **Touch pad (retired from the UI in 0.7.0).** The app-only 96 pt touch tilt
+  pad is no longer shown: `GameView` has no `showsMotionPad`/`MotionTiltPadView`
+  and there is no `motion-pad` accessibility node in gameplay or Edit (Edit
+  keeps its 16 `control-edit-*` elements). `MotionTiltPadView.swift`, the 0.6.5
+  pad math/geometry, `MotionSource.touchPad`, the `ROMSession` pad methods and
+  the old pure-test vectors remain dormant only; no settings or UI entry can
+  select it. The 0.6.6 `motion-pad` accessibility fix and 0.6.5 pad behaviour
+  remain in the historical A evidence (verification-0.6.6 QA) but no longer
+  describe current UI.
 - **Logs and diagnostics** (derived values only; the raw sensor stream —
   attitude, quaternion, per-frame samples — is never logged or exported; nothing
   is uploaded):
-  - Touch pad keeps the 0.6.5 format: state lines `[3ds2apple] motion:
-    source=touchPad state=waiting|active|off tilt_x=+0.0 tilt_y=+0.0 deg` and at
-    most one active summary line per second.
-  - Device motion: state changes log `[3ds2apple] motion: source=coreMotion
-    state=waiting|active|no-data|unavailable|off` (no sensor values); while
+  - 0.7.0 is Device motion only: state changes log `[3ds2apple] motion:
+    source=coreMotion state=waiting|active|no-data|unavailable` (no sensor
+    values; `off` no longer exists because there is no disabled path); while
     active at most one line per second: `[3ds2apple] motion:
     source=coreMotion state=active mode=3axis gx=+0.000 gy=-1.000 gz=+0.000
     rx=+0.0 ry=+0.0 rz=+0.0` (S frame, gravity in g 3 decimals, rate in °/s 1
@@ -1906,26 +1895,22 @@ aiming. The touch pad remains two-axis and produces no yaw.
     the 1 Hz summary + active status) when motion is allowed again. The stop
     window still logs `waiting` with no `active` or `mode=3axis` line; the
     privacy cover still follows `scenePhase != .active`.
-  - `DiagnosticsReport` keeps the six 0.6.5 fields (`motion_enabled=`,
-    `motion_source=`, `motion_status=`, `motion_active=`,
-    `motion_tilt_x_deg=`, `motion_tilt_y_deg=` — tilt is 0.0 under Device
-    motion) and adds `motion_mode=` (`3axis` for Device motion, `2axis` for
-    Touch pad), `motion_gravity_x=`, `motion_gravity_y=`, `motion_gravity_z=`
-    (g, `%.3f`) and `motion_rate_x_dps=`, `motion_rate_y_dps=`,
-    `motion_rate_z_dps=` (°/s, `%.1f`): 13 `motion_*` fields in total. The export
-    entry lives in Settings → Debug, and opening Settings pauses play (motion
-    sampling stops), so an exported report always carries the unsampled/zero
-    motion values: `motion_enabled=0`, the selected `motion_source`,
-    `motion_status=off`, `motion_active=0`, `motion_mode` (`3axis`/`2axis`),
+  - `DiagnosticsReport` keeps the same 13 `motion_*` fields and formats
+    (`motion_enabled=`, `motion_source=`, `motion_status=`, `motion_active=`,
+    `motion_tilt_x_deg=`, `motion_tilt_y_deg=`, `motion_mode=`,
+    `motion_gravity_x/y/z=`, `motion_rate_x/y/z_dps=`). 0.7.0 fixes
+    `motion_enabled=1`, `motion_source=coreMotion`, `motion_mode=3axis`,
+    `motion_tilt_x/y_deg=+0.0` and gravity/rate `0.000`/`0.0` while unsampled.
+    The export entry lives in Settings → Debug, and opening Settings pauses
+    play (motion sampling stops), so an exported report always carries the
+    unsampled/zero values: `motion_enabled=1`, `motion_source=coreMotion`,
+    `motion_status=waiting` (or `no-data`/`unavailable` after a sensor failure;
+    `off` no longer appears), `motion_active=0`, `motion_mode=3axis`,
     `motion_tilt_x_deg=+0.0`/`motion_tilt_y_deg=+0.0` and
     `motion_gravity_x/y/z=0.000` / `motion_rate_x/y/z_dps=0.0`; it does not
     contain live motion samples. Live active values are the AppLog lines
-    (`mode=3axis gx=… gy=… gz=… rx=… ry=… rz=…` for Device motion; the tilt lines
-    for Touch pad). `motion_mode` follows the selected source even when motion
-    is off (the default source is Device motion, so an export with motion off
-    shows `motion_mode=3axis` with zero values); Touch pad reports
-    gravity/rate 0.000/0.0. The report never contains raw sensor streams,
-    attitude or quaternions.
+    (`mode=3axis gx=… gy=… gz=… rx=… ry=… rz=…`). The report never contains raw
+    sensor streams, attitude or quaternions.
 
 ## Cheats (in-game editor + import)
 
@@ -2256,37 +2241,35 @@ files.
   active at a time (several dumps can stay in `Documents/Amiibo` and be switched);
   write-back is atomic to the loaded `.bin`, a backup is created on first load,
   and a re-import refreshes it.
-- **Motion (three-axis Device motion + two-axis touch pad).** Device motion is
-  raw three-axis: gravity + rotation rate including yaw, with no app-side
-  sensitivity/clamp/deadzone/invert/recenter shaping (only the FFI limits ±4 g /
-  ±2000 °/s and non-finite→0); the touch pad remains two-axis with the shaping
-  and produces no yaw. **No game with three-axis motion is verified on this
-  build**, so validation covers settings, the pad, the sensor path (where
-  physical tilting is possible), FFI/runtime host tests, zeroing paths and
-  logs/diagnostics — not in-game motion aiming; there is no yaw integration or
-  magnetometer/heading state in the runtime (a title integrates rate itself),
+- **Motion (three-axis Device motion; always on).** 0.7.0 fixes motion on with
+  the 0.6.7 default configuration and removes the Settings → Motion page; the
+  two-axis touch pad is retired from the UI (dormant internals/tests only, no
+  `motion-pad` node), and the legacy `UI.motion*` prefs are ignored and removed
+  on load. Device motion is raw three-axis: gravity + rotation rate including
+  yaw, with no app-side sensitivity/clamp/deadzone/invert/recenter shaping (only
+  the FFI limits ±4 g / ±2000 °/s and non-finite→0). **No game with three-axis
+  motion is verified on this build**, so validation covers the sensor path
+  (where physical tilting is possible), FFI/runtime host tests, zeroing paths
+  and logs/diagnostics — not in-game motion aiming; there is no yaw integration
+  or magnetometer/heading state in the runtime (a title integrates rate itself),
   and Zakuro's 60 Hz motion write cadence is not aligned to Azahar's 104/101 Hz
   scheduling. Physical tilt/yaw directions on the A device are a manual QA item;
   if they cannot be measured they are recorded as not measured rather than PASS.
   CoreMotion device motion may not show a system permission prompt on iOS 16; if
   access is denied or no data arrives within 1.5 s, the slot stays upright/zero
-  and the source is not switched silently. The touch pad covers the top-centre
-  ~96 pt of the picture only while the source is Touch pad (off by default) and
-  is not part of the control layout or editor (Edit keeps 16 accessibility
-  elements). Device motion is unavailable on the Simulator; battery/thermal
-  impact of 60 Hz sampling in real titles has not been quantified. 0.6.5's
-  Recenter row and auto-recenter were removed with the 2-axis CoreMotion source
-  (raw 3-axis has no baseline). **0.6.6 fix (verified on the A device):** the
-  touch pad's identifier is applied last and the `screens` container covers
-  only the game-content subtree (the pad is its sibling), so its accessibility
-  node reports `name=motion-pad`; the 0.6.5 limitation (parent `screens`
-  identifier) is closed — A-device XML on diag #4 (base `04c198a`, round
-  `0015-066b1`, signed `b6a091f7…`; landscape (406, 56), portrait (187.5, 108))
-  and QA pad re-check 14/14 PASS are in the QA evidence. **0.6.7 fix
-  (unreleased; A-verified on diag #2, 2026-12-29):** stale CoreMotion callbacks and an
-  `active` state while motion should not run are ignored (see Motion logs), so
-  a pause logs `state=waiting` without a transient `state=active` or zero data
-  line.
+  and the status reports `no-data` (there is no Touch pad fallback in 0.7.0).
+  Device motion is unavailable on the Simulator; battery/thermal impact of 60 Hz
+  sampling in real titles has not been quantified. 0.6.5's Recenter row and
+  auto-recenter were removed with the 2-axis CoreMotion source (raw 3-axis has no
+  baseline). The 0.6.6 `motion-pad` accessibility fix and 0.6.5 pad behaviour
+  remain in the historical A evidence; the pad is retired from the UI in 0.7.0.
+  **0.6.7 fix (A-verified on diag #2, 2026-12-29):** stale CoreMotion callbacks
+  and an `active` state while motion should not run are ignored (see Motion
+  logs), so a pause logs `state=waiting` without a transient `state=active` or
+  zero data line. **0.7.0 A verification is pending (no 0.7.0 A PASS claimed):**
+  the always-on/fixed-config/no-Motion-page/motion-pad-removal/legacy-key
+  cleanup and the 0.6.7 stop/resume strictness still need A (and VM)
+  verification.
 - **Localization and platform.** Only English and Simplified Chinese are included;
   Traditional Chinese and other languages use English. iOS 16+ only; the app is not
   distributed through the App Store; a free Apple ID signature expires (about 7
@@ -2347,6 +2330,13 @@ files.
   diag #2: 4 fixes and executed regression PASS, no product FAIL; Import picker
   4/7 and Reset/edit-reg/diag/final are UNTESTED (A DVT fault), so no full-matrix
   PASS is claimed**; evidence under `verification-0.6.7/` (README §19).
+  **0.7.0 (unreleased, gyroscope default on):** motion is always on with fixed
+  defaults; Settings → Motion is removed; the touch pad is retired from the UI
+  (dormant); legacy `UI.motion*` keys are ignored/removed; diagnostics/log
+  fields are kept (`motion_enabled=1`, `motion_source=coreMotion`,
+  `motion_mode=3axis`, `motion_status=waiting` while unsampled). **0.7.0 has not
+  been A-verified and no 0.7.0 A PASS is claimed**; VM compile/pure tests and A
+  verification are pending.
   O-EDITOR-UNDERLYING-A11Y is not an app change: WDA's accessibility snapshot
   includes hidden underlying game-view nodes (`visible=false accessible=false`;
   these are not VoiceOver-focusable) and menu/header nodes behind the editor
@@ -2603,7 +2593,7 @@ up new files). Key groups:
 | Controls / edit | `ControlLayout.swift` (profiles, placements, margins, `dpadGroup`, migration), `AzaharControlDefaults.swift` (Azahar table), `AzaharControlVisuals.swift` (vector metrics/styles), `ControlLayoutSupport.swift`, `ControlMarginLayout.swift` (safe-area Quick anchors), `MarginQuickControlsView.swift` (full-window anchored Quick layer), `VirtualControlsView.swift` (runtime overlay, `showsOnlySettings`), `VirtualControlTouchMath.swift` (D-pad/analog math), `TouchCaptureView.swift` (UIKit touch capture), `ControlsAutoHidePolicy.swift` (auto-hide transitions incl. rotation), `ControlOptionsViews.swift` (visibility/size/opacity sheets), `InGameControlEditOverlay.swift` (full-window editor), `ControlEditGeometry.swift` (runtime-container/Quick-anchor/edit geometry), legacy `ControlLayoutEditorView.swift` / `ControlLayoutSettingsView.swift` (unlinked; old screenshot hooks). |
 | Controller input | `GameControllerInput.swift` (GameController bridge, layout detection, mapping, deadzone, hotkeys, Combo/HOME, lifecycle release), `ControllerFaceLayout.swift` (Auto/Nintendo/Xbox), `ControllerMappingStore.swift` (persisted mapping/hotkeys/face layout), `ControllerGamepadSettingsPage.swift`. |
 | Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters, `SkinScreenFilterEncoding.swift` for the GPU filter support list and JSON chain), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift` (readback Core Image chain), `SkinManagementRouter.swift`. |
-| System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboKeysStore.swift`, `AmiiboPageView.swift`, `MotionTilt.swift` (0.6.5 two-axis math + 0.6.6 three-axis device→S mapping/sanitize), `MotionBridge.swift` (`zk_set_tilt` + `zk_set_motion`), `CoreMotionTiltSource.swift` (gravity + rotationRate), `MotionTiltPadView.swift`, `MotionSettingsPage.swift`, `CheatBridge.swift`, `CheatManager.swift` (file model + editor validation), `CheatEditorView.swift` (in-game Add/Edit/Delete sheet), `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
+| System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboKeysStore.swift`, `AmiiboPageView.swift`, `MotionTilt.swift` (0.6.5 two-axis math dormant + 0.6.6 three-axis device→S mapping/sanitize + 0.7.0 fixed always-on defaults), `MotionBridge.swift` (`zk_set_motion`; `zk_set_tilt` dormant), `CoreMotionTiltSource.swift` (gravity + rotationRate), `MotionTiltPadView.swift` (dormant after the 0.7.0 touch-pad UI retirement; `MotionSettingsPage.swift` was removed with the Motion settings page in 0.7.0), `CheatBridge.swift`, `CheatManager.swift` (file model + editor validation), `CheatEditorView.swift` (in-game Add/Edit/Delete sheet), `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
 | Local Play | `LocalPlayView.swift`, `LocalPlayModel.swift`, `LocalPlayCoordinator.swift`, `LocalPlayDiscovery.swift`, `LocalPlayElection.swift`, `LocalPlayAutoLaunch.swift`, `LocalPlayP2PAutoLaunch.swift`, `LocalPlayP2PSpike.swift`, `LocalPlayLanRoute.swift`, `LocalPlayInterface.swift`, `LocalPlayErrorMessage.swift`, `LocalPlayDiagnosticsExtras.swift`, `SystemSettingsBridge` helpers (Bonjour/TCP room + translated NWM_UDS in the Zakuro runtime). |
 | Performance / GPU | `PerformanceOverlayView.swift`, `PerformanceMetrics.swift`, `AdvancedGraphics.swift` (six switches), `MoltenVKTuning.swift` (profiles/env), `GraphicsWarmUp.swift` (pipeline-cache stats; first-load warm-up types unreachable), `MetalScreenView.swift`. |
 | Keyboard / localization / shared | `KeyboardRequest.swift`, `KeyboardOverlayView.swift`, `Localization.swift` (`L10n`, language resolution, locale observer), `ShareSheet.swift`, `Resources/en.lproj/Localizable.strings`, `Resources/zh-Hans.lproj/Localizable.strings`. |
