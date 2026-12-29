@@ -59,7 +59,23 @@ public sealed record ExportedBuildPackageInfo(
     bool UpdateIncluded = false,
     int? UpdateVersion = null,
     int DlcCount = 0,
-    long DlcBytes = 0);
+    long DlcBytes = 0,
+    int? SchemaVersion = null,
+    bool PcFreeSigned = false,
+    string? TeamId = null,
+    string? CertificateSha256 = null);
+
+/// <summary>
+/// PC-free export inputs for <c>builds export</c> (schema v3): the already-signed
+/// GamePack and its signature metadata. The pack CLI stays the single writer of
+/// the .32a container and manifest.
+/// </summary>
+public sealed record PcFreeSignArgs(
+    string SignedPackPath,
+    string TeamId,
+    string CertificateSha256,
+    string? CertificateSerial = null,
+    string Kind = "apple-development");
 
 /// <summary>Result of <c>builds export --json</c>.</summary>
 public sealed record BuildPackageExportResult(
@@ -463,7 +479,8 @@ public sealed class PackCli
         string? updatePath = null,
         string? aotUpdateIdentity = null,
         IReadOnlyList<string>? dlcPaths = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PcFreeSignArgs? pcFree = null)
     {
         var arguments = new List<string> { "builds", "export" };
         if (titleIds.Count == 0)
@@ -540,6 +557,26 @@ public sealed class PackCli
             }
         }
 
+        // Schema v3 (PC-free): the GamePack is signed by the launcher's offline
+        // plumesign step; the CLI binds the signed pack + signature metadata into
+        // the manifest and normalizes GameInfo.pack/update.aotPackSha256.
+        if (pcFree is not null)
+        {
+            arguments.Add("--signed-pack");
+            arguments.Add(pcFree.SignedPackPath);
+            arguments.Add("--signature-team");
+            arguments.Add(pcFree.TeamId);
+            arguments.Add("--signature-cert-sha256");
+            arguments.Add(pcFree.CertificateSha256);
+            if (!string.IsNullOrWhiteSpace(pcFree.CertificateSerial))
+            {
+                arguments.Add("--signature-cert-serial");
+                arguments.Add(pcFree.CertificateSerial!);
+            }
+            arguments.Add("--signature-kind");
+            arguments.Add(string.IsNullOrWhiteSpace(pcFree.Kind) ? "apple-development" : pcFree.Kind);
+        }
+
         var process = await RunPackAsync(arguments, cancellationToken).ConfigureAwait(false);
         var packages = new List<ExportedBuildPackageInfo>();
         var errors = new List<string>();
@@ -569,7 +606,16 @@ public sealed class PackCli
                     Json.Bool(element, "updateIncluded") ?? false,
                     (int?)Json.Long(element, "updateVersion"),
                     (int)(Json.Long(element, "dlcCount") ?? 0),
-                    Json.Long(element, "dlcBytes") ?? 0));
+                    Json.Long(element, "dlcBytes") ?? 0,
+                    element.TryGetProperty("schemaVersion", out var schemaElement)
+                        && schemaElement.ValueKind == JsonValueKind.Number && schemaElement.TryGetInt32(out var schemaNumber)
+                        ? schemaNumber : null,
+                    (element.TryGetProperty("signature", out var signatureCheck) && signatureCheck.ValueKind == JsonValueKind.Object)
+                        || pcFree is not null,
+                    element.TryGetProperty("signature", out var signatureForTeam) && signatureForTeam.ValueKind == JsonValueKind.Object
+                        ? Json.String(signatureForTeam, "teamId") : null,
+                    element.TryGetProperty("signature", out var signatureForCert) && signatureForCert.ValueKind == JsonValueKind.Object
+                        ? Json.String(signatureForCert, "certificateSha256") : null));
             }
             foreach (var element in Json.Array(document.RootElement, "errors"))
             {

@@ -12,6 +12,7 @@ public static class ExportPaths
     public const string ExportDirectoryName = "export";
     public const string BuildPackageDirectoryName = "32a";
     public const string IpaDirectoryName = "ipa";
+    public const string PcFreeDirectoryName = "pcfree";
 
     /// <summary>&lt;workspace root&gt;/export/32a (workspace root itself is &lt;data&gt;/workspace).</summary>
     public static string BuildPackageDirectory(string workspaceRoot) =>
@@ -20,6 +21,10 @@ public static class ExportPaths
     /// <summary>&lt;workspace root&gt;/export/ipa.</summary>
     public static string IpaDirectory(string workspaceRoot) =>
         Path.Combine(workspaceRoot, ExportDirectoryName, IpaDirectoryName);
+
+    /// <summary>&lt;workspace root&gt;/export/pcfree (signed GamePack .32a for PC-free import; schema v3).</summary>
+    public static string PcFreeDirectory(string workspaceRoot) =>
+        Path.Combine(workspaceRoot, ExportDirectoryName, PcFreeDirectoryName);
 
     /// <summary>Create a folder (idempotent) and return it.</summary>
     public static string EnsureDirectory(string directory)
@@ -31,6 +36,10 @@ public static class ExportPaths
     /// <summary>Default .32a destination folder, created on demand.</summary>
     public static string DefaultBuildPackageFolder(string workspaceRoot) =>
         EnsureDirectory(BuildPackageDirectory(workspaceRoot));
+
+    /// <summary>Default PC-free .32a destination folder, created on demand.</summary>
+    public static string DefaultPcFreeFolder(string workspaceRoot) =>
+        EnsureDirectory(PcFreeDirectory(workspaceRoot));
 
     /// <summary>Default IPA folder, created on demand.</summary>
     public static string DefaultIpaFolder(string workspaceRoot) =>

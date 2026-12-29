@@ -246,8 +246,9 @@ the card explains that Export becomes available after the GamePack exists) and o
 header **Import** whose picker accepts decrypted ROMs and `.32a` build packages.
 **Export** opens an in-window dialog:
 
-- **Format**: **Finished build package** (`.32a`) or **Ready-to-sign package**
-  (unsigned single-game IPA). The dialog shows only these labels and the warnings;
+- **Format**: **Finished build package** (`.32a`), **Ready-to-sign package**
+  (unsigned single-game IPA), or **PC-free package (signed GamePack)** (0.7.0;
+  schema v3 `.32a`, see below). The dialog shows only these labels and the warnings;
   the old long per-format descriptions were removed.
 - **Destination**: a folder for the `.32a` (default `workspace/export/32a`) or a
   save-file path for the IPA (default `workspace/export/ipa`); the folder is created
@@ -258,6 +259,31 @@ header **Import** whose picker accepts decrypted ROMs and `.32a` build packages.
 - **Warnings**: the chosen file can contain the user's own game data and must stay
   local, and the IPA is unsigned and needs Sideloadly or AltStore.
 - **Result**: a successful export shows just `Exported: <path>`.
+
+**PC-free package (signed GamePack, 0.7.0)** reuses the same `.32a` container and
+`<TITLEID>-<English SMDH name>.32a` name but writes into `workspace/export/pcfree/`
+as **schema v3**: the GamePack is signed offline with the identity resolved from
+the most recent plumesign-signed IPA — `embedded.mobileprovision` from the signed
+IPA + the matching Apple development certificate + `~/.config/PlumeImpactor/keys/
+<TEAM>/key.pem`. The launcher wraps the unsigned GamePack in a temporary minimal
+`.framework` bundle, runs `plumesign sign --package … --pem <identity> [--provision
+<profile>]` (no `--apple-id`, no network, no Apple ID/p12 in the launcher or the
+package), verifies the result (code signature, CMS certificate equals the profile
+certificate, stored sections unchanged) and then calls `3ds2apple-pack builds
+export --title-id … --signed-pack <signed.dylib> --signature-team <TEAM>
+--signature-cert-sha256 <HEX>` so the pack CLI remains the single `.32a` writer:
+`pack`/`GameInfo.pack`/`update.aotPackSha256` point at the signed GamePack and
+the manifest carries the top-level `signature { format: apple-codesign-cms, kind:
+apple-development, teamId, certificateSha256, unsignedBytes, unsignedSha256 }`
+block. The dialog shows the resolved team/certificate and profile expiry, disables
+the format when no signed IPA/identity is available (with a hint to Deploy/sign
+once), and warns that the package contains signed game code (and the user's ROM
+when the CLI resolves one), must stay local, needs the 0.7.0+ app of the same
+team (Import Here / Files), does not install or refresh the app and is not
+on-device compilation. Old v1/v2 export/import is unchanged; importing a v3
+package through the launcher still works (the pack CLI stores the signed GamePack
+and normalized GameInfo in `packages/<TITLE_ID>/`). macOS launcher support is a
+follow-up.
 
 For the `.32a` format the pack CLI writes `<portable data root>/workspace/export/32a/<TITLEID>-<English SMDH name>.32a`,
 a ZIP with `manifest.json` (schema v1), `GamePack-<TITLEID>.dylib`, `GameInfo.json`,

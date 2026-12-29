@@ -936,3 +936,5 @@ The Azahar/Citra NWM_UDS port lives in the iOS runtime, not in this launcher.
 Signing is done by Apple's Xcode tooling with the user's own Apple ID; the official
 Impactor is never bundled by this app. The app icon reuses the project's own iOS
 shell icon.
+
+> **0.7.0 PC-free export**: the Windows/Linux launchers export the signed-GamePack `.32a` (schema v3) today; the macOS SwiftUI launcher does not yet expose the PC-free export format (follow-up). Use the Windows or Linux launcher for PC-free exports until the SwiftUI implementation lands.

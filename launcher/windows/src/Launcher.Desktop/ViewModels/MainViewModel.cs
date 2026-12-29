@@ -696,6 +696,8 @@ public sealed partial class MainViewModel : ObservableObject
     private GameRow? _exportRow;
     private bool _exportDialogVisible;
     private bool _exportFormatIpa;
+    private bool _exportFormatPcFree;
+    private PcFreeIdentityStatus? _pcFreeIdentityStatus;
     private string _exportDestination = string.Empty;
     private bool _carryBuildPackagePayload;
     private BuildPackagePayloadEstimate? _buildPackagePayloadEstimate;
@@ -941,12 +943,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Radio: .32a build package (default).</summary>
     public bool IsExportFormatBuildPackage
     {
-        get => !_exportFormatIpa;
+        get => !_exportFormatIpa && !_exportFormatPcFree;
         set
         {
             if (value)
             {
-                SetExportFormat(ipa: false);
+                SetExportFormat(ipa: false, pcFree: false);
             }
         }
     }
@@ -959,8 +961,53 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (value)
             {
-                SetExportFormat(ipa: true);
+                SetExportFormat(ipa: true, pcFree: false);
             }
+        }
+    }
+
+    /// <summary>Radio: PC-free shareable .32a (schema v3; GamePack signed with the installed app's signing identity).</summary>
+    public bool IsExportFormatPcFree
+    {
+        get => _exportFormatPcFree;
+        set
+        {
+            if (value)
+            {
+                SetExportFormat(ipa: false, pcFree: true);
+            }
+        }
+    }
+
+    /// <summary>True for either .32a variant (the update/DLC payload checkbox applies).</summary>
+    public bool IsExportFormatZip32 => !_exportFormatIpa;
+
+    /// <summary>Whether the PC-free export can sign right now (last signed IPA + plumesign key store).</summary>
+    public bool PcFreeAvailable => _pcFreeIdentityStatus?.Available == true;
+
+    /// <summary>Identity summary / unavailable hint shown under the PC-free format radio.</summary>
+    public string PcFreeIdentityText
+    {
+        get
+        {
+            var status = _pcFreeIdentityStatus;
+            if (status is null)
+            {
+                return Loc.T("library.export.pcFreeUnavailable");
+            }
+            if (!status.Available)
+            {
+                return Loc.T("library.export.pcFreeUnavailable");
+            }
+            var expiry = status.ProfileExpiration is { } when
+                ? when.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC"
+                : "?";
+            var text = Loc.T("library.export.pcFreeIdentityReady", status.TeamId ?? "?", status.CertificateSha256?[..12] ?? "?", expiry);
+            if (status.Warnings.Count > 0)
+            {
+                text += " " + Loc.T("library.export.pcFreeIdentityExpired");
+            }
+            return text;
         }
     }
 
@@ -985,11 +1032,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string ExportDestinationLabel => Loc.T(_exportFormatIpa
         ? "library.export.destinationIpa"
-        : "library.export.destinationBuildPackage");
+        : _exportFormatPcFree
+            ? "library.export.destinationPcFree"
+            : "library.export.destinationBuildPackage");
 
     public string ExportWarnings => Loc.T(_exportFormatIpa
         ? "library.export.warningsIpa"
-        : "library.export.warningsBuildPackage");
+        : _exportFormatPcFree
+            ? "library.export.warningsPcFree"
+            : "library.export.warningsBuildPackage");
 
     /// <summary>Checkbox label: carry the game's update/DLC data inside the .32a.</summary>
     public string ExportCarryPayloadLabel => Loc.T("library.export.carryPayload");
@@ -1120,7 +1171,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Label of the library header confirm button for a >4 GiB IPA.</summary>
     public string ConfirmLargeIpaLabel => Loc.T("library.export.confirmLargeIpa");
 
-    public bool CanConfirmExport => _exportDialogVisible && !IsBusy && !string.IsNullOrWhiteSpace(_exportDestination);
+    public bool CanConfirmExport => _exportDialogVisible && !IsBusy && !string.IsNullOrWhiteSpace(_exportDestination)
+        && (!_exportFormatPcFree || PcFreeAvailable);
 
     /// <summary>Library card "Export": open the format/location dialog for one built game.</summary>
     public void OpenExportDialog(GameRow row)
@@ -1131,10 +1183,19 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _exportRow = row;
         _exportFormatIpa = false;
+        _exportFormatPcFree = false;
         _exportDestination = DefaultBuildPackageDestination();
         _buildPackagePayloadEstimate = BuildPackageService.EstimatePayload(row.Entry);
         _carryBuildPackagePayload = _buildPackagePayloadEstimate.HasPayload;
         _carryIpaPayload = _buildPackagePayloadEstimate.HasPayload;
+        try
+        {
+            _pcFreeIdentityStatus = _services.CreateBuildPackageService().InspectPcFreeIdentity();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _pcFreeIdentityStatus = new PcFreeIdentityStatus(false, null, null, null, null, exception.Message, Array.Empty<string>());
+        }
         _pendingLargeIpaTitleId = null;
         _pendingLargeIpaSavePath = null;
         _exportDialogVisible = true;
@@ -1153,16 +1214,19 @@ public sealed partial class MainViewModel : ObservableObject
         RaiseExportDialogProperties();
     }
 
-    private void SetExportFormat(bool ipa)
+    private void SetExportFormat(bool ipa, bool pcFree)
     {
-        if (_exportFormatIpa == ipa)
+        if (_exportFormatIpa == ipa && _exportFormatPcFree == pcFree)
         {
             return;
         }
         _exportFormatIpa = ipa;
+        _exportFormatPcFree = pcFree;
         if (_exportRow is { } row)
         {
-            _exportDestination = ipa ? DefaultIpaDestination(row) : DefaultBuildPackageDestination();
+            _exportDestination = ipa
+                ? DefaultIpaDestination(row)
+                : pcFree ? DefaultPcFreeDestination() : DefaultBuildPackageDestination();
         }
         OnPropertyChanged(nameof(CanCarryIpaPayload));
         OnPropertyChanged(nameof(IpaPayloadSummary));
@@ -1172,6 +1236,9 @@ public sealed partial class MainViewModel : ObservableObject
     private string DefaultBuildPackageDestination() =>
         ExportPaths.DefaultBuildPackageFolder(_services.Workspace.Root);
 
+    private string DefaultPcFreeDestination() =>
+        ExportPaths.DefaultPcFreeFolder(_services.Workspace.Root);
+
     private string DefaultIpaDestination(GameRow row) =>
         ExportPaths.DefaultIpaPath(_services.Workspace.Root, row.Entry.DisplayName, row.TitleID);
 
@@ -1180,6 +1247,10 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsExportDialogVisible));
         OnPropertyChanged(nameof(IsExportFormatIpa));
         OnPropertyChanged(nameof(IsExportFormatBuildPackage));
+        OnPropertyChanged(nameof(IsExportFormatPcFree));
+        OnPropertyChanged(nameof(IsExportFormatZip32));
+        OnPropertyChanged(nameof(PcFreeAvailable));
+        OnPropertyChanged(nameof(PcFreeIdentityText));
         OnPropertyChanged(nameof(ExportDestination));
         OnPropertyChanged(nameof(ExportDestinationLabel));
         OnPropertyChanged(nameof(IsExportDestinationFolder));
@@ -1211,6 +1282,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         var ipa = _exportFormatIpa;
+        var pcFree = _exportFormatPcFree;
         _exportRow = null;
         _exportDialogVisible = false;
         RaiseExportDialogProperties();
@@ -1220,6 +1292,10 @@ public sealed partial class MainViewModel : ObservableObject
                 ? destination
                 : destination + ".ipa";
             await ExportIpaAsync(row, path).ConfigureAwait(true);
+        }
+        else if (pcFree)
+        {
+            await ExportPcFreePackageAsync(row, destination).ConfigureAwait(true);
         }
         else
         {
@@ -2375,6 +2451,70 @@ public sealed partial class MainViewModel : ObservableObject
             SetBuildPackageStatus(Loc.T("library.buildPackage.exportFailed", exception.Message), warning: true);
             Log("build package export failed: " + exception.Message);
             StatusText = Loc.T("status.buildPackageExportFailed");
+        }
+        finally
+        {
+            SetBusy(false, Loc.T("status.ready"));
+        }
+    }
+
+    /// <summary>Export one game as a PC-free .32a (schema v3: signed GamePack + signature metadata).</summary>
+    public async Task ExportPcFreePackageAsync(GameRow row, string? outputDirectory = null, bool? includePayload = null)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        var service = _services.CreateBuildPackageService();
+        SetBusy(true, Loc.T("status.pcFreeExport"));
+        try
+        {
+            var compatibility = _buildCompatibility ?? await _services.BuildCompatibility.ResolveAsync().ConfigureAwait(true);
+            _buildCompatibility = compatibility;
+            var carryPayload = includePayload ?? _carryBuildPackagePayload;
+            var outcome = await service.ExportPcFreeAsync(
+                new[] { row.TitleID },
+                compatibility,
+                outputDirectory: outputDirectory,
+                includePayload: carryPayload,
+                log: line => Log(line)).ConfigureAwait(true);
+            if (!outcome.Ok)
+            {
+                var detail = outcome.Errors.Count > 0 ? string.Join("; ", outcome.Errors) : outcome.Error ?? "no PC-free package was written";
+                SetBuildPackageStatus(Loc.T("library.pcFree.exportFailed", detail), warning: true);
+                Log("PC-free export failed (" + row.TitleID + "): " + detail);
+                StatusText = Loc.T("status.pcFreeExportFailed");
+                return;
+            }
+            var package = outcome.Packages[0];
+            var carriedPayload = package.UpdateIncluded || package.DlcCount > 0;
+            SetBuildPackageStatus(
+                Loc.T(carriedPayload ? "library.pcFree.exportedWithPayload" : "library.pcFree.exported", package.Path),
+                warning: false);
+            Log("PC-free package exported " + package.TitleID + " -> " + package.Path
+                + " (" + package.Bytes + " bytes, sha256 " + package.Sha256
+                + ", team " + (package.TeamId ?? "?") + ", cert " + (package.CertificateSha256 ?? "?")
+                + ", rom " + (package.RomIncluded ? "included" : "not included") + ")");
+            foreach (var warning in outcome.WarningList)
+            {
+                Log("PC-free export: " + warning);
+            }
+            if (!package.RomIncluded)
+            {
+                Log("warning: the PC-free .32a does not contain game data; the device must already have the game's ROM/data or receive a package that embeds it.");
+            }
+            Log("warning: the PC-free .32a contains signed game code (and possibly your game data); keep it local and never upload or commit it. It requires the 0.7.0+ app with Import Here / Files import (same team).");
+            foreach (var warning in package.Warnings)
+            {
+                Log("PC-free export: " + warning);
+            }
+            StatusText = Loc.T("status.pcFreeExported");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            SetBuildPackageStatus(Loc.T("library.pcFree.exportFailed", exception.Message), warning: true);
+            Log("PC-free export failed: " + exception.Message);
+            StatusText = Loc.T("status.pcFreeExportFailed");
         }
         finally
         {

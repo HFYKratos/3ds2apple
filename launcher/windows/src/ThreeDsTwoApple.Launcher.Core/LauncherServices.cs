@@ -214,7 +214,10 @@ public sealed class LauncherServices
     public LibraryBuildService CreateLibraryBuildService() => new(_workspace, CreateDeployBuildProvider(), BuildCompatibility);
 
     /// <summary>Library "Export .32a" / "Import .32a" service (user-data build packages).</summary>
-    public BuildPackageService CreateBuildPackageService() => new(_workspace, Pack);
+    public BuildPackageService CreateBuildPackageService() => new(
+        _workspace,
+        Pack,
+        PlumeSign is null ? null : new PcFreePackSigner(_runner, PlumeSign.PlumeSignPath));
 
     /// <summary>Decrypted game-update import/extract/AOT service (pack CLI + workspace).</summary>
     public UpdatePackageService? CreateUpdatePackageService() =>

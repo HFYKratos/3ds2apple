@@ -511,13 +511,18 @@
                        IsChecked="{Binding IsExportFormatBuildPackage, Mode=TwoWay}" />
           <RadioButton GroupName="exportFormat" Content="{Binding L.ExportFormatIpa}"
                        IsChecked="{Binding IsExportFormatIpa, Mode=TwoWay}" />
+          <RadioButton GroupName="exportFormat" Content="{Binding L.ExportFormatPcFree}"
+                       IsChecked="{Binding IsExportFormatPcFree, Mode=TwoWay}" />
+          <TextBlock Text="{Binding PcFreeIdentityText}"
+                     IsVisible="{Binding IsExportFormatPcFree}"
+                     FontSize="11" TextWrapping="Wrap" />
           <!-- 0.6 schema-v2 payload: carry the game's decrypted update/DLC data. -->
           <CheckBox Content="{Binding ExportCarryPayloadLabel}"
                     IsChecked="{Binding CarryBuildPackagePayload, Mode=TwoWay}"
-                    IsVisible="{Binding IsExportFormatBuildPackage}"
+                    IsVisible="{Binding IsExportFormatZip32}"
                     IsEnabled="{Binding CanCarryBuildPackagePayload}" />
           <TextBlock Text="{Binding ExportPayloadSummary}"
-                     IsVisible="{Binding IsExportFormatBuildPackage}"
+                     IsVisible="{Binding IsExportFormatZip32}"
                      FontSize="11" Foreground="{DynamicResource AppWarningBrush}" TextWrapping="Wrap" />
           <!-- 0.6 single-game IPA: carry the game's decrypted update/DLC data. -->
           <CheckBox Content="{Binding IpaCarryPayloadLabel}"

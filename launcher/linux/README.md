@@ -47,6 +47,22 @@ their evidence live in GitHub Releases/tags only (keep-only-latest policy).
   `THREEDS2APPLE_USBMUXD_SOCKET`). USB + unlock + Trust is required.
 - Imported `.32a` packages deploy without recompiling: their embedded GamePack +
   build cache are used directly.
+- **PC-free export (0.7.0)**: the shared Library Export dialog has a third format,
+  *PC-free package (signed GamePack)*. The GamePack is signed offline with the
+  identity from the last plumesign-signed IPA (embedded `embedded.mobileprovision`
+  + `~/.config/PlumeImpactor/keys/<TEAM>/key.pem` + the matching Apple development
+  certificate) via a temporary minimal `.framework` wrapper and
+  `plumesign sign --pem … --provision …` (no `--apple-id`, no network); the pack
+  CLI then writes a **schema v3** `.32a` (top-level `signature`, `pack`/`GameInfo`/
+  `update.aotPackSha256` = signed GamePack) into `workspace/export/pcfree/` with
+  the usual `<TITLE_ID>-<English SMDH name>.32a` name. Without a signed IPA/key
+  store the format is disabled with a hint to Deploy/sign once; keys/Apple ID are
+  never written to the `.32a`, logs or diagnostics. Old v1/v2 `.32a` export/import
+  is unchanged; the new v3 package still imports through the launcher (the pack
+  CLI keeps the signed GamePack + normalized GameInfo in `packages/<TITLE_ID>/`).
+  The receiving iPhone needs the 0.7.0+ app (same team) and imports the `.32a` from
+  `Documents/Import Here/` or Files; PC-free does not replace the app install /
+  7-day refresh and is not on-device compilation. macOS launcher: follow-up.
 - Export uses the same core as the Windows launcher: the `.32a` ROM entry is
   written with level-1 deflate (shared pack CLI) and a single-game IPA embeds the
   ROM at `CompressionLevel.Fastest`, so exports are roughly **55–65 %** (`.32a`)

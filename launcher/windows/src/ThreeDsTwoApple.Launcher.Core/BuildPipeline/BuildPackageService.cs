@@ -86,15 +86,23 @@ public sealed class BuildPackageService
 
     private readonly LauncherWorkspace _workspace;
     private readonly PackCli? _packCli;
+    private readonly PcFreePackSigner? _pcFreeSigner;
 
-    public BuildPackageService(LauncherWorkspace workspace, PackCli? packCli)
+    public BuildPackageService(LauncherWorkspace workspace, PackCli? packCli, PcFreePackSigner? pcFreeSigner = null)
     {
         _workspace = workspace;
         _packCli = packCli;
+        _pcFreeSigner = pcFreeSigner;
     }
 
     /// <summary>Portable data root workspace/export/32a (user data, gitignored).</summary>
     public string BuildsDirectory => ExportPaths.BuildPackageDirectory(_workspace.Root);
+
+    /// <summary>Portable data root workspace/export/pcfree (signed GamePack .32a; user data, gitignored).</summary>
+    public string PcFreeDirectory => ExportPaths.PcFreeDirectory(_workspace.Root);
+
+    /// <summary>Whether a PC-free export could sign right now (last signed IPA + key store); never throws.</summary>
+    public PcFreeIdentityStatus InspectPcFreeIdentity() => PcFreeIdentityLocator.Inspect(_workspace);
 
     /// <summary>
     /// Estimate the update/DLC payload a .32a export could carry for a library
@@ -242,6 +250,162 @@ public sealed class BuildPackageService
                 : PackCli.ActionableFailure(result.Process);
         return new BuildPackageExportOutcome(result.Packages, result.Errors, result.OutputDirectory ?? targetDirectory, error, warnings);
     }
+
+
+    /// <summary>
+    /// PC-free export (0.7.0): same portable .32a container, schema v3 — the GamePack
+    /// is signed offline with the identity resolved from the last signed IPA
+    /// (same Apple development certificate/team as the installed app), then the
+    /// pack CLI writes the v3 manifest (<c>signature</c> object, signed pack/GameInfo
+    /// hashes). Old v1/v2 exports stay unchanged; the pack CLI remains the single
+    /// writer/validator of the format.
+    /// </summary>
+    public async Task<BuildPackageExportOutcome> ExportPcFreeAsync(
+        IReadOnlyList<string> titleIds,
+        BuildCompatibility? compatibility,
+        IReadOnlyList<string>? romDirectories = null,
+        string? outputDirectory = null,
+        bool includePayload = false,
+        Action<string>? log = null,
+        CancellationToken cancellationToken = default)
+    {
+        var targetDirectory = string.IsNullOrWhiteSpace(outputDirectory) ? PcFreeDirectory : Path.GetFullPath(outputDirectory);
+        var warnings = new List<string>();
+        if (_packCli is null)
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                "3ds2apple-pack was not found; reinstall the launcher package so Bin/3ds2apple-pack exists.");
+        }
+        if (_pcFreeSigner is null)
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                "plumesign was not found; reinstall the launcher package so the GamePack can be signed for PC-free import.");
+        }
+        if (titleIds.Count != 1 || string.IsNullOrWhiteSpace(titleIds[0]))
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                "PC-free export signs one game at a time; export one game.");
+        }
+        var titleId = titleIds[0].Trim().ToUpperInvariant();
+        var entry = _workspace.Find(titleId);
+        if (entry is null)
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                "Import the game into the library before exporting a PC-free package.");
+        }
+        var packPath = string.IsNullOrWhiteSpace(entry.PackPath)
+            ? Path.Combine(_workspace.OutRoot, "packages", titleId, Deploy.GameInfoWriter.GamePackFileName)
+            : entry.PackPath!;
+        if (!File.Exists(packPath))
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                "Build the GamePack first: PC-free export signs a real AOT GamePack.");
+        }
+        try
+        {
+            Directory.CreateDirectory(targetDirectory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                "The export folder could not be created: " + targetDirectory + ": " + exception.Message);
+        }
+        string? updatePath = null;
+        string? aotUpdateIdentity = null;
+        var dlcPaths = new List<string>();
+        if (includePayload)
+        {
+            var payload = await BuildExportPayloadAsync(entry, warnings, cancellationToken).ConfigureAwait(false);
+            if (payload.Error is not null)
+            {
+                return new BuildPackageExportOutcome(
+                    Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                    payload.Error, warnings);
+            }
+            updatePath = payload.UpdatePath;
+            aotUpdateIdentity = payload.AotUpdateIdentity;
+            dlcPaths = payload.DlcPaths;
+        }
+        var capabilityError = File.Exists(_packCli.ExecutablePath)
+            ? PackCli.CapabilityError(_packCli.ExecutablePath)
+            : null;
+        if (capabilityError is not null)
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                capabilityError, warnings);
+        }
+        if (!PcFreeIdentityLocator.TryLocate(_workspace, out var identity, out var identityError) || identity is null)
+        {
+            return new BuildPackageExportOutcome(
+                Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                identityError ?? PcFreeIdentityLocator.NoIdentityMessage, warnings);
+        }
+        warnings.AddRange(identity.Warnings);
+        string? signTemporaryDirectory = null;
+        try
+        {
+            log?.Invoke("PC-free export: signing identity team=" + identity.TeamId
+                + " certificate=" + identity.CertificateSha256[..12] + "… from " + Path.GetFileName(identity.SourceIpaPath));
+            var signWorkRoot = Path.Combine(_workspace.WorkDirectory, "pcfree");
+            Directory.CreateDirectory(signWorkRoot);
+            var signOutcome = await _pcFreeSigner.SignAsync(packPath, titleId, identity, signWorkRoot, log, cancellationToken).ConfigureAwait(false);
+            signTemporaryDirectory = signOutcome.TemporaryDirectory;
+            if (signOutcome.SignedPack is null || signOutcome.Error is not null)
+            {
+                return new BuildPackageExportOutcome(
+                    Array.Empty<ExportedBuildPackageInfo>(), Array.Empty<string>(), targetDirectory,
+                    signOutcome.Error ?? "The GamePack could not be signed for PC-free export.", warnings);
+            }
+            var clang = VersionOrEmpty(compatibility?.ClangVersion);
+            var llvm = VersionOrEmpty(compatibility?.Ld64Version);
+            var result = await _packCli.ExportBuildsAsync(
+                new[] { titleId },
+                targetDirectory,
+                LauncherInfo.Version,
+                LauncherInfo.Version,
+                clang,
+                llvm,
+                "O2",
+                lto: false,
+                fastMath: false,
+                romDirectories ?? Array.Empty<string>(),
+                updatePath,
+                aotUpdateIdentity,
+                dlcPaths,
+                cancellationToken: cancellationToken,
+                pcFree: new PcFreeSignArgs(signOutcome.SignedPack.SignedPackPath, identity.TeamId, identity.CertificateSha256)).ConfigureAwait(false);
+            var error = result.Ok
+                ? null
+                : result.Errors.Count > 0
+                    ? null
+                    : PackCli.ActionableFailure(result.Process);
+            if (error is null && result.Errors.Count == 0 && result.Packages.Count > 0)
+            {
+                var package = result.Packages[0];
+                if (!package.PcFreeSigned)
+                {
+                    warnings.Add("the pack CLI did not confirm the schema-v3 signature metadata; verify the .32a before sharing");
+                }
+                log?.Invoke("PC-free export: signed GamePack " + signOutcome.SignedPack.SignedBytes + " B sha256 "
+                    + signOutcome.SignedPack.SignedSha256[..16] + "… (unsigned " + signOutcome.SignedPack.UnsignedSha256[..16]
+                    + "…); team " + identity.TeamId);
+            }
+            return new BuildPackageExportOutcome(result.Packages, result.Errors, result.OutputDirectory ?? targetDirectory, error, warnings);
+        }
+        finally
+        {
+            PcFreeDirectoryCleanup.DeleteQuietly(signTemporaryDirectory);
+            PcFreeDirectoryCleanup.DeleteQuietly(identity.TemporaryDirectory);
+        }
+    }
+
 
     /// <summary>
     /// Resolve and verify the workspace update/DLC files an included-payload export

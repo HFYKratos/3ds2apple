@@ -58,6 +58,7 @@ public sealed class LocalizedText
     // Library -> single Export dialog (format + destination + warnings).
     public string ExportFormatBuildPackage => Loc.T("library.export.formatBuildPackage");
     public string ExportFormatIpa => Loc.T("library.export.formatIpa");
+    public string ExportFormatPcFree => Loc.T("library.export.formatPcFree");
     public string ExportBrowse => Loc.T("library.export.browse");
     public string ExportConfirm => Loc.T("library.export.confirm");
     public string ExportCancel => Loc.T("library.export.cancel");
