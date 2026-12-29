@@ -237,8 +237,9 @@ final class PortableArchiveReader {
                     throw GameImportError.unsafeArchive("the archive contains a non-regular file entry")
                 }
             }
-            guard !compressedSizeIsZeroWithUncompressed(compressed: compressed, uncompressed: uncompressed, method: method) else {
-                // Stored entry with mismatched sizes is caught while extracting; keep it for now.
+            guard !Self.compressedSizeIsZeroWithUncompressed(compressed: compressed, uncompressed: uncompressed, method: method) else {
+                // Stored entries must have equal sizes; a zero compressed size
+                // with a non-empty payload is damaged too.
                 throw GameImportError.invalidArchive("the ZIP entry header is damaged")
             }
             guard namesExact.insert(name).inserted, namesLowered.insert(name.lowercased()).inserted else {
@@ -395,8 +396,6 @@ final class PortableArchiveReader {
             var remaining = entry.compressedSize
             var offset = local
             let window = 256 * 1024
-            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: window)
-            defer { buffer.deallocate() }
             while remaining > 0 {
                 let count = Int(min(UInt64(window), remaining))
                 let chunk: Data

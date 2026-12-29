@@ -178,6 +178,8 @@ final class GameImportService {
                 AppLog.log("[3ds2apple] pcfree: archive rejected file=%@ token=%@", fileName, error.token)
             }
             throw error
+        } catch {
+            throw GameImportError.invalidArchive("the archive could not be read")
         }
         guard let manifestEntry = reader.entries.first,
               manifestEntry.name == PortablePackageConstants.manifestEntry else {
