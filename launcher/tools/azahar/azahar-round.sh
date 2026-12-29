@@ -31,6 +31,15 @@
 #                  default for 0.6.7: /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067
 #                  (other versions: evidence root); overrides: --ref-root > AZAHAR_REF_ROOT > versioned default
 #
+#   identity       bundle id defaults to the legacy com.kratos.3ds2apple. The
+#                  0.6.7 suffix-bundle-id validation round (user-approved
+#                  2026-12-29) overrides it to com.kratos.3ds2apple.Y9G6H5HXCS
+#                  and application_identifier Y9G6H5HXCS.com.kratos.3ds2apple.Y9G6H5HXCS
+#                  via --bundle-id / --application-identifier or AZAHAR_BUNDLE_ID /
+#                  AZAHAR_APP_ID. Only those two exact identities are accepted;
+#                  the override is recorded in the evidence expect.json only when
+#                  active, so default/old rounds are unchanged.
+#
 # Pipeline (host orchestrator):
 #   preflight -> boot/reuse macOS VM -> clean reset VM tree + strict static lib
 #   -> diag app + selected assets/catalog + GPL + MoltenVK -> package unsigned IPA
@@ -147,6 +156,11 @@ Build options:
   --dry-run / --plan     preflight + plan only; never boots VM, never signs
   --t1-ref-dir DIR       reference patched Zakuro tree for T1 check (default: auto-match under /mnt/data/3ds2apple/toolchain/mac/t1-refs)
   --no-t1-ref            skip T1 reference tree check
+  --bundle-id ID         expected CFBundleIdentifier (default: expect.bundle_id, env AZAHAR_BUNDLE_ID,
+                         or com.kratos.3ds2apple; only the legacy id or the approved suffix
+                         com.kratos.3ds2apple.Y9G6H5HXCS are accepted)
+  --application-identifier ID  expected profile application-identifier (default: expect.application_identifier,
+                         env AZAHAR_APP_ID, or Y9G6H5HXCS.<bundle-id>; must be exact, no wildcard)
 
 Environment:
   AZAHAR_EVIDENCE_ROOT  evidence root override (default: versioned; 0.6.7 -> verification-0.6.7/.../uds-trace; 0.6.6 -> verification-0.6.6/...; 0.6.5 -> verification-0.6.5/...; 0.6.4 -> verification-0.6.4/...; 0.6.3 -> verification-0.6.3-beta1/...)
@@ -154,6 +168,8 @@ Environment:
   AZAHAR_T1_REFS_ROOT   durable T1 reference root (default: /mnt/data/3ds2apple/toolchain/mac/t1-refs)
   AZAHAR_VERSION        default version in CLI mode when --version is omitted (default: 0.6.7)
   AZAHAR_PLUMESIGN      explicit plumesign binary (checked when signing/planning)
+  AZAHAR_BUNDLE_ID      bundle id override for the 0.6.7 suffix round (default: com.kratos.3ds2apple)
+  AZAHAR_APP_ID         application-identifier override (default: Y9G6H5HXCS.<bundle-id>; exact only)
   AZAHAR_MAIN_REPO      main checkout override (default: derived from the git common dir)
   When run from a git worktree, VM scripts and the gitignored vendor plumesign
   fall back to the main checkout automatically.
@@ -205,6 +221,7 @@ ROUND=""; MODE="mhxx"; MODE_SET=0; BASE=""; EXPECT_FILE=""; EVID_DIR=""; EVIDENC
 PATCH_OPT=""; PATCH_SHA_OPT=""; T1_OPT=""; TOTAL_OPT=""; TITLES_OPT=""; QA_FOCUS_FILE=""
 NEW_MARKERS=""; GONE_MARKERS=""; RETAINED_MARKERS=""; RETAIN_FROM=""; LITERALS=()
 KEEP_VM=0; FORCE=0; SKIP_SIGN=0; T1_REF_DIR=""; NO_T1_REF=0; VERSION=""; REF_ROOT_OPT=""
+BUNDLE_ID_OPT=""; APP_IDENTIFIER_OPT=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -234,6 +251,8 @@ while [[ $# -gt 0 ]]; do
     --dry-run|--preflight-only) DRY_RUN=1; shift ;;
     --t1-ref-dir) T1_REF_DIR="$2"; shift 2 ;;
     --no-t1-ref) NO_T1_REF=1; shift ;;
+    --bundle-id) BUNDLE_ID_OPT="$2"; shift 2 ;;
+    --application-identifier) APP_IDENTIFIER_OPT="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (try --help)" ;;
   esac
@@ -404,6 +423,25 @@ ROUND_NUM="${ROUND%%-*}"
 [[ "$ROUND_NUM" =~ ^[0-9]{4}$ ]] || die "--round must start with a 4-digit patch group (e.g. 0015 or 0018-ui)"
 if [[ -z "$VERSION" ]]; then VERSION="${AZAHAR_VERSION:-0.6.7}"; fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9]+)?$ ]] || die "invalid version: $VERSION (use --version 0.6.7 or expect.version)"
+# Identity override: default is the legacy app id; the 0.6.7 suffix round opts in
+# via --bundle-id/AZAHAR_BUNDLE_ID (+ --application-identifier/AZAHAR_APP_ID).
+DEFAULT_BUNDLE_ID="com.kratos.3ds2apple"
+SUFFIX_BUNDLE_ID="com.kratos.3ds2apple.Y9G6H5HXCS"
+EX_BUNDLE_ID=""; EX_APP_ID=""
+if [[ -n "$EXPECT_FILE" ]]; then
+  read -r EX_BUNDLE_ID EX_APP_ID <<< "$(python3 - "$EXPECT_FILE" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1], encoding='utf-8'))
+print(e.get('bundle_id', ''), e.get('application_identifier', ''))
+PY
+)"
+fi
+BUNDLE_ID="${BUNDLE_ID_OPT:-${AZAHAR_BUNDLE_ID:-${EX_BUNDLE_ID:-$DEFAULT_BUNDLE_ID}}}"
+[[ "$BUNDLE_ID" == "$DEFAULT_BUNDLE_ID" || "$BUNDLE_ID" == "$SUFFIX_BUNDLE_ID" ]] || die "unsupported bundle id: $BUNDLE_ID (only $DEFAULT_BUNDLE_ID or approved suffix $SUFFIX_BUNDLE_ID)"
+APP_IDENTIFIER="${APP_IDENTIFIER_OPT:-${AZAHAR_APP_ID:-${EX_APP_ID:-Y9G6H5HXCS.$BUNDLE_ID}}}"
+[[ "$APP_IDENTIFIER" == "Y9G6H5HXCS.$BUNDLE_ID" ]] || die "application identifier $APP_IDENTIFIER must be exactly Y9G6H5HXCS.$BUNDLE_ID (no wildcard/other)"
+BUNDLE_OVERRIDE=0; [[ "$BUNDLE_ID" != "$DEFAULT_BUNDLE_ID" ]] && BUNDLE_OVERRIDE=1
+VERIFY_ID_ARGS=(); [[ "$BUNDLE_OVERRIDE" == 1 ]] && VERIFY_ID_ARGS+=(--bundle-id "$BUNDLE_ID" --application-identifier "$APP_IDENTIFIER")
 # Evidence root precedence: --evidence-root (applied above) > AZAHAR_EVIDENCE_ROOT > versioned default.
 # 0.6.3 diag evidence lives under verification-0.6.3-beta1; 0.6.4+ use verification-<VERSION> (0.6.5/0.6.6 retained).
 if [[ -z "$EVIDENCE_ROOT" ]]; then EVIDENCE_ROOT="$(default_evidence_root_for_version "$VERSION")"; fi
@@ -688,6 +726,7 @@ for f in "$VERIFY_PY" "$VM_STAGE_SH"; do [[ -f "$f" ]] || die "missing tool: $f"
 QEMU_NOW=$(vm_qemu_pids); [[ -n "$QEMU_NOW" ]] && QEMU_NOW="running" || QEMU_NOW="none"
 SSH_NOW=$(vm_ssh_ok && echo ready || echo down)
 say "round=$ROUND mode=$MODE base=$BASE patch=$PATCH_REL"
+say "identity bundle_id=$BUNDLE_ID application_identifier=$APP_IDENTIFIER override=$BUNDLE_OVERRIDE"
 say "patch_sha=$PATCH_SHA total_groups=$TOTAL t1=${T1:-unknown} after_prefix=${AFTER_PREFIX:-none}"
 say "titles=$TITLES ($TITLE_COUNT pack(s)) evidence=$EVID_DIR ref_root=$REF_ROOT task=$TASK_DIR"
 say "T1 reference: $T1_REF_STATUS"
@@ -736,12 +775,15 @@ print('filtered catalog: games=%d titles=%s sha256=%s' % (len(want), ','.join(wa
 PY
 CATALOG_SHA=$(sha256_file "$TASK_DIR/GameCatalog.json")
 CATALOG_SOURCE_SHA=$(sha256_file "$TASK_DIR/source-5game-catalog.json")
-python3 - "$TASK_DIR/expect.json" "$CATALOG_SHA" "$CATALOG_SOURCE_SHA" <<'PY'
+python3 - "$TASK_DIR/expect.json" "$CATALOG_SHA" "$CATALOG_SOURCE_SHA" "$BUNDLE_ID" "$APP_IDENTIFIER" "$BUNDLE_OVERRIDE" <<'PY'
 import json, sys
 p = sys.argv[1]
 e = json.load(open(p, encoding='utf-8'))
 e['catalog_sha256'] = sys.argv[2]
 e['source_5game_catalog_sha256'] = sys.argv[3]
+if sys.argv[6] == '1' or e.get('bundle_id') or e.get('application_identifier'):
+    e['bundle_id'] = sys.argv[4]
+    e['application_identifier'] = sys.argv[5]
 open(p, 'w', encoding='utf-8').write(json.dumps(e, ensure_ascii=False, indent=2) + chr(10))
 PY
 scp_to_vm "$TASK_DIR/GameCatalog.json" "$VM_HOST:~/task$ROUND/GameCatalog.json"
@@ -752,7 +794,7 @@ cp "$VERIFY_PY" "$EVID/verify_uds_ipa.py"
 CURRENT_STAGE="vm-build"
 say "running VM stage (clean reset -> strict lib -> diag app -> package)..."
 set +e
-ssh_vm "bash ~/task$ROUND/vm-round-stage.sh --round $ROUND --base $BASE --version $VERSION --total $TOTAL --patch-sha $PATCH_SHA --patch-after-prefix "${AFTER_PREFIX:-none}" --label $LABEL --task-dir ~/task$ROUND --out-dir ~/task$ROUND/out --ipa-name $IPA_BASE --catalog-file ~/task$ROUND/GameCatalog.json --payload-titles $TITLES" 2>&1 | tee "$TASK_DIR/vm-stage.log"
+ssh_vm "bash ~/task$ROUND/vm-round-stage.sh --round $ROUND --base $BASE --version $VERSION --total $TOTAL --patch-sha $PATCH_SHA --patch-after-prefix "${AFTER_PREFIX:-none}" --label $LABEL --bundle-id $BUNDLE_ID --task-dir ~/task$ROUND --out-dir ~/task$ROUND/out --ipa-name $IPA_BASE --catalog-file ~/task$ROUND/GameCatalog.json --payload-titles $TITLES" 2>&1 | tee "$TASK_DIR/vm-stage.log"
 VM_STAGE_RC=${PIPESTATUS[0]}
 set -e
 if [[ "$VM_STAGE_RC" -ne 0 ]]; then die "VM stage failed (exit $VM_STAGE_RC); see $TASK_DIR/vm-stage.log"; fi
@@ -777,7 +819,7 @@ git_repo archive "$BASE" LICENSE NOTICE THIRD_PARTY.md THIRD_PARTY_LICENSES.md l
 CURRENT_STAGE="precheck"
 say "pre-sign verification (unsigned IPA: assets/catalog/strings/Info/GPL)..."
 set +e
-python3 "$VERIFY_PY" --round "$ROUND" --version "$VERSION" --expect "$EVID/expect.json" --evidence-dir "$EVID" --ref-root "$REF_ROOT" --phase pre-sign > "$TASK_DIR/precheck.log" 2>&1
+python3 "$VERIFY_PY" --round "$ROUND" --version "$VERSION" --expect "$EVID/expect.json" --evidence-dir "$EVID" --ref-root "$REF_ROOT" --phase pre-sign "${VERIFY_ID_ARGS[@]}" > "$TASK_DIR/precheck.log" 2>&1
 PRECHECK_RC=$?
 set -e
 if [[ "$PRECHECK_RC" -ne 0 ]]; then
@@ -793,10 +835,10 @@ if [[ "$SKIP_SIGN" == 1 ]]; then
   echo "SKIP_SIGN=1" >> "$KV_FILE"; SKIP_SIGN_FINAL=1
 else
   CURRENT_STAGE="sign"
-  say "signing with plumesign (custom id com.kratos.3ds2apple; TMPDIR=$STAGE_DIR)..."
+  say "signing with plumesign (custom id $BUNDLE_ID; TMPDIR=$STAGE_DIR)..."
   rm -rf "$STAGE_DIR"; mkdir -p "$STAGE_DIR"
   set +e
-  ( ulimit -c 0; export TMPDIR="$STAGE_DIR"; timeout 300 "$PLUMESIGN" sign --package "$EVID/$UNSIGNED_NAME" --apple-id --custom-identifier com.kratos.3ds2apple -o "$EVID/$SIGNED_NAME" ) > "$EVID/sign.log" 2>&1
+  ( ulimit -c 0; export TMPDIR="$STAGE_DIR"; timeout 300 "$PLUMESIGN" sign --package "$EVID/$UNSIGNED_NAME" --apple-id --custom-identifier "$BUNDLE_ID" -o "$EVID/$SIGNED_NAME" ) > "$EVID/sign.log" 2>&1
   SIGN_RC=$?
   set -e
   if [[ "$SIGN_RC" -ne 0 ]]; then
@@ -816,7 +858,7 @@ else
   CURRENT_STAGE="verify"
   say "full verification (unsigned source assets + nested signing + GPL + strings + profile)..."
   set +e
-  python3 "$VERIFY_PY" --round "$ROUND" --version "$VERSION" --expect "$EVID/expect.json" --evidence-dir "$EVID" --ref-root "$REF_ROOT" > "$TASK_DIR/verify.log" 2>&1
+  python3 "$VERIFY_PY" --round "$ROUND" --version "$VERSION" --expect "$EVID/expect.json" --evidence-dir "$EVID" --ref-root "$REF_ROOT" "${VERIFY_ID_ARGS[@]}" > "$TASK_DIR/verify.log" 2>&1
   VERIFY_RC=$?
   set -e
   if [[ "$VERIFY_RC" -ne 0 ]]; then
@@ -847,6 +889,8 @@ CURRENT_STAGE="done"
   echo "MODE=$MODE"
   echo "BASE=$BASE"
   echo "VERSION=$VERSION"
+  echo "BUNDLE_ID=$BUNDLE_ID"
+  echo "APPLICATION_IDENTIFIER=$APP_IDENTIFIER"
   echo "REF_ROOT=$REF_ROOT"
   echo "PATCH=$PATCH_REL"
   echo "PATCH_SHA256=$PATCH_SHA"

@@ -11,6 +11,9 @@
 #
 # Prints machine-readable "KV key=value" lines consumed by azahar-round.sh.
 # Fails hard (exit 1) on any strict-apply, patch, plist, asset, package or hash mismatch.
+# --bundle-id defaults to com.kratos.3ds2apple; the approved 0.6.7 suffix round
+# (com.kratos.3ds2apple.Y9G6H5HXCS) temporarily rewrites PROJECT_BUNDLE_IDENTIFIER
+# in ios/app/project.yml before the XcodeGen build and restores it afterwards.
 set -euo pipefail
 
 ROUND=""
@@ -24,6 +27,7 @@ OUT_DIR=""
 IPA_NAME=""
 CATALOG_FILE=""
 PAYLOAD_TITLES=""
+BUNDLE_ID="com.kratos.3ds2apple"
 ASSETS_ROOT="$HOME/task65-assets"
 R_DIR="$HOME/task35/R"
 ZAKURO_DIR="$HOME/vm-build/zakuro-0029"
@@ -34,7 +38,8 @@ usage() {
 Usage (on macOS VM, invoked by azahar-round.sh):
   bash ~/task<round>/vm-round-stage.sh --round 0015 --base COMMIT --version 0.6.1 --total 15 \
     --patch-sha SHA --patch-after-prefix c246296 --label mhxx --task-dir DIR \
-    --out-dir DIR --ipa-name NAME --catalog-file PATH --payload-titles T1[,T2...]
+    --out-dir DIR --ipa-name NAME --catalog-file PATH --payload-titles T1[,T2...] \
+    [--bundle-id com.kratos.3ds2apple[(.Y9G6H5HXCS)]]
 EOF
 }
 
@@ -52,12 +57,19 @@ while [[ $# -gt 0 ]]; do
     --ipa-name) IPA_NAME="$2"; shift 2 ;;
     --catalog-file) CATALOG_FILE="$2"; shift 2 ;;
     --payload-titles) PAYLOAD_TITLES="$2"; shift 2 ;;
+    --bundle-id) BUNDLE_ID="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "vm-round-stage: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 [[ -n "${VERSION:-}" ]] || VERSION="0.6.1"
+case "$BUNDLE_ID" in
+  com.kratos.3ds2apple|com.kratos.3ds2apple.Y9G6H5HXCS) ;;
+  *) echo "vm-round-stage: unsupported --bundle-id: $BUNDLE_ID" >&2; exit 2 ;;
+esac
+BUNDLE_OVERRIDE=0
+if [[ "$BUNDLE_ID" != "com.kratos.3ds2apple" ]]; then BUNDLE_OVERRIDE=1; fi
 fail() { echo "VM_STAGE_FAIL: $*" >&2; exit 1; }
 kv() { echo "KV $1=$2"; }
 STEP="init"
@@ -79,6 +91,7 @@ START_TS=$(date +%s)
 kv ROUND "$ROUND"
 kv BASE "$BASE"
 kv MODE "$LABEL"
+kv BUNDLE_ID "$BUNDLE_ID"
 
 # ---------------------------------------------------------------- 1. clean reset
 step clean-reset-zakuro
@@ -153,11 +166,36 @@ kv LIB_SHA256 "$LIB_SHA"
 step build-diag-app
 cd "$R_DIR"
 DIAG_START=$(date +%s)
+if [[ "$BUNDLE_OVERRIDE" == 1 ]]; then
+  python3 - "$R_DIR/ios/app/project.yml" "$BUNDLE_ID" <<'PY'
+import sys
+p, bid = sys.argv[1], sys.argv[2]
+s = open(p, encoding='utf-8').read()
+old = 'PRODUCT_BUNDLE_IDENTIFIER: "com.kratos.3ds2apple"'
+new = 'PRODUCT_BUNDLE_IDENTIFIER: "%s"' % bid
+if s.count(old) != 1:
+    sys.stderr.write('bundle override: expected exactly 1 default PRODUCT_BUNDLE_IDENTIFIER line, got %d\n' % s.count(old))
+    sys.exit(1)
+open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+PY
+  grep -q "PRODUCT_BUNDLE_IDENTIFIER: \"$BUNDLE_ID\"" "$R_DIR/ios/app/project.yml" || fail "project.yml bundle override not applied"
+  PROJECT_YML_OVERRIDE=1
+  # Restore on any exit path (build failure, ssh drop, kill) so a later default
+  # build can never inherit the suffix bundle identifier.
+  trap 'if [[ "${PROJECT_YML_OVERRIDE:-0}" == 1 ]]; then git -C "$R_DIR" checkout -q -- ios/app/project.yml 2>/dev/null || true; fi' EXIT
+  kv PROJECT_YML_BUNDLE_OVERRIDE "$BUNDLE_ID"
+fi
 set +e
 bash scripts/build-ios-app.sh --diag-local-play --keep-project > "$TASK_DIR/$ROUND-diag-build.log" 2>&1
 DIAG_RC=$?
 set -e
 DIAG_ELAPSED=$(( $(date +%s) - DIAG_START ))
+if [[ "$BUNDLE_OVERRIDE" == 1 ]]; then
+  git -C "$R_DIR" checkout -q -- ios/app/project.yml
+  [[ -z "$(git -C "$R_DIR" status --porcelain -- ios/app/project.yml)" ]] || fail "project.yml not restored after bundle override"
+  PROJECT_YML_OVERRIDE=0
+  kv PROJECT_YML_RESTORED 1
+fi
 if [[ "$DIAG_RC" -ne 0 ]]; then
   tail -40 "$TASK_DIR/$ROUND-diag-build.log" >&2 || true
   fail "build-ios-app.sh failed (exit $DIAG_RC)"
@@ -191,13 +229,13 @@ cp -R "$R_DIR/licenses" "$APP/licenses"
 if /usr/libexec/PlistBuddy -c "Print :NSBonjourServices:1" "$APP/Info.plist" >/dev/null 2>&1; then
   /usr/libexec/PlistBuddy -c "Delete :NSBonjourServices:1" "$APP/Info.plist"
 fi
-python3 - "$APP/Info.plist" "$CATALOG_FILE" "$PAYLOAD_TITLES" "$VERSION" <<'PY'
+python3 - "$APP/Info.plist" "$CATALOG_FILE" "$PAYLOAD_TITLES" "$VERSION" "$BUNDLE_ID" <<'PY'
 import plistlib, json, sys
 info = plistlib.load(open(sys.argv[1], 'rb'))
 cat = json.load(open(sys.argv[2], encoding='utf-8'))
 want = sys.argv[3].split(',')
 errs = []
-if info.get('CFBundleIdentifier') != 'com.kratos.3ds2apple': errs.append('bundle id')
+if info.get('CFBundleIdentifier') != sys.argv[5]: errs.append('bundle id %r != %r' % (info.get('CFBundleIdentifier'), sys.argv[5]))
 if info.get('CFBundleShortVersionString') != sys.argv[4]: errs.append('version')
 if info.get('CFBundleVersion') != '1': errs.append('build')
 if info.get('ThreeDS2ApplePackageVersion') != sys.argv[4]: errs.append('package version')
@@ -231,7 +269,7 @@ IPA_PATH="$OUT_DIR/$IPA_NAME.ipa"
 [[ -f "$IPA_PATH" ]] || fail "unsigned IPA missing: $IPA_PATH"
 UNSIGNED_BYTES=$(stat -f%z "$IPA_PATH")
 UNSIGNED_SHA=$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')
-python3 - "$OUT_DIR/manifest.json" "$IPA_NAME.ipa" "$UNSIGNED_SHA" "$UNSIGNED_BYTES" "$VERSION" <<'PY'
+python3 - "$OUT_DIR/manifest.json" "$IPA_NAME.ipa" "$UNSIGNED_SHA" "$UNSIGNED_BYTES" "$VERSION" "$BUNDLE_ID" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding='utf-8'))
 want_sha, want_bytes = sys.argv[3], int(sys.argv[4])
@@ -239,7 +277,7 @@ errs = []
 if m.get('fileName') != sys.argv[2]: errs.append('fileName')
 if m.get('sha256') != want_sha: errs.append('sha256')
 if m.get('bytes') != want_bytes: errs.append('bytes')
-if m.get('version') != sys.argv[5] or m.get('build') != 1 or m.get('bundleId') != 'com.kratos.3ds2apple': errs.append('identity')
+if m.get('version') != sys.argv[5] or m.get('build') != 1 or m.get('bundleId') != sys.argv[6]: errs.append('identity')
 if errs:
     sys.stderr.write('manifest check failed: ' + ', '.join(errs) + chr(10))
     sys.exit(1)
