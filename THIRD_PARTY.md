@@ -39,7 +39,7 @@ adaptation of its `pack/selfsign` algorithm. See the table below, `NOTICE` and
 | [LLVM/Clang/LLD](https://llvm.org) 23.1.7 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
 | [Impactor](https://github.com/claration/impactor) v2.7.3 + plumesign | MIT (Copyright 2025 Samara M) | Official signing/install tool bundled unmodified by the Windows launcher; SHA-256 pinned in launcher/windows/vendor/impactor/PINS.json |
 | [apple-codesign](https://github.com/claration/impactor/tree/v2.7.3/3rdparty/apple-codesign-0.29.0) 0.29.0 | MPL-2.0 | Code-signing engine embedded inside the official Impactor binary; MPL text kept in licenses/impactor/ |
-| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) (main `0beba68…`, 2026-12-29) | Apache-2.0 (Copyright 2026 S2Arm contributors) | Since 0.7.0, the launcher's PC-free GamePack self-signing code (`BuildPipeline/PcFreeSelfSign.cs`, `Resources/PcFreeWWDRG3.cer`, `Resources/PcFreeAppleRootCA.cer`, project-built `Resources/PcFreeDummyExecutable`) is ported/adapted from S2Arm `pack/selfsign` (C# reimplementation); no Switch engine, game code, keys or assets used; licence text `licenses/Apache-2.0.txt`; attribution/modifications in `NOTICE`, `THIRD_PARTY_LICENSES.md` section 2.9 and `tools/pcfree-selfsign/README.md` |
+| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) (main `0beba68…`, 2026-12-29) | Apache-2.0 (Copyright 2026 S2Arm contributors) | Since 0.7.0, the launcher's PC-free GamePack self-signing code (`BuildPipeline/PcFreeSelfSign.cs`, `Resources/PcFreeWWDRG3.cer`, `Resources/PcFreeAppleRootCA.cer`, project-built `Resources/PcFreeDummyExecutable`) is ported/adapted from S2Arm `pack/selfsign` (C# reimplementation); no Switch engine, game code, keys or assets used; licence text `licenses/Apache-2.0.txt`; upstream S2Arm NOTICE in full at `licenses/s2arm/NOTICE`; attribution/modifications in `NOTICE`, `THIRD_PARTY_LICENSES.md` section 2.9 and `tools/pcfree-selfsign/README.md` |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) 12.2.1 | MIT | .NET desktop UI framework used by the Windows launcher (launcher/windows, shipped self-contained); the shared Core/Linux launcher uses the same 12.2.1 stack |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) 3.119.4 | MIT | 2D graphics (Skia) bindings used by the Windows launcher to scale the SMDH cover into the AppIcon PNGs of a single-game IPA; already a transitive dependency of Avalonia, pinned explicitly by the launcher Core project (launcher/windows, shipped self-contained) |
 | [.NET](https://github.com/dotnet/runtime) 10 (`net10.0`) | MIT | Runtime/SDK used by the Windows launcher and its self-contained Windows publish |
@@ -81,7 +81,11 @@ From 0.6.1 on, the project licence is GPL-3.0-or-later (releases 0.6.0 and
 earlier were Apache-2.0; that text is preserved at `licenses/Apache-2.0.txt`).
 From 0.6.1 on, each package also contains `THIRD_PARTY_LICENSES.md` and
 `licenses/Apache-2.0.txt` at its root (the Linux tar also carries the project
-texts under `licenses/`), and `LICENSE` is the GPL-3.0-or-later text. The GPLv3
+texts under `licenses/`), and `LICENSE` is the GPL-3.0-or-later text. From 0.7.0,
+each package additionally carries `licenses/s2arm/NOTICE`, the full upstream S2Arm
+NOTICE included in this repository at `licenses/s2arm/NOTICE` (byte-identical;
+provenance in `licenses/s2arm/README.md`), for the S2Arm Apache-2.0 attribution in
+`NOTICE` and `THIRD_PARTY_LICENSES.md` section 2.9. The GPLv3
 compliance record, corresponding-source and build information, and the
 Azahar/Citra attribution and modification record are in
 `THIRD_PARTY_LICENSES.md` and `NOTICE`.
@@ -134,7 +138,7 @@ Except for the Azahar/Citra local-wireless and related service code, and the Aza
 | [Citra](https://github.com/citra-emu/citra) | GPL-3.0-or-later through Azahar (Azahar is a Citra fork; the ported files carry the Citra Emulator Project copyright; the FRD upstream files are GPLv2-or-later, used under GPL-3.0-or-later) | Source of the Azahar NWM_UDS and related service code ported since 0.6.1 (see above); PICA200 semantics and compatibility reference otherwise. |
 | [TriAevum](https://github.com/coccofresco/TriAevum) | GPLv3 | Per-title pure-AOT reference only (not copied) |
 | [nxnative](https://github.com/seedds/nxnative) | MIT | Same-ISA Switch → iOS pipeline and Metal platform-layer reference |
-| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) | Apache-2.0 | Same-ISA Switch → iOS build/launcher reference, the device-bridge API usage pattern (usbmuxd + house_arrest VendContainer/AFC + installation_proxy) and a design reference for Local Play; since 0.7.0 also the upstream of the launcher's PC-free GamePack self-signing port (see Runtime and tooling; not vendored as upstream source; attribution in `NOTICE` and `THIRD_PARTY_LICENSES.md` section 2.9) |
+| [S2Arm](https://github.com/jhaizhou-ops/S2Arm) | Apache-2.0 | Same-ISA Switch → iOS build/launcher reference, the device-bridge API usage pattern (usbmuxd + house_arrest VendContainer/AFC + installation_proxy) and a design reference for Local Play; since 0.7.0 also the upstream of the launcher's PC-free GamePack self-signing port (see Runtime and tooling; not vendored as upstream source; attribution in `NOTICE` and `THIRD_PARTY_LICENSES.md` section 2.9; upstream NOTICE in `licenses/s2arm/NOTICE`) |
 
 ## Assets
 

@@ -374,12 +374,16 @@ signature the selfsign step replaces. Changes from upstream: rewritten in C# for
 the shared launcher using .NET RSA/SHA-256 (no Rust ring crate, no S2Arm runtime,
 Switch engine, game code, keys or assets); the Apple certificates are unmodified
 public certificates. Attribution and port record: tools/pcfree-selfsign/README.md
-and the file header of PcFreeSelfSign.cs. S2Arm's own NOTICE is at
-https://github.com/jhaizhou-ops/S2Arm/blob/0beba688c22aca70bd06e118e73daf7bc98affd5/NOTICE ;
-only the S2Arm copyright notice and the selfsign algorithm pertain to this port;
-the other S2Arm components are not used. No endorsement by the S2Arm contributors
-is implied. The port is used only when a user exports a PC-free package; the iOS
-app contains no S2Arm code.
+and the file header of PcFreeSelfSign.cs. S2Arm's upstream NOTICE is included in
+full at licenses/s2arm/NOTICE (11,479 B, source
+https://github.com/jhaizhou-ops/S2Arm/blob/0beba688c22aca70bd06e118e73daf7bc98affd5/NOTICE ,
+fetched 2026-12-29; provenance in licenses/s2arm/README.md) and is carried in the
+0.7.0 release packages for Apache-2.0 section 4(d) compliance. Only the S2Arm
+copyright notice and the selfsign algorithm pertain to this port; the other
+entries in S2Arm's NOTICE describe S2Arm components that are not used here and
+are retained in full so the upstream attribution is not altered. No endorsement
+by the S2Arm contributors is implied. The port is used only when a user exports a
+PC-free package; the iOS app contains no S2Arm code.
 
 Public binaries are distributed only through the project's GitHub Releases
 (https://github.com/HFYKratos/3ds2apple/releases): each release publishes the

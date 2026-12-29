@@ -26,4 +26,7 @@ The PC-free GamePack signing shape in the launcher is a C# port of the S2Arm
 **NOTICE / THIRD_PARTY_LICENSES / THIRD_PARTY.md attribution** for this S2Arm
 Apache-2.0 port is recorded in `NOTICE` (S2Arm section), `THIRD_PARTY_LICENSES.md`
 section 2.9 and `THIRD_PARTY.md` (Runtime and tooling); this file records the exact
-source, files and modifications for that entry.
+source, files and modifications for that entry. The full upstream S2Arm NOTICE is
+kept in `licenses/s2arm/NOTICE` (provenance in `licenses/s2arm/README.md`); it is
+carried in the 0.7.0 release packages (launcher packaging/verification must include
+it before release).

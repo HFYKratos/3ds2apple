@@ -640,7 +640,13 @@ Documents on the iPhone by porting and adapting the self-signing algorithm from
 NOTICE is at
 https://github.com/jhaizhou-ops/S2Arm/blob/0beba688c22aca70bd06e118e73daf7bc98affd5/NOTICE ;
 only the S2Arm copyright notice and the selfsign algorithm pertain to this port;
-the other S2Arm components, engine, keys and game assets are not used.
+the other S2Arm components, engine, keys and game assets are not used. The full
+upstream NOTICE (11,479 B, SHA-256
+`290894057d5c16200bc73998162b015368b19d003e038d394a45882bc7105e78`) is included
+at `licenses/s2arm/NOTICE` (with source/commit/fetch note in
+`licenses/s2arm/README.md`) and is carried in the 0.7.0 release packages for
+Apache-2.0 section 4(d); it is retained in full, and entries for unrelated S2Arm
+components are included only to preserve the upstream attribution.
 
 #### 2.9.2 Our port and modifications
 
@@ -673,8 +679,10 @@ Attribution and port record: `tools/pcfree-selfsign/README.md`, the file header 
 No endorsement by the S2Arm contributors is implied. The port is used only when a
 user exports a PC-free package from the launcher; the iOS app contains no S2Arm
 code. The 0.7.0 release must ship the updated `NOTICE`, `THIRD_PARTY_LICENSES.md`,
-`THIRD_PARTY.md` and `licenses/Apache-2.0.txt` in the release packages; the 0.7.0
-release record is to be completed at release.
+`THIRD_PARTY.md`, `licenses/Apache-2.0.txt` and `licenses/s2arm/NOTICE` (the full
+upstream S2Arm NOTICE) in the release packages; launcher packaging and
+verification must include `licenses/s2arm/NOTICE` before release. The 0.7.0 release
+record is to be completed at release.
 
 ## 3. Corresponding source and build instructions (GPLv3)
 
@@ -729,7 +737,9 @@ For every release from 0.6.1 on:
 
 Packages from 0.1.1 to 0.6.0 carried `LICENSE`, `NOTICE` and `THIRD_PARTY.md` (with `LICENSE` being
 the Apache-2.0 text); those immutable assets remain as published. The launcher payloads also keep
-the third-party licence files under `ThirdParty/Impactor/` and `Bin/llvm/LICENSE.TXT`.
+the third-party licence files under `ThirdParty/Impactor/` and `Bin/llvm/LICENSE.TXT`. From 0.7.0,
+the packages additionally carry `licenses/s2arm/NOTICE` (the full upstream S2Arm NOTICE; see
+section 2.9), and launcher packaging/verification must include it before release.
 
 ## 5. Third-party components and preserved licence texts
 
@@ -752,7 +762,7 @@ repository and in the packages; nothing was removed for the relicensing. In summ
 | Impactor v2.7.3 / plumesign | MIT | Bundled unmodified in the Windows launcher; texts in `licenses/impactor/` |
 | apple-codesign 0.29.0 | MPL-2.0 | Embedded in Impactor; text in `licenses/impactor/` |
 | idevice (tools/devpush) | MIT | Pinned commit `d32c8189c51c2789496b0768039419c3705498c3` (v0.1.68) |
-| S2Arm | Apache-2.0 | API-usage reference for the device bridge and design reference for Local Play; since 0.7.0 the launcher's PC-free GamePack self-signing code (`PcFreeSelfSign.cs`) is ported/adapted from S2Arm `pack/selfsign` (Copyright 2026 S2Arm contributors); attribution and modifications in section 2.9, `NOTICE` and `tools/pcfree-selfsign/README.md`; not vendored as upstream source |
+| S2Arm | Apache-2.0 | API-usage reference for the device bridge and design reference for Local Play; since 0.7.0 the launcher's PC-free GamePack self-signing code (`PcFreeSelfSign.cs`) is ported/adapted from S2Arm `pack/selfsign` (Copyright 2026 S2Arm contributors); attribution and modifications in section 2.9, `NOTICE` and `tools/pcfree-selfsign/README.md`; upstream NOTICE in `licenses/s2arm/NOTICE`; not vendored as upstream source |
 | amiitool (amiibo tag algorithms) | MIT | Historical attribution and 0.6.5 behaviour reference: the pre-0.6.0 `0031-amiibo-nfc-live-tag.patch` crypto path referenced amiitool; the 0.6.0–0.6.3 0007 was already decrypted-only and 0.6.4 had no crypto or keys; since 0.6.5, the independent Rust user-key crypto uses keygen.c, drbg.c and amiibo.c only as an algorithm/format behaviour reference (no C code, test vectors, real keys or real ciphertext copied; section 2.7.1); MIT text retained in `THIRD_PARTY.md` |
 | Rust crates and other dependencies | per crate (MIT / Apache-2.0 / BSD / MPL / etc.) | Full list and texts in `THIRD_PARTY.md` |
 
@@ -787,7 +797,8 @@ to this repository; their licence texts and source links are kept in `licenses/`
   GPLv2-or-later behaviour references) are recorded in section 2.8.1 (2026-12-23); the
   0.7.0 S2Arm Apache-2.0 port (`PcFreeSelfSign.cs`, adapted from `pack/selfsign`) carries
   the S2Arm copyright/NOTICE, a modification notice and the Apache-2.0 licence text
-  (`licenses/Apache-2.0.txt`) and is recorded in section 2.9 and `NOTICE` (2026-12-29);
+  (`licenses/Apache-2.0.txt`); the full upstream S2Arm NOTICE is included at
+  `licenses/s2arm/NOTICE` and is recorded in section 2.9 and `NOTICE` (2026-12-29);
   this file records the modification classes.
 - **No added restrictions (§7)**: no EULA, DRM, anti-circumvention or other restrictions are added.
 - **Trademarks**: 3ds2apple is not affiliated with, endorsed by or sponsored by Nintendo; no
