@@ -47,6 +47,8 @@ struct HomeView: View {
     @ObservedObject var model: ROMSession
     @ObservedObject var settings: AppSettings
     @ObservedObject var library: GameLibrary
+    /// 0.7.0 PC-free import inbox (Documents/Import Here + Files open-in).
+    @ObservedObject private var importInbox = ImportInbox.shared
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -56,6 +58,8 @@ struct HomeView: View {
     /// Result of the last deletion (a dismissible banner above the library).
     @State private var deletionStatus: String?
     @State private var deletionError: String?
+    @State private var deletionCardTitle: String?
+    @State private var deletionErrorTitle: String?
     /// The game whose pushed data (base, update, DLC) the "Game Data" sheet
     /// shows; nil while the sheet is closed. Only a game with DLC offers it.
     @State private var gameDataEntry: GameEntry?
@@ -69,6 +73,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     header
+                    importSection
                     backgroundResume
                     librarySection
                     footer
@@ -116,7 +121,7 @@ struct HomeView: View {
                 openPendingSkinManagement()
             }
             .alert(deleteConfirmationTitle, isPresented: $isDeleteConfirmationPresented) {
-                Button(L10n.tr("Delete"), role: .destructive) {
+                Button(pendingDeletion?.hasImportedPack == true ? L10n.tr("Remove") : L10n.tr("Delete"), role: .destructive) {
                     if let entry = pendingDeletion { delete(entry) }
                 }
                 Button(L10n.tr("Cancel"), role: .cancel) { pendingDeletion = nil }
@@ -166,6 +171,229 @@ struct HomeView: View {
     }
 
     // MARK: - Background resume
+
+    // MARK: - PC-free import card (0.7.0)
+
+    /// Discoverable entry point for Documents/Import Here and the Files open-in
+    /// path. The card always explains where packages go; its status area shows
+    /// validation, the confirmation summary, progress, results and errors.
+    private var importSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.blue)
+                Text("Import Game Package")
+                    .font(.headline)
+                Spacer(minLength: 8)
+                Button {
+                    importInbox.scanNow()
+                } label: {
+                    Label(L10n.tr("Scan Import Here"), systemImage: "tray.and.arrow.down")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityIdentifier("import-scan-button")
+            }
+            Text("Put a 0.7.0 portable game package (.32a) in Documents/Import Here (Files app: On My iPhone → 3ds2apple → Import Here), or open it with 3ds2apple. Only import packages you trust: a package can contain your own game data. Imported packs are loaded from Documents; the app is not reinstalled or re-signed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("import-here-hint")
+            importStatus
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+        .accessibilityIdentifier("import-here-card")
+    }
+
+    @ViewBuilder
+    private var importStatus: some View {
+        switch importInbox.phase {
+        case .idle:
+            EmptyView()
+        case .validating(let fileName):
+            importProgress(L10n.format("Validating “%@”…", fileName))
+        case .ready(let preview):
+            importConfirmation(preview)
+        case .importing(let fileName):
+            importProgress(L10n.format("Importing “%@”…", fileName))
+        case .succeeded(let outcome):
+            importResultCard(outcome)
+        case .cancelled(let fileName):
+            importCancelledCard(fileName)
+        case .failed(let fileName, let error):
+            importErrorCard(fileName: fileName, error: error)
+        }
+    }
+
+    private func importProgress(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView()
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("import-progress")
+    }
+
+    private func importConfirmation(_ preview: GameImportPreview) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.format("Import “%@”?", preview.displayName))
+                .font(.subheadline.weight(.semibold))
+            Text(importPreviewDetail(preview))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if preview.replacesData {
+                Text(L10n.format("This package includes game data and will replace the existing data of “%@”. Saves, Cheats, Diagnostics and Library records are kept.", preview.displayName))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("import-replace-warning")
+            } else if preview.packOnly {
+                Text(L10n.format("This package has no game data. It only updates the GamePack of “%@”; existing game data, saves, Cheats and Diagnostics are kept.", preview.displayName))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("import-pack-only-note")
+            } else if preview.existingPack {
+                Text(L10n.format("This package replaces the imported GamePack of “%@”.", preview.displayName))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.isRuntimeActive {
+                Text("Quit the running game before importing a package.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            HStack(spacing: 16) {
+                Button(L10n.tr("Import")) {
+                    importInbox.confirmPending(runtimeActive: model.isRuntimeActive)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .disabled(model.isRuntimeActive)
+                .accessibilityIdentifier("import-confirm-button")
+                Button(L10n.tr("Cancel"), role: .cancel) {
+                    importInbox.cancelPending()
+                }
+                .font(.caption.weight(.medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("import-cancel-button")
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityIdentifier("import-confirm-card")
+    }
+
+    private func importPreviewDetail(_ preview: GameImportPreview) -> String {
+        var lines: [String] = []
+        lines.append(L10n.format("Title ID: %@", preview.titleID))
+        if let publisher = preview.publisher, !publisher.isEmpty {
+            lines.append(publisher)
+        }
+        if preview.hasROM {
+            let romText = preview.romBytes.map { StorageFormat.size($0) } ?? ""
+            lines.append(L10n.format("Package: game data (%@) + GamePack (%@)", romText, StorageFormat.size(preview.packBytes)))
+        } else {
+            lines.append(L10n.format("Package: GamePack only (%@), no game data", StorageFormat.size(preview.packBytes)))
+        }
+        if preview.hasUpdate {
+            lines.append(L10n.tr("Includes an update"))
+        }
+        if preview.dlcCount > 0 {
+            lines.append(L10n.format("Includes %ld DLC file(s)", preview.dlcCount))
+        }
+        if preview.hasCover {
+            lines.append(L10n.tr("Includes cover art"))
+        }
+        lines.append(L10n.format("Signed for team %@", preview.signatureTeamID))
+        if preview.existingPack {
+            lines.append(L10n.tr("Replaces the imported GamePack"))
+        }
+        return lines.joined(separator: " · ")
+    }
+
+    private func importResultCard(_ outcome: GameImportOutcome) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                Text(outcome.alreadyImported
+                     ? L10n.format("“%@” is already imported.", outcome.displayName)
+                     : L10n.format("Imported “%@”.", outcome.displayName))
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.green)
+            if outcome.packOnly && !outcome.alreadyImported {
+                Text("The imported GamePack was updated. The game data was left untouched.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !outcome.warnings.isEmpty {
+                Text(outcome.warnings.joined(separator: " "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(L10n.tr("Dismiss")) { importInbox.dismissResult() }
+                .font(.caption.weight(.medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityIdentifier("import-dismiss-button")
+        }
+        .accessibilityIdentifier("import-result")
+    }
+
+    private func importCancelledCard(_ fileName: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.format("Import cancelled: “%@”. Nothing was changed.", fileName))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(L10n.tr("Dismiss")) { importInbox.dismissResult() }
+                .font(.caption.weight(.medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityIdentifier("import-dismiss-button")
+        }
+        .accessibilityIdentifier("import-cancelled")
+    }
+
+    private func importErrorCard(fileName: String, error: GameImportError) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.octagon.fill")
+                Text(error.userTitle)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.red)
+            Text(L10n.format("“%@”: %@", fileName, error.userMessage))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("The package was moved to Documents/Import Here/failed with an error note.")
+                .font(.caption2)
+                .foregroundStyle(Color.secondary.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+            Button(L10n.tr("Dismiss")) { importInbox.dismissResult() }
+                .font(.caption.weight(.medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityIdentifier("import-dismiss-button")
+        }
+        .accessibilityIdentifier("import-error")
+        .accessibilityValue("pcfree: " + error.token)
+    }
 
     /// A session the system ended while the app was in the background. The
     /// runtime writes a recovery snapshot when the app moves to the background
@@ -292,6 +520,13 @@ struct HomeView: View {
                             .foregroundStyle(.orange)
                             .lineLimit(1)
                     }
+                    if entry.hasImportedPack {
+                        Text(L10n.tr("Imported GamePack"))
+                            .font(.caption2)
+                            .foregroundStyle(.blue)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("game-card-imported")
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -316,19 +551,47 @@ struct HomeView: View {
                 }
                 .accessibilityIdentifier("game-data-action")
             }
-            Button(role: .destructive) {
-                requestDeletion(entry)
-            } label: {
-                Label(L10n.tr("Delete Game"), systemImage: "trash")
+            if entry.hasImportedPack {
+                // 0.7.0 PC-free: removing an imported GamePack never deletes
+                // the game data, saves, cheats or diagnostics.
+                Button(role: .destructive) {
+                    requestDeletion(entry)
+                } label: {
+                    Label(L10n.tr("Remove Imported GamePack"), systemImage: "trash")
+                }
+                .accessibilityIdentifier("game-remove-pack-action")
+            } else {
+                Button(role: .destructive) {
+                    requestDeletion(entry)
+                } label: {
+                    Label(L10n.tr("Delete Game"), systemImage: "trash")
+                }
+                .accessibilityIdentifier("game-delete-action")
             }
-            .accessibilityIdentifier("game-delete-action")
         }
         // VoiceOver can reach the same actions without a long press.
         .accessibilityAction(named: Text(L10n.tr("Game Data"))) {
             if entry.hasDLC { gameDataEntry = entry }
         }
-        .accessibilityAction(named: Text(L10n.tr("Delete Game"))) {
-            requestDeletion(entry)
+        .modifier(GameCardVoiceOverActions(entry: entry, onDelete: { requestDeletion(entry) }))
+    }
+
+    /// VoiceOver actions without a long press: imported GamePacks expose
+    /// "Remove Imported GamePack"; catalog-only games keep "Delete Game".
+    private struct GameCardVoiceOverActions: ViewModifier {
+        let entry: GameEntry
+        let onDelete: () -> Void
+
+        func body(content: Content) -> some View {
+            if entry.hasImportedPack {
+                content.accessibilityAction(named: Text(L10n.tr("Remove Imported GamePack"))) {
+                    onDelete()
+                }
+            } else {
+                content.accessibilityAction(named: Text(L10n.tr("Delete Game"))) {
+                    onDelete()
+                }
+            }
         }
     }
 
@@ -336,6 +599,9 @@ struct HomeView: View {
     /// the confirmation belongs to the card they picked.
     private var deleteConfirmationTitle: String {
         guard let entry = pendingDeletion else { return L10n.tr("Delete this game?") }
+        if entry.hasImportedPack {
+            return L10n.format("Remove the imported GamePack of “%@”?", entry.title)
+        }
         return L10n.format("Delete “%@”?", entry.title)
     }
 
@@ -343,6 +609,9 @@ struct HomeView: View {
     /// the packed AOT code stays inside the signed app.
     private var deleteConfirmationMessage: String {
         guard let entry = pendingDeletion else { return "" }
+        if entry.hasImportedPack {
+            return L10n.format("The imported GamePack of “%@” is removed from Documents/GamePacks. The game data in Documents/Games, saves, Cheats, Diagnostics and Library records are kept. If the app has a built-in pack for this game, the library falls back to it. Import the package again to restore the imported GamePack.", entry.title)
+        }
         return L10n.format(
             "The game data of “%@” is removed from this device, together with its battery saves, instant save states, play history and per-game settings. This cannot be undone. The AOT pack is part of the installed app, so the game stays hidden from the library; the desktop launcher pushing its data again makes it appear again.",
             entry.title
@@ -369,6 +638,10 @@ struct HomeView: View {
     }
 
     private func performDeletion(_ entry: GameEntry) {
+        if entry.hasImportedPack {
+            performImportedRemoval(titleID: entry.titleID, title: entry.title)
+            return
+        }
         library.deleteGame(titleID: entry.titleID) { result in
             switch result {
             case .success(let summary):
@@ -379,13 +652,59 @@ struct HomeView: View {
                         summary.warnings.joined(separator: " ")
                     )
                 }
-                deletionStatus = message
+                self.deletionCardTitle = L10n.tr("Game deleted")
+                self.deletionErrorTitle = nil
+                self.deletionError = nil
+                self.deletionStatus = message
                 // A deleted game cannot be resumed: refresh the card.
                 model.refreshBackgroundSnapshot()
             case .failure(let error):
-                deletionError = error.localizedDescription
+                self.deletionCardTitle = nil
+                self.deletionErrorTitle = L10n.tr("Could not delete the game")
+                self.deletionStatus = nil
+                self.deletionError = error.localizedDescription
             }
         }
+    }
+
+    /// 0.7.0 PC-free: removes only the imported GamePack; game data, saves,
+    /// save states, cheats, diagnostics and library records stay untouched.
+    private func performImportedRemoval(titleID: String, title: String) {
+        library.removeImportedPack(titleID: titleID) { result in
+            switch result {
+            case .success(let summary):
+                var message = L10n.format("The imported GamePack of “%@” was removed. Game data and saves are kept.", title)
+                if summary.bundleFallback {
+                    message += " " + L10n.tr("The built-in GamePack for this title is used again.")
+                }
+                self.deletionCardTitle = L10n.tr("Imported GamePack removed")
+                self.deletionErrorTitle = nil
+                self.deletionError = nil
+                self.deletionStatus = message
+                self.model.refreshBackgroundSnapshot()
+            case .failure(let error):
+                self.deletionCardTitle = nil
+                self.deletionErrorTitle = L10n.tr("Could not remove the imported GamePack")
+                self.deletionStatus = nil
+                self.deletionError = error.localizedDescription
+            }
+        }
+    }
+
+    /// "Remove Imported GamePack" from an AOT/load-failure notice: the loader
+    /// does not fall back silently, so the user removes the imported pack and
+    /// then imports a good package again (or the bundle pack takes over).
+    private func removeImportedPackFromError(titleID: String) {
+        guard !model.isRuntimeActive else {
+            deletionErrorTitle = L10n.tr("Could not remove the imported GamePack")
+            deletionError = L10n.tr("Quit the running game before removing an imported GamePack.")
+            return
+        }
+        let title = library.entry(titleID: titleID)?.title ?? titleID
+        model.dismissNotice()
+        deletionStatus = nil
+        deletionError = nil
+        performImportedRemoval(titleID: titleID, title: title)
     }
 
     /// What the corner badge says and its colour, or nil when the game needs no
@@ -426,6 +745,11 @@ struct HomeView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Pushed game data lives in Documents/Games/<TITLEID>/ and stays across app updates. The same folder is visible in the Files app under On My iPhone → 3ds2apple.")
+                .font(.caption2)
+                .foregroundStyle(Color.secondary.opacity(0.8))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("You can also import a 0.7.0 portable .32a package from Documents/Import Here or the Files app (Open with 3ds2apple). Imported GamePacks are loaded from Documents without reinstalling the app.")
                 .font(.caption2)
                 .foregroundStyle(Color.secondary.opacity(0.8))
                 .multilineTextAlignment(.center)
@@ -572,7 +896,7 @@ struct HomeView: View {
             noticeCard(
                 icon: "trash",
                 tint: .secondary,
-                title: L10n.tr("Game deleted"),
+                title: deletionCardTitle ?? L10n.tr("Game deleted"),
                 message: deletionStatus,
                 dismiss: { self.deletionStatus = nil }
             )
@@ -582,7 +906,7 @@ struct HomeView: View {
             noticeCard(
                 icon: "exclamationmark.triangle.fill",
                 tint: .red,
-                title: L10n.tr("Could not delete the game"),
+                title: deletionErrorTitle ?? L10n.tr("Could not delete the game"),
                 message: deletionError,
                 dismiss: { self.deletionError = nil }
             )
@@ -597,7 +921,9 @@ struct HomeView: View {
                 tint: isError ? .red : .orange,
                 title: notice.title,
                 message: notice.message,
-                dismiss: { model.dismissNotice() }
+                dismiss: { model.dismissNotice() },
+                actionTitle: notice.importedTitleID == nil ? nil : L10n.tr("Remove Imported GamePack"),
+                action: notice.importedTitleID.map { titleID in { removeImportedPackFromError(titleID: titleID) } }
             )
             .accessibilityIdentifier(isError ? "game-error" : "game-notice")
         }
@@ -634,7 +960,9 @@ struct HomeView: View {
                             tint: Color,
                             title: String,
                             message: String,
-                            dismiss: (() -> Void)?) -> some View {
+                            dismiss: (() -> Void)?,
+                            actionTitle: String? = nil,
+                            action: (() -> Void)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
@@ -652,6 +980,13 @@ struct HomeView: View {
                     .font(.caption.weight(.medium))
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
+            }
+            if let actionTitle, let action {
+                Button(actionTitle) { action() }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("game-error-remove-pack")
             }
         }
         .padding(12)

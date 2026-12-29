@@ -1,7 +1,7 @@
 # iOS app
 
-> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` carries the **unreleased 0.7.0 gyroscope-default-on** development changes (motion always on with the fixed 0.6.7 default configuration / CoreMotion raw three-axis; Settings → Motion category and page removed; the two-axis touch-pad source retired from the UI with dormant internals; legacy `UI.motion*` keys ignored and removed on load; **0.7.0 A verification pending — no 0.7.0 A PASS claimed**) and the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification (2026-12-29, suffix bundle id) executed on diag #2 — see `verification-0.6.7/README.md §19`; 4 fixes and executed regression PASS, Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED (A DVT fault); no full-matrix or release PASS claimed**; evidence under `verification-0.6.7/`). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
-> This revision documents the current app behaviour on `main`: the **unreleased 0.7.0** changes make motion always on with the fixed 0.6.7 default configuration (CoreMotion raw three-axis: sensitivity 1.0 / tilt limit 45° / deadzone 3° / no invert; the raw 3-axis path does not use shaping), remove the Settings → Motion category/page and its rows, retire the two-axis touch pad from the UI (dormant internals/tests only, no `motion-pad` node), ignore and remove the legacy `UI.motion*` prefs on load, and keep the 0.6.7 stop-window strictness and diagnostics/log fields (`motion_enabled=1`, `motion_source=coreMotion`, `motion_mode=3axis`; export while paused/no game reports `motion_status=waiting`). The **unreleased fix-only 0.6.7** changes are stale-CoreMotion-callback guards for motion logging (O-MOTION-STATE-FLAP), independent cheat row/pencil/switch accessibility identifiers and labels (O-CHEAT-IDS), a pinned Add/Import action card above the cheat list (O-CHEAT-SCROLL), and a pinned validation-error banner in the cheat editor (O-EDITOR-KEYBOARD); O-EDITOR-UNDERLYING-A11Y is documented as a WDA snapshot characteristic, not an app change. The **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; 0.6.7 A verification (suffix bundle id, 2026-12-29) is recorded in `verification-0.6.7/README.md §19` (executed matrix PASS; Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED; no full-matrix PASS); **0.7.0 A verification is pending and no 0.7.0 A PASS is claimed** — see Known limitations.
+> **Status:** internal development documentation for the `main` branch — the latest public release is **0.6.6** (2026-12-23); `main` carries the **unreleased 0.7.0 gyroscope-default-on** development changes (motion always on with the fixed 0.6.7 default configuration / CoreMotion raw three-axis; Settings → Motion category and page removed; the two-axis touch-pad source retired from the UI with dormant internals; legacy `UI.motion*` keys ignored and removed on load; **0.7.0 PC-free portable package import** (`Documents/Import Here/` + Files open-in for signed `.32a` schema v3 packages; imported GamePacks in `Documents/GamePacks/<TITLEID>/`; **0.7.0 A verification pending — no 0.7.0 A PASS claimed**) and the **unreleased fix-only 0.6.7** development changes (4 O-* fixes; no public release, shell, asset or public-doc change; **0.6.7 A verification (2026-12-29, suffix bundle id) executed on diag #2 — see `verification-0.6.7/README.md §19`; 4 fixes and executed regression PASS, Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED (A DVT fault); no full-matrix or release PASS claimed**; evidence under `verification-0.6.7/`). Version/build identifiers are set in `ios/app/project.yml` by the build and version gate; this file is not public release, website or Release-notes copy. Only 0.6.6 is kept as a local release copy; 0.6.5 and earlier live on GitHub Releases/tags, and 0.6.6 release evidence is under `verification-0.6.6/` (local, untracked).
+> This revision documents the current app behaviour on `main`: the **unreleased 0.7.0** changes make motion always on with the fixed 0.6.7 default configuration (CoreMotion raw three-axis: sensitivity 1.0 / tilt limit 45° / deadzone 3° / no invert; the raw 3-axis path does not use shaping), remove the Settings → Motion category/page and its rows, retire the two-axis touch pad from the UI (dormant internals/tests only, no `motion-pad` node), ignore and remove the legacy `UI.motion*` prefs on load, and keep the 0.6.7 stop-window strictness and diagnostics/log fields (`motion_enabled=1`, `motion_source=coreMotion`, `motion_mode=3axis`; export while paused/no game reports `motion_status=waiting`). The **unreleased 0.7.0 PC-free** addition imports signed `.32a` portable packages (manifest schema v3) from `Documents/Import Here/` or the Files app, validates ZIP/manifest/hashes/Mach-O/CMS/team in a staging folder, installs the signed GamePack to `Documents/GamePacks/<TITLEID>/` and optional game data to `Documents/Games/<TITLEID>/`, and merges imported titles into the library without reinstalling or re-signing the app; see `PC-free portable game packages`. The **unreleased fix-only 0.6.7** changes are stale-CoreMotion-callback guards for motion logging (O-MOTION-STATE-FLAP), independent cheat row/pencil/switch accessibility identifiers and labels (O-CHEAT-IDS), a pinned Add/Import action card above the cheat list (O-CHEAT-SCROLL), and a pinned validation-error banner in the cheat editor (O-EDITOR-KEYBOARD); O-EDITOR-UNDERLYING-A11Y is documented as a WDA snapshot characteristic, not an app change. The **0.6.6** additions are raw three-axis Device motion (CoreMotion gravity + rotation rate including yaw; shaping only on the two-axis touch pad; the Recenter row removed), the in-game cheat editor with Azahar-aligned cheat-engine/import behaviour (canonical write-back + runtime reload; 50M-tick player-cheat cadence), the Settings → Debug diagnostics export, and the `motion-pad` accessibility identifier fix. It also covers the cumulative 0.6.3–0.6.5 base (whole-skin full-window rendering, Azahar screen layouts, GPU skin filters, Hybrid + global Swap, Amiibo user-supplied NFC keys, two-axis tilt pad, Local Play local writeback). Real-device verification for 0.6.6 (A-only) is recorded in the internal release evidence; 0.6.7 A verification (suffix bundle id, 2026-12-29) is recorded in `verification-0.6.7/README.md §19` (executed matrix PASS; Import picker 4/7 and Reset/edit-reg/diag/final UNTESTED; no full-matrix PASS); **0.7.0 A verification is pending and no 0.7.0 A PASS is claimed** — see Known limitations.
 
 The SwiftUI shell for 3ds2apple. It is an AOT-only app and ships **no game
 data**. A game reaches the phone in two steps, both driven by the 3ds2apple
@@ -198,6 +198,12 @@ Documents/
     GameInfo.json             launcher manifest (written last)
     GameRom.cci               user's decrypted game data
     cover.png                 launcher-pushed SMDH icon (optional; local user data)
+  GamePacks/<TITLEID>/        0.7.0 imported GamePack (Documents; never in the app bundle)
+    GamePack-<TITLEID>.dylib  signed arm64 GamePack (same team as the app)
+    pack.json                 app-normalized pack/signature/payload metadata
+  Import Here/                0.7.0 PC-free package inbox (.32a; scanned in the foreground only)
+    README.txt                instructions written by the app at launch
+    failed/                   rejected packages + <name>.error.txt
   Library/playHistory.json    last-played times (written by the shell)
   Library/removedGames.json   titles deleted on this device (hidden until re-pushed)
   data/<save namespace>/      battery saves (written by the runtime)
@@ -257,7 +263,8 @@ escape the game folder.
 The app enables iOS file sharing (`UIFileSharingEnabled` and
 `LSSupportsOpeningDocumentsInPlace`), so the same folder is visible in the Files
 app under **On My iPhone → 3ds2apple** and through Finder/iTunes file sharing.
-There is no on-phone import UI.
+Since 0.7.0, portable game packages (`.32a`) are imported on the phone from
+`Documents/Import Here/` or the Files app; see "PC-free portable game packages".
 
 An app updated from an older self-contained build (games + ROM inside the
 bundle) keeps those bundle games playable from the bundled ROM; a launcher-exported
@@ -368,6 +375,65 @@ Omit the game-data fixture (or use an empty `-gamesRoot` folder) to see the
 **Data missing** state of a catalog game; record a wrong `rom.size`/`sha256` to
 exercise the per-game error state. The fixture files are user-owned local test
 data: never commit them, and remove the fixture from the container when done.
+
+## PC-free portable game packages (0.7.0)
+
+A 0.7.0 portable package (`.32a`, manifest schema v3) is built once with the desktop launcher and imported on the phone without rebuilding, reinstalling or re-signing the app. It carries a GamePack dylib signed with an Apple development certificate of the same team as the installed app, plus optional game data (the user's own ROM, update, DLC, cover). A package is untrusted input: everything is validated in a staging folder before anything is installed, and a rejected package never changes the library or existing data. A package can contain the user's own game data — keep packages local and import only packages from a trusted source.
+
+### Entry points
+- **`Documents/Import Here/`**: created at launch together with a short `README.txt`. The app scans it at launch, when it returns to the foreground and from the home page's **Scan Import Here** button — never in the background. The home page's **Import Game Package** card explains the folder, shows validation, the confirmation summary, progress, results and errors, and has the Scan button. An empty library still shows the card.
+- **Files "Open with 3ds2apple"**: `.32a` is declared in `project.yml` (`com.kratos.3ds2apple.package` exported UTI, conforms to `public.data` + `public.archive`, extension `32a`; `CFBundleDocumentTypes` role Viewer, handler rank Alternate, alongside the skin types). The opened file is copied into Import Here and handled by the same pipeline.
+- One package at a time: validate → confirm (name, title ID, size, ROM/update/DLC/cover, signed team; replacement notes) → install. The app never auto-starts the game after an import.
+
+### Validation (all before install; staging = `Import Here/.staging-<uuid>/`)
+1. **ZIP32 only** (a strict streaming reader separate from the save-data ZIP reader): no encryption, no multi-disk, no ZIP64 sentinels/extra fields, stored (0) or raw-deflate (8) entries; safe relative ASCII entry names (rejects `..`, absolute paths, backslashes, empty components, control characters, duplicates, directory entries, `__MACOSX`, symlinks and special files). Whitelist: `manifest.json` (must be the first entry), `GamePack-<TITLEID>.dylib`, `GameInfo.json`, `cover.png`, `GameRom.<ext>` (`cci|3ds|ncch|cxi|cia`), `update.cia`, `dlc/<DLC_TITLEID>.cia` — the archive entry set must equal the manifest's expected set exactly. Limits: manifest/GameInfo ≤ 1 MiB, pack ≤ 600 MiB, ROM ≤ 4 GiB, cover ≤ 8 MiB, at most 128 entries / 64 DLC entries, total ≤ ZIP32 and free space (64 MiB reserve); a deflate ratio guard rejects zip bombs; payloads are streamed (256 KiB window) to disk with CRC-32, SHA-256 and size checks so memory stays bounded even for a multi-GB ROM.
+2. **manifest schema v3**: `format=3ds2apple-build`, `schemaVersion=3` (v1/v2 legacy packages are rejected as "older desktop package; export a PC-free signed package"; schema > 3 is unsupported), canonical base title ID, `pack {file: GamePack-<TID>.dylib, bytes, sha256, format: gamepack-macho, abiVersion: 1}` describing the SIGNED dylib, `signature {format: apple-codesign-cms, kind: apple-development, teamId: [A-Z0-9]{10}, certificateSha256 (64 lower hex), certificateSerial? (1–64 hex), unsignedBytes>0, unsignedSha256}`, `gameInfoSha256`, optional `coverSha256`, `rom {included, file?, bytes?, sha256?}`, optional `update {file: update.cia, titleID 0004000E+low32, version, contentCount, contentZeroBytes, bytes, sha256, aotPackSha256 == pack.sha256}` and optional sorted unique `dlc` entries (`dlc/<TID>.cia`, `0004008C` + low32). `update.aotPackSha256` must equal the signed pack hash; the packaged `GameInfo.pack` must equal the same signed record.
+3. **Packaged GameInfo.json** (the builder package manifest inside the `.32a`, its own schema 1): SHA-256 must equal `gameInfoSha256`, titleID must match, its `pack` record must equal the signed `manifest.pack`, and its ROM/cover records must agree with `manifest.rom`/`coverSha256` in both directions. The packaged builder GameInfo is NOT copied into Documents/Games: the importer generates the launcher-pushed schema-1 `GameInfo.json` (below) from the manifest and builder metadata so the library shows names/covers and verifies hashes.
+4. **Mach-O + code signature + team (Tier-1)**: thin 64-bit little-endian arm64 `MH_DYLIB` (filetype 6) with `LC_CODE_SIGNATURE`; fat/32-bit/other CPUs/`MH_EXECUTE` and non-system `LC_LOAD_DYLIB` entries (only `/usr/lib/` and `/System/Library/` are allowed) are refused. The app reads its own team at run time (never hardcoded): `SecTaskCopyValueForEntitlement(application-identifier)` prefix first, else `TeamIdentifier[0]` from the bundle's `embedded.mobileprovision`; no team → every package is refused. The `LC_CODE_SIGNATURE` SuperBlob must carry a CMS signature (slot 0x10000) and a CodeDirectory (slot 0): a missing `LC_CODE_SIGNATURE` is unsigned, a CodeDirectory without CMS is ad-hoc. A small DER reader extracts the CMS SignedData certificates (certificate order is not assumed); one certificate's full-DER SHA-256 must equal `signature.certificateSha256`, and when the certificate carries organizational units (OID 2.5.4.11) one must equal the app team and `signature.teamId`. The CodeDirectory team ID (when present, version ≥ 0x20200) must equal the app team too. `manifest.teamId != app team` is rejected as other-team; a parser/certificate/team failure is a rejection (`untrusted-signature`/`other-team`/`adhoc`), never a silent pass.
+5. **Install (atomic, with rollback)**: when everything passes, the validated pack moves into `Documents/GamePacks/<TITLEID>/` (and the data into `Documents/Games/<TITLEID>/` when the package carries a ROM); the previous directories are moved aside as hidden backups and restored on any failure; staging is removed; the source `.32a` is deleted on success.
+
+### Device layout
+| Path | Contents |
+|---|---|
+| `Documents/GamePacks/<TITLEID>/GamePack-<TITLEID>.dylib` | the signed GamePack (imported packs only) |
+| `Documents/GamePacks/<TITLEID>/pack.json` | app-normalized metadata: `schemaVersion(1)`, `titleID`, `displayName`, `aotVersion`, `pack{file,bytes,sha256,abiVersion}`, `signature` (verbatim), `gameInfoSha256`, `rom`, `update`, `dlc`, `origin{fileName, importedAt}` — relative names only; no absolute path, profile, key or Apple ID |
+| `Documents/Games/<TITLEID>/GameInfo.json` | app-generated pushed-format manifest (schema 1) when the package carries game data |
+| `Documents/Games/<TITLEID>/GameRom.<ext>`, `update.cia`, `dlc/<TID>.cia`, `cover.png` | game data from the package (only when the package carries it and the import is confirmed) |
+
+- **Same title as a bundle pack**: the imported Documents pack takes precedence in the library and the loader. The loader never silently falls back: a corrupt/invalid imported pack is an explicit "cannot be started" error whose notice has a **Remove Imported GamePack** button (the card's long-press menu has the same action). Removing the imported pack deletes `Documents/GamePacks/<TITLEID>/` only; when the catalog lists the title, the library naturally falls back to the bundle pack.
+- **Pack-only (no ROM) packages**: accepted only when valid existing game data is already in `Documents/Games/<TITLEID>/`; they update only `Documents/GamePacks/<TITLEID>/` and never modify `Documents/Games/`. Update/DLC entries carried by a pack-only package are validated but not installed (logged; export with the ROM included to add/update data). A pack-only package for a title without existing data is rejected as `missing-rom`.
+- **Packages with a ROM**: on a new title the data is written to `Documents/Games/<TITLEID>/`; when that folder already exists, the confirmation card says the existing data will be replaced (saves, Cheats, Diagnostics and Library records are kept) and Cancel changes nothing. The generated GameInfo records `rom {file, size, sha256}`, `update`, `dlc`, `cover: "cover.png"` and the informational `pack` pointing at `GamePacks/<TITLEID>/GamePack-<TITLEID>.dylib`; `rom.sha256` is recorded for ROMs < 1 GiB and omitted at/above 1 GiB (the launcher convention; `pack.json` keeps the verified hash and the import already streamed/verified it).
+- **Never touched**: `Documents/data/` (battery saves/extdata), `Documents/states/`, `Documents/Cheats/`, `Documents/Diagnostics/`, `Documents/Library/`, other games and the app bundle. No p12, Apple ID, profile or signing key is stored; there is no device-side re-signing and no network access.
+
+### Library, removal and idempotency
+- Imported titles — the bundle catalog plus `GamePacks/<TITLEID>/pack.json` — enter the library immediately, including titles the app bundle's catalog does not list. The card shows the GameInfo name (SMDH map for the app's language), publisher, size, cover and an **Imported GamePack** caption; tapping starts the game through the same AOT gate. In `AOTPackageLoader.resolve()` an imported pack is re-validated right before `dlopen(absPath, RTLD_NOW|RTLD_LOCAL)` (pack.json/app team/dylib SHA-256/Mach-O/CMS certificate), then `zk_gamepack_title_id`, `zk_gamepack_abi_version == 1` and the registration hook are checked; failures map to `.importedPackageInvalid`, are not cached and `dlclose`d.
+- Long-press an imported game → **Remove Imported GamePack** (confirmation): deletes `Documents/GamePacks/<TITLEID>/` and unloads the cached pack; the game data in `Documents/Games/`, saves, save states, Cheats, Diagnostics and Library records stay. A catalog title falls back to its bundle pack; an imported-only title leaves the library until its pack is imported again. To delete the game data itself, remove it in the Files app (initial 0.7.0 scope: no in-app "delete imported data" action). Catalog-only games keep the existing **Delete Game** action (game data, saves, save states, history).
+- Replacing/removing an imported pack is refused while a game is running (`in-use` / the confirmation button is disabled; quit the game first). A cached pack is unloaded (`zk_unregister_gamepack` + `dlclose`) before its files are replaced/removed; a running dylib is never unloaded.
+- **Idempotency**: a package whose signed pack hash/bytes and payload match what is installed is not imported again — the source is removed and the card says "is already imported". The source `.32a` is deleted from Import Here after a successful import; a rejected package is moved to `Documents/Import Here/failed/<name>` with `<name>.error.txt` (token, short localized message, relative file name). Cancelling a confirmation leaves the source in Import Here but does not prompt again for that file in the same app run. A failed validation or install leaves no new `GamePacks/` or `Games/` title folder and restores any previous files.
+- Logs (`[3ds2apple] pcfree: ...`) carry only the title ID, relative file/pack name, byte counts, signed SHA-256, team ID, certificate hash prefix and result token — no absolute paths, certificate subject/email/UID, Apple ID, profile or key material. Error cards never show a raw exception or absolute path; they show the relative `.32a` name and the localized reason.
+
+### Error classes (card, `pcfree:` log token, `.error.txt` token)
+| Case | Token | Meaning |
+|---|---|---|
+| not a ZIP / damaged / encrypted / ZIP64 / unsupported method | `invalid-archive` | invalid archive |
+| traversal / absolute path / backslash / duplicate / unknown or `__MACOSX` entry / symlink / size limit / zip bomb | `unsafe-archive` | unsafe archive |
+| invalid manifest or packaged GameInfo | `bad-manifest` | invalid manifest |
+| schemaVersion 1/2 or newer than 3 | `unsupported-schema` | legacy / unsupported schema |
+| missing required entry | `missing-entry` | incomplete package |
+| hash/size mismatch, update binding mismatch | `hash-mismatch` | contents do not match the manifest |
+| title mismatch (manifest / GameInfo / GamePack) | `title-mismatch` | title mismatch |
+| ABI ≠ 1 | `abi-mismatch` | incompatible ABI |
+| non-arm64 / fat / non-MH_DYLIB / non-system LC_LOAD_DYLIB | `unsupported-binary` | unsupported binary |
+| unsigned / ad-hoc / other team / certificate mismatch / unreadable CMS / app team unavailable | `untrusted-signature`, `adhoc`, `other-team` | untrusted signature |
+| pack-only package with no existing game data | `missing-rom` | game data required |
+| not enough free space | `no-space` | storage |
+| filesystem failure (rolled back) | `io-error` | import failed |
+| game running / pack loaded | `in-use` | quit the game first |
+| user cancelled | `cancelled` | no change |
+
+### A verification status and residual risk
+- **Not yet verified on a device — no 0.7.0 A PASS is claimed.** The Tier-1 checks parse the CMS/CodeDirectory structure, the certificate DER hashes and the team OUs; the CMS signature itself is not verified cryptographically in-app — the platform (amfid/dyld) enforces the Apple signature and team at `dlopen`, which is the residual risk recorded in the contract. A package that passes the app-side checks but fails the platform load reports `.importedPackageInvalid` / "cannot be started" and never silently falls back. Same-team `dlopen` from `Documents/GamePacks/` on A (iOS 16.7.16) is the outstanding PoC; B (iOS 27.3) is not tested in this round. Ad-hoc/unsigned dylibs are expected to fail at both the app checks and the platform gate; a different-team signed dylib cannot be produced with the single available certificate and is covered by the manifest-team/certificate checks plus the platform gate (UNTESTED with a real second-team binary).
+- Initial 0.7.0 scope: device-side import only — no device-side export, no device-side compilation/re-signing, no zero-PC first install. `.32a` stays ZIP32 (< 4 GiB): a package that exceeds it, or a ROM ≥ 4 GiB, is rejected with a clear error. macOS launcher PC-free export is a follow-up (Linux/Windows shared core).
 
 ## Settings screens
 
@@ -1426,6 +1492,7 @@ bash ios/app/Tests/ControlLayoutTests/run.sh
 bash ios/app/Tests/LocalPlayTests/run.sh
 bash ios/app/Tests/ControllerMappingTests/run.sh
 bash ios/app/Tests/ControllerSkinArtworkTests/run.sh
+bash ios/app/Tests/PortablePackageTests/run.sh
 ```
 
 Expected counts for the current 0.6.6 tree: **SettingsModelTests 114**,
@@ -1462,10 +1529,22 @@ build VM.
 Further pure suites live under `ios/app/Tests`: `ControllerSkinTests`, `DLCTests`,
 `FreeRunPacerTests`, `BundledGameDataTests`, `MotionTiltTests` (17 checks: two-axis
 tilt math (dormant) + 0.6.6 three-axis mapping/sanitize/InputState + 0.7.0 fixed always-on defaults), `CheatTests` (14
-checks: cheat document/editor/file model + C-15 fixtures) and `AmiiboTests` (16
+checks: cheat document/editor/file model + C-15 fixtures), `AmiiboTests` (16
 checks: file names/list/import, pre-write backups, restore, removal, the runtime
-status JSON parser and the user-supplied key store/stage/install/remove; each
-with its own `run.sh`).
+status JSON parser and the user-supplied key store/stage/install/remove) and
+`PortablePackageTests` (0.7.0 PC-free: manifest/signature rules, packaged
+GameInfo consistency, strict ZIP32 reader on synthetic archives — traversal,
+duplicates, symlinks, CRC, encryption, ZIP64, limits — and Mach-O + DER/CMS
+certificate/OU checks on synthetic signed dylibs; each with its own `run.sh`).
+`PortablePackageTests` compiles `PortablePackage.swift`,
+`PortablePackageArchive.swift` and `GamePackInspection.swift` plus the L10n and
+AppLog/StorageInspector stubs, and runs first on the host without samples. Its
+optional real-sample smoke runs when the environment variables are set:
+`PCFREE_SMOKE_PACKAGE` (real schema-v3 `.32a`: strict ZIP reader + manifest +
+packaged GameInfo), `PCFREE_SMOKE_DYLIB` (real signed GamePack: Mach-O +
+CodeDirectory team + CMS certificate hash/OU), `PCFREE_SMOKE_TEAM`,
+`PCFREE_SMOKE_EXPECT_CERT` and `PCFREE_SMOKE_UNSIGNED_DYLIB` (expected
+`untrusted-signature`). Samples are never committed to git.
 `SettingsModelTests` covers the screen/preview/control geometry
 (`AzaharScreenLayoutGeometry` — Large proportion/clamp, eight positions, swapped
 forms, cycle order and preview alignment — plus `GameViewGeometry`,
@@ -1486,7 +1565,7 @@ bash scripts/tests/release-selfcheck.sh
 ```
 
 Keep the pure-test runner source lists and the L10n tables in sync when changing
-sources: `en` and `zh-Hans` both carry 1219 keys with matching format specifiers
+sources: `en` and `zh-Hans` both carry 1286 keys with matching format specifiers
 (the 0.6.3 post-release L10n cleanup removed 199 unreferenced legacy keys from both
 tables 1361 -> 1162, the 0.6.4 cleanup removed the 25 evaluated pending legacy keys
 1162 -> 1137, the 0.6.4 Amiibo page added 21 symmetric keys 1137 -> 1158, the 0.6.5
@@ -1496,8 +1575,10 @@ state keys while removing replaced two-axis Motion wording and obsolete cheat ke
 1219 -> 1253; the Azahar alignment adds three Large-screen-proportion keys, and
 the skin/preview/edit changes needed no new keys; 0.6.7 adds the cheat-pencil
 label key `Edit cheat, %@` 1253 -> 1254; 0.7.0 removes the Motion settings page
-and its 35 now-unreferenced keys 1254 -> 1219, keeping the two dormant pad-view
-keys `Motion pad` / `Drag to tilt; release to recenter.`). `perf-selfcheck` and `library-selfcheck` are expected
+and its 35 now-unreferenced keys (1254 -> 1219, keeping the two dormant pad-view
+keys `Motion pad` / `Drag to tilt; release to recenter.`), and the 0.7.0 PC-free
+import adds 67 net symmetric keys (69 new literals, 2 already present:
+`Import failed` and `“%@”: %@`) 1219 -> 1286). `perf-selfcheck` and `library-selfcheck` are expected
 to stay at 0 failures. Simulator screenshot
 workflows use the `-preview*` launch hooks described under Simulator fixture and
 debug launch args; terminate the app before relaunching with different arguments,
@@ -1537,7 +1618,7 @@ same tables. A missing translation falls back to the English key.
 
 New keys are added to both tables together; the English and Chinese tables must
 keep the same key set and the same format specifiers, and a key whose UI was
-removed is deleted from both. The current tables carry 1219 keys each: the 0.6.3
+removed is deleted from both. The current tables carry 1286 keys each: the 0.6.3
 post-release cleanup removed 199 unreferenced legacy keys (1361 -> 1162), the
 0.6.4 cleanup evaluated the 25 remaining pending legacy keys (each unused by the
 app; old Save Manager labels and the old diagnostics labels were dropped from the
@@ -1548,7 +1629,8 @@ tables and the README was aligned with the actual labels/fields) and removed the
 in-game cheat editor/Import/empty-state keys while removing the replaced two-axis
 Motion strings and obsolete cheat keys (1219 -> 1253), and 0.6.7 added the
 cheat-pencil label key `Edit cheat, %@` (1253 -> 1254); 0.7.0 removed the 35
-Motion settings-page keys (1254 -> 1219; the two dormant pad-view keys stay).
+Motion settings-page keys (1254 -> 1219; the two dormant pad-view keys stay) and
+added 67 net keys for the PC-free import UI/errors (1219 -> 1286).
 Seven legacy entries are kept on purpose because
 `perf-selfcheck`/`library-selfcheck` assert them in the tables (`Show FPS counter`,
 `Frames per second: %@`, `Game actions`, `Frame limiter`, `Virtual controls` and the
@@ -2337,6 +2419,24 @@ files.
   `motion_mode=3axis`, `motion_status=waiting` while unsampled). **0.7.0 has not
   been A-verified and no 0.7.0 A PASS is claimed**; VM compile/pure tests and A
   verification are pending.
+  **0.7.0 (unreleased, PC-free import):** `Documents/Import Here/` + Files
+  open-in for signed `.32a` schema v3 packages; signed GamePacks live in
+  `Documents/GamePacks/<TITLEID>/`, game data in `Documents/Games/<TITLEID>/`;
+  imports are all-or-nothing in a staging folder with confirmation and rollback;
+  rejected packages move to `Import Here/failed/` with `<name>.error.txt`;
+  removing an imported GamePack deletes only `GamePacks/<TITLEID>/` (game data,
+  saves, save states, Cheats, Diagnostics and Library records stay); pack-only
+  packages never modify `Games/` (their update/DLC entries are not installed);
+  an invalid imported pack is an explicit error and never silently falls back to
+  the bundle pack; a running game blocks replace/remove; the source `.32a` is
+  deleted on success. Tier-1 certificate-hash/OU and CodeDirectory-team checks
+  run in-app; the CMS signature itself is enforced by the platform at `dlopen`,
+  not verified cryptographically in-app (residual risk). **0.7.0 PC-free has not
+  been A-verified and no A PASS is claimed**; same-team `dlopen` from
+  `Documents/GamePacks/` on A is the pending PoC; B is not tested; a real
+  other-team signed dylib is UNTESTED (manifest-team/certificate checks plus the
+  platform gate); no device-side export; ZIP32 (< 4 GiB) only; the macOS
+  launcher's PC-free export is a follow-up.
   O-EDITOR-UNDERLYING-A11Y is not an app change: WDA's accessibility snapshot
   includes hidden underlying game-view nodes (`visible=false accessible=false`;
   these are not VoiceOver-focusable) and menu/header nodes behind the editor
@@ -2593,6 +2693,7 @@ up new files). Key groups:
 | Controls / edit | `ControlLayout.swift` (profiles, placements, margins, `dpadGroup`, migration), `AzaharControlDefaults.swift` (Azahar table), `AzaharControlVisuals.swift` (vector metrics/styles), `ControlLayoutSupport.swift`, `ControlMarginLayout.swift` (safe-area Quick anchors), `MarginQuickControlsView.swift` (full-window anchored Quick layer), `VirtualControlsView.swift` (runtime overlay, `showsOnlySettings`), `VirtualControlTouchMath.swift` (D-pad/analog math), `TouchCaptureView.swift` (UIKit touch capture), `ControlsAutoHidePolicy.swift` (auto-hide transitions incl. rotation), `ControlOptionsViews.swift` (visibility/size/opacity sheets), `InGameControlEditOverlay.swift` (full-window editor), `ControlEditGeometry.swift` (runtime-container/Quick-anchor/edit geometry), legacy `ControlLayoutEditorView.swift` / `ControlLayoutSettingsView.swift` (unlinked; old screenshot hooks). |
 | Controller input | `GameControllerInput.swift` (GameController bridge, layout detection, mapping, deadzone, hotkeys, Combo/HOME, lifecycle release), `ControllerFaceLayout.swift` (Auto/Nintendo/Xbox), `ControllerMappingStore.swift` (persisted mapping/hotkeys/face layout), `ControllerGamepadSettingsPage.swift`. |
 | Skins | `ControllerSkin/` and `ControllerSkinArtwork/` modules (archive/validation, layout, background/holes, item art, thumbnails, screen integration/filters, `SkinScreenFilterEncoding.swift` for the GPU filter support list and JSON chain), `ControllerSkinIntegration.swift` (bridge to the app), `SkinSettingsView.swift`, `SkinImportDirectoryInbox.swift`, `SkinButtonSoundPlayer.swift`, `SkinScreenFilters.swift` (readback Core Image chain), `SkinManagementRouter.swift`. |
+| PC-free import (0.7.0) | `PortablePackage.swift` (schema v3 models, limits, rules, `GameImportError`/tokens, `DocumentsGamePacks` pack.json scan), `PortablePackageArchive.swift` (strict streaming ZIP32 reader, CRC-32, disk space), `GamePackInspection.swift` (app team, Mach-O, SuperBlob, DER/CMS certificates, Tier-1 verification), `GameImportService.swift` (prepare/install/rollback/quarantine/remove, generated pushed GameInfo.json + pack.json), `ImportInbox.swift` (`Documents/Import Here/` scans, Files open-in, confirmation state machine) |
 | System / camera / extras | `SystemSettingsModel.swift` (console profile, cameras, small-screen positions, render resolution), `SystemSettingsBridge.swift` (`zk_*` system setters), `SharedFontSupport.swift`, `ConsoleFontFile.swift`, `CameraCaptureService.swift`, `CameraFrameMath.swift`, `CameraFrameStore.swift`, `AmiiboBridge.swift`, `AmiiboStore.swift`, `AmiiboKeysStore.swift`, `AmiiboPageView.swift`, `MotionTilt.swift` (0.6.5 two-axis math dormant + 0.6.6 three-axis device→S mapping/sanitize + 0.7.0 fixed always-on defaults), `MotionBridge.swift` (`zk_set_motion`; `zk_set_tilt` dormant), `CoreMotionTiltSource.swift` (gravity + rotationRate), `MotionTiltPadView.swift` (dormant after the 0.7.0 touch-pad UI retirement; `MotionSettingsPage.swift` was removed with the Motion settings page in 0.7.0), `CheatBridge.swift`, `CheatManager.swift` (file model + editor validation), `CheatEditorView.swift` (in-game Add/Edit/Delete sheet), `CheatFilePicker.swift`, `DLCBridge.swift`, `DLCModels.swift`. |
 | Local Play | `LocalPlayView.swift`, `LocalPlayModel.swift`, `LocalPlayCoordinator.swift`, `LocalPlayDiscovery.swift`, `LocalPlayElection.swift`, `LocalPlayAutoLaunch.swift`, `LocalPlayP2PAutoLaunch.swift`, `LocalPlayP2PSpike.swift`, `LocalPlayLanRoute.swift`, `LocalPlayInterface.swift`, `LocalPlayErrorMessage.swift`, `LocalPlayDiagnosticsExtras.swift`, `SystemSettingsBridge` helpers (Bonjour/TCP room + translated NWM_UDS in the Zakuro runtime). |
 | Performance / GPU | `PerformanceOverlayView.swift`, `PerformanceMetrics.swift`, `AdvancedGraphics.swift` (six switches), `MoltenVKTuning.swift` (profiles/env), `GraphicsWarmUp.swift` (pipeline-cache stats; first-load warm-up types unreachable), `MetalScreenView.swift`. |

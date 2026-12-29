@@ -128,12 +128,30 @@ targets:
               public.filename-extension:
                 - deltaskin
                 - manicskin
+          # 0.7.0 PC-free portable game packages (.32a). Routes "Open with
+          # 3ds2apple" / AirDrop to the app import inbox; the importer validates
+          # the archive, manifest, hashes and signing team itself (untrusted
+          # input). Existing launcher .32a files stay handled by the desktop
+          # launcher; the device importer only accepts schema v3 signed packs.
+          - UTTypeIdentifier: com.kratos.3ds2apple.package
+            UTTypeDescription: Portable game package
+            UTTypeConformsTo:
+              - public.data
+              - public.archive
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - 32a
         CFBundleDocumentTypes:
           - CFBundleTypeName: Skin package
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - com.kratos.3ds2apple.skin
+          - CFBundleTypeName: Portable game package
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.kratos.3ds2apple.package
         # Launcher deep link: 3ds2apple://settings/skin opens the Skin management
         # page after the launcher pushed packages into Documents/Skin Imports.
         CFBundleURLTypes:
