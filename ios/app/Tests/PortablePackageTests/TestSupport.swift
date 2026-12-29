@@ -37,7 +37,7 @@ final class TestHarness {
         failures.append("\(currentTest): \(message)")
     }
 
-    func expect(_ condition: Bool, _ message: @autoclosure () -> String) {
+    func expect(_ condition: Bool, _ message: @autoclosure () -> String = "") {
         if !condition { fail(message()) }
     }
 
