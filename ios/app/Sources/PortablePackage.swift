@@ -592,11 +592,10 @@ enum PortablePackageRules {
     /// file is extracted. Throws a GameImportError on the first problem.
     static func validateManifestShape(_ manifest: PortableBuildManifest,
                                       appTeamID: String?) throws {
-        let c = PortablePackageConstants
-        guard manifest.format == c.format else {
-            throw GameImportError.badManifest("manifest format must be \(c.format)")
+        guard manifest.format == PortablePackageConstants.format else {
+            throw GameImportError.badManifest("manifest format must be \(PortablePackageConstants.format)")
         }
-        guard manifest.schemaVersion == c.schemaVersion else {
+        guard manifest.schemaVersion == PortablePackageConstants.schemaVersion else {
             throw GameImportError.unsupportedSchema(manifest.schemaVersion)
         }
         guard isBaseTitleID(manifest.titleID) else {
@@ -612,14 +611,14 @@ enum PortablePackageRules {
         guard let signature = manifest.signature else {
             throw GameImportError.untrustedSignature(.unsigned)
         }
-        guard signature.format == c.signatureFormat else {
-            throw GameImportError.badManifest("signature.format must be \(c.signatureFormat)")
+        guard signature.format == PortablePackageConstants.signatureFormat else {
+            throw GameImportError.badManifest("signature.format must be \(PortablePackageConstants.signatureFormat)")
         }
-        if signature.kind != c.signatureKind {
+        if signature.kind != PortablePackageConstants.signatureKind {
             if signature.kind.lowercased().contains("adhoc") || signature.kind.lowercased().contains("ad-hoc") {
                 throw GameImportError.untrustedSignature(.adHoc)
             }
-            throw GameImportError.badManifest("signature.kind must be \(c.signatureKind)")
+            throw GameImportError.badManifest("signature.kind must be \(PortablePackageConstants.signatureKind)")
         }
         guard isTeamID(signature.teamId) else {
             throw GameImportError.untrustedSignature(.otherTeam)
@@ -647,16 +646,16 @@ enum PortablePackageRules {
         guard manifest.pack.file == expectedPack else {
             throw GameImportError.titleMismatch("manifest pack.file must be \(expectedPack)")
         }
-        guard manifest.pack.bytes > 0, manifest.pack.bytes <= c.maxPackBytes else {
+        guard manifest.pack.bytes > 0, manifest.pack.bytes <= PortablePackageConstants.maxPackBytes else {
             throw GameImportError.unsafeArchive("manifest pack.bytes is outside the allowed range")
         }
         guard isSHA256Hex(manifest.pack.sha256) else {
             throw GameImportError.badManifest("manifest pack.sha256 must be 64 lower-case hex digits")
         }
-        guard manifest.pack.format == c.packFormat else {
-            throw GameImportError.badManifest("manifest pack.format must be \(c.packFormat)")
+        guard manifest.pack.format == PortablePackageConstants.packFormat else {
+            throw GameImportError.badManifest("manifest pack.format must be \(PortablePackageConstants.packFormat)")
         }
-        guard manifest.pack.abiVersion == c.packABIVersion else {
+        guard manifest.pack.abiVersion == PortablePackageConstants.packABIVersion else {
             throw GameImportError.abiMismatch("manifest pack.abiVersion \(manifest.pack.abiVersion) is not supported")
         }
         guard isSHA256Hex(manifest.gameInfoSha256) else {
@@ -670,7 +669,7 @@ enum PortablePackageRules {
             guard let file = rom.file, isGameRomFileName(file) else {
                 throw GameImportError.badManifest("manifest rom.file must be GameRom.<ext>")
             }
-            guard let bytes = rom.bytes, bytes > 0, bytes <= c.maxROMBytes else {
+            guard let bytes = rom.bytes, bytes > 0, bytes <= PortablePackageConstants.maxROMBytes else {
                 throw GameImportError.unsafeArchive("manifest rom.bytes is outside the allowed range")
             }
             guard let sha = rom.sha256, isSHA256Hex(sha) else {
@@ -681,8 +680,8 @@ enum PortablePackageRules {
         }
         // Update block (v2 payload allowed in v3).
         if let update = manifest.update {
-            guard update.file == c.updateEntry else {
-                throw GameImportError.badManifest("manifest update.file must be \(c.updateEntry)")
+            guard update.file == PortablePackageConstants.updateEntry else {
+                throw GameImportError.badManifest("manifest update.file must be \(PortablePackageConstants.updateEntry)")
             }
             guard isUpdateTitleID(update.titleID),
                   sharesBaseGame(update.titleID, baseTitleID: manifest.titleID) else {
@@ -697,7 +696,7 @@ enum PortablePackageRules {
             if let zero = update.contentZeroBytes, zero == 0 {
                 throw GameImportError.badManifest("manifest update.contentZeroBytes must be > 0")
             }
-            guard update.bytes > 0, update.bytes <= c.maxUpdateBytes else {
+            guard update.bytes > 0, update.bytes <= PortablePackageConstants.maxUpdateBytes else {
                 throw GameImportError.unsafeArchive("manifest update.bytes is outside the allowed range")
             }
             guard isSHA256Hex(update.sha256) else {
@@ -712,7 +711,7 @@ enum PortablePackageRules {
         }
         // DLC list.
         if let dlc = manifest.dlc {
-            guard dlc.count <= c.maxDLCFiles else {
+            guard dlc.count <= PortablePackageConstants.maxDLCFiles else {
                 throw GameImportError.unsafeArchive("manifest lists too many DLC files")
             }
             var previous: String?
@@ -730,7 +729,7 @@ enum PortablePackageRules {
                 if let count = entry.contentCount, count < 1 {
                     throw GameImportError.badManifest("manifest dlc.contentCount must be >= 1")
                 }
-                guard entry.bytes > 0, entry.bytes <= c.maxDLCBytes else {
+                guard entry.bytes > 0, entry.bytes <= PortablePackageConstants.maxDLCBytes else {
                     throw GameImportError.unsafeArchive("manifest dlc.bytes is outside the allowed range")
                 }
                 guard isSHA256Hex(entry.sha256) else {
@@ -747,11 +746,10 @@ enum PortablePackageRules {
     /// Every entry name the manifest says the archive must have. The archive's
     /// actual entry set must equal this set exactly.
     static func expectedEntryNames(for manifest: PortableBuildManifest) -> Set<String> {
-        let c = PortablePackageConstants
-        var names: Set<String> = [c.manifestEntry, c.gameInfoEntry, packFileName(titleID: manifest.titleID)]
-        if manifest.coverSha256 != nil { names.insert(c.coverEntry) }
+        var names: Set<String> = [PortablePackageConstants.manifestEntry, PortablePackageConstants.gameInfoEntry, packFileName(titleID: manifest.titleID)]
+        if manifest.coverSha256 != nil { names.insert(PortablePackageConstants.coverEntry) }
         if let rom = manifest.rom, rom.included, let file = rom.file { names.insert(file) }
-        if manifest.update != nil { names.insert(c.updateEntry) }
+        if manifest.update != nil { names.insert(PortablePackageConstants.updateEntry) }
         if let dlc = manifest.dlc {
             for entry in dlc { names.insert(dlcEntryName(titleID: entry.titleID)) }
         }
@@ -760,14 +758,13 @@ enum PortablePackageRules {
 
     /// Maximum uncompressed size of one allowed archive entry (0 = not allowed).
     static func maximumBytes(forEntry name: String, manifest: PortableBuildManifest) -> UInt64 {
-        let c = PortablePackageConstants
-        if name == c.manifestEntry { return c.maxManifestBytes }
-        if name == c.gameInfoEntry { return c.maxGameInfoBytes }
-        if name == c.coverEntry { return c.maxCoverBytes }
-        if name == packFileName(titleID: manifest.titleID) { return c.maxPackBytes }
-        if let rom = manifest.rom, rom.included, rom.file == name { return c.maxROMBytes }
-        if name == c.updateEntry { return c.maxUpdateBytes }
-        if name.hasPrefix(c.dlcDirectory + "/") { return c.maxDLCBytes }
+        if name == PortablePackageConstants.manifestEntry { return PortablePackageConstants.maxManifestBytes }
+        if name == PortablePackageConstants.gameInfoEntry { return PortablePackageConstants.maxGameInfoBytes }
+        if name == PortablePackageConstants.coverEntry { return PortablePackageConstants.maxCoverBytes }
+        if name == packFileName(titleID: manifest.titleID) { return PortablePackageConstants.maxPackBytes }
+        if let rom = manifest.rom, rom.included, rom.file == name { return PortablePackageConstants.maxROMBytes }
+        if name == PortablePackageConstants.updateEntry { return PortablePackageConstants.maxUpdateBytes }
+        if name.hasPrefix(PortablePackageConstants.dlcDirectory + "/") { return PortablePackageConstants.maxDLCBytes }
         return 0
     }
 

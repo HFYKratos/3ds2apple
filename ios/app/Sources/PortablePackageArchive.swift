@@ -432,7 +432,15 @@ final class PortableArchiveReader {
                                expectedUncompressed: UInt64,
                                maxBytes: UInt64,
                                onChunk: @escaping (UnsafeRawBufferPointer) throws -> Void) throws {
-        var stream = compression_stream()
+        // C structs have no zero-argument initializer in Swift; the
+        // compression_stream_init call below overwrites every field. Non-nil
+        // placeholder pointers satisfy the imported non-optional pointer types.
+        var stream = compression_stream(
+            dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!,
+            dst_size: 0,
+            src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!,
+            src_size: 0,
+            state: nil)
         guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
             throw GameImportError.invalidArchive("could not start decompression")
         }
