@@ -1891,7 +1891,21 @@ aiming. The touch pad remains two-axis and produces no yaw.
     logs; the zero-value data lines on the keyboard/scene-inactive paths were a
     static-analysis finding, not observed on 0.6.6. Both are removed in code;
     judge 0.6.7 with the strict window: no `state=active` and no `mode=3axis`
-    between pause and resume.
+    between pause and resume. **M-3A-STATE diag #1 finding / diag #2 fix
+    (2026-12-29; A verification pending, no PASS claimed):** the first 0.6.7
+    suffix build (`0409d4f0…`) could stay at `state=waiting` after
+    Home→foreground or Control Centre open/close (no `state=active` or
+    `mode=3axis` for ≥7 s) until the in-game menu was opened and closed.
+    `GameView` recomputed the motion suppression from the environment
+    `scenePhase` inside `.onChange(of: scenePhase)`, which can still read the
+    previous phase, so `motionSuppressed` stayed true; and `updateMotionRuntime`
+    did not reconcile an already-running source whose `active` transition had
+    been ignored. diag #2 passes the new scene phase and the menu/editor/sheet/
+    confirmation/loaded values explicitly to the suppression calculation and
+    makes `updateMotionRuntime` adopt a live `active` CoreMotion state (restart
+    the 1 Hz summary + active status) when motion is allowed again. The stop
+    window still logs `waiting` with no `active` or `mode=3axis` line; the
+    privacy cover still follows `scenePhase != .active`.
   - `DiagnosticsReport` keeps the six 0.6.5 fields (`motion_enabled=`,
     `motion_source=`, `motion_status=`, `motion_active=`,
     `motion_tilt_x_deg=`, `motion_tilt_y_deg=` — tilt is 0.0 under Device
@@ -2322,8 +2336,13 @@ files.
   `in-game-menu-overlay` container IDs are retired so the menu header IDs are
   exposed), O-CHEAT-SCROLL (Add/Import pinned above the cheat list),
   O-EDITOR-KEYBOARD (pinned validation-error banner above the form + interactive
-  keyboard dismissal; warning stays under Code). **No 0.6.7 A PASS is claimed in
-  this revision**; QA evidence under `verification-0.6.7/` closes it.
+  keyboard dismissal; warning stays under Code). The first 0.6.7 suffix test
+  build (diag #1, 2026-12-29) exposed a motion resume stall after
+  Home→foreground / Control Centre (M-3A-STATE: `state=waiting` with no data
+  until the next menu toggle); diag #2 passes the new scene phase explicitly to
+  the motion suppression and reconciles an already-running source (see Motion
+  logs). **No 0.6.7 A PASS is claimed in this revision**; A verification of
+  diag #2 and QA evidence under `verification-0.6.7/` close it.
   O-EDITOR-UNDERLYING-A11Y is not an app change: WDA's accessibility snapshot
   includes hidden underlying game-view nodes (`visible=false accessible=false`;
   these are not VoiceOver-focusable) and menu/header nodes behind the editor

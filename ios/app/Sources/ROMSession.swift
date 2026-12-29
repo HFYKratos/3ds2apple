@@ -2377,7 +2377,21 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 setMotionRuntimeStatus(.unavailable, source: .coreMotion)
                 return
             }
-            guard !motionSourceIsRunning else { return }
+            guard !motionSourceIsRunning else {
+                // 0.6.7 (M-3A-STATE, diag #2): the source can already be
+                // running and `active` while the visible status stayed
+                // `waiting` — an `.active` transition that arrived while
+                // motion was not allowed is ignored (0.6.7 guard above). Now
+                // that motion should run, adopt the live state and restart
+                // the 1 Hz summary instead of leaving the status waiting until
+                // another transition. `.waiting` still waits for its first
+                // sample; `.noData` keeps its fail-safe status.
+                if motionCoreMotion.state == .active {
+                    startMotionLogTimerIfNeeded()
+                    setMotionRuntimeStatus(.active, source: .coreMotion)
+                }
+                return
+            }
             motionSourceIsRunning = true
             motionHasOrientation = false
             motionDeviceGravity = .zero

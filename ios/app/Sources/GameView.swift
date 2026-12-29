@@ -206,14 +206,32 @@ struct GameView: View {
             .onChange(of: isLandscape) { newValue in
                 syncPresentedLayout(newValue)
                 skinControlsDirectionDidChange(isLandscape: newValue)
-                syncMotionSuppression()
             }
-            .onChange(of: isMenuPresented) { _ in syncMotionSuppression() }
-            .onChange(of: isEditingControls) { _ in syncMotionSuppression() }
-            .onChange(of: scenePhase) { _ in syncMotionSuppression() }
-            .onChange(of: isConfirmationPresented) { _ in syncMotionSuppression() }
-            .onChange(of: sheet?.id) { _ in syncMotionSuppression() }
-            .onChange(of: isLoaded) { _ in syncMotionSuppression() }
+            // 0.6.7 (M-3A-STATE, diag #2): pass each new value explicitly.
+            // Reading the environment `scenePhase` inside `.onChange(of:
+            // scenePhase)` can still return the previous phase; after
+            // Home→foreground / Control Centre that left `motionSuppressed`
+            // stuck true and the source `waiting` until the next menu toggle.
+            // (Motion suppression does not depend on `isLandscape`, so the
+            // rotation handler no longer writes it.)
+            .onChange(of: isMenuPresented) { newValue in
+                syncMotionSuppression(menuPresented: newValue)
+            }
+            .onChange(of: isEditingControls) { newValue in
+                syncMotionSuppression(editingControls: newValue)
+            }
+            .onChange(of: scenePhase) { newPhase in
+                syncMotionSuppression(phase: newPhase)
+            }
+            .onChange(of: isConfirmationPresented) { newValue in
+                syncMotionSuppression(confirmationPresented: newValue)
+            }
+            .onChange(of: sheet?.id) { newID in
+                syncMotionSuppression(sheetPresented: newID != nil)
+            }
+            .onChange(of: isLoaded) { newValue in
+                syncMotionSuppression(loaded: newValue)
+            }
             .onReceive(NotificationCenter.default.publisher(
                 for: UIDevice.orientationDidChangeNotification
             )) { _ in
@@ -1905,13 +1923,37 @@ struct GameView: View {
     /// 0.3 s before its pause lands), control editing, previews, the privacy
     /// cover, Settings/Quick sheets, confirmation alerts and the not-loaded
     /// state all pause the source and zero the tilt.
-    private var motionSuppressedNow: Bool {
-        isMenuPresented || isEditingControls || isPreviewingGame || scenePhase != .active
-            || sheet != nil || isConfirmationPresented || !isLoaded
+    /// 0.6.7 (M-3A-STATE, diag #2): every input is supplied explicitly by the
+    /// caller — the new value from each `.onChange`, or the current
+    /// state/environment on appear. The environment `scenePhase` can still
+    /// hold the previous phase inside `.onChange(of: scenePhase)`, which is
+    /// what left `motionSuppressed` stuck true after background/Control
+    /// Centre; the privacy cover keeps reading `scenePhase != .active`.
+    private func motionSuppressedNow(phase: ScenePhase,
+                                     menuPresented: Bool,
+                                     editingControls: Bool,
+                                     sheetPresented: Bool,
+                                     confirmationPresented: Bool,
+                                     loaded: Bool) -> Bool {
+        menuPresented || editingControls || isPreviewingGame || phase != .active
+            || sheetPresented || confirmationPresented || !loaded
     }
 
-    private func syncMotionSuppression() {
-        model.setMotionSuppressed(motionSuppressedNow)
+    /// Recomputes the suppression from the explicit new values (`nil` falls
+    /// back to the current state/environment) and forwards it to the session.
+    private func syncMotionSuppression(phase: ScenePhase? = nil,
+                                       menuPresented: Bool? = nil,
+                                       editingControls: Bool? = nil,
+                                       sheetPresented: Bool? = nil,
+                                       confirmationPresented: Bool? = nil,
+                                       loaded: Bool? = nil) {
+        model.setMotionSuppressed(motionSuppressedNow(
+            phase: phase ?? scenePhase,
+            menuPresented: menuPresented ?? isMenuPresented,
+            editingControls: editingControls ?? isEditingControls,
+            sheetPresented: sheetPresented ?? (sheet != nil),
+            confirmationPresented: confirmationPresented ?? isConfirmationPresented,
+            loaded: loaded ?? isLoaded))
     }
 
     /// The app-only touch tilt pad: only while a game runs with motion enabled
