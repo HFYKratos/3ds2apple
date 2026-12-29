@@ -375,7 +375,7 @@ final class PortableArchiveReader {
     private func streamEntry(_ entry: PortableArchiveEntry,
                              expectedUncompressed: UInt64,
                              maxBytes: UInt64,
-                             onChunk: (UnsafeRawBufferPointer) throws -> Void) throws {
+                             onChunk: @escaping (UnsafeRawBufferPointer) throws -> Void) throws {
         let local = try locateData(entry)
         var crc = PortableCRC32()
         var written: UInt64 = 0
@@ -432,7 +432,7 @@ final class PortableArchiveReader {
                                compressedSize: UInt64,
                                expectedUncompressed: UInt64,
                                maxBytes: UInt64,
-                               onChunk: (UnsafeRawBufferPointer) throws -> Void) throws {
+                               onChunk: @escaping (UnsafeRawBufferPointer) throws -> Void) throws {
         var stream = compression_stream()
         guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
             throw GameImportError.invalidArchive("could not start decompression")

@@ -582,6 +582,7 @@ struct HomeView: View {
         let entry: GameEntry
         let onDelete: () -> Void
 
+        @ViewBuilder
         func body(content: Content) -> some View {
             if entry.hasImportedPack {
                 content.accessibilityAction(named: Text(L10n.tr("Remove Imported GamePack"))) {
@@ -923,7 +924,11 @@ struct HomeView: View {
                 message: notice.message,
                 dismiss: { model.dismissNotice() },
                 actionTitle: notice.importedTitleID == nil ? nil : L10n.tr("Remove Imported GamePack"),
-                action: notice.importedTitleID.map { titleID in { removeImportedPackFromError(titleID: titleID) } }
+                action: notice.importedTitleID == nil ? nil : {
+                    if let titleID = notice.importedTitleID {
+                        removeImportedPackFromError(titleID: titleID)
+                    }
+                }
             )
             .accessibilityIdentifier(isError ? "game-error" : "game-notice")
         }

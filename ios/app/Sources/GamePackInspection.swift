@@ -572,7 +572,7 @@ extension GamePackVerifier {
                 units.append((UInt16(data[base]) << 8) | UInt16(data[base + 1]))
                 index += 2
             }
-            return String(utf16CodeUnits: units, count: units.count)
+            return String(decoding: units, as: UTF16.self)
         default:
             return nil
         }
