@@ -86,3 +86,8 @@
 - 0.6.7 只修不发布；T0 diag **未构建/未签名/未安装/未跑 QA**：免费 Apple 账号无法为 `com.kratos.3ds2apple` 生成新 app profile（不在账号 app-ids → stock 9401；免费账号 portal 无入口；wildcard `com.kratos.*` addAppId 1200；旧 app profile 12-26 过期）。
 - `0015-067b1.json` 的 `profile.device_count` 已改为 **2**（当前账号实际 A+B；A=`d018f984c9ed`/B=`b124230fa827`）；若恢复时 `account devices` 实测 N≠2（如 B 于 2026-12-30 06:40:21Z 后掉出→N=1）需同步改 round/ref 派生 expect 的 `device_count=N` 并记录 diff。
 - WDA 续签：profile `f1079bb9…`（A+B，exp 2027-01-04 13:54:18Z）、IPA `a623a1b5…`/1,205,002 B；22:29:45 ready 16.15.2；22:54 收口已停。恢复需先得 explicit profile → 离线签 ref/diag（`plumesign-offline-067`，无需 addAppId；仅 `device_count=N`）→ boot VM → diag/verify/install。详见 `verification-0.6.7/build-prep/README.md` §13 与 `t0-*.md`。
+
+
+## diag#2（2026-12-29 晚；M-3A-STATE 修复重建；round `0015-067b1r2`）
+- `0015-067b1r2.json` = `0015-067b1.json` 的 round/base 变体：`round=0015-067b1r2`、`version=0.6.7`、**`build=1`**、`base_commit=4ec4e3ea8e0fb9912cbdc6804d9a24025d39fbce`（main = 20a9956 + ios-ui M-3A-STATE 修复 `4ec4e3e`）；patch 0015 `e11aec4f…`/T1_15 `d7434d58…`/15 groups、markers 32/16/73/1、literals、ref_rounds `["0013-063b1"]`、profile `{device_count:2, require_* true}`、titles 均同 067b1；不改 build 号/tooling（`build 1`）。
+- 证据：`verification-0.6.7/suffix-067/build-mhxx-azahar-0015-067b1r2/`；安装覆盖现有 suffix（不卸载、保留 MHXX/data、不启动）→ `suffix-067/install-067b1r2/`；QA 首次启动前恢复 prefs `2adf8013…`/8,820/86 + 清 logs + 重跑 gate。`0015-067b1.json`/diag#1 evidence 只读。signed sha/bytes 见 `verification-0.6.7/suffix-067/README.md`（构建后填）。

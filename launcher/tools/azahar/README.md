@@ -102,3 +102,11 @@
 - **WDA**：新证书重签 `b15ca78e…`/1,204,185 B（profile `b6486dea…`/UUID `2506182e…`/exp 2027-01-05 04:13:06Z）；12:15:35Z 装 A、12:15:45Z ready 16.15.2（pid 28779；A IP 192.168.1.8）；旧 12-28 f1079bb9/a623a1b5 归档 `wda/previous-1228/`。
 - **回归**：旧 0.6.6 ref/diag 证据 PASS（cert match True）；2168-vs-674E 作废 ref FAIL（cert match False；`ref-0.6.3-067/regression/`）；旧轮 selftest PASS；默认/旧轮行为不变。
 - **未做/边界**：不写「同 id 升级 PASS」（新 bundle/新容器 + QA seeded data）；旧 `com.kratos.3ds2apple` 仍 9401；T0 旧 id 的收口记录见 §6；发布动作仍不做。
+
+
+### 2026-12-29 diag#2（M-3A-STATE 修复重构建；round `0015-067b1r2`）
+- **背景**：diag#1（`0409d4f0…`）A 实测 M-3A-STATE FAIL（Home 后台→前台/控制中心返回后 motion 卡 `waiting`，开关一次菜单才恢复）；ios-ui 修复 **`4ec4e3e`**（`GameView` scenePhase suppression + `ROMSession` `.coreMotion` reconcile；3 文件 +93/−18；ios-controls 预审 CLEAR）→ main **`4ec4e3e`（X；未 push）**。
+- **round/base**：`rounds/0015-067b1r2.json`（`round=0015-067b1r2`、`version=0.6.7`、`build=1`、`base_commit=4ec4e3ea8e0fb9912cbdc6804d9a24025d39fbce`；patch 0015/T1_15/markers/literals/ref_rounds/profile/titles 同 067b1；**不改 build 号/tooling**）；`0015-067b1.json` 与 diag#1 evidence 只读保留。
+- **ref/identity 不变**：ref `35da57c5…`/190,513,181 B；profile `dee544d6…`/UUID `e4a6a3e6-3c1e-4087-a805-7738ec77e27a`/exp 2027-01-05 04:13:05Z；`identity-0592.pem`；`AZAHAR_BUNDLE_ID=com.kratos.3ds2apple.Y9G6H5HXCS`；`plumesign-offline-067`。
+- **构建/签/verify**：`azahar-round.sh build --expect launcher/tools/azahar/rounds/0015-067b1r2.json --evidence-root /mnt/data/3ds2apple/verification-0.6.7/suffix-067 --ref-root /mnt/data/3ds2apple/verification-0.6.7/ref-0.6.3-067 --t1-ref-dir /mnt/data/3ds2apple/toolchain/mac/t1-refs/uds-0015-066-ref --task-dir /mnt/data/tmp/task0015-067b1r2`；证据 `verification-0.6.7/suffix-067/build-mhxx-azahar-0015-067b1r2/`；signed sha/bytes/verify 摘要 **（构建后填）**。
+- **安装**：覆盖现有 suffix（**不卸载**，保留已 seed 的 MHXX/data）→ **不启动**；日志 `verification-0.6.7/suffix-067/install-067b1r2/`；QA 首次启动 diag#2 前恢复 prefs `2adf8013…`/8,820/86 + 清 logs + 重跑 gate；原 `com.kratos.3ds2apple` 0.6.6 与数据不动。
