@@ -77,7 +77,7 @@ public sealed class PcFreeEndToEndTests
         Assert.True(outcome.Ok, outcome.Error + " | " + string.Join("; ", outcome.Errors) + "\n" + string.Join("\n", logs.TakeLast(8)));
         var package = Assert.Single(outcome.Packages);
         Assert.True(package.PcFreeSigned);
-        Assert.Equal((int?)3, package.SchemaVersion);
+        Assert.Equal((int?)4, package.SchemaVersion);
         Assert.Equal(TeamId, package.TeamId);
         Assert.Equal(CertSha, package.CertificateSha256);
         Assert.False(package.RomIncluded);
@@ -93,9 +93,38 @@ public sealed class PcFreeEndToEndTests
             using var manifestStream = zip.Entries[0].Open();
             using var document = JsonDocument.Parse(manifestStream);
             var rootElement = document.RootElement;
-            Assert.Equal(3, rootElement.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal(4, rootElement.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal("signed", rootElement.GetProperty("state").GetString());
             Assert.Equal(TitleId, rootElement.GetProperty("titleID").GetString());
+            // Unified v4 PC-free provenance: origin=pc, launcher builtBy, no device/job fields.
+            var provenance = rootElement.GetProperty("provenance");
+            Assert.Equal(1, provenance.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal("pc", provenance.GetProperty("origin").GetString());
+            Assert.Equal("3ds2apple-launcher", provenance.GetProperty("builtBy").GetProperty("name").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(provenance.GetProperty("builtBy").GetProperty("version").GetString()));
+            Assert.Equal("pc", provenance.GetProperty("gameInfoSource").GetString());
+            var toolchain = provenance.GetProperty("toolchain");
+            Assert.Equal("ld64.lld", toolchain.GetProperty("linker").GetString());
+            Assert.Equal(1, toolchain.GetProperty("abiVersion").GetInt32());
+            var build = provenance.GetProperty("build");
+            Assert.Equal("O2", build.GetProperty("optLevel").GetString());
+            Assert.False(build.GetProperty("lto").GetBoolean());
+            Assert.False(build.GetProperty("fastMath").GetBoolean());
+            Assert.Equal(1, build.GetProperty("threads").GetInt32());
+            Assert.False(build.GetProperty("chunked").GetBoolean());
+            Assert.False(build.GetProperty("resumed").GetBoolean());
+            Assert.Equal("archive", build.GetProperty("linkMode").GetString());
+            foreach (var forbidden in new[] { "jobId", "draftId", "sourceRom", "deviceClass" })
+            {
+                Assert.False(provenance.TryGetProperty(forbidden, out _), "PC-free provenance must not carry " + forbidden);
+            }
+            var sourceLauncher = rootElement.GetProperty("sourceLauncher");
+            Assert.False(string.IsNullOrWhiteSpace(sourceLauncher.GetProperty("os").GetString()));
+            Assert.False(string.IsNullOrWhiteSpace(sourceLauncher.GetProperty("version").GetString()));
+            Assert.False(rootElement.GetProperty("rom").GetProperty("included").GetBoolean());
             var signature = rootElement.GetProperty("signature");
+            Assert.Equal("pc", signature.GetProperty("signer").GetString());
+            Assert.True(DateTimeOffset.TryParse(signature.GetProperty("signedAt").GetString(), out _), "signedAt must be an ISO-8601 UTC timestamp");
             Assert.Equal("apple-codesign-cms", signature.GetProperty("format").GetString());
             Assert.Equal("apple-development", signature.GetProperty("kind").GetString());
             Assert.Equal(TeamId, signature.GetProperty("teamId").GetString());
@@ -151,8 +180,8 @@ public sealed class PcFreeEndToEndTests
             Assert.DoesNotContain("application-groups", entitlementsXml, StringComparison.Ordinal);
         }
 
-        // Launcher-side import of the new v3 package (backward-compatible import path;
-        // the pack CLI stores the signed pack + normalized GameInfo in packages/).
+        // Launcher-side import of the new v4 package (unified importer; the pack CLI
+        // stores the signed pack + normalized GameInfo in packages/).
         var import = await packCli.ImportBuildAsync(package.Path, replace: true);
         Assert.True(import.Ok, import.Error + " | " + string.Join("; ", import.Warnings));
         var imported = import.Package!;
@@ -166,10 +195,166 @@ public sealed class PcFreeEndToEndTests
         Assert.Equal(package.PackSha256, storedInfo.RootElement.GetProperty("pack").GetProperty("sha256").GetString());
         Assert.Equal(package.PackBytes, storedInfo.RootElement.GetProperty("pack").GetProperty("bytes").GetInt64());
         Assert.Equal("macho", storedInfo.RootElement.GetProperty("pack").GetProperty("format").GetString());
+
+        // Optional evidence dump (gpu/QA): ExportPcFreeAsync log lines + artifact hashes.
+        var evidenceLog = Environment.GetEnvironmentVariable("THREEDS2APPLE_PCFREE_E2E_LOG");
+        if (!string.IsNullOrWhiteSpace(evidenceLog))
+        {
+            var exportedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(package.Path))).ToLowerInvariant();
+            var evidence = new List<string>
+            {
+                "# PcFreeExport v4 launcher host E2E (real 0592 identity/profile + real plumesign + MHXX unsigned pack)",
+                "titleId=" + TitleId + " team=" + TeamId + " schemaVersion=" + package.SchemaVersion + " packOnly=true",
+                "unsigned=" + unsignedPack + " bytes=" + new FileInfo(unsignedPack).Length + " sha256=" + UnsignedSha,
+                "signedPack=GamePack-" + TitleId + ".dylib bytes=" + package.PackBytes + " sha256=" + package.PackSha256,
+                "package=" + package.Path + " bytes=" + new FileInfo(package.Path).Length + " sha256=" + exportedHash,
+                "--- ExportPcFreeAsync log ---",
+            };
+            evidence.AddRange(logs);
+            File.WriteAllLines(evidenceLog, evidence);
+        }
     }
+
 
     private static string Require(string name) =>
         Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
             ? value
             : throw new InvalidOperationException("missing env " + name);
+
+    private const string TinyTitleId = "0004000000ABCDEF";
+    private const string TinyUnsignedSha = "41d60941e3b6db074e86b3175bdc7f7cd2b8debe894c4d0ccfc17793e10fa731";
+
+    /// <summary>
+    /// Tiny synthetic PC-free v4 export (env-gated: THREEDS2APPLE_PCFREE_E2E_TINY=1):
+    /// 49,872-byte unsigned GamePack fixture through the real launcher export path
+    /// (real 0592 identity + real plumesign + real pack CLI). Produces a small
+    /// pack-only .32a for device loader/dlopen/register-hint checks without the
+    /// 524 MB retail-size pack.
+    /// </summary>
+    [Fact]
+    public async Task LauncherExportsTinyPcFreeV4Package()
+    {
+        if (Environment.GetEnvironmentVariable("THREEDS2APPLE_PCFREE_E2E_TINY") != "1")
+        {
+            return;
+        }
+        var root = Path.Combine(Require("THREEDS2APPLE_PCFREE_E2E_ROOT"), "tiny");
+        var unsignedPack = Require("THREEDS2APPLE_PCFREE_TINY_UNSIGNED");
+        var gameInfo = Require("THREEDS2APPLE_PCFREE_TINY_GAMEINFO");
+        var profilePath = Require("THREEDS2APPLE_PCFREE_E2E_PROFILE");
+        var packBin = Require("THREEDS2APPLE_PCFREE_E2E_PACK_BIN");
+        var plumesign = Require("THREEDS2APPLE_PCFREE_E2E_PLUMESIGN");
+        var outDir = Path.Combine(Require("THREEDS2APPLE_PCFREE_E2E_OUT"), "tiny");
+        var workspaceRoot = Path.Combine(root, "workspace");
+        if (Directory.Exists(workspaceRoot))
+        {
+            Directory.Delete(workspaceRoot, recursive: true);
+        }
+        var workspace = LauncherWorkspace.Open(workspaceRoot);
+        var signedDirectory = Path.Combine(workspace.WorkDirectory, "signed");
+        Directory.CreateDirectory(signedDirectory);
+        using (var archive = ZipFile.Open(Path.Combine(signedDirectory, "app-tiny-e2e.ipa"), ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("Payload/3ds2apple.app/embedded.mobileprovision");
+            using var stream = entry.Open();
+            stream.Write(File.ReadAllBytes(profilePath));
+        }
+        var packageDirectory = Path.Combine(workspace.OutRoot, "packages", TinyTitleId);
+        Directory.CreateDirectory(packageDirectory);
+        var unsignedPackCopy = Path.Combine(packageDirectory, "GamePack.dylib");
+        File.Copy(unsignedPack, unsignedPackCopy, overwrite: true);
+        File.Copy(gameInfo, Path.Combine(packageDirectory, "GameInfo.json"), overwrite: true);
+        workspace.State.Games.Add(new LibraryEntry
+        {
+            TitleID = TinyTitleId,
+            DisplayName = "QA F4a/F4b Fixture",
+            PackPath = unsignedPackCopy,
+        });
+        workspace.SaveState();
+
+        var logs = new List<string>();
+        var runner = new ProcessRunner();
+        var packCli = new PackCli(runner, packBin, workspace.OutRoot);
+        var signer = new PcFreePackSigner(runner, plumesign);
+        var service = new BuildPackageService(workspace, packCli, signer);
+
+        var outcome = await service.ExportPcFreeAsync(
+            new[] { TinyTitleId }, compatibility: null, outputDirectory: outDir, includePayload: false, log: line => logs.Add(line));
+
+        Assert.True(outcome.Ok, outcome.Error + " | " + string.Join("; ", outcome.Errors) + "\n" + string.Join("\n", logs.TakeLast(8)));
+        var package = Assert.Single(outcome.Packages);
+        Assert.True(package.PcFreeSigned);
+        Assert.Equal((int?)4, package.SchemaVersion);
+        Assert.Equal(TeamId, package.TeamId);
+        Assert.Equal(CertSha, package.CertificateSha256);
+        Assert.False(package.RomIncluded);
+        Assert.True(File.Exists(package.Path), "exported tiny .32a missing: " + package.Path);
+
+        using (var zip = ZipFile.OpenRead(package.Path))
+        {
+            var names = zip.Entries.Select(entry => entry.FullName).ToList();
+            Assert.Equal("manifest.json", names[0]);
+            Assert.Contains("GamePack-" + TinyTitleId + ".dylib", names);
+            Assert.Contains("GameInfo.json", names);
+            Assert.DoesNotContain(names, name => name.StartsWith("GameRom", StringComparison.Ordinal));
+            using var manifestStream = zip.Entries[0].Open();
+            using var document = JsonDocument.Parse(manifestStream);
+            var rootElement = document.RootElement;
+            Assert.Equal(4, rootElement.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal("signed", rootElement.GetProperty("state").GetString());
+            Assert.Equal(TinyTitleId, rootElement.GetProperty("titleID").GetString());
+            var provenance = rootElement.GetProperty("provenance");
+            Assert.Equal("pc", provenance.GetProperty("origin").GetString());
+            Assert.Equal("3ds2apple-launcher", provenance.GetProperty("builtBy").GetProperty("name").GetString());
+            Assert.Equal("pc", provenance.GetProperty("gameInfoSource").GetString());
+            foreach (var forbidden in new[] { "jobId", "draftId", "sourceRom", "deviceClass" })
+            {
+                Assert.False(provenance.TryGetProperty(forbidden, out _), "PC-free provenance must not carry " + forbidden);
+            }
+            var sourceLauncher = rootElement.GetProperty("sourceLauncher");
+            Assert.False(string.IsNullOrWhiteSpace(sourceLauncher.GetProperty("os").GetString()));
+            Assert.False(string.IsNullOrWhiteSpace(sourceLauncher.GetProperty("version").GetString()));
+            Assert.False(rootElement.GetProperty("rom").GetProperty("included").GetBoolean());
+            var signature = rootElement.GetProperty("signature");
+            Assert.Equal("pc", signature.GetProperty("signer").GetString());
+            Assert.True(DateTimeOffset.TryParse(signature.GetProperty("signedAt").GetString(), out _));
+            Assert.Equal(TeamId, signature.GetProperty("teamId").GetString());
+            Assert.Equal(CertSha, signature.GetProperty("certificateSha256").GetString());
+            Assert.Equal(49872L, signature.GetProperty("unsignedBytes").GetInt64());
+            Assert.Equal(TinyUnsignedSha, signature.GetProperty("unsignedSha256").GetString());
+            var pack = rootElement.GetProperty("pack");
+            Assert.Equal("GamePack-" + TinyTitleId + ".dylib", pack.GetProperty("file").GetString());
+            Assert.Equal(package.PackBytes, pack.GetProperty("bytes").GetInt64());
+            Assert.Equal(package.PackSha256, pack.GetProperty("sha256").GetString());
+            Assert.InRange(package.PackBytes, 50_000L, 60_000L);
+            Assert.NotEqual(TinyUnsignedSha, package.PackSha256);
+        }
+
+        var import = await packCli.ImportBuildAsync(package.Path, replace: true);
+        Assert.True(import.Ok, import.Error + " | " + string.Join("; ", import.Warnings));
+        var imported = import.Package!;
+        Assert.Equal(TinyTitleId, imported.TitleID);
+        Assert.Equal(package.PackBytes, imported.PackBytes);
+        Assert.Equal(package.PackSha256, imported.PackSha256);
+        var storedInfo = JsonDocument.Parse(File.ReadAllText(Path.Combine(imported.PackageDir, "GameInfo.json")));
+        Assert.Equal(package.PackSha256, storedInfo.RootElement.GetProperty("pack").GetProperty("sha256").GetString());
+        Assert.Equal(package.PackBytes, storedInfo.RootElement.GetProperty("pack").GetProperty("bytes").GetInt64());
+
+        var evidenceLog = Environment.GetEnvironmentVariable("THREEDS2APPLE_PCFREE_TINY_LOG");
+        if (!string.IsNullOrWhiteSpace(evidenceLog))
+        {
+            var exportedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(package.Path))).ToLowerInvariant();
+            var evidence = new List<string>
+            {
+                "# Tiny PC-free v4 launcher host E2E (real 0592 identity/profile + real plumesign + tiny 49,872 B unsigned pack)",
+                "titleId=" + TinyTitleId + " team=" + TeamId + " schemaVersion=" + package.SchemaVersion + " packOnly=true",
+                "unsigned=" + unsignedPack + " bytes=" + new FileInfo(unsignedPack).Length + " sha256=" + TinyUnsignedSha,
+                "signedPack=GamePack-" + TinyTitleId + ".dylib bytes=" + package.PackBytes + " sha256=" + package.PackSha256,
+                "package=" + package.Path + " bytes=" + new FileInfo(package.Path).Length + " sha256=" + exportedHash,
+                "--- ExportPcFreeAsync log ---",
+            };
+            evidence.AddRange(logs);
+            File.WriteAllLines(evidenceLog, evidence);
+        }
+    }
 }

@@ -66,16 +66,18 @@ public sealed record ExportedBuildPackageInfo(
     string? CertificateSha256 = null);
 
 /// <summary>
-/// PC-free export inputs for <c>builds export</c> (schema v3): the already-signed
-/// GamePack and its signature metadata. The pack CLI stays the single writer of
-/// the .32a container and manifest.
+/// PC-free export inputs for <c>builds export</c>: the already-signed GamePack
+/// and its signature metadata. The pack CLI stays the single writer of the .32a
+/// container and manifest. <see cref="SchemaVersion"/> defaults to 4 (unified
+/// GamePack: origin=pc, signer=pc, provenance); pass 3 for the legacy v3 block.
 /// </summary>
 public sealed record PcFreeSignArgs(
     string SignedPackPath,
     string TeamId,
     string CertificateSha256,
     string? CertificateSerial = null,
-    string Kind = "apple-development");
+    string Kind = "apple-development",
+    int SchemaVersion = 4);
 
 /// <summary>Result of <c>builds export --json</c>.</summary>
 public sealed record BuildPackageExportResult(
@@ -557,11 +559,15 @@ public sealed class PackCli
             }
         }
 
-        // Schema v3 (PC-free): the GamePack is signed by the launcher's offline
-        // plumesign step; the CLI binds the signed pack + signature metadata into
-        // the manifest and normalizes GameInfo.pack/update.aotPackSha256.
+        // PC-free (schema v4 by default; v3 for legacy regression): the GamePack
+        // is signed by the launcher's offline plumesign step; the CLI binds the
+        // signed pack + signature metadata into the manifest and normalizes
+        // GameInfo.pack/update.aotPackSha256. Always pass the schema version
+        // explicitly so the launcher's choice cannot drift from the CLI default.
         if (pcFree is not null)
         {
+            arguments.Add("--schema-version");
+            arguments.Add(pcFree.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
             arguments.Add("--signed-pack");
             arguments.Add(pcFree.SignedPackPath);
             arguments.Add("--signature-team");
