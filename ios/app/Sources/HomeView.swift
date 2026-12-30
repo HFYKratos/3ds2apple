@@ -74,7 +74,6 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     header
                     SigningInboxBanner()
-                        .sheet(isPresented: Binding(get: { SigningModel.shared.showPasswordSheet }, set: { SigningModel.shared.showPasswordSheet = $0 })) { SigningPasswordSheet(model: SigningModel.shared) }
                     BuildResultCard()
                     importSection
                     backgroundResume
