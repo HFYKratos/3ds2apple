@@ -79,10 +79,10 @@ final class SigningModel: ObservableObject {
             finishSheet(); successMessage = L10n.tr("Signing identity imported."); refresh(); scanInbox()
         } catch let error as SigningError {
             attempts += 1
-            errorToken = error.token
-            // Never keep the rejected passphrase in the field: QA/users retype a
-            // fresh value on retry (otherwise the old text is prepended/appended).
+            // Clear the rejected passphrase FIRST (programmatic clear must not wipe
+            // the error we are about to show), then surface the token.
             password = ""
+            errorToken = error.token
             if error == .wrongPassword, let inbox = pendingInbox, attempts >= SigningInbox.maxAttemptsPerRequest, let dir = SigningInbox.defaultDirectory() {
                 try? SigningInbox.finishFailure(pending: inbox, error: .wrongPassword, directory: dir, moveToFailed: false)
                 finishSheet(); pending = nil; scanInbox()
@@ -124,8 +124,8 @@ struct SigningPasswordSheet: View {
                 .autocorrectionDisabled(true)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("signing-password-field")
-                .onChange(of: model.password) { _ in
-                    if model.errorToken == SigningError.wrongPassword.token { model.errorToken = nil }
+                .onChange(of: model.password) { newValue in
+                    if !newValue.isEmpty && model.errorToken == SigningError.wrongPassword.token { model.errorToken = nil }
                 }
             if let token = model.errorToken {
                 Text(token).foregroundStyle(.red).font(.footnote)
