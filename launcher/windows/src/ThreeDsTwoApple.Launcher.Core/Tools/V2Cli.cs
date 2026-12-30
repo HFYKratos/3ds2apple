@@ -87,8 +87,11 @@ public static class V2Cli
                         var imported = result.IsImported;
                         if (imported)
                         {
-                            var cleared = service.IsInboxClearedAsync(bundleId, udid).GetAwaiter().GetResult();
                             service.CleanupInboxAsync(bundleId, udid: udid).GetAwaiter().GetResult();
+                            // Report the state AFTER the cleanup, not the pre-clean state
+                            // (import-result.json/import.json/identity.p12 are still present
+                            // when the result is first read; cleanup removes them).
+                            var cleared = service.IsInboxClearedAsync(bundleId, udid).GetAwaiter().GetResult();
                             var payload = ResultPayload(result);
                             payload["inboxCleared"] = cleared;
                             Emit(json, output, payload, $"request {request.RequestId}: imported (inbox cleared={cleared})");
