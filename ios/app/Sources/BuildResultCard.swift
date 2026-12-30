@@ -24,6 +24,7 @@ struct BuildResultCard: View {
             if let job {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Build result: \(job.titleID)").font(.headline)
+                        .accessibilityIdentifier("build-result-card")
                     Text("draft \(job.draftId.prefix(12))... state=\(job.state.rawValue)").font(.footnote).foregroundStyle(.secondary)
                     HStack {
                         Button(L10n.tr("Sign and install")) { signAndInstall(job.jobId) }
@@ -40,7 +41,6 @@ struct BuildResultCard: View {
                 .padding(10)
                 .background(Color.secondary.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-                .accessibilityIdentifier("build-result-card")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
