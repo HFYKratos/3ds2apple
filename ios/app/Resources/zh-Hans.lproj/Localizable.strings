@@ -1429,3 +1429,4 @@
 "p12 password" = "p12 密码";
 "Build result: %@" = "构建结果：%@";
 "draft %@... state=%@" = "草稿 %@… 状态=%@";
+"Import, replace or remove the on-device signing identity." = "导入、替换或移除本机签名身份。";

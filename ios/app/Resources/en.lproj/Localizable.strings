@@ -1431,3 +1431,4 @@
 "p12 password" = "p12 password";
 "Build result: %@" = "Build result: %@";
 "draft %@... state=%@" = "draft %@... state=%@";
+"Import, replace or remove the on-device signing identity." = "Import, replace or remove the on-device signing identity.";
