@@ -195,6 +195,61 @@ public sealed class DeviceDraftServiceTests
     }
 
     [Fact]
+    public async Task ConfirmTreatsAutoCleanedExportHereAsConfirmed()
+    {
+        using var temp = new TempDir();
+        var fixture = Fixture.Create(temp.Path, ProductionBundle);
+        var runner = new FakeDevPushRunner();
+        fixture.PublishTo(runner.Files);
+        var logs = new List<string>();
+        var service = new DeviceDraftService(
+            new DevPushClient(runner, "devpush"), new FakePackRunner(), "3ds2apple-pack", logs.Add,
+            (input, bundle, team, leaf, keyPem, time) => (new byte[] { 0xCF, 0xFA, 0xED, 0xFE }, null));
+        var pulled = await service.PullAsync(ProductionBundle, TitleId, temp.Path);
+        var exportPrefix = "Documents/Export Here/" + TitleId + "/";
+        var packPath = "Documents/GamePacks/" + TitleId + "/pack.json";
+
+        // A pack for a different draft must not confirm, even when Export Here is already gone.
+        runner.Files[packPath] = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"signature\":{\"unsignedSha256\":\"" + new string('c', 64) + "\"}}");
+        foreach (var key in runner.Files.Keys.Where(key => key.StartsWith(exportPrefix, StringComparison.Ordinal)).ToList())
+        {
+            runner.Files.Remove(key);
+        }
+        Assert.False(await service.ConfirmAndCleanupAsync(ProductionBundle, pulled));
+
+        // The matching pack.json plus a missing Export Here receipt means the 0.7.0 app
+        // auto-cleaned the slot after a successful import: confirm true (previously the
+        // outer path_not_found catch returned false and the CLI waited out its timeout).
+        runner.Files[packPath] = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"signature\":{\"unsignedSha256\":\"" + fixture.DraftId + "\",\"signer\":\"pc\"}}");
+        Assert.True(await service.ConfirmAndCleanupAsync(ProductionBundle, pulled));
+        Assert.Contains(logs, line => line.Contains("already cleaned", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ConfirmPreservesANewerDraftInTheExportHereSlot()
+    {
+        using var temp = new TempDir();
+        var fixture = Fixture.Create(temp.Path, ProductionBundle);
+        var runner = new FakeDevPushRunner();
+        fixture.PublishTo(runner.Files);
+        var logs = new List<string>();
+        var service = new DeviceDraftService(
+            new DevPushClient(runner, "devpush"), new FakePackRunner(), "3ds2apple-pack", logs.Add,
+            (input, bundle, team, leaf, keyPem, time) => (new byte[] { 0xCF, 0xFA, 0xED, 0xFE }, null));
+        var pulled = await service.PullAsync(ProductionBundle, TitleId, temp.Path);
+        runner.Files["Documents/GamePacks/" + TitleId + "/pack.json"] = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"signature\":{\"unsignedSha256\":\"" + fixture.DraftId + "\",\"signer\":\"pc\"}}");
+        var newerReceipt = "{\"format\":\"3ds2apple-export-receipt\",\"schemaVersion\":1,\"status\":\"ready\",\"titleID\":\"" + TitleId
+            + "\",\"draftId\":\"" + new string('d', 64) + "\",\"unsigned\":{\"file\":\"x\",\"bytes\":1,\"sha256\":\"" + new string('d', 64) + "\"},\"targetApp\":{\"teamId\":\"" + TeamId + "\",\"bundleId\":\"" + ProductionBundle + "\"}}";
+        var receiptPath = "Documents/Export Here/" + TitleId + "/receipt.json";
+        runner.Files[receiptPath] = Encoding.UTF8.GetBytes(newerReceipt);
+
+        Assert.True(await service.ConfirmAndCleanupAsync(ProductionBundle, pulled));
+        Assert.True(runner.Files.ContainsKey(receiptPath));
+        Assert.Equal(newerReceipt, Encoding.UTF8.GetString(runner.Files[receiptPath]));
+        Assert.Contains(logs, line => line.Contains("newer draft", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TargetIdentityMatchRequiresTeamAndBundle()
     {
         using var temp = new TempDir();
