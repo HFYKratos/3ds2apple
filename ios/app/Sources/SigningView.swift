@@ -215,3 +215,63 @@ struct SigningInboxBanner: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.scanInbox() }
     }
 }
+
+/// Minimal F4a/F4b job card (visible when a registered job exists).
+struct BuildResultCard: View {
+    @State private var job: BuildJobRecord?
+    @State private var error: String?
+    @State private var message: String?
+    @State private var busy = false
+
+    var body: some View {
+        Group {
+            if let job {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Build result: \(job.titleID)").font(.headline)
+                    Text("draft \(job.draftId.prefix(12))... state=\(job.state.rawValue)").font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        Button(L10n.tr("Sign and install")) { signAndInstall(job.jobId) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(busy || job.state == .signed)
+                            .accessibilityIdentifier("build-sign-button")
+                        Button(L10n.tr("Export for PC signing")) { exportHere(job.jobId) }
+                            .disabled(busy)
+                            .accessibilityIdentifier("build-export-button")
+                    }
+                    if let error { Text(error).font(.footnote).foregroundStyle(.red).accessibilityIdentifier("build-error").accessibilityValue("signing: \(error)") }
+                    if let message { Text(message).font(.footnote).foregroundStyle(.green) }
+                }
+                .padding(10)
+                .background(Color.secondary.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .accessibilityIdentifier("build-result-card")
+            }
+        }
+        .onAppear { refreshJob() }
+    }
+
+    private func refreshJob() {
+        #if V2_TEST_JOB_HOOK
+        let ids = TestJobHook.scan()
+        if let last = ids.last ?? (try? FileManager.default.contentsOfDirectory(atPath: (TestJobHook.directory()?.path ?? "")))?.filter({ !$0.hasPrefix(".") }).sorted().last {
+            job = BuildJobCoordinator.shared.record(jobId: last)
+        } else { job = nil }
+        #endif
+    }
+
+    private func signAndInstall(_ jobId: String) {
+        busy = true; error = nil; message = nil; defer { busy = false }
+        do {
+            let token = try BuildJobCoordinator.shared.beginSigning(jobId: jobId)
+            _ = try SigningService.signAndInstall(jobId: jobId, token: token)
+            message = L10n.tr("Signed and installed.")
+            refreshJob()
+        } catch { error = SigningError.map(error).token }
+    }
+
+    private func exportHere(_ jobId: String) {
+        busy = true; error = nil; message = nil; defer { busy = false }
+        do { _ = try ExportHereService.export(jobID: jobId); message = L10n.tr("Exported for PC signing.") }
+        catch { error = SigningError.map(error).token }
+    }
+}

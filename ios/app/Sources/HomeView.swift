@@ -74,6 +74,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     header
                     SigningInboxBanner()
+                    BuildResultCard()
                     importSection
                     backgroundResume
                     librarySection

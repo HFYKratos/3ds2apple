@@ -1420,3 +1420,7 @@
 "This package is an unsigned draft. Sign it on the device or with the PC launcher before importing." = "This package is an unsigned draft. Sign it on the device or with the PC launcher before importing.";
 "This game pack was signed for a different app, so it was rejected." = "This game pack was signed for a different app, so it was rejected.";
 "This package manifest is not a valid 0.7.0 v4 package." = "This package manifest is not a valid 0.7.0 v4 package.";
+"Sign and install" = "Sign and install";
+"Export for PC signing" = "Export for PC signing";
+"Signed and installed." = "Signed and installed.";
+"Exported for PC signing." = "Exported for PC signing.";
