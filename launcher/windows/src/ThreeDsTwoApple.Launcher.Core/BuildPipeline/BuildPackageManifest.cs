@@ -100,8 +100,13 @@ public static class BuildPackageManifestReader
     /// <summary>Oldest manifest schema this reader accepts (no payload data).</summary>
     public const int MinSupportedSchemaVersion = 1;
 
-    /// <summary>Newest manifest schema this reader accepts (schema-2 update/DLC payloads).</summary>
-    public const int MaxSupportedSchemaVersion = 2;
+    /// <summary>
+    /// Newest manifest schema this reader accepts: v3 (PC-free signed) and v4
+    /// (unified GamePack: state/provenance/signature.signer+signedAt). The pack
+    /// CLI remains the only validator/writer of the format; this reader only
+    /// records the build cache identity and tolerates additive v4 fields.
+    /// </summary>
+    public const int MaxSupportedSchemaVersion = 4;
 
     /// <summary>Current schema version written by the pack CLI.</summary>
     public const int SupportedSchemaVersion = MaxSupportedSchemaVersion;
@@ -210,13 +215,13 @@ public static class BuildPackageManifestReader
                     return false;
                 }
             }
-            else if (!TryReadPayload(root, titleId, packSha!, out update, out dlc, out error))
+            else if (!TryReadPayload(root, titleId, packSha!, manifestSchema >= 3, out update, out dlc, out error))
             {
                 return false;
             }
             var buildOptions = Object(root, "buildOptions");
             var optLevel = Text(buildOptions, "optLevel") ?? string.Empty;
-            if (optLevel is not ("O1" or "O2" or "O3" or "Oz"))
+            if (optLevel is not ("O0" or "O1" or "O2" or "O3" or "Os" or "Oz"))
             {
                 error = "the build manifest buildOptions.optLevel is invalid";
                 return false;
@@ -368,6 +373,7 @@ public static class BuildPackageManifestReader
         JsonElement root,
         string titleId,
         string packSha256,
+        bool allowEmpty,
         out BuildPackageUpdateInfo? update,
         out IReadOnlyList<BuildPackageDlcInfo>? dlc,
         out string? error)
@@ -388,6 +394,10 @@ public static class BuildPackageManifestReader
         var hasDlc = dlcElement is { } array && array.GetArrayLength() > 0;
         if (!hasUpdate && !hasDlc)
         {
+            if (allowEmpty)
+            {
+                return true;
+            }
             error = "build manifest schemaVersion 2 requires an update or DLC payload";
             return false;
         }
