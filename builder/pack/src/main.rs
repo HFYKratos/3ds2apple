@@ -286,6 +286,8 @@ struct PackArgs {
 enum BuildsCommand {
     /// Write .32a build packages for built games into the builds directory.
     Export(BuildsExportArgs),
+    /// Sign an exported device draft (state=draft) into a signed v4 .32a (F4b).
+    SignDraft(SignDraftArgs),
     /// Validate and install a .32a build package into the packages directory.
     Import(BuildsImportArgs),
     /// List the .32a build packages in the builds directory.
@@ -364,6 +366,44 @@ struct BuildsExportArgs {
     /// Signature kind recorded in schema v3 (only apple-development is accepted).
     #[arg(long, default_value = "apple-development", value_name = "KIND")]
     signature_kind: String,
+    /// Manifest schema version for signed exports: 3 (legacy PC-free) or 4
+    /// (unified v4, default). Unsigned exports keep schemaVersion 1/2.
+    #[arg(long = "schema-version", value_name = "3|4")]
+    schema_version: Option<u32>,
+    /// Fixed signature.signedAt timestamp for v4 exports (tests).
+    #[arg(long = "signed-at", value_name = "ISO")]
+    signed_at: Option<String>,
+}
+
+#[derive(Debug, Args)]
+struct SignDraftArgs {
+    /// Exported device draft .32a (manifest state=draft, provenance.origin=device).
+    #[arg(value_name = "DRAFT")]
+    draft: PathBuf,
+    /// Signed GamePack-<TITLEID>.dylib produced by PcFreeSelfSigner.TrySelfSign.
+    #[arg(long = "signed-pack", value_name = "FILE")]
+    signed_pack: PathBuf,
+    /// Apple Developer Team ID of the target app (10 upper-case letters/digits).
+    #[arg(long = "signature-team", value_name = "TEAM")]
+    signature_team: String,
+    /// Lower-case hex SHA-256 of the leaf code-signing certificate DER.
+    #[arg(long = "signature-cert-sha256", value_name = "HEX")]
+    signature_cert_sha256: String,
+    /// Optional hex serial of the leaf code-signing certificate.
+    #[arg(long = "signature-cert-serial", value_name = "HEX")]
+    signature_cert_serial: Option<String>,
+    /// Optional diagnostic target bundle id (recorded only; builder does not parse CMS).
+    #[arg(long = "signature-identifier", value_name = "BUNDLE_ID")]
+    signature_identifier: Option<String>,
+    /// Destination signed v4 .32a (written atomically).
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
+    /// Optional override for manifest builtAt (default: keep draft value).
+    #[arg(long = "built-at", value_name = "ISO")]
+    built_at: Option<String>,
+    /// Fixed signature.signedAt timestamp (default: now; tests).
+    #[arg(long = "signed-at", value_name = "ISO")]
+    signed_at: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -414,6 +454,7 @@ fn run(cli: Cli) -> Result<i32> {
         Command::Pack(args) => cmd_pack(out, args, json),
         Command::Builds { command } => match command {
             BuildsCommand::Export(args) => cmd_builds_export(out, args, json),
+            BuildsCommand::SignDraft(args) => cmd_builds_sign_draft(args, json),
             BuildsCommand::Import(args) => cmd_builds_import(out, args, json),
             BuildsCommand::List => cmd_builds_list(out, json),
         },
@@ -1337,6 +1378,8 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
         dlc: args.dlc.clone(),
         built_at: None,
         signature,
+        schema_version: args.schema_version,
+        signed_at: args.signed_at.clone(),
     };
     let report = builds::export(out, title_ids.as_deref(), &options)?;
     if json {
@@ -1387,6 +1430,46 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
     }
     Ok(if report.errors.is_empty() { 0 } else { 1 })
 }
+
+fn cmd_builds_sign_draft(args: SignDraftArgs, json: bool) -> Result<i32> {
+    let options = builds::SignDraftOptions {
+        draft: args.draft,
+        signed_pack: args.signed_pack,
+        team_id: args.signature_team,
+        certificate_sha256: args.signature_cert_sha256,
+        certificate_serial: args.signature_cert_serial,
+        signature_identifier: args.signature_identifier,
+        output: args.output,
+        signed_at: args.signed_at,
+        built_at: args.built_at,
+    };
+    let signed = builds::sign_draft(&options)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&signed)?);
+    } else {
+        println!("signed v{} build package: {}", signed.schema_version, signed.path);
+        println!(
+            "  {}  {}  {} bytes  signer {}  team {}  cert {}  draft {}  pack {} bytes/{}",
+            signed.title_id,
+            signed.display_name,
+            signed.bytes,
+            signed.signer,
+            signed.team_id,
+            signed.certificate_sha256,
+            signed.draft_id,
+            signed.signed_pack_bytes,
+            signed.signed_pack_sha256
+        );
+        if signed.rom_included {
+            println!("  note: the draft carried game data; the signed package keeps it");
+        } else {
+            println!("  note: pack-only; the device must already have the game data under Games/<TITLEID>/");
+        }
+        println!("  note: a .32a can contain the user's game data; keep it local and never upload or commit it");
+    }
+    Ok(0)
+}
+
 
 fn cmd_builds_import(out: &Path, args: BuildsImportArgs, json: bool) -> Result<i32> {
     let options = builds::ImportOptions {

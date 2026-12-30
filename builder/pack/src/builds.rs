@@ -62,15 +62,24 @@ const PAYLOAD_ENTRY_COMPRESSION: ZipCompression = ZipCompression::Fast;
 
 /// Manifest format identifier written to every .32a.
 pub const BUILD_FORMAT: &str = "3ds2apple-build";
-/// Newest manifest schema version this module understands (schema v3 adds the
-/// PC-free signing block; v1/v2 stay readable and are written byte-for-byte as
-/// before when no signature is requested).
-pub const BUILD_SCHEMA_VERSION: u32 = 3;
+/// Newest manifest schema version this module understands (schema v4 adds the
+/// unified GamePack state/provenance and device-draft / F4b signing; v1/v2/v3
+/// stay readable and are written byte-for-byte as before).
+pub const BUILD_SCHEMA_VERSION: u32 = 4;
 /// Schema version written when update/DLC payloads are carried without a
 /// PC-free signature (v2 stays a pure payload increment over v1).
 pub const PAYLOAD_SCHEMA_VERSION: u32 = 2;
 /// Schema version written when the GamePack is signed for PC-free import.
 pub const SIGNED_BUILD_SCHEMA_VERSION: u32 = 3;
+/// Schema version written for unified v4 signed packages (PC-built or F4b) and
+/// device drafts. v4 is an additive superset of v3.
+pub const UNIFIED_BUILD_SCHEMA_VERSION: u32 = 4;
+/// v4 manifest `state` values.
+pub const STATE_SIGNED: &str = "signed";
+pub const STATE_DRAFT: &str = "draft";
+/// v4 signature `signer` values (informational; trust stays Tier-1 + AMFI).
+pub const SIGNER_PC: &str = "pc";
+pub const SIGNER_DEVICE: &str = "device";
 /// Signature format identifier recorded in schema-v3 manifests.
 pub const SIGNATURE_FORMAT: &str = "apple-codesign-cms";
 /// Only Apple development signing (get-task-allow sideloaded app) is accepted
@@ -190,6 +199,90 @@ pub struct BuildPackRef {
     pub abi_version: u32,
 }
 
+/// v4 provenance: where and how the GamePack was built. Informational only
+/// (never used for trust); no secrets, no UDID, no absolute paths.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildProvenance {
+    #[serde(rename = "schemaVersion")]
+    pub schema_version: u32,
+    /// `pc` or `device`.
+    pub origin: String,
+    /// Lower-case hex 16..=64; required for device, forbidden for pc.
+    #[serde(rename = "jobId", default, skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+    /// 64 lower-case hex = unsigned draft dylib sha256; required for device,
+    /// forbidden for pc.
+    #[serde(rename = "draftId", default, skip_serializing_if = "Option::is_none")]
+    pub draft_id: Option<String>,
+    #[serde(rename = "builtBy")]
+    pub built_by: ProvenanceBuiltBy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolchain: Option<ProvenanceToolchain>,
+    pub build: ProvenanceBuild,
+    #[serde(rename = "sourceRom", default, skip_serializing_if = "Option::is_none")]
+    pub source_rom: Option<ProvenanceSourceRom>,
+    #[serde(rename = "deviceClass", default, skip_serializing_if = "Option::is_none")]
+    pub device_class: Option<String>,
+    #[serde(rename = "gameInfoSource", default, skip_serializing_if = "Option::is_none")]
+    pub game_info_source: Option<String>,
+    #[serde(rename = "durationMs", default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvenanceBuiltBy {
+    pub name: String,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvenanceToolchain {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recomp3ds: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llvm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrapper: Option<String>,
+    #[serde(rename = "abiVersion", default, skip_serializing_if = "Option::is_none")]
+    pub abi_version: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvenanceBuild {
+    #[serde(rename = "optLevel")]
+    pub opt_level: String,
+    #[serde(default)]
+    pub lto: bool,
+    #[serde(rename = "fastMath", default)]
+    pub fast_math: bool,
+    pub threads: u32,
+    #[serde(default)]
+    pub chunked: bool,
+    #[serde(default)]
+    pub resumed: bool,
+    #[serde(rename = "linkMode")]
+    pub link_mode: String,
+    #[serde(rename = "workerStackMB", default, skip_serializing_if = "Option::is_none")]
+    pub worker_stack_mb: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvenanceSourceRom {
+    #[serde(rename = "titleID")]
+    pub title_id: String,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
 /// PC-free signing block (manifest schema v3).
 ///
 /// `pack.bytes`/`pack.sha256` describe the **signed** GamePack dylib; this
@@ -219,6 +312,12 @@ pub struct BuildSignatureRef {
     pub unsigned_bytes: u64,
     /// Lower-case hex SHA-256 of the unsigned GamePack dylib before signing.
     pub unsigned_sha256: String,
+    /// v4: who ran the signature (`pc` or `device`); informational.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer: Option<String>,
+    /// v4: ISO-8601 UTC signing time; informational (CMS signingTime is separate).
+    #[serde(rename = "signedAt", default, skip_serializing_if = "Option::is_none")]
+    pub signed_at: Option<String>,
 }
 
 /// Bundled game data reference. When included is false every other field is absent.
@@ -336,6 +435,9 @@ pub struct BuildManifest {
     pub format: String,
     #[serde(rename = "schemaVersion")]
     pub schema_version: u32,
+    /// v4: `signed` or `draft`; absent for v1/v2/v3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     #[serde(rename = "titleID")]
     pub title_id: String,
     pub display_name: String,
@@ -355,6 +457,9 @@ pub struct BuildManifest {
     /// PC-free signing metadata (schema v3 only); absent for v1/v2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<BuildSignatureRef>,
+    /// v4 build provenance; required for v4, absent for v1/v2/v3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<BuildProvenance>,
     #[serde(rename = "gameInfoSha256")]
     pub game_info_sha256: String,
     #[serde(
@@ -506,6 +611,14 @@ impl BuildManifest {
             require_sha256("coverSha256", cover)?;
         }
         self.rom.validate()?;
+        if self.schema_version < UNIFIED_BUILD_SCHEMA_VERSION
+            && (self.state.is_some() || self.provenance.is_some())
+        {
+            return Err(PackError::invalid(format!(
+                "build manifest schemaVersion {} must not carry v4 state/provenance fields",
+                self.schema_version
+            )));
+        }
         self.validate_payloads()?;
         Ok(())
     }
@@ -546,7 +659,82 @@ impl BuildManifest {
                         "build manifest schemaVersion 3 requires a signature block (PC-free signed packages)",
                     )
                 })?;
+                if signature.signer.is_some() || signature.signed_at.is_some() {
+                    return Err(PackError::invalid(
+                        "build manifest schemaVersion 3 must not carry v4 signature.signer/signedAt; write schemaVersion 4",
+                    ));
+                }
                 signature.validate()?;
+            }
+            UNIFIED_BUILD_SCHEMA_VERSION => {
+                let state = self.state.as_deref().ok_or_else(|| {
+                    PackError::invalid("build manifest schemaVersion 4 requires state (signed|draft)")
+                })?;
+                let provenance = self.provenance.as_ref().ok_or_else(|| {
+                    PackError::invalid("build manifest schemaVersion 4 requires provenance")
+                })?;
+                provenance.validate(self)?;
+                match state {
+                    STATE_DRAFT => {
+                        if self.signature.is_some() {
+                            return Err(PackError::invalid(
+                                "build manifest state=draft must not carry a signature block (draft-invalid)",
+                            ));
+                        }
+                        if provenance.origin != "device" {
+                            return Err(PackError::invalid(
+                                "build manifest state=draft requires provenance.origin=device (invalid-provenance)",
+                            ));
+                        }
+                        if provenance.draft_id.as_deref() != Some(self.pack.sha256.as_str()) {
+                            return Err(PackError::invalid(
+                                "build manifest state=draft requires provenance.draftId == pack.sha256 (signature-mismatch)",
+                            ));
+                        }
+                    }
+                    STATE_SIGNED => {
+                        let signature = self.signature.as_ref().ok_or_else(|| {
+                            PackError::invalid(
+                                "build manifest state=signed requires a signature block",
+                            )
+                        })?;
+                        signature.validate_v4()?;
+                        let signer = signature.signer.as_deref().unwrap_or("");
+                        match provenance.origin.as_str() {
+                            "pc" => {
+                                if signer != SIGNER_PC {
+                                    return Err(PackError::invalid(
+                                        "build manifest origin=pc requires signature.signer=pc (invalid-provenance)",
+                                    ));
+                                }
+                            }
+                            "device" => {
+                                if signer != SIGNER_PC && signer != SIGNER_DEVICE {
+                                    return Err(PackError::invalid(format!(
+                                        "build manifest origin=device requires signature.signer pc|device (got {signer:?})"
+                                    )));
+                                }
+                                if provenance.draft_id.as_deref()
+                                    != Some(signature.unsigned_sha256.as_str())
+                                {
+                                    return Err(PackError::invalid(
+                                        "build manifest origin=device requires provenance.draftId == signature.unsignedSha256 (signature-mismatch)",
+                                    ));
+                                }
+                            }
+                            other => {
+                                return Err(PackError::invalid(format!(
+                                    "build manifest provenance.origin must be pc|device (got {other:?})"
+                                )));
+                            }
+                        }
+                    }
+                    other => {
+                        return Err(PackError::invalid(format!(
+                            "build manifest state must be signed|draft (got {other:?})"
+                        )));
+                    }
+                }
             }
             other => {
                 return Err(PackError::invalid(format!(
@@ -649,6 +837,233 @@ impl BuildSignatureRef {
             return Err(PackError::invalid("signature.unsignedBytes must be > 0"));
         }
         require_sha256("signature.unsignedSha256", &self.unsigned_sha256)?;
+        Ok(())
+    }
+
+    /// Validate the v4 signing block: the v3 shape plus the required `signer`
+    /// and `signedAt` fields (informational; trust stays Tier-1 + AMFI).
+    fn validate_v4(&self) -> Result<()> {
+        self.validate()?;
+        let signer = self.signer.as_deref().ok_or_else(|| {
+            PackError::invalid("build manifest schemaVersion 4 signed package requires signature.signer (pc|device)")
+        })?;
+        if signer != SIGNER_PC && signer != SIGNER_DEVICE {
+            return Err(PackError::invalid(format!(
+                "signature.signer must be pc or device (got {signer:?})"
+            )));
+        }
+        let signed_at = self.signed_at.as_deref().ok_or_else(|| {
+            PackError::invalid("build manifest schemaVersion 4 signed package requires signature.signedAt")
+        })?;
+        if !is_iso8601_utc(signed_at) {
+            return Err(PackError::invalid(format!(
+                "signature.signedAt must be an ISO-8601 UTC timestamp like 2026-01-31T12:34:56Z (got {signed_at:?})"
+            )));
+        }
+        Ok(())
+    }
+}
+
+fn is_lower_hex_range(field: &str, value: &str, min_len: usize, max_len: usize) -> Result<()> {
+    if value.len() < min_len
+        || value.len() > max_len
+        || !value
+            .chars()
+            .all(|character| character.is_ascii_hexdigit() && !character.is_ascii_uppercase())
+    {
+        return Err(PackError::invalid(format!(
+            "{field} must be {min_len}..={max_len} lower-case hex digits (got {value:?})"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_provenance_text(field: &str, value: &str, max_chars: usize) -> Result<()> {
+    if value.trim().is_empty() {
+        return Err(PackError::invalid(format!("{field} must not be empty")));
+    }
+    if value.chars().any(|character| character.is_control()) {
+        return Err(PackError::invalid(format!(
+            "{field} must not contain control characters"
+        )));
+    }
+    if value.chars().count() > max_chars {
+        return Err(PackError::invalid(format!(
+            "{field} must be at most {max_chars} characters"
+        )));
+    }
+    Ok(())
+}
+
+impl BuildProvenance {
+    /// Validate the v4 provenance object and its consistency with the rest of
+    /// the manifest (gpu unified design §2.4; errors surface as
+    /// `invalid-provenance`/`invalid-build-manifest` on the device side).
+    fn validate(&self, manifest: &BuildManifest) -> Result<()> {
+        if self.schema_version != 1 {
+            return Err(PackError::invalid(format!(
+                "provenance.schemaVersion must be 1 (got {})",
+                self.schema_version
+            )));
+        }
+        let is_device = match self.origin.as_str() {
+            "device" => true,
+            "pc" => false,
+            other => {
+                return Err(PackError::invalid(format!(
+                    "provenance.origin must be pc|device (got {other:?})"
+                )));
+            }
+        };
+        validate_provenance_text("provenance.builtBy.name", &self.built_by.name, 64)?;
+        validate_provenance_text("provenance.builtBy.version", &self.built_by.version, 64)?;
+        if let Some(revision) = &self.built_by.revision {
+            validate_provenance_text("provenance.builtBy.revision", revision, 64)?;
+        }
+        if is_device && self.built_by.name == "3ds2apple-launcher" {
+            return Err(PackError::invalid(
+                "provenance.builtBy.name must not be 3ds2apple-launcher when origin=device",
+            ));
+        }
+        if !is_device && self.built_by.name == "s2a-device-engine" {
+            return Err(PackError::invalid(
+                "provenance.builtBy.name must not be s2a-device-engine when origin=pc",
+            ));
+        }
+        if let Some(toolchain) = &self.toolchain {
+            for (field, value) in [
+                ("provenance.toolchain.recomp3ds", &toolchain.recomp3ds),
+                ("provenance.toolchain.llvm", &toolchain.llvm),
+                ("provenance.toolchain.linker", &toolchain.linker),
+                ("provenance.toolchain.wrapper", &toolchain.wrapper),
+            ] {
+                if let Some(value) = value {
+                    validate_provenance_text(field, value, 64)?;
+                }
+            }
+        }
+        // build block shape
+        let opt = self.build.opt_level.as_str();
+        if !matches!(opt, "O0" | "O1" | "O2" | "O3" | "Os") {
+            return Err(PackError::invalid(format!(
+                "provenance.build.optLevel must be O0, O1, O2, O3 or Os (got {opt:?})"
+            )));
+        }
+        if !(1..=64).contains(&self.build.threads) {
+            return Err(PackError::invalid(format!(
+                "provenance.build.threads must be 1..=64 (got {})",
+                self.build.threads
+            )));
+        }
+        if !matches!(self.build.link_mode.as_str(), "archive" | "direct-objects") {
+            return Err(PackError::invalid(format!(
+                "provenance.build.linkMode must be archive|direct-objects (got {:?})",
+                self.build.link_mode
+            )));
+        }
+        if let Some(stack) = self.build.worker_stack_mb {
+            if stack > 256 {
+                return Err(PackError::invalid(format!(
+                    "provenance.build.workerStackMB must be 0..=256 (got {stack})"
+                )));
+            }
+        }
+        if let Some(device_class) = &self.device_class {
+            if device_class.trim().is_empty()
+                || device_class.chars().count() > 64
+                || !device_class
+                    .chars()
+                    .all(|character| character.is_ascii_graphic() || character == ' ')
+            {
+                return Err(PackError::invalid(
+                    "provenance.deviceClass must be 1..=64 printable ASCII characters",
+                ));
+            }
+        }
+        if let Some(source) = &self.game_info_source {
+            if !matches!(
+                source.as_str(),
+                "pc" | "device-smdh" | "device-existing" | "device-minimal" | "fixture"
+            ) {
+                return Err(PackError::invalid(format!(
+                    "provenance.gameInfoSource must be pc|device-smdh|device-existing|device-minimal|fixture (got {source:?})"
+                )));
+            }
+        }
+        // origin/state matrix
+        if is_device {
+            if manifest.platform != "ios-device" {
+                return Err(PackError::invalid(format!(
+                    "provenance.origin=device requires platform ios-device (got {:?})",
+                    manifest.platform
+                )));
+            }
+            let job_id = self.job_id.as_deref().ok_or_else(|| {
+                PackError::invalid("provenance.jobId is required when origin=device")
+            })?;
+            is_lower_hex_range("provenance.jobId", job_id, 16, 64)?;
+            let draft_id = self.draft_id.as_deref().ok_or_else(|| {
+                PackError::invalid("provenance.draftId is required when origin=device")
+            })?;
+            require_sha256("provenance.draftId", draft_id)?;
+            let source = self.source_rom.as_ref().ok_or_else(|| {
+                PackError::invalid("provenance.sourceRom is required when origin=device")
+            })?;
+            let canonical = rom::canonical_title_id(&source.title_id)?;
+            if canonical != source.title_id || source.title_id != manifest.title_id {
+                return Err(PackError::invalid(format!(
+                    "provenance.sourceRom.titleID must equal titleID {} (got {})",
+                    manifest.title_id, source.title_id
+                )));
+            }
+            if source.bytes == 0 {
+                return Err(PackError::invalid("provenance.sourceRom.bytes must be > 0"));
+            }
+            require_sha256("provenance.sourceRom.sha256", &source.sha256)?;
+            if !manifest.source_launcher.os.is_empty() || !manifest.source_launcher.version.is_empty()
+            {
+                return Err(PackError::invalid(
+                    "provenance.origin=device must not carry sourceLauncher",
+                ));
+            }
+        } else {
+            if !matches!(manifest.platform.as_str(), "windows" | "macos" | "linux") {
+                return Err(PackError::invalid(format!(
+                    "provenance.origin=pc requires platform windows|macos|linux (got {:?})",
+                    manifest.platform
+                )));
+            }
+            if self.job_id.is_some()
+                || self.draft_id.is_some()
+                || self.source_rom.is_some()
+                || self.device_class.is_some()
+            {
+                return Err(PackError::invalid(
+                    "provenance.origin=pc must not carry jobId/draftId/sourceRom/deviceClass",
+                ));
+            }
+        }
+        // cross-field consistency
+        if let Some(prov_llvm) = self.toolchain.as_ref().and_then(|t| t.llvm.as_deref()) {
+            if !manifest.toolchain.llvm.trim().is_empty()
+                && manifest.toolchain.llvm.trim() != prov_llvm.trim()
+            {
+                return Err(PackError::invalid(
+                    "provenance.toolchain.llvm must match top-level toolchain.llvm",
+                ));
+            }
+        }
+        let normalize_opt = |value: &str| -> String {
+            if value == "Oz" { "Os".to_string() } else { value.to_string() }
+        };
+        if normalize_opt(&manifest.build_options.opt_level) != normalize_opt(&self.build.opt_level)
+            || manifest.build_options.lto != self.build.lto
+            || manifest.build_options.fast_math != self.build.fast_math
+        {
+            return Err(PackError::invalid(
+                "provenance.build optLevel/lto/fastMath must match top-level buildOptions",
+            ));
+        }
         Ok(())
     }
 }
@@ -1123,6 +1538,12 @@ pub struct ExportOptions {
     /// PC-free signing input (schema v3). When present exactly one explicit
     /// title is exported; when absent the export stays schema v1/v2.
     pub signature: Option<ExportSignature>,
+    /// Manifest schema version for a signed export: `Some(3)` writes the
+    /// legacy PC-free v3 block, `Some(4)` or `None` writes unified v4. Unsigned
+    /// exports ignore this and stay schema v1/v2.
+    pub schema_version: Option<u32>,
+    /// Fixed v4 `signature.signedAt` timestamp for tests (default: now).
+    pub signed_at: Option<String>,
 }
 
 impl Default for ExportOptions {
@@ -1139,6 +1560,8 @@ impl Default for ExportOptions {
             dlc: Vec::new(),
             built_at: None,
             signature: None,
+            schema_version: None,
+            signed_at: None,
         }
     }
 }
@@ -1338,6 +1761,18 @@ pub fn export(
     options: &ExportOptions,
 ) -> Result<ExportReport> {
     options.build_options.validate()?;
+    if let Some(version) = options.schema_version {
+        if version != SIGNED_BUILD_SCHEMA_VERSION && version != UNIFIED_BUILD_SCHEMA_VERSION {
+            return Err(PackError::invalid(format!(
+                "--schema-version must be 3 or 4 (got {version})"
+            )));
+        }
+        if options.signature.is_none() {
+            return Err(PackError::invalid(
+                "--schema-version applies to signed PC-free exports (--signed-pack); unsigned exports keep schemaVersion 1/2",
+            ));
+        }
+    }
     let output_dir = options
         .output_dir
         .clone()
@@ -1447,6 +1882,11 @@ fn export_one(
     let mut effective_pack_bytes = pack_ref.bytes;
     let mut effective_pack_sha256 = pack_ref.sha256.clone();
     let mut signature_ref: Option<BuildSignatureRef> = None;
+    let signed_schema_v4 = options.schema_version != Some(SIGNED_BUILD_SCHEMA_VERSION);
+    let signed_at = options
+        .signed_at
+        .clone()
+        .unwrap_or_else(now_iso8601_utc);
     if let Some(signature) = &options.signature {
         let macho = inspect_macho_arm64_dylib(&signature.signed_pack).map_err(|error| {
             PackError::invalid(format!(
@@ -1474,8 +1914,21 @@ fn export_one(
                 .map(str::to_string),
             unsigned_bytes: unsigned_pack_bytes,
             unsigned_sha256: unsigned_pack_sha256.clone(),
+            signer: if signed_schema_v4 {
+                Some(SIGNER_PC.to_string())
+            } else {
+                None
+            },
+            signed_at: if signed_schema_v4 {
+                Some(signed_at.clone())
+            } else {
+                None
+            },
         };
         reference.validate()?;
+        if signed_schema_v4 {
+            reference.validate_v4()?;
+        }
         pack_entry_path = signature.signed_pack.clone();
         effective_pack_bytes = signed_hash.bytes;
         effective_pack_sha256 = signed_hash.sha256.clone();
@@ -1518,7 +1971,11 @@ fn export_one(
     let update = resolve_export_update(&title, &effective_pack_sha256, options)?;
     let dlc = resolve_export_dlc(&title, options)?;
     let schema_version = if signature_ref.is_some() {
-        SIGNED_BUILD_SCHEMA_VERSION
+        if signed_schema_v4 {
+            UNIFIED_BUILD_SCHEMA_VERSION
+        } else {
+            SIGNED_BUILD_SCHEMA_VERSION
+        }
     } else if update.is_some() || !dlc.is_empty() {
         PAYLOAD_SCHEMA_VERSION
     } else {
@@ -1566,9 +2023,55 @@ fn export_one(
         .built_at
         .clone()
         .unwrap_or_else(now_iso8601_utc);
+    let provenance = if signature_ref.is_some() && schema_version == UNIFIED_BUILD_SCHEMA_VERSION {
+        Some(BuildProvenance {
+            schema_version: 1,
+            origin: "pc".to_string(),
+            job_id: None,
+            draft_id: None,
+            built_by: ProvenanceBuiltBy {
+                name: "3ds2apple-launcher".to_string(),
+                version: options.launcher_version.trim().to_string(),
+                revision: None,
+            },
+            toolchain: Some(ProvenanceToolchain {
+                recomp3ds: None,
+                llvm: if options.toolchain.llvm.trim().is_empty() {
+                    None
+                } else {
+                    Some(options.toolchain.llvm.trim().to_string())
+                },
+                linker: Some("ld64.lld".to_string()),
+                wrapper: None,
+                abi_version: Some(GAMEPACK_ABI_VERSION),
+            }),
+            build: ProvenanceBuild {
+                opt_level: options.build_options.opt_level.clone(),
+                lto: options.build_options.lto,
+                fast_math: options.build_options.fast_math,
+                threads: 1,
+                chunked: false,
+                resumed: false,
+                link_mode: "archive".to_string(),
+                worker_stack_mb: None,
+            },
+            source_rom: None,
+            device_class: None,
+            game_info_source: Some("pc".to_string()),
+            duration_ms: None,
+        })
+    } else {
+        None
+    };
+    let state = if schema_version == UNIFIED_BUILD_SCHEMA_VERSION {
+        Some(STATE_SIGNED.to_string())
+    } else {
+        None
+    };
     let manifest = BuildManifest {
         format: BUILD_FORMAT.to_string(),
         schema_version,
+        state,
         title_id: title.clone(),
         display_name: info.display_name.clone(),
         product_code: info.product_code.clone(),
@@ -1586,6 +2089,7 @@ fn export_one(
             abi_version: GAMEPACK_ABI_VERSION,
         },
         signature: signature_ref.clone(),
+        provenance,
         game_info_sha256,
         cover_sha256,
         rom: match &rom {
@@ -2071,6 +2575,395 @@ fn ensure_zip32_fits(entries: &[(&str, u64)]) -> Result<()> {
     Ok(())
 }
 
+/// Options for `builds sign-draft` (F4b: PC signs an exported device draft).
+#[derive(Debug, Clone)]
+pub struct SignDraftOptions {
+    /// Exported draft `.32a` (`state:"draft"`, origin=device, no signature).
+    pub draft: PathBuf,
+    /// Signed `GamePack-<TITLEID>.dylib` produced by `PcFreeSelfSigner.TrySelfSign`.
+    pub signed_pack: PathBuf,
+    /// 10-character Apple Developer Team ID of the target app.
+    pub team_id: String,
+    /// Lower-case hex SHA-256 of the leaf signing certificate DER.
+    pub certificate_sha256: String,
+    /// Optional hex serial of the leaf signing certificate.
+    pub certificate_serial: Option<String>,
+    /// Optional diagnostic bundle id; recorded only when provided (the builder
+    /// does not parse CMS; the launcher verifier and the app enforce it).
+    pub signature_identifier: Option<String>,
+    /// Destination path for the signed v4 `.32a`.
+    pub output: PathBuf,
+    /// Fixed `signedAt` timestamp for tests (default: now).
+    pub signed_at: Option<String>,
+    /// Optional override for manifest `builtAt` (default: keep the draft value).
+    pub built_at: Option<String>,
+}
+
+/// Result of `builds sign-draft`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedDraft {
+    #[serde(rename = "titleID")]
+    pub title_id: String,
+    pub display_name: String,
+    pub path: String,
+    pub bytes: u64,
+    pub sha256: String,
+    #[serde(rename = "schemaVersion")]
+    pub schema_version: u32,
+    pub signed: bool,
+    pub signer: String,
+    #[serde(rename = "teamId")]
+    pub team_id: String,
+    #[serde(rename = "certificateSha256")]
+    pub certificate_sha256: String,
+    #[serde(rename = "draftId")]
+    pub draft_id: String,
+    #[serde(rename = "unsignedPackBytes")]
+    pub unsigned_pack_bytes: u64,
+    #[serde(rename = "unsignedPackSha256")]
+    pub unsigned_pack_sha256: String,
+    #[serde(rename = "signedPackBytes")]
+    pub signed_pack_bytes: u64,
+    #[serde(rename = "signedPackSha256")]
+    pub signed_pack_sha256: String,
+    #[serde(rename = "romIncluded")]
+    pub rom_included: bool,
+    pub warnings: Vec<String>,
+}
+
+/// True when the bytes are a thin arm64 MH_DYLIB carrying both a
+/// `LC_CODE_SIGNATURE` command and an `__LINKEDIT` segment (the draft slot
+/// `TrySelfSign` rewrites in place). Mirrors the error text of
+/// `PcFreeSelfSigner.TrySelfSign` so callers see the same reason.
+fn draft_has_code_signature_slot(bytes: &[u8]) -> bool {
+    if bytes.len() < 32 || bytes[0..4] != [0xCF, 0xFA, 0xED, 0xFE] {
+        return false;
+    }
+    let cputype = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    let filetype = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
+    if cputype != 0x0100_000C || filetype != 6 {
+        return false;
+    }
+    let ncmds = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
+    let sizeofcmds = u32::from_le_bytes(bytes[20..24].try_into().unwrap());
+    let end = 32usize.saturating_add(sizeofcmds as usize);
+    if end > bytes.len() {
+        return false;
+    }
+    let mut offset = 32usize;
+    let mut has_sig = false;
+    let mut has_linkedit = false;
+    for _ in 0..ncmds {
+        if offset + 8 > end {
+            return false;
+        }
+        let cmd = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+        let cmdsize = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap());
+        if cmdsize < 8 || offset.saturating_add(cmdsize as usize) > end {
+            return false;
+        }
+        if cmd == 0x1D && cmdsize >= 16 {
+            has_sig = true;
+        }
+        if cmd == 0x19 && cmdsize >= 72 && &bytes[offset + 8..offset + 24] == b"__LINKEDIT\0\0\0\0\0\0" {
+            has_linkedit = true;
+        }
+        offset += cmdsize as usize;
+    }
+    has_sig && has_linkedit
+}
+
+/// Sign a device draft `.32a` into a signed v4 `.32a` (F4b; builder/pack is the
+/// single `.32a` writer). The draft must be `state:"draft"`/origin=device with
+/// no signature and an adhoc draft dylib carrying a `LC_CODE_SIGNATURE` slot;
+/// the signed dylib was produced by the launcher (`PcFreeSelfSigner.TrySelfSign`).
+/// Provenance, GameInfo, cover, ROM, update and DLC entries are preserved; the
+/// pack record is normalized to the signed bytes and `update.aotPackSha256` is
+/// synchronized. Default output is pack-only unless the draft carried a ROM.
+pub fn sign_draft(options: &SignDraftOptions) -> Result<SignedDraft> {
+    let draft_path = &options.draft;
+    if !draft_path.is_file() {
+        return Err(PackError::invalid(format!(
+            "the draft package does not exist: {}",
+            draft_path.display()
+        )));
+    }
+    let signed_at = options.signed_at.clone().unwrap_or_else(now_iso8601_utc);
+    if !is_iso8601_utc(&signed_at) {
+        return Err(PackError::invalid(format!(
+            "signedAt must be an ISO-8601 UTC timestamp like 2026-01-31T12:34:56Z (got {signed_at:?})"
+        )));
+    }
+    if let Some(identifier) = &options.signature_identifier {
+        validate_printable_ascii("signatureIdentifier", identifier.trim(), 128)?;
+        if identifier.trim().is_empty() {
+            return Err(PackError::invalid("signatureIdentifier must not be empty when provided"));
+        }
+    }
+    let file = std::fs::File::open(draft_path).map_err(|error| PackError::io(draft_path, error))?;
+    let mut archive = ZipArchive::open(BufReader::new(file))
+        .map_err(|error| PackError::io(draft_path, error))?;
+    // manifest.json must be the first entry of the draft container.
+    let manifest_index = archive.find(MANIFEST_FILE).ok_or_else(|| {
+        PackError::invalid(format!("{} has no {MANIFEST_FILE}; it is not a device draft", draft_path.display()))
+    })?;
+    if archive.entries().first().map(|entry| entry.name.as_str()) != Some(MANIFEST_FILE) {
+        return Err(PackError::invalid("draft-invalid: manifest.json must be the first entry of draft.32a"));
+    }
+    let manifest_bytes = archive
+        .read_to_vec(manifest_index)
+        .map_err(|error| PackError::io(draft_path, error))?;
+    let manifest_text = String::from_utf8(manifest_bytes)
+        .map_err(|_| PackError::invalid(format!("{MANIFEST_FILE} is not valid UTF-8")))?;
+    let mut manifest = BuildManifest::from_json(&manifest_text, draft_path)?;
+    if manifest.schema_version != UNIFIED_BUILD_SCHEMA_VERSION || manifest.state.as_deref() != Some(STATE_DRAFT) {
+        return Err(PackError::invalid(
+            "draft-invalid: builds sign-draft requires a schemaVersion 4 state=draft package; sign it with the app (F4a) or export a proper draft",
+        ));
+    }
+    if manifest.signature.is_some() {
+        return Err(PackError::invalid("draft-invalid: a draft must not carry a signature block"));
+    }
+    // Entry whitelist of the draft (manifest, pack, GameInfo, optional payloads).
+    let mut allowed: BTreeSet<String> = BTreeSet::new();
+    allowed.insert(MANIFEST_FILE.to_string());
+    allowed.insert(manifest.pack.file.clone());
+    allowed.insert(GAME_INFO_FILE.to_string());
+    if manifest.cover_sha256.is_some() {
+        allowed.insert(COVER_FILE.to_string());
+    }
+    if let Some(rom_file) = manifest.rom.file.as_deref() {
+        allowed.insert(rom_file.to_string());
+    }
+    if let Some(update) = &manifest.update {
+        allowed.insert(update.file.clone());
+    }
+    for dlc in &manifest.dlc {
+        allowed.insert(dlc.file.clone());
+    }
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for entry in archive.entries() {
+        if entry.is_directory() || !allowed.contains(&entry.name) {
+            return Err(PackError::invalid(format!(
+                "draft-invalid: {} contains unexpected or directory entry {:?}; refusing to sign an unknown layout",
+                draft_path.display(),
+                entry.name
+            )));
+        }
+        if !seen.insert(entry.name.clone()) {
+            return Err(PackError::invalid(format!(
+                "draft-invalid: {} contains the entry {:?} more than once",
+                draft_path.display(),
+                entry.name
+            )));
+        }
+    }
+    for required in [MANIFEST_FILE, manifest.pack.file.as_str(), GAME_INFO_FILE] {
+        if !seen.contains(required) {
+            return Err(PackError::invalid(format!(
+                "draft-invalid: {} is missing the required entry {required:?}",
+                draft_path.display()
+            )));
+        }
+    }
+    // Draft pack: hash/size + LC_CODE_SIGNATURE/__LINKEDIT draft slot.
+    let pack_index = archive.find(&manifest.pack.file).ok_or_else(|| {
+        PackError::invalid("draft-invalid: the draft pack entry is missing")
+    })?;
+    let draft_pack_bytes = archive
+        .read_to_vec(pack_index)
+        .map_err(|error| PackError::io(draft_path, error))?;
+    let draft_pack_sha = sha256_hex(&draft_pack_bytes);
+    if draft_pack_bytes.len() as u64 != manifest.pack.bytes || draft_pack_sha != manifest.pack.sha256 {
+        return Err(PackError::invalid(format!(
+            "draft-invalid: the draft pack is {} bytes / {} but manifest.pack records {} bytes / {}",
+            draft_pack_bytes.len(),
+            draft_pack_sha,
+            manifest.pack.bytes,
+            manifest.pack.sha256
+        )));
+    }
+    if !draft_has_code_signature_slot(&draft_pack_bytes) {
+        return Err(PackError::invalid(
+            "draft-unsigned-required: the draft pack has no LC_CODE_SIGNATURE / __LINKEDIT draft slot; it cannot be re-signed in place",
+        ));
+    }
+    // Signed pack: arm64 MH_DYLIB with LC_CODE_SIGNATURE; record bytes/sha.
+    let signed_macho = inspect_macho_arm64_dylib(&options.signed_pack).map_err(|error| {
+        PackError::invalid(format!("signed GamePack {}: {error}", options.signed_pack.display()))
+    })?;
+    if !signed_macho.has_code_signature {
+        return Err(PackError::invalid(format!(
+            "signature-mismatch: signed GamePack {} has no LC_CODE_SIGNATURE",
+            options.signed_pack.display()
+        )));
+    }
+    let signed_hash = hash_file(&options.signed_pack)?;
+    // Build the v4 signed signature block; unsigned* must equal the draft pack.
+    let signature = BuildSignatureRef {
+        format: SIGNATURE_FORMAT.to_string(),
+        kind: SIGNATURE_KIND_DEVELOPMENT.to_string(),
+        team_id: options.team_id.trim().to_string(),
+        certificate_sha256: options.certificate_sha256.trim().to_ascii_lowercase(),
+        certificate_serial: options
+            .certificate_serial
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
+        unsigned_bytes: manifest.pack.bytes,
+        unsigned_sha256: manifest.pack.sha256.clone(),
+        signer: Some(SIGNER_PC.to_string()),
+        signed_at: Some(signed_at),
+    };
+    signature.validate_v4()?;
+    let draft_id = manifest.provenance.as_ref().and_then(|p| p.draft_id.clone()).unwrap_or_default();
+    if draft_id != signature.unsigned_sha256 {
+        return Err(PackError::invalid(
+            "signature-mismatch: provenance.draftId does not equal the draft pack sha256",
+        ));
+    }
+    let title = manifest.title_id.clone();
+    let display_name = manifest.display_name.clone();
+    if let Some(built_at) = &options.built_at {
+        if !is_iso8601_utc(built_at) {
+            return Err(PackError::invalid(format!(
+                "builtAt must be an ISO-8601 UTC timestamp like 2026-01-31T12:34:56Z (got {built_at:?})"
+            )));
+        }
+        manifest.built_at = built_at.clone();
+    }
+    manifest.state = Some(STATE_SIGNED.to_string());
+    manifest.pack.bytes = signed_hash.bytes;
+    manifest.pack.sha256 = signed_hash.sha256.clone();
+    manifest.signature = Some(signature.clone());
+    if let Some(update) = manifest.update.as_mut() {
+        update.aot_pack_sha256 = signed_hash.sha256.clone();
+    }
+    // Normalize GameInfo.json pack record to the signed pack and re-hash.
+    let game_info_index = archive.find(GAME_INFO_FILE).ok_or_else(|| {
+        PackError::invalid("draft-invalid: the draft has no GameInfo.json")
+    })?;
+    let game_info_bytes = archive
+        .read_to_vec(game_info_index)
+        .map_err(|error| PackError::io(draft_path, error))?;
+    if sha256_hex(&game_info_bytes) != manifest.game_info_sha256 {
+        return Err(PackError::invalid("draft-invalid: GameInfo.json does not match manifest.gameInfoSha256"));
+    }
+    let mut game_info_value: serde_json::Value = serde_json::from_slice(&game_info_bytes)
+        .map_err(|error| PackError::invalid(format!("draft-invalid: GameInfo.json is not valid JSON: {error}")))?;
+    let pack_obj = game_info_value
+        .get_mut("pack")
+        .and_then(|value| value.as_object_mut())
+        .ok_or_else(|| PackError::invalid("draft-invalid: GameInfo.json has no pack record"))?;
+    pack_obj.insert("sha256".to_string(), serde_json::json!(signed_hash.sha256));
+    pack_obj.insert("bytes".to_string(), serde_json::json!(signed_hash.bytes));
+    let new_game_info = serde_json::to_vec_pretty(&game_info_value)
+        .map_err(|error| PackError::invalid(format!("GameInfo.json serialize failed: {error}")))?;
+    // Validate the rewritten GameInfo shape before hashing it into the manifest.
+    let _ = GameInfo::from_json(
+        std::str::from_utf8(&new_game_info).map_err(|_| PackError::invalid("GameInfo.json is not valid UTF-8"))?,
+        draft_path,
+    )?;
+    let new_game_info_sha = sha256_hex(&new_game_info);
+    manifest.game_info_sha256 = new_game_info_sha.clone();
+    manifest.validate()?;
+    let manifest_json = manifest.to_json()?;
+    // Write the signed v4 archive atomically, preserving every other entry.
+    let output = &options.output;
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| PackError::io(parent, error))?;
+    }
+    let temp_name = output
+        .file_name()
+        .map(|name| format!(".{}.tmp", name.to_string_lossy()))
+        .unwrap_or_else(|| ".sign-draft.tmp".to_string());
+    let temporary = output.with_file_name(temp_name);
+    remove_if_exists(&temporary)?;
+    let write_result = (|| -> Result<()> {
+        let out_file = std::fs::File::create(&temporary)
+            .map_err(|error| PackError::io(&temporary, error))?;
+        let mut writer = ZipWriter::new(BufWriter::new(out_file));
+        writer
+            .add_data(MANIFEST_FILE, manifest_json.as_bytes())
+            .map_err(|error| PackError::io(&temporary, error))?;
+        let signed_file = std::fs::File::open(&options.signed_pack)
+            .map_err(|error| PackError::io(&options.signed_pack, error))?;
+        writer
+            .add_file(&manifest.pack.file, BufReader::new(signed_file))
+            .map_err(|error| PackError::io(&temporary, error))?;
+        writer
+            .add_data(GAME_INFO_FILE, &new_game_info)
+            .map_err(|error| PackError::io(&temporary, error))?;
+        // Copy every optional payload entry from the draft unchanged, in the
+        // canonical export order. Payload entries are opaque data here; their
+        // hashes were validated by BuildManifest::from_json above.
+        let mut payload_names: Vec<String> = Vec::new();
+        if manifest.cover_sha256.is_some() {
+            payload_names.push(COVER_FILE.to_string());
+        }
+        if let Some(rom_file) = manifest.rom.file.clone() {
+            payload_names.push(rom_file);
+        }
+        if let Some(update) = &manifest.update {
+            payload_names.push(update.file.clone());
+        }
+        for dlc in &manifest.dlc {
+            payload_names.push(dlc.file.clone());
+        }
+        for name in payload_names {
+            let index = archive.find(&name).ok_or_else(|| {
+                PackError::invalid(format!("draft-invalid: draft is missing payload entry {name:?}"))
+            })?;
+            let bytes = archive
+                .read_to_vec(index)
+                .map_err(|error| PackError::io(draft_path, error))?;
+            writer
+                .add_data(&name, &bytes)
+                .map_err(|error| PackError::io(&temporary, error))?;
+        }
+        let buffered = writer
+            .finish()
+            .map_err(|error| PackError::io(&temporary, error))?;
+        let mut inner = buffered
+            .into_inner()
+            .map_err(|error| PackError::io(&temporary, error.into()))?;
+        inner.flush().map_err(|error| PackError::io(&temporary, error))?;
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    let package_hash = hash_file(&temporary)?;
+    replace_file(&temporary, output)?;
+    let mut warnings = Vec::new();
+    if manifest.rom.included == false {
+        warnings.push("the signed package is pack-only; the device must already have the game data under Games/<TITLEID>/".to_string());
+    }
+    Ok(SignedDraft {
+        title_id: title,
+        display_name,
+        path: path_string(output),
+        bytes: package_hash.bytes,
+        sha256: package_hash.sha256,
+        schema_version: UNIFIED_BUILD_SCHEMA_VERSION,
+        signed: true,
+        signer: SIGNER_PC.to_string(),
+        team_id: signature.team_id.clone(),
+        certificate_sha256: signature.certificate_sha256.clone(),
+        draft_id,
+        unsigned_pack_bytes: signature.unsigned_bytes,
+        unsigned_pack_sha256: signature.unsigned_sha256.clone(),
+        signed_pack_bytes: signed_hash.bytes,
+        signed_pack_sha256: signed_hash.sha256,
+        rom_included: manifest.rom.included,
+    warnings,
+    })
+}
+
+
 /// Options for importing a .32a.
 #[derive(Debug, Clone, Default)]
 pub struct ImportOptions {
@@ -2130,6 +3023,11 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
     let manifest_text = String::from_utf8(manifest_bytes)
         .map_err(|_| PackError::invalid(format!("{MANIFEST_FILE} is not valid UTF-8")))?;
     let manifest = BuildManifest::from_json(&manifest_text, package_path)?;
+    if manifest.state.as_deref() == Some(STATE_DRAFT) {
+        return Err(PackError::invalid(
+            "draft-not-signed: this is a device draft (.32a state=draft); sign it with the app (F4a) or via PC (F4b) before importing",
+        ));
+    }
     let title = manifest.title_id.clone();
 
     // --- structural validation: only the expected root files ---------------
@@ -2999,6 +3897,7 @@ mod tests {
         BuildManifest {
             format: BUILD_FORMAT.to_string(),
             schema_version: MIN_BUILD_SCHEMA_VERSION,
+            state: None,
             title_id: TITLE_ID.to_string(),
             display_name: "Example Game".to_string(),
             product_code: "CTR-T-EXMP".to_string(),
@@ -3019,6 +3918,7 @@ mod tests {
                 abi_version: GAMEPACK_ABI_VERSION,
             },
             signature: None,
+            provenance: None,
             game_info_sha256: "b".repeat(64),
             cover_sha256: None,
             rom: default_absent_rom(),
@@ -3945,6 +4845,8 @@ mod tests {
             certificate_serial: Some("0592F58DF52EC6ABA953E280FDA9DFEE".to_string()),
             unsigned_bytes: 4096,
             unsigned_sha256: "a".repeat(64),
+            signer: None,
+            signed_at: None,
         }
     }
 
@@ -3969,7 +4871,8 @@ mod tests {
         let signed_bytes = synthetic_arm64_dylib(0x0100_000C, 6, true);
         std::fs::write(&signed_path, &signed_bytes).unwrap();
         let signed_sha = sha256_hex(&signed_bytes);
-        let options = signed_options(&signed_path);
+        let mut options = signed_options(&signed_path);
+        options.schema_version = Some(SIGNED_BUILD_SCHEMA_VERSION);
         let report = export(&root, Some(&[TITLE_ID.to_string()]), &options).unwrap();
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         let build = &report.builds[0];
@@ -4122,6 +5025,7 @@ mod tests {
         let signed_sha = sha256_hex(&std::fs::read(&signed_path).unwrap());
         let (update_path, _) = write_payload_files(temp.path());
         let mut options = signed_options(&signed_path);
+        options.schema_version = Some(SIGNED_BUILD_SCHEMA_VERSION);
         // The update identity still names the update CIA; aotPackSha256 is
         // filled by the builder from the signed pack hash.
         let inspected = crate::update::inspect(&update_path).unwrap();
@@ -4141,4 +5045,429 @@ mod tests {
         assert_eq!(manifest.update.as_ref().unwrap().aot_pack_sha256, signed_sha);
         assert_eq!(manifest.pack.sha256, signed_sha);
     }
+
+    fn synthetic_draft_dylib() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&[0xCF, 0xFA, 0xED, 0xFE]);
+        bytes.extend_from_slice(&0x0100_000C_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&6_u32.to_le_bytes());
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        let sizeofcmds = 72_u32 + 16_u32;
+        bytes.extend_from_slice(&sizeofcmds.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        let header_len = 32_u32 + sizeofcmds;
+        // LC_SEGMENT_64 __LINKEDIT (72 bytes)
+        bytes.extend_from_slice(&0x19_u32.to_le_bytes());
+        bytes.extend_from_slice(&72_u32.to_le_bytes());
+        let mut segname = [0_u8; 16];
+        segname[..10].copy_from_slice(b"__LINKEDIT");
+        bytes.extend_from_slice(&segname);
+        bytes.extend_from_slice(&(header_len as u64).to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&(header_len as u64).to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        // LC_CODE_SIGNATURE (16 bytes)
+        bytes.extend_from_slice(&0x1D_u32.to_le_bytes());
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&header_len.to_le_bytes());
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&[0xAB; 16]);
+        bytes
+    }
+
+    fn pc_provenance() -> BuildProvenance {
+        BuildProvenance {
+            schema_version: 1,
+            origin: "pc".to_string(),
+            job_id: None,
+            draft_id: None,
+            built_by: ProvenanceBuiltBy {
+                name: "3ds2apple-launcher".to_string(),
+                version: "test-launcher".to_string(),
+                revision: None,
+            },
+            toolchain: Some(ProvenanceToolchain {
+                recomp3ds: None,
+                llvm: Some("23.1.7".to_string()),
+                linker: Some("ld64.lld".to_string()),
+                wrapper: None,
+                abi_version: Some(GAMEPACK_ABI_VERSION),
+            }),
+            build: ProvenanceBuild {
+                opt_level: "O2".to_string(),
+                lto: false,
+                fast_math: false,
+                threads: 1,
+                chunked: false,
+                resumed: false,
+                link_mode: "archive".to_string(),
+                worker_stack_mb: None,
+            },
+            source_rom: None,
+            device_class: None,
+            game_info_source: Some("pc".to_string()),
+            duration_ms: None,
+        }
+    }
+
+    fn device_provenance(draft_sha: &str) -> BuildProvenance {
+        BuildProvenance {
+            schema_version: 1,
+            origin: "device".to_string(),
+            job_id: Some("a1b2c3d4e5f60718".to_string()),
+            draft_id: Some(draft_sha.to_string()),
+            built_by: ProvenanceBuiltBy {
+                name: "s2a-device-engine".to_string(),
+                version: "0.7.0-v2".to_string(),
+                revision: Some("fixture".to_string()),
+            },
+            toolchain: Some(ProvenanceToolchain {
+                recomp3ds: Some("3dsrecomp d143f2c".to_string()),
+                llvm: Some("22.1.8".to_string()),
+                linker: Some("ld64.lld 22.1.8".to_string()),
+                wrapper: Some("ioscc 22.1.8".to_string()),
+                abi_version: Some(1),
+            }),
+            build: ProvenanceBuild {
+                opt_level: "O2".to_string(),
+                lto: false,
+                fast_math: false,
+                threads: 1,
+                chunked: false,
+                resumed: false,
+                link_mode: "direct-objects".to_string(),
+                worker_stack_mb: None,
+            },
+            source_rom: Some(ProvenanceSourceRom {
+                title_id: TITLE_ID.to_string(),
+                bytes: 16384,
+                sha256: "c".repeat(64),
+            }),
+            device_class: Some("iPhone10,3/iOS16.7.16".to_string()),
+            game_info_source: Some("fixture".to_string()),
+            duration_ms: None,
+        }
+    }
+
+    fn v4_signed_manifest() -> BuildManifest {
+        let mut manifest = sample_manifest();
+        manifest.schema_version = UNIFIED_BUILD_SCHEMA_VERSION;
+        manifest.state = Some(STATE_SIGNED.to_string());
+        manifest.provenance = Some(pc_provenance());
+        manifest.source_launcher = SourceLauncher {
+            os: "linux".to_string(),
+            version: "test-launcher".to_string(),
+        };
+        let mut signature = valid_signature();
+        signature.signer = Some(SIGNER_PC.to_string());
+        signature.signed_at = Some("2026-12-30T02:20:00Z".to_string());
+        manifest.signature = Some(signature);
+        manifest
+    }
+
+    fn v4_draft_manifest(pack_sha: &str) -> BuildManifest {
+        let mut manifest = sample_manifest();
+        manifest.schema_version = UNIFIED_BUILD_SCHEMA_VERSION;
+        manifest.state = Some(STATE_DRAFT.to_string());
+        manifest.platform = "ios-device".to_string();
+        manifest.toolchain.llvm = "22.1.8".to_string();
+        manifest.pack.sha256 = pack_sha.to_string();
+        manifest.provenance = Some(device_provenance(pack_sha));
+        manifest.source_launcher = SourceLauncher::default();
+        manifest
+    }
+
+    fn write_draft_package(temp: &Path, root: &Path) -> (PathBuf, Vec<u8>, Vec<u8>) {
+        make_package(root, false, false);
+        let package_dir = gameinfo::package_dir(root, TITLE_ID);
+        let draft_pack = synthetic_draft_dylib();
+        let pack_path = temp.join("draft-pack.dylib");
+        std::fs::write(&pack_path, &draft_pack).unwrap();
+        gameinfo::install_pack(&package_dir, &pack_path).unwrap();
+        let game_info_bytes = std::fs::read(package_dir.join(GAME_INFO_FILE)).unwrap();
+        let info = GameInfo::from_json(
+            std::str::from_utf8(&game_info_bytes).unwrap(),
+            Path::new("GameInfo.json"),
+        )
+        .unwrap();
+        let draft_sha = sha256_hex(&draft_pack);
+        let mut manifest = v4_draft_manifest(&draft_sha);
+        manifest.display_name = info.display_name.clone();
+        manifest.product_code = info.product_code.clone();
+        manifest.aot_version = info.aot_version;
+        manifest.pack.bytes = draft_pack.len() as u64;
+        manifest.game_info_sha256 = sha256_hex(&game_info_bytes);
+        manifest.validate().unwrap();
+        let manifest_json = manifest.to_json().unwrap();
+        let draft_zip = temp.join("draft.32a");
+        let file = std::fs::File::create(&draft_zip).unwrap();
+        let mut writer = ZipWriter::new(BufWriter::new(file));
+        writer.add_data(MANIFEST_FILE, manifest_json.as_bytes()).unwrap();
+        writer.add_data(&manifest.pack.file, &draft_pack).unwrap();
+        writer.add_data(GAME_INFO_FILE, &game_info_bytes).unwrap();
+        let mut buffered = writer.finish().unwrap();
+        buffered.flush().unwrap();
+        (draft_zip, draft_pack, game_info_bytes)
+    }
+
+    #[test]
+    fn v4_pc_signed_export_defaults_to_v4_and_imports() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, false, false);
+        let signed_path = temp.path().join("GamePack-signed.dylib");
+        let signed_bytes = synthetic_arm64_dylib(0x0100_000C, 6, true);
+        std::fs::write(&signed_path, &signed_bytes).unwrap();
+        let signed_sha = sha256_hex(&signed_bytes);
+        let options = signed_options(&signed_path);
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options).unwrap();
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        let build = &report.builds[0];
+        assert_eq!(build.schema_version, UNIFIED_BUILD_SCHEMA_VERSION);
+        assert!(build.signed);
+        let manifest = package_manifest(Path::new(&build.path));
+        assert_eq!(manifest.schema_version, 4);
+        assert_eq!(manifest.state.as_deref(), Some("signed"));
+        let provenance = manifest.provenance.as_ref().expect("v4 provenance");
+        assert_eq!(provenance.origin, "pc");
+        assert_eq!(provenance.built_by.name, "3ds2apple-launcher");
+        assert!(provenance.job_id.is_none() && provenance.draft_id.is_none());
+        let signature = manifest.signature.as_ref().expect("signature");
+        assert_eq!(signature.signer.as_deref(), Some("pc"));
+        assert!(signature.signed_at.is_some());
+        assert_eq!(signature.unsigned_sha256, sha256_hex(&fake_macho()));
+        assert_eq!(manifest.pack.sha256, signed_sha);
+        // The written manifest must not use the old .draft.dylib or a pack.unsignedSha field.
+        let raw = read_package_entry(Path::new(&build.path), MANIFEST_FILE);
+        let text = String::from_utf8(raw).unwrap();
+        assert!(text.contains("\"state\": \"signed\""), "{text}");
+        assert!(!text.contains("draft.dylib"), "{text}");
+        assert!(!text.contains("pack.unsignedSha"), "{text}");
+        // Round-trip through the desktop importer.
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        let imported = import(&root2, Path::new(&build.path), &ImportOptions::default()).unwrap();
+        assert_eq!(imported.schema_version, 4);
+        assert!(imported.signed);
+        let (summaries, _) = list(&root).unwrap();
+        assert_eq!(summaries[0].schema_version, 4);
+        assert!(summaries[0].signed);
+        // --schema-version rejects unsupported values and unsigned exports.
+        let mut bad = signed_options(&signed_path);
+        bad.schema_version = Some(2);
+        assert!(export(&root, Some(&[TITLE_ID.to_string()]), &bad).is_err());
+        let mut unsigned = base_options();
+        unsigned.schema_version = Some(4);
+        assert!(export(&root, Some(&[TITLE_ID.to_string()]), &unsigned).is_err());
+    }
+
+    #[test]
+    fn v4_manifest_matrix_and_illegal_combinations() {
+        let signed = v4_signed_manifest();
+        signed.validate().unwrap();
+        let json = signed.to_json().unwrap();
+        assert!(json.contains("\"state\": \"signed\""), "{json}");
+        assert!(json.contains("\"provenance\""), "{json}");
+        assert!(json.contains("\"signer\": \"pc\""), "{json}");
+        assert!(json.contains("\"signedAt\""), "{json}");
+        // Missing state/provenance/signature.
+        let mut bad = signed.clone();
+        bad.state = None;
+        assert!(bad.validate().is_err());
+        let mut bad = signed.clone();
+        bad.provenance = None;
+        assert!(bad.validate().is_err());
+        let mut bad = signed.clone();
+        bad.signature = None;
+        assert!(bad.validate().is_err());
+        // draft + signature is illegal.
+        let draft = v4_draft_manifest(&signed.pack.sha256);
+        draft.validate().unwrap();
+        let mut bad = draft.clone();
+        bad.signature = Some(valid_signature());
+        assert!(bad.validate().is_err());
+        // draft + origin=pc is illegal.
+        let mut bad = draft.clone();
+        bad.provenance.as_mut().unwrap().origin = "pc".to_string();
+        assert!(bad.validate().is_err());
+        // draft id must equal pack.sha256.
+        let mut bad = draft.clone();
+        bad.provenance.as_mut().unwrap().draft_id = Some("e".repeat(64));
+        assert!(bad.validate().is_err());
+        // device requires platform ios-device.
+        let mut bad = draft.clone();
+        bad.platform = "linux".to_string();
+        assert!(bad.validate().is_err());
+        // v4 signed origin=pc + signer=device is illegal.
+        let mut bad = signed.clone();
+        bad.signature.as_mut().unwrap().signer = Some(SIGNER_DEVICE.to_string());
+        assert!(bad.validate().is_err());
+        // invalid signer / signedAt / team.
+        let mut bad = signed.clone();
+        bad.signature.as_mut().unwrap().signer = Some("other".to_string());
+        assert!(bad.validate().is_err());
+        let mut bad = signed.clone();
+        bad.signature.as_mut().unwrap().signed_at = Some("yesterday".to_string());
+        assert!(bad.validate().is_err());
+        let mut bad = signed.clone();
+        bad.provenance.as_mut().unwrap().job_id = Some("a".repeat(16));
+        assert!(bad.validate().is_err());
+        let mut bad = signed.clone();
+        bad.provenance.as_mut().unwrap().source_rom = Some(ProvenanceSourceRom {
+            title_id: TITLE_ID.to_string(),
+            bytes: 16384,
+            sha256: "c".repeat(64),
+        });
+        assert!(bad.validate().is_err());
+        // device provenance: missing jobId/draftId/sourceRom, launcher builtBy, bad toolchain consistency.
+        let base_draft = v4_draft_manifest(&"a".repeat(64));
+        for mutate in [0_u8, 1, 2, 3] {
+            let mut bad = base_draft.clone();
+            let prov = bad.provenance.as_mut().unwrap();
+            match mutate {
+                0 => prov.job_id = None,
+                1 => prov.draft_id = None,
+                2 => prov.source_rom = None,
+                _ => prov.built_by.name = "3ds2apple-launcher".to_string(),
+            }
+            assert!(bad.validate().is_err(), "mutation {mutate} must fail");
+        }
+        let mut bad = base_draft.clone();
+        bad.provenance.as_mut().unwrap().source_rom.as_mut().unwrap().title_id = "0004000000055E01".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = base_draft.clone();
+        bad.provenance.as_mut().unwrap().build.threads = 0;
+        assert!(bad.validate().is_err());
+        let mut bad = base_draft.clone();
+        bad.toolchain.llvm = "23.1.7".to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = base_draft.clone();
+        bad.build_options.lto = true;
+        assert!(bad.validate().is_err());
+        // v3 and older must not carry v4 fields.
+        let mut bad = sample_manifest();
+        bad.state = Some("signed".to_string());
+        assert!(bad.validate().is_err());
+        // Unknown fields are ignored on read.
+        let mut value: serde_json::Value = serde_json::from_str(&signed.to_json().unwrap()).unwrap();
+        value["unknownField"] = serde_json::Value::from(1);
+        let text = serde_json::to_string_pretty(&value).unwrap();
+        let parsed = BuildManifest::from_json(&text, Path::new("manifest.json")).unwrap();
+        assert_eq!(parsed.state.as_deref(), Some("signed"));
+    }
+
+    #[test]
+    fn sign_draft_round_trip_tiny_and_negative_cases() {
+        let temp = tempdir().unwrap();
+        let draft_root = temp.path().join("draft-root");
+        let (draft_zip, draft_pack, _info) = write_draft_package(temp.path(), &draft_root);
+        let draft_sha = sha256_hex(&draft_pack);
+        let signed_path = temp.path().join("GamePack-signed.dylib");
+        let signed_bytes = synthetic_arm64_dylib(0x0100_000C, 6, true);
+        std::fs::write(&signed_path, &signed_bytes).unwrap();
+        let signed_sha = sha256_hex(&signed_bytes);
+        let output = temp.path().join("signed-v4.32a");
+        let result = sign_draft(&SignDraftOptions {
+            draft: draft_zip.clone(),
+            signed_pack: signed_path.clone(),
+            team_id: "Y9G6H5HXCS".to_string(),
+            certificate_sha256: "d".repeat(64),
+            certificate_serial: Some("0592F58D".to_string()),
+            signature_identifier: Some("com.kratos.wda.xctrunner".to_string()),
+            output: output.clone(),
+            signed_at: Some("2026-12-30T02:35:00Z".to_string()),
+            built_at: None,
+        })
+        .unwrap();
+        assert_eq!(result.schema_version, 4);
+        assert_eq!(result.signer, "pc");
+        assert_eq!(result.draft_id, draft_sha);
+        assert_eq!(result.unsigned_pack_sha256, draft_sha);
+        assert_eq!(result.signed_pack_sha256, signed_sha);
+        let manifest = package_manifest(&output);
+        assert_eq!(manifest.state.as_deref(), Some("signed"));
+        let provenance = manifest.provenance.as_ref().unwrap();
+        assert_eq!(provenance.origin, "device");
+        assert_eq!(provenance.draft_id.as_deref(), Some(draft_sha.as_str()));
+        assert_eq!(provenance.job_id.as_deref(), Some("a1b2c3d4e5f60718"));
+        assert_eq!(manifest.pack.file, pack_file_name(TITLE_ID));
+        assert_eq!(manifest.pack.sha256, signed_sha);
+        let signature = manifest.signature.as_ref().unwrap();
+        assert_eq!(signature.signer.as_deref(), Some("pc"));
+        assert_eq!(signature.unsigned_sha256, draft_sha);
+        assert_eq!(signature.unsigned_bytes, draft_pack.len() as u64);
+        assert_eq!(signature.signed_at.as_deref(), Some("2026-12-30T02:35:00Z"));
+        // GameInfo pack record is normalized to the signed pack.
+        let info_bytes = read_package_entry(&output, GAME_INFO_FILE);
+        assert_eq!(sha256_hex(&info_bytes), manifest.game_info_sha256);
+        let info = GameInfo::from_json(std::str::from_utf8(&info_bytes).unwrap(), Path::new("GameInfo.json")).unwrap();
+        let info_pack = info.pack.unwrap();
+        assert_eq!(info_pack.sha256, signed_sha);
+        assert_eq!(info_pack.bytes, signed_bytes.len() as u64);
+        assert_eq!(read_package_entry(&output, &manifest.pack.file), signed_bytes);
+        // The draft itself must be refused by the importer; the signed v4 imports.
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        let draft_error = import(&root2, &draft_zip, &ImportOptions::default()).unwrap_err();
+        assert!(draft_error.to_string().contains("draft-not-signed"), "{draft_error}");
+        let imported = import(&root2, &output, &ImportOptions::default()).unwrap();
+        assert_eq!(imported.schema_version, 4);
+        assert!(imported.signed);
+        assert!(gameinfo::verify_package(&gameinfo::package_dir(&root2, TITLE_ID)).unwrap().ok);
+        // A signed pack must carry LC_CODE_SIGNATURE.
+        let unsigned_path = temp.path().join("unsigned.dylib");
+        std::fs::write(&unsigned_path, synthetic_arm64_dylib(0x0100_000C, 6, false)).unwrap();
+        let error = sign_draft(&SignDraftOptions {
+            draft: draft_zip.clone(),
+            signed_pack: unsigned_path,
+            team_id: "Y9G6H5HXCS".to_string(),
+            certificate_sha256: "d".repeat(64),
+            certificate_serial: None,
+            signature_identifier: None,
+            output: temp.path().join("bad.32a"),
+            signed_at: None,
+            built_at: None,
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("LC_CODE_SIGNATURE"), "{error}");
+        // A draft pack without the code-signature slot is refused.
+        let bad_draft = temp.path().join("bad-draft.32a");
+        let draft_manifest = package_manifest(&draft_zip);
+        let info_bytes = read_package_entry(&draft_zip, GAME_INFO_FILE);
+        let fake_pack = fake_macho();
+        let mut bad_manifest = v4_draft_manifest(&sha256_hex(&fake_pack));
+        bad_manifest.display_name = draft_manifest.display_name.clone();
+        bad_manifest.product_code = draft_manifest.product_code.clone();
+        bad_manifest.aot_version = draft_manifest.aot_version;
+        bad_manifest.pack.bytes = fake_pack.len() as u64;
+        bad_manifest.game_info_sha256 = sha256_hex(&info_bytes);
+        bad_manifest.validate().unwrap();
+        let file = std::fs::File::create(&bad_draft).unwrap();
+        let mut writer = ZipWriter::new(BufWriter::new(file));
+        writer.add_data(MANIFEST_FILE, bad_manifest.to_json().unwrap().as_bytes()).unwrap();
+        writer.add_data(&bad_manifest.pack.file, &fake_pack).unwrap();
+        writer.add_data(GAME_INFO_FILE, &info_bytes).unwrap();
+        let mut buffered = writer.finish().unwrap();
+        buffered.flush().unwrap();
+        let error = sign_draft(&SignDraftOptions {
+            draft: bad_draft,
+            signed_pack: signed_path,
+            team_id: "Y9G6H5HXCS".to_string(),
+            certificate_sha256: "d".repeat(64),
+            certificate_serial: None,
+            signature_identifier: None,
+            output: temp.path().join("bad2.32a"),
+            signed_at: None,
+            built_at: None,
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("LC_CODE_SIGNATURE"), "{error}");
+    }
+
 }
