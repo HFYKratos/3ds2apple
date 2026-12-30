@@ -24,6 +24,8 @@ struct BuildJobRecord: Codable, Equatable {
     let createdAt: String
     var state: BuildJobState
     var tokenHash: String?
+    var authorized: Bool?
+    var attempts: Int?
     var error: String?
 }
 
@@ -177,8 +179,15 @@ final class BuildJobCoordinator {
             throw BuildJobCoordinatorError.invalidJob
         }
         let manifestSHA = Self.sha256Hex(manifestData)
-        var record = loadRecord(jobId) ?? BuildJobRecord(jobId: jobId, titleID: titleID, draftId: draftId, manifestSha256: manifestSHA, jobDir: directory.path, outDir: outDir.path, source: source, createdAt: iso(now()), state: .built, tokenHash: nil, error: nil)
+        if let existing = loadRecord(jobId) {
+            if existing.state == .signed { return existing }
+            if (existing.attempts ?? 0) >= Self.maxAttempts { throw BuildJobCoordinatorError.notAuthorized }
+        }
+        let attempts = (loadRecord(jobId)?.attempts ?? 0) + 1
+        var record = BuildJobRecord(jobId: jobId, titleID: titleID, draftId: draftId, manifestSha256: manifestSHA, jobDir: directory.path, outDir: outDir.path, source: source, createdAt: iso(now()), state: .built, tokenHash: nil, authorized: false, attempts: attempts, error: nil)
         record.state = .built
+        record.tokenHash = nil
+        record.authorized = false
         record.error = nil
         guard saveRecord(record) else { throw BuildJobCoordinatorError.invalidJob }
         return record
@@ -197,6 +206,7 @@ final class BuildJobCoordinator {
             let token = bytes.map { String(format: "%02x", $0) }.joined()
             rec.state = .signing
             rec.tokenHash = Self.sha256Hex(Data(token.utf8))
+            rec.authorized = false
             rec.error = nil
             guard saveRecord(rec) else { throw BuildJobCoordinatorError.notAuthorized }
             return token
@@ -206,8 +216,11 @@ final class BuildJobCoordinator {
     /// Validates the single-use token from the UI layer before PackSigner runs.
     func authorizeSigning(jobId: String, token: String) throws {
         try queue.sync {
-            guard let rec = loadRecord(jobId), rec.state == .signing, let hash = rec.tokenHash,
+            guard var rec = loadRecord(jobId), rec.state == .signing, let hash = rec.tokenHash,
                   hash == Self.sha256Hex(Data(token.utf8)) else { throw BuildJobCoordinatorError.notAuthorized }
+            rec.tokenHash = nil   // single use: consumed here
+            rec.authorized = true
+            guard saveRecord(rec) else { rec.authorized = false; throw BuildJobCoordinatorError.notAuthorized }
         }
     }
 
@@ -215,7 +228,9 @@ final class BuildJobCoordinator {
     /// draft manifest and dylib hash every time.
     func signingContext(jobID: String, now: Date? = nil) throws -> SigningJobContext {
         try queue.sync {
-            guard let rec = loadRecord(jobID), rec.state == .signing, rec.tokenHash != nil else { throw BuildJobCoordinatorError.notAuthorized }
+            guard var rec = loadRecord(jobID), rec.state == .signing, rec.authorized == true else { throw BuildJobCoordinatorError.notAuthorized }
+            rec.authorized = false   // consumed by this signing attempt
+            guard saveRecord(rec) else { throw BuildJobCoordinatorError.notAuthorized }
             let draftURL = URL(fileURLWithPath: rec.jobDir).appendingPathComponent("draft.32a")
             let draftDylibURL = URL(fileURLWithPath: rec.outDir).appendingPathComponent("draft-unsigned.dylib")
             guard let manifestData = draftManifestData(draftURL) else { throw BuildJobCoordinatorError.invalidJob }
@@ -251,6 +266,7 @@ final class BuildJobCoordinator {
             guard var rec = loadRecord(jobId) else { return }
             rec.state = .signed
             rec.tokenHash = nil
+            rec.authorized = false
             rec.error = nil
             _ = saveRecord(rec)
         }
@@ -261,6 +277,7 @@ final class BuildJobCoordinator {
             guard var rec = loadRecord(jobId) else { return }
             rec.state = .failed
             rec.tokenHash = nil
+            rec.authorized = false
             rec.error = error.token
             _ = saveRecord(rec)
         }
@@ -269,7 +286,7 @@ final class BuildJobCoordinator {
     func cancelSigning(jobId: String) {
         queue.sync {
             guard var rec = loadRecord(jobId) else { return }
-            if rec.state == .signing { rec.state = .failed; rec.tokenHash = nil; rec.error = SigningError.signingCancelled.token }
+            if rec.state == .signing { rec.state = .failed; rec.tokenHash = nil; rec.authorized = false; rec.error = SigningError.signingCancelled.token }
             _ = saveRecord(rec)
             let out = URL(fileURLWithPath: rec.outDir)
             if let items = try? fileManager.contentsOfDirectory(at: out, includingPropertiesForKeys: nil) {

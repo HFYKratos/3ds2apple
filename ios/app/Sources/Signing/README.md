@@ -35,3 +35,9 @@
 - `ExportHereService.swift`: F4b export `Documents/Export Here/<TID>/{draft.32a,manifest.json,receipt.json,README.txt}` via `.exporting-<uuid>` atomic slot; receipt canonical fields; `cleanupIfImported(titleID,unsignedSha256)`.
 - `TestJobHook.swift`: `#if V2_TEST_JOB_HOOK` scan `Documents/Test Jobs/*` -> `registerTestJob`; production build has no hook code.
 - Typecheck (VM): all Signing sources + PortablePackage/Archive/GamePackInspection/Stubs 0 errors. M1a streaming vector re-run with adapted signer: see host-streaming/m1a logs (CD must remain 97bc3bbe).
+
+## M1b part2 预审修复（ios-controls 11:31）
+- `ExportHereService`: `targetApp.teamId` 由 profile/Keychain meta 推导（10 位大写 A-Z0-9 校验），`bundleId` 取 `Bundle.main.bundleIdentifier`；缺失/非法 -> `draft-export-failed`（不写半成品）；`romIncluded` 从 manifest `rom.included` 读取。
+- `BuildJobCoordinator`: 单次 token 真正消费（`authorizeSigning` 校验并清除 tokenHash、置 `authorized=true`；`signingContext` 校验并消费 `authorized`；仅 `beginSigning` 后未经 authorize 的调用被拒）；`attempts` 记录，`signed` 不重置、`failed` 最多 `maxAttempts=3` 次重试。
+- `DraftSealer`: 输入 manifest 必须 `state=="draft"` 且无 `signature`。
+- `SigningInboxRequest`: 移除非 canonical `teamHint`/`certificateSha256Hint`（未知键由 Codable 忽略）。

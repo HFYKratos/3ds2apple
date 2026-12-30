@@ -24,8 +24,6 @@ struct SigningInboxRequest: Codable, Equatable {
     let createdAt: String
     let createdBy: SigningInboxCreator
     let expiresAt: String?
-    let teamHint: String?
-    let certificateSha256Hint: String?
 }
 
 struct SigningInboxResult: Codable, Equatable {
@@ -147,7 +145,7 @@ enum SigningInbox {
         let p12: Data
         do { p12 = try Data(contentsOf: fileURL) } catch { throw SigningError.inboxMissing }
         let digest = sha256Hex(p12)
-        let request = SigningInboxRequest(format: requestFormat, schemaVersion: 1, requestId: "adhoc-" + String(digest.prefix(16)), nonce: nil, file: fileURL.lastPathComponent, bytes: p12.count, sha256: digest, createdAt: iso(now), createdBy: SigningInboxCreator(os: "unknown", version: "unknown"), expiresAt: nil, teamHint: nil, certificateSha256Hint: nil)
+        let request = SigningInboxRequest(format: requestFormat, schemaVersion: 1, requestId: "adhoc-" + String(digest.prefix(16)), nonce: nil, file: fileURL.lastPathComponent, bytes: p12.count, sha256: digest, createdAt: iso(now), createdBy: SigningInboxCreator(os: "unknown", version: "unknown"), expiresAt: nil)
         return SigningInboxPending(request: request, fileURL: fileURL, isAdHoc: true)
     }
 

@@ -89,6 +89,7 @@ enum DraftSealer {
         guard let manifestEntry = reader.entries.first, manifestEntry.name == "manifest.json",
               let manifestData = try? reader.readEntryData(manifestEntry, maxBytes: PortablePackageConstants.maxManifestBytes),
               let manifestObj = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any],
+              (manifestObj["state"] as? String) == "draft", manifestObj["signature"] == nil,
               let titleID = manifestObj["titleID"] as? String,
               let pack = manifestObj["pack"] as? [String: Any],
               let packFile = pack["file"] as? String, packFile == "GamePack-\(titleID).dylib",
