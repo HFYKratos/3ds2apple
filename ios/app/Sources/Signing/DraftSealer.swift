@@ -95,7 +95,13 @@ enum DraftSealer {
               let packFile = pack["file"] as? String, packFile == "GamePack-\(titleID).dylib",
               let prov = manifestObj["provenance"] as? [String: Any],
               (prov["origin"] as? String) == "device",
-              let draftId = prov["draftId"] as? String, draftId == signing.unsignedSHA256 else { throw SigningError.invalidBuildManifest }
+              let draftId = prov["draftId"] as? String else { throw SigningError.invalidBuildManifest }
+        // v4 signature.unsigned* describes the WHOLE draft dylib file (including its
+        // draft LC slot), i.e. the draft pack bytes whose sha256 is draftId (gpu §2.4).
+        guard let draftPackEntry = reader.entry(named: packFile),
+              let draftPackData = try? reader.readEntryData(draftPackEntry, maxBytes: PortablePackageConstants.maxArchiveBytes),
+              sha256Hex(draftPackData) == draftId else { throw SigningError.invalidBuildManifest }
+        let draftBytes = UInt64(draftPackData.count)
         let signedAtString = iso(signedAt)
         var newManifest = manifestObj
         newManifest["state"] = "signed"
@@ -104,8 +110,8 @@ enum DraftSealer {
             "kind": PortablePackageConstants.signatureKind,
             "teamId": signing.teamID,
             "certificateSha256": signing.certificateSHA256,
-            "unsignedBytes": signing.unsignedBytes,
-            "unsignedSha256": signing.unsignedSHA256,
+            "unsignedBytes": draftBytes,
+            "unsignedSha256": draftId,
             "signer": signer,
             "signedAt": signedAtString
         ]
@@ -117,7 +123,6 @@ enum DraftSealer {
         if let giEntry = reader.entry(named: "GameInfo.json"),
            let giData = try? reader.readEntryData(giEntry, maxBytes: PortablePackageConstants.maxGameInfoBytes),
            var giObj = try? JSONSerialization.jsonObject(with: giData) as? [String: Any] {
-            giObj["packFile"] = packFile
             if var giPack = giObj["pack"] as? [String: Any] {
                 giPack["sha256"] = signing.signedSHA256
                 giPack["bytes"] = signing.signedBytes
