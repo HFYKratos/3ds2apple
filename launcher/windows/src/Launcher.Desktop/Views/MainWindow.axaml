@@ -341,6 +341,35 @@
           </Grid>
           <Grid ColumnDefinitions="*,16,*">
             <StackPanel Spacing="12">
+              <!-- 0.7.0 v2 minimal panel: Signing Inbox (.p12) + device drafts (F4b). No password/key is shown or logged. -->
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="{Binding L.V2Title}" Classes="h2" />
+                  <TextBlock Text="{Binding L.V2Body}" Classes="muted" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding L.V2BundleIdLabel}" Classes="caption" />
+                  <TextBox Text="{Binding V2BundleId, Mode=TwoWay}" />
+                  <TextBlock Text="{Binding L.V2P12Label}" Classes="caption" TextWrapping="Wrap" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Content="{Binding L.V2PickP12}" Click="PickV2P12Clicked" Classes="ghost" Margin="0,0,8,6" />
+                    <Button Content="{Binding L.V2PushP12}" Command="{Binding V2PushP12Command}" Classes="primary" Margin="0,0,8,6" />
+                    <Button Content="{Binding L.V2WaitResult}" Command="{Binding V2WaitResultCommand}" Classes="ghost" Margin="0,0,8,6" />
+                    <Button Content="{Binding L.V2CleanupInbox}" Command="{Binding V2CleanupInboxCommand}" Classes="ghost" Margin="0,0,8,6" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding V2P12FileLine}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding V2SigningStatus}" Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding L.V2DraftsLabel}" Classes="caption" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding V2SelectedDraftTitle, Mode=TwoWay}" PlaceholderText="{Binding L.V2DraftPlaceholder}" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Content="{Binding L.V2RefreshDrafts}" Command="{Binding V2RefreshDraftsCommand}" Classes="ghost" Margin="0,0,8,6" />
+                    <Button Content="{Binding L.V2PullDraft}" Command="{Binding V2PullDraftCommand}" Classes="primary" Margin="0,0,8,6" />
+                    <Button Content="{Binding L.V2SignPushDraft}" Command="{Binding V2SignPushDraftCommand}" Classes="ghost" Margin="0,0,8,6" />
+                    <Button Content="{Binding L.V2ConfirmCleanup}" Command="{Binding V2ConfirmCleanupCommand}" Classes="ghost" Margin="0,0,8,6" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding V2DraftsStatus}" Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding L.V2PcFreeNote}" Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding V2Status}" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
               <Border Classes="card">
                 <StackPanel Spacing="8">
                   <TextBlock Text="{Binding L.SettingsAppleTitle}" Classes="h2" />

@@ -126,6 +126,21 @@ public partial class App : Application
                             && optLabels[2].Contains("O3", StringComparison.Ordinal)
                             && optLabels[3].Contains("Oz", StringComparison.Ordinal);
                         Console.Out.WriteLine("ui-smoke: optimization labels " + (optOk ? "OK" : "MISMATCH") + " [" + string.Join(" | ", optLabels) + "]");
+                        // 0.7.0 v2 minimal panel: commands exist, default target bundle is the
+                        // production app, and the PC-free export copy states unified v4.
+                        var v2Ok = viewModel.V2PushP12Command is not null
+                            && viewModel.V2WaitResultCommand is not null
+                            && viewModel.V2CleanupInboxCommand is not null
+                            && viewModel.V2RefreshDraftsCommand is not null
+                            && viewModel.V2PullDraftCommand is not null
+                            && viewModel.V2SignPushDraftCommand is not null
+                            && viewModel.V2ConfirmCleanupCommand is not null
+                            && string.Equals(viewModel.V2BundleId, "com.kratos.3ds2apple.Y9G6H5HXCS", StringComparison.Ordinal)
+                            && !string.IsNullOrWhiteSpace(viewModel.L.V2Title)
+                            && !string.IsNullOrWhiteSpace(viewModel.L.V2PcFreeNote)
+                            && viewModel.L.ExportFormatPcFree.Contains("v4", StringComparison.OrdinalIgnoreCase)
+                            && viewModel.L.V2PcFreeNote.Contains("v4", StringComparison.OrdinalIgnoreCase);
+                        Console.Out.WriteLine("ui-smoke: v2 panel commands/L10n " + (v2Ok ? "OK" : "MISMATCH"));
                         if (string.Equals(Environment.GetEnvironmentVariable("THREEDS2APPLE_UI_SMOKE_OPEN_MENU"), "1", StringComparison.Ordinal)
                             && desktop.MainWindow is { } menuWindow)
                         {
