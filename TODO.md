@@ -16,6 +16,13 @@
 - [x] **Lead 收口（task-26）**：合并 launcher DER signer `e50cb8c`、docs 法务 `0bb4bd9`/`2c52556`/`43c5714`/`5b416c3`、launcher 打包门 `c20167b`；AGENTS §3/§6.1、handoff、TODO、PROJECT-FILES、agents README/lead 更新；`verification-0.7.0/README.md` 总记录；CI success；清理 worktree/分支与 `/mnt/data/tmp` 大临时；**不发布**。
 - [ ] **后续（0.7.0 正式发布窗口；需用户明确同意）**：0.7.0 发布范围/壳 r3?/三资产（WinVM/macOS VM/Linux 实际打包，含 `licenses/s2arm/NOTICE`）+ `assemble-release.sh`/`verify-release.sh`；公开物/notes/kit/24 图/法律发布记录（`THIRD_PARTY_LICENSES.md §3` 等）；QA 发布前复核；旧 id 9401/新 id 决策；补测：真实第二标题/异 team、其余负向夹具（legacy_unsigned(v2) 等）、Files open-in、pack-only 内 update/DLC 语义、ZIP32≥4 GiB、B（如需）；0.7.0 未重跑的回归（G6 gyro 诊断字段、core/core2+`run_070_diag_values.py`、独立 M-3A；由 G4 部分覆盖）；可选 Tier-1 预检 DER/导入期提示、a11y 容器 ID 覆盖、dlopen 日志绝对路径 OBS；0.6.7 是否发布/回补 0.6.6 BG/CC 缺陷待定。
 
+## 0.7.0 v2（2026-12-30 10:27 用户新指示；进行中；不发布）
+
+- **用户 10:27 指示**：① **B 现在暂时无法测试**；② **p12 导入改成两种方式**：app **文件自导入** + **启动器部署游戏时导入**；③ **优化现有 GamePack 结构，让手机自编与 PC 编译通用，实现 F4a（p12 签生成物）与 F4b（PC 签设备产物）互通**；④ **出多线程/分块技术评估与 A17 测试计划**（B 不可测，仅评估/计划）。
+- **边界**：p12 仅用于签名生成物（不用于构建）；独立 dylib/pack 路径、不重签/不重建 app；A11 不再跑 full/Kirby/MHXX/长时构建（A 仅 lightweight）；A17 仅计划；不发布/不动公开物/壳/三资产/Release/tag/Pages；不写未测/可游玩/发布 PASS；固定 6 子 agent。scope `.internal/0.7.0-v2-scope.md`。
+- [ ] **第一波（设计/契约/评估；10:40 派发）**：task-45 ios-controls 契约 v2.0（p12 两通道/统一 GamePack v4/F4a/F4b/A-only vs A17 口径）；task-46 gpu 统一 GamePack v4 设计与多线程/分块评估；task-47 launcher p12 deploy inbox + PC 签设备产物 F4b + 统一 pack 读写；task-48 ios-ui app p12 文件/启动器导入 + Keychain/身份 + M1 签名生产化/流式 + 统一 pack/构建 UI；task-49 qa A17 多线程/分块测试计划 + A-only 轻量验证计划；docs 待命。
+- [ ] **第二波（设计评审后）**：实现 p12 两通道 + 统一 GamePack v4 + F4a/F4b 互通（launcher/ios-ui/gpu/ios-controls），A-only 轻量验证（QA；不重构建），docs 回填；多线程/分块按评估决定是否单列实现；A17 测试等 B/其它 A17/8GB+ 可用。
+
 ## 0.7.0 后续（2026-12-29 20:40 用户新指示；不发布）：未测补测 + 真机导入 ROM→真机构建编译→正常游玩
 
 - **用户指示**：**不发布**；**继续补上轮未测项**；**0.7.0 发布时必须做到“在真机上导入 ROM 文件 → 真机完成构建编译 → 正常游玩”**。固定 6 子 agent；task-28..34；不写未测 PASS；未改产品代码/未重编 round/未动公开物。
