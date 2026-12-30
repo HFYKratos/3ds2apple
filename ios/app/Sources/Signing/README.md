@@ -41,3 +41,8 @@
 - `BuildJobCoordinator`: 单次 token 真正消费（`authorizeSigning` 校验并清除 tokenHash、置 `authorized=true`；`signingContext` 校验并消费 `authorized`；仅 `beginSigning` 后未经 authorize 的调用被拒）；`attempts` 记录，`signed` 不重置、`failed` 最多 `maxAttempts=3` 次重试。
 - `DraftSealer`: 输入 manifest 必须 `state=="draft"` 且无 `signature`。
 - `SigningInboxRequest`: 移除非 canonical `teamHint`/`certificateSha256Hint`（未知键由 Codable 忽略）。
+
+## Build resources / QA-only configuration (M3 in progress)
+- Resources `WWDRG3.der` (1,109 B) and `AppleRootCA.der` (1,215 B) copied into `ios/app/Resources/` (public Apple certs; bundled into the app for CMS chain).
+- QA-only v2 build: pass `SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) V2_TEST_JOB_HOOK` to xcodebuild (or an equivalent QA xcconfig). The default project/release build MUST NOT define `V2_TEST_JOB_HOOK`; production scan asserts the binary/symbols/strings contain no `V2_TEST_JOB_HOOK`/`TestJobHook`/`Test Jobs`.
+- Remaining M2/M3 work before a complete QA-only build: v4 importer integration (`PortablePackage`/`GamePackInspection`/`GameImportService`: state/provenance/signer+signedAt, wrong-app, draft-not-signed, pack.json fields), `SigningService.signAndInstall`, Settings->Other->Signing page + password sheet + Home banner + build-result/export cards, L10n keys.
