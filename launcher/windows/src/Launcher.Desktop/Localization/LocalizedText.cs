@@ -218,6 +218,23 @@ public sealed class LocalizedText
     public string UpdateManual => Loc.T("update.manual");
     public string UpdateNeverChecked => Loc.T("update.neverChecked");
 
+    // 0.7.0 v2: Signing Inbox (.p12) + device drafts (F4b) minimal panel.
+    public string V2Title => Loc.T("v2.title");
+    public string V2Body => Loc.T("v2.body");
+    public string V2BundleIdLabel => Loc.T("v2.bundleIdLabel");
+    public string V2P12Label => Loc.T("v2.p12Label");
+    public string V2PickP12 => Loc.T("v2.pickP12");
+    public string V2PushP12 => Loc.T("v2.pushP12");
+    public string V2WaitResult => Loc.T("v2.waitResult");
+    public string V2CleanupInbox => Loc.T("v2.cleanupInbox");
+    public string V2DraftsLabel => Loc.T("v2.draftsLabel");
+    public string V2RefreshDrafts => Loc.T("v2.refreshDrafts");
+    public string V2PullDraft => Loc.T("v2.pullDraft");
+    public string V2SignPushDraft => Loc.T("v2.signPushDraft");
+    public string V2ConfirmCleanup => Loc.T("v2.confirmCleanup");
+    public string V2DraftPlaceholder => Loc.T("v2.draftPlaceholder");
+    public string V2PcFreeNote => Loc.T("v2.pcFreeNote");
+
     // Common
     public string CommonBrowse => Loc.T("common.browse");
     public string CommonClose => Loc.T("common.close");

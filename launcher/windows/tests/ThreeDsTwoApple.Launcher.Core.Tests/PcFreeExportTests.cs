@@ -139,7 +139,7 @@ public sealed class PcFreeExportTests
     }
 
     [Fact]
-    public async Task PackCliPassesPcFreeSignatureArgumentsAndParsesV3Json()
+    public async Task PackCliPassesPcFreeSignatureArgumentsAndParsesV4JsonByDefault()
     {
         using var temp = new TempDir();
         var outDir = Path.Combine(temp.Path, "pcfree");
@@ -154,8 +154,8 @@ public sealed class PcFreeExportTests
                   "path": "{{outDir}}/Example Game.32a",
                   "bytes": 123456,
                   "sha256": "{{FileSha}}",
-                  "schemaVersion": 3,
-                  "signature": { "format": "apple-codesign-cms", "kind": "apple-development", "teamId": "{{TeamId}}", "certificateSha256": "{{FileSha}}", "unsignedBytes": 4096, "unsignedSha256": "{{PackSha}}" },
+                  "schemaVersion": 4,
+                  "signature": { "format": "apple-codesign-cms", "kind": "apple-development", "teamId": "{{TeamId}}", "certificateSha256": "{{FileSha}}", "unsignedBytes": 4096, "unsignedSha256": "{{PackSha}}", "signer": "pc", "signedAt": "2026-12-30T03:30:00Z" },
                   "packBytes": 8192,
                   "packSha256": "{{PackSha}}",
                   "romIncluded": false,
@@ -176,18 +176,61 @@ public sealed class PcFreeExportTests
 
         Assert.True(result.Ok);
         var package = Assert.Single(result.Packages);
-        Assert.Equal((int?)3, package.SchemaVersion);
+        Assert.Equal((int?)4, package.SchemaVersion);
         Assert.True(package.PcFreeSigned);
         Assert.Equal(TeamId, package.TeamId);
         Assert.Equal(FileSha, package.CertificateSha256);
         var arguments = Assert.Single(runner.Requests).Arguments.ToList();
         Assert.Contains("builds", arguments);
         Assert.Contains("export", arguments);
+        // The launcher always pins the schema version (v4 default) instead of relying on CLI defaults.
+        Assert.Equal("4", arguments[arguments.IndexOf("--schema-version") + 1]);
         Assert.Equal(signedPath, arguments[arguments.IndexOf("--signed-pack") + 1]);
         Assert.Equal(TeamId, arguments[arguments.IndexOf("--signature-team") + 1]);
         Assert.Equal(FileSha, arguments[arguments.IndexOf("--signature-cert-sha256") + 1]);
         Assert.Equal("apple-development", arguments[arguments.IndexOf("--signature-kind") + 1]);
         Assert.DoesNotContain("--signature-cert-serial", arguments);
+    }
+
+    [Fact]
+    public async Task PackCliRequestsSchemaV3WhenLegacyCompatibilityIsSelected()
+    {
+        using var temp = new TempDir();
+        var outDir = Path.Combine(temp.Path, "pcfree-v3");
+        var signedPath = Path.Combine(temp.Path, "GamePack-" + TitleId + ".dylib");
+        var json = $$"""
+            {
+              "outputDir": "{{outDir}}",
+              "builds": [
+                {
+                  "titleID": "{{TitleId}}",
+                  "displayName": "Example Game",
+                  "path": "{{outDir}}/Example Game.32a",
+                  "schemaVersion": 3,
+                  "signature": { "format": "apple-codesign-cms", "kind": "apple-development", "teamId": "{{TeamId}}", "certificateSha256": "{{FileSha}}", "unsignedBytes": 4096, "unsignedSha256": "{{PackSha}}" },
+                  "packBytes": 8192,
+                  "packSha256": "{{PackSha}}",
+                  "romIncluded": false
+                }
+              ],
+              "errors": []
+            }
+            """;
+        var workspace = LauncherWorkspace.Open(temp.Path);
+        var runner = new FakeProcessRunner(_ => new ProcessResult(0, json, string.Empty, false, true));
+        var cli = new PackCli(runner, "3ds2apple-pack", workspace.OutRoot);
+
+        var result = await cli.ExportBuildsAsync(
+            new[] { TitleId }, outDir, "0.7.0", "0.7.0", "23.1.7", "23.1.7", "O2",
+            lto: false, fastMath: false, Array.Empty<string>(),
+            pcFree: new PcFreeSignArgs(signedPath, TeamId, FileSha, SchemaVersion: 3));
+
+        Assert.True(result.Ok);
+        var package = Assert.Single(result.Packages);
+        Assert.Equal((int?)3, package.SchemaVersion);
+        Assert.True(package.PcFreeSigned);
+        var arguments = Assert.Single(runner.Requests).Arguments.ToList();
+        Assert.Equal("3", arguments[arguments.IndexOf("--schema-version") + 1]);
     }
 
     [Fact]

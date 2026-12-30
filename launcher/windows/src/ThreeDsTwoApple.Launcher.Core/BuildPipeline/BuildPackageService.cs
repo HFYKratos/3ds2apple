@@ -253,12 +253,14 @@ public sealed class BuildPackageService
 
 
     /// <summary>
-    /// PC-free export (0.7.0): same portable .32a container, schema v3 — the GamePack
-    /// is signed offline with the identity resolved from the last signed IPA
-    /// (same Apple development certificate/team as the installed app), then the
-    /// pack CLI writes the v3 manifest (<c>signature</c> object, signed pack/GameInfo
-    /// hashes). Old v1/v2 exports stay unchanged; the pack CLI remains the single
-    /// writer/validator of the format.
+    /// PC-free export (0.7.0): same portable .32a container, unified schema v4 by
+    /// default (legacy v3 can still be requested through <see cref="PcFreeSignArgs"/>)
+    /// — the GamePack is signed offline with the identity resolved from the last
+    /// signed IPA (same Apple development certificate/team as the installed app),
+    /// then the pack CLI writes the v4 manifest (provenance origin=pc, signature
+    /// signer=pc + <c>signature</c> object, signed pack/GameInfo hashes). Old v1/v2
+    /// exports stay unchanged; the pack CLI remains the single writer/validator of
+    /// the format.
     /// </summary>
     public async Task<BuildPackageExportOutcome> ExportPcFreeAsync(
         IReadOnlyList<string> titleIds,
@@ -389,13 +391,13 @@ public sealed class BuildPackageService
             if (error is null && result.Errors.Count == 0 && result.Packages.Count > 0)
             {
                 var package = result.Packages[0];
-                if (!package.PcFreeSigned)
+                if (!package.PcFreeSigned || package.SchemaVersion != 4)
                 {
-                    warnings.Add("the pack CLI did not confirm the schema-v3 signature metadata; verify the .32a before sharing");
+                    warnings.Add("the pack CLI did not confirm the schema-v4 PC-free signature metadata; verify the .32a before sharing");
                 }
                 log?.Invoke("PC-free export: signed GamePack " + signOutcome.SignedPack.SignedBytes + " B sha256 "
                     + signOutcome.SignedPack.SignedSha256[..16] + "… (unsigned " + signOutcome.SignedPack.UnsignedSha256[..16]
-                    + "…); team " + identity.TeamId);
+                    + "…); team " + identity.TeamId + "; schema v" + (package.SchemaVersion?.ToString() ?? "?"));
             }
             return new BuildPackageExportOutcome(result.Packages, result.Errors, result.OutputDirectory ?? targetDirectory, error, warnings);
         }

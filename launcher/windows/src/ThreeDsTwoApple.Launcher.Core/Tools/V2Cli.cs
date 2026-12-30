@@ -4,6 +4,7 @@ using System.Text.Json;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Device;
 using ThreeDsTwoApple.Launcher.Core.Deploy;
+using ThreeDsTwoApple.Launcher.Core.LauncherState;
 using ThreeDsTwoApple.Launcher.Core.Models;
 using ThreeDsTwoApple.Launcher.Core.Signing;
 using ThreeDsTwoApple.Launcher.Core.Util;
@@ -44,7 +45,7 @@ public static class V2Cli
             var udid = Optional(options, "--udid");
             Action<string> log = message => error.WriteLine("v2: " + message);
             var service = new SigningInboxService(devpush, log);
-            var draftService = new DeviceDraftService(devpush, new ProcessRunner(), Optional(options, "--pack-cli") ?? "3ds2apple-pack", log);
+            var draftService = new DeviceDraftService(devpush, new ProcessRunner(), ResolveTool(options, "--pack-cli", "3ds2apple-pack"), log);
 
             if (group == "signing-inbox")
             {
@@ -86,8 +87,11 @@ public static class V2Cli
                         var imported = result.IsImported;
                         if (imported)
                         {
-                            var cleared = service.IsInboxClearedAsync(bundleId, udid).GetAwaiter().GetResult();
                             service.CleanupInboxAsync(bundleId, udid: udid).GetAwaiter().GetResult();
+                            // Report the state AFTER the cleanup, not the pre-clean state
+                            // (import-result.json/import.json/identity.p12 are still present
+                            // when the result is first read; cleanup removes them).
+                            var cleared = service.IsInboxClearedAsync(bundleId, udid).GetAwaiter().GetResult();
                             var payload = ResultPayload(result);
                             payload["inboxCleared"] = cleared;
                             Emit(json, output, payload, $"request {request.RequestId}: imported (inbox cleared={cleared})");
@@ -134,10 +138,9 @@ public static class V2Cli
                     {
                         var titleId = Required(options, "--title-id");
                         var workspace = Required(options, "--workspace-dir");
-                        var pemPath = Required(options, "--identity-pem");
-                        var targetBundle = Required(options, "--target-bundle");
-                        var teamId = Required(options, "--team");
-                        var identity = LoadIdentity(pemPath, targetBundle, teamId);
+                        var identity = ResolveIdentity(options);
+                        try
+                        {
                         var pulled = draftService.PullAsync(bundleId, titleId, workspace, udid).GetAwaiter().GetResult();
                         var outputDir = Optional(options, "--output-dir") ?? Path.Combine(workspace, "export", "32a");
                         Directory.CreateDirectory(outputDir);
@@ -172,6 +175,16 @@ public static class V2Cli
                             ["certificateSha256"] = outcome.CertificateSha256,
                         }, $"signed {outcome.TitleId} ({outcome.Sha256[..12]}..., {outcome.Bytes} bytes), pushed to {remote}, confirmed={confirmed}");
                         return Ok;
+                        }
+                        finally
+                        {
+                            // --identity-workspace materializes a temporary cert+key PEM under the
+                            // workspace work directory; remove it as soon as the signing step is done.
+                            if (Optional(options, "--identity-workspace") is not null)
+                            {
+                                PcFreeDirectoryCleanup.DeleteQuietly(identity.TemporaryDirectory);
+                            }
+                        }
                     }
                     default:
                         error.WriteLine(UsageText);
@@ -202,6 +215,34 @@ public static class V2Cli
         ["at"] = result.At?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"),
     };
 
+    /// <summary>
+    /// Resolve the F4b signing identity: either the production locator
+    /// (<c>--identity-workspace DIR</c>: signed IPA + plumesign key store, the
+    /// same path the GUI's PC-free export uses) or the explicit host/QA harness
+    /// input (<c>--identity-pem FILE --target-bundle ID --team TEAM</c>).
+    /// </summary>
+    private static PcFreeSigningIdentity ResolveIdentity(Dictionary<string, string?> options)
+    {
+        var identityWorkspace = Optional(options, "--identity-workspace");
+        if (identityWorkspace is not null)
+        {
+            if (!Directory.Exists(identityWorkspace))
+            {
+                throw new InvalidOperationException("identity-workspace-missing: " + identityWorkspace + " does not exist");
+            }
+            var workspace = LauncherWorkspace.Open(identityWorkspace);
+            if (!PcFreeIdentityLocator.TryLocate(workspace, out var located, out var locateError) || located is null)
+            {
+                throw new InvalidOperationException("identity-unavailable: " + (locateError ?? PcFreeIdentityLocator.NoIdentityMessage));
+            }
+            return located;
+        }
+        var pemPath = Required(options, "--identity-pem");
+        var targetBundle = Required(options, "--target-bundle");
+        var teamId = Required(options, "--team");
+        return LoadIdentity(pemPath, targetBundle, teamId);
+    }
+
     private static PcFreeSigningIdentity LoadIdentity(string pemPath, string bundleId, string teamId)
     {
         if (!File.Exists(pemPath))
@@ -230,8 +271,36 @@ public static class V2Cli
 
     private static DevPushClient CreateDevPush(Dictionary<string, string?> options)
     {
-        var path = Optional(options, "--devpush") ?? "devpush";
+        var path = ResolveTool(options, "--devpush", "devpush");
         return new DevPushClient(new ProcessRunner(), path, Optional(options, "--mock-dir"));
+    }
+
+    /// <summary>
+    /// Resolve an external tool (devpush, 3ds2apple-pack): explicit option first,
+    /// then the launcher payload layout <c>&lt;BaseDirectory&gt;/Bin/&lt;tool&gt;</c>,
+    /// then <c>&lt;BaseDirectory&gt;/&lt;tool&gt;</c>, then the bare name on PATH.
+    /// </summary>
+    internal static string ResolveTool(Dictionary<string, string?> options, string option, string executable, string? baseDirectory = null)
+    {
+        var explicitPath = Optional(options, option);
+        if (explicitPath is not null)
+        {
+            return explicitPath;
+        }
+        var fileName = OperatingSystem.IsWindows() ? executable + ".exe" : executable;
+        var launcherDirectory = baseDirectory ?? AppContext.BaseDirectory;
+        foreach (var candidate in new[]
+        {
+            Path.Combine(launcherDirectory, "Bin", fileName),
+            Path.Combine(launcherDirectory, fileName),
+        })
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+        return executable;
     }
 
     private static void Emit(bool json, TextWriter output, Dictionary<string, object?> payload, string text)
@@ -302,8 +371,12 @@ public static class V2Cli
         "  signing-inbox roundtrip --bundle-id B --p12 FILE [--timeout-seconds S] [--keep-failed-p12]\n" +
         "  f4b list --bundle-id B\n" +
         "  f4b pull --bundle-id B --title-id TID --workspace-dir DIR\n" +
-        "  f4b roundtrip --bundle-id B --title-id TID --workspace-dir DIR --identity-pem FILE\n" +
-        "                --target-bundle ID --team TEAM --pack-cli PATH [--output-dir DIR] [--confirm-timeout-seconds S]\n" +
-        "  common: [--devpush PATH] [--mock-dir DIR] [--udid UDID] [--json]\n" +
-        "  note: --identity-pem is a host/QA harness input (kept in memory, never logged); the GUI uses PcFreeIdentityLocator.";
+        "  f4b roundtrip --bundle-id B --title-id TID --workspace-dir DIR\n" +
+        "                (--identity-pem FILE --target-bundle ID --team TEAM | --identity-workspace DIR)\n" +
+        "                [--pack-cli PATH] [--output-dir DIR] [--confirm-timeout-seconds S]\n" +
+        "  common: [--devpush PATH] [--pack-cli PATH] [--mock-dir DIR] [--udid UDID] [--json]\n" +
+        "  tools:  --devpush/--pack-cli default to <launcher dir>/Bin/<tool>, then <launcher dir>/<tool>, then PATH.\n" +
+        "  note:  --identity-pem is a host/QA harness input (kept in memory, never logged);\n" +
+        "         --identity-workspace resolves the identity with PcFreeIdentityLocator from a workspace\n" +
+        "         whose signed IPA (work/signed/*.ipa) + plumesign key store carry the Apple development identity.";
 }

@@ -715,6 +715,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _services = services;
         InitializeUpdates();
+        InitializeV2();
         _languagePreference = LanguageCatalog.ParsePreference(_services.Workspace.State.Language);
         Loc.ApplyPreference(_languagePreference, CultureInfo.CurrentUICulture.Name);
         RefreshAotOptLevelOptions();
@@ -3978,6 +3979,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AotOptLevelOptionLabels));
         OnPropertyChanged(nameof(SelectedAotOptLevelOption));
         RefreshUpdateLabels();
+        RefreshV2Labels();
         // Refresh the labels IN PLACE: replacing the ComboBox items would drop the selected
         // item object and leave the language box blank after a switch (task-20 L3).
         LanguageChoices.RefreshLabels(LanguageOptions, Loc.CurrentTag);

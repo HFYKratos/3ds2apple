@@ -109,6 +109,40 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 0.7.0 v2 Signing Inbox: pick the .p12 to push. Only the file name is shown
+    /// in the panel; the path, password and key material are never logged.
+    /// </summary>
+    private async void PickV2P12Clicked(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = viewModel.L.V2PickP12,
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("PKCS#12 (.p12)") { Patterns = new[] { "*.p12", "*.pfx" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+            var path = files.Select(file => file.TryGetLocalPath()).FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                viewModel.SetV2P12Path(path);
+            }
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("p12 picker failed: " + exception.Message);
+        }
+    }
+
+    /// <summary>
     /// One Library Import picker: decrypted ROMs (.3ds/.cci/.ncch/.cxi, multi-select)
     /// and portable .32a build packages. The view-model dispatches by extension.
     /// </summary>
