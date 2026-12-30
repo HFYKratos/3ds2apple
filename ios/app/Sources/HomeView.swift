@@ -187,6 +187,7 @@ struct HomeView: View {
                     .foregroundStyle(.blue)
                 Text("Import Game Package")
                     .font(.headline)
+                    .accessibilityIdentifier("import-here-card")
                 Spacer(minLength: 8)
                 Button {
                     importInbox.scanNow()
@@ -208,7 +209,6 @@ struct HomeView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(cardBackground)
-        .accessibilityIdentifier("import-here-card")
     }
 
     @ViewBuilder
@@ -245,6 +245,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.format("Import “%@”?", preview.displayName))
                 .font(.subheadline.weight(.semibold))
+                .accessibilityIdentifier("import-confirm-card")
             Text(importPreviewDetail(preview))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -294,7 +295,6 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .tertiarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityIdentifier("import-confirm-card")
     }
 
     private func importPreviewDetail(_ preview: GameImportPreview) -> String {
@@ -333,6 +333,7 @@ struct HomeView: View {
                      ? L10n.format("“%@” is already imported.", outcome.displayName)
                      : L10n.format("Imported “%@”.", outcome.displayName))
                     .font(.caption.weight(.semibold))
+                    .accessibilityIdentifier("import-result")
             }
             .foregroundStyle(.green)
             if outcome.packOnly && !outcome.alreadyImported {
@@ -353,7 +354,6 @@ struct HomeView: View {
                 .foregroundStyle(Color.accentColor)
                 .accessibilityIdentifier("import-dismiss-button")
         }
-        .accessibilityIdentifier("import-result")
     }
 
     private func importCancelledCard(_ fileName: String) -> some View {
@@ -362,13 +362,13 @@ struct HomeView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("import-cancelled")
             Button(L10n.tr("Dismiss")) { importInbox.dismissResult() }
                 .font(.caption.weight(.medium))
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
                 .accessibilityIdentifier("import-dismiss-button")
         }
-        .accessibilityIdentifier("import-cancelled")
     }
 
     private func importErrorCard(fileName: String, error: GameImportError) -> some View {
@@ -377,6 +377,8 @@ struct HomeView: View {
                 Image(systemName: "exclamationmark.octagon.fill")
                 Text(error.userTitle)
                     .font(.caption.weight(.semibold))
+                    .accessibilityIdentifier("import-error")
+                    .accessibilityValue("pcfree: " + error.token)
             }
             .foregroundStyle(.red)
             Text(L10n.format("“%@”: %@", fileName, error.userMessage))
@@ -393,8 +395,6 @@ struct HomeView: View {
                 .foregroundStyle(Color.accentColor)
                 .accessibilityIdentifier("import-dismiss-button")
         }
-        .accessibilityIdentifier("import-error")
-        .accessibilityValue("pcfree: " + error.token)
     }
 
     /// A session the system ended while the app was in the background. The
@@ -409,6 +409,7 @@ struct HomeView: View {
                     Image(systemName: "play.circle.fill")
                     Text("Game paused in the background")
                         .font(.caption.weight(.semibold))
+                        .accessibilityIdentifier("background-resume")
                 }
                 .foregroundStyle(.blue)
                 Text(L10n.format("%@ was interrupted when the app left the foreground.", snapshot.title))
@@ -435,7 +436,6 @@ struct HomeView: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(cardBackground)
-            .accessibilityIdentifier("background-resume")
         }
     }
 
