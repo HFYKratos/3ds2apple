@@ -274,12 +274,12 @@ struct BuildResultCard: View {
             _ = try SigningService.signAndInstall(jobId: jobId, token: token)
             message = L10n.tr("Signed and installed.")
             refreshJob()
-        } catch { error = SigningError.map(error).token }
+        } catch let caught { self.error = SigningError.map(caught).token }
     }
 
     private func exportHere(_ jobId: String) {
         busy = true; error = nil; message = nil; defer { busy = false }
         do { _ = try ExportHereService.export(jobID: jobId); message = L10n.tr("Exported for PC signing.") }
-        catch { error = SigningError.map(error).token }
+        catch let caught { self.error = SigningError.map(caught).token }
     }
 }
