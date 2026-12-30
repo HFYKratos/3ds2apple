@@ -621,6 +621,10 @@ final class GameImportService {
             prepared.sourceName,
             removedSource ? "1" : "0"
         )
+        if manifest.schemaVersion == PortablePackageConstants.schemaVersionV4,
+           let unsignedSha = manifest.signature?.unsignedSha256 {
+            _ = ExportHereService.cleanupIfImported(titleID: titleID, unsignedSha256: unsignedSha)
+        }
         return GameImportOutcome(titleID: titleID,
                                  displayName: prepared.preview.displayName,
                                  alreadyImported: false,

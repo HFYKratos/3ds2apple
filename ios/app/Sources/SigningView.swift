@@ -155,13 +155,12 @@ struct SigningIdentityPage: View {
         SettingsPageScaffold(title: "Signing identity") {
             Section {
                 Text(model.statusText).accessibilityIdentifier("signing-status").accessibilityValue(model.statusValue)
-                if let pending = model.pending {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Signing identity import requested from launcher.").font(.footnote)
-                        Button(L10n.tr("Enter p12 password")) { model.beginInboxImport() }
-                            .accessibilityIdentifier("signing-inbox-import")
-                    }
-                    .accessibilityIdentifier("signing-inbox-pending")
+                if model.pending != nil {
+                    Text("Signing identity import requested from launcher.")
+                        .font(.footnote)
+                        .accessibilityIdentifier("signing-inbox-pending")
+                    Button(L10n.tr("Enter p12 password")) { model.beginInboxImport() }
+                        .accessibilityIdentifier("signing-inbox-import")
                 }
                 if let error = model.errorToken {
                     Text(error).foregroundStyle(.red).font(.footnote)
@@ -176,6 +175,8 @@ struct SigningIdentityPage: View {
             Section {
                 Button(L10n.tr("Import .p12 file...")) { model.showPicker = true }
                     .accessibilityIdentifier("signing-import-button")
+                Button(L10n.tr("Check signing inbox")) { model.scanInbox() }
+                    .accessibilityIdentifier("signing-inbox-scan-button")
                 Button(L10n.tr("Remove identity"), role: .destructive) { model.removeIdentity() }
                     .accessibilityIdentifier("signing-remove-button")
             } header: { Text("Actions") }
