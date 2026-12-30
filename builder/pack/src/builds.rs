@@ -46,7 +46,7 @@ use builder_core::zip::{ZipArchive, ZipCompression, ZipWriter};
 
 use crate::error::{PackError, Result};
 use crate::gameinfo::{
-    self, GameInfo, PackFormat, COVER_FILE, GAME_INFO_FILE, GAME_PACK_FILE, GAME_ROM_EXTENSIONS,
+    self, GameInfo, PackFile, PackFormat, COVER_FILE, GAME_INFO_FILE, GAME_PACK_FILE, GAME_ROM_EXTENSIONS,
 };
 use crate::queue::{Queue, QueueEntry, QueueState};
 use crate::rom::{self, DLC_TITLE_PREFIX, UPDATE_TITLE_PREFIX};
@@ -428,6 +428,12 @@ pub struct SourceLauncher {
     pub version: String,
 }
 
+impl SourceLauncher {
+    fn is_empty(&self) -> bool {
+        self.os.is_empty() && self.version.is_empty()
+    }
+}
+
 /// Manifest v1 of a .32a build package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -476,7 +482,7 @@ pub struct BuildManifest {
     /// Optional decrypted DLC CIAs (schema v2 only), sorted by DLC title id.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dlc: Vec<BuildDlcRef>,
-    #[serde(rename = "sourceLauncher", default)]
+    #[serde(rename = "sourceLauncher", default, skip_serializing_if = "SourceLauncher::is_empty")]
     pub source_launcher: SourceLauncher,
 }
 
@@ -2632,46 +2638,78 @@ pub struct SignedDraft {
     pub warnings: Vec<String>,
 }
 
-/// True when the bytes are a thin arm64 MH_DYLIB carrying both a
-/// `LC_CODE_SIGNATURE` command and an `__LINKEDIT` segment (the draft slot
-/// `TrySelfSign` rewrites in place). Mirrors the error text of
-/// `PcFreeSelfSigner.TrySelfSign` so callers see the same reason.
-fn draft_has_code_signature_slot(bytes: &[u8]) -> bool {
+/// State of a draft dylib's code-signature slot.
+enum DraftSlot {
+    /// No LC_CODE_SIGNATURE / __LINKEDIT draft slot: cannot be re-signed in place.
+    Missing,
+    /// Adhoc `-adhoc_codesign` draft: LC_CODE_SIGNATURE + __LINKEDIT and a
+    /// superblob holding only the adhoc CodeDirectory (slot 0).
+    AdhocDraft,
+    /// Has a code-signature area, but it is a CMS/developer signature (or a
+    /// superblob shape other than the adhoc draft slot): not a valid draft.
+    AlreadySigned,
+}
+
+fn draft_signature_slot(bytes: &[u8]) -> DraftSlot {
     if bytes.len() < 32 || bytes[0..4] != [0xCF, 0xFA, 0xED, 0xFE] {
-        return false;
+        return DraftSlot::Missing;
     }
     let cputype = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
     let filetype = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
     if cputype != 0x0100_000C || filetype != 6 {
-        return false;
+        return DraftSlot::Missing;
     }
     let ncmds = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
     let sizeofcmds = u32::from_le_bytes(bytes[20..24].try_into().unwrap());
     let end = 32usize.saturating_add(sizeofcmds as usize);
     if end > bytes.len() {
-        return false;
+        return DraftSlot::Missing;
     }
     let mut offset = 32usize;
     let mut has_sig = false;
     let mut has_linkedit = false;
+    let mut sig_range: Option<(usize, usize)> = None;
     for _ in 0..ncmds {
         if offset + 8 > end {
-            return false;
+            return DraftSlot::Missing;
         }
         let cmd = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
         let cmdsize = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap());
         if cmdsize < 8 || offset.saturating_add(cmdsize as usize) > end {
-            return false;
+            return DraftSlot::Missing;
         }
         if cmd == 0x1D && cmdsize >= 16 {
             has_sig = true;
+            let dataoff = u32::from_le_bytes(bytes[offset + 8..offset + 12].try_into().unwrap());
+            let datasize = u32::from_le_bytes(bytes[offset + 12..offset + 16].try_into().unwrap());
+            sig_range = Some((dataoff as usize, datasize as usize));
         }
         if cmd == 0x19 && cmdsize >= 72 && &bytes[offset + 8..offset + 24] == b"__LINKEDIT\0\0\0\0\0\0" {
             has_linkedit = true;
         }
         offset += cmdsize as usize;
     }
-    has_sig && has_linkedit
+    if !has_sig || !has_linkedit {
+        return DraftSlot::Missing;
+    }
+    let Some((dataoff, datasize)) = sig_range else {
+        return DraftSlot::Missing;
+    };
+    if datasize < 20 || dataoff.checked_add(datasize).map_or(true, |end| end > bytes.len()) {
+        return DraftSlot::AlreadySigned;
+    }
+    let superblob = &bytes[dataoff..dataoff + datasize];
+    let magic = u32::from_be_bytes(superblob[0..4].try_into().unwrap());
+    let count = u32::from_be_bytes(superblob[8..12].try_into().unwrap());
+    if magic != 0xFADE_0CC0 || count != 1 {
+        return DraftSlot::AlreadySigned;
+    }
+    let blob_type = u32::from_be_bytes(superblob[12..16].try_into().unwrap());
+    if blob_type == 0 {
+        DraftSlot::AdhocDraft
+    } else {
+        DraftSlot::AlreadySigned
+    }
 }
 
 /// Sign a device draft `.32a` into a signed v4 `.32a` (F4b; builder/pack is the
@@ -2784,10 +2822,18 @@ pub fn sign_draft(options: &SignDraftOptions) -> Result<SignedDraft> {
             manifest.pack.sha256
         )));
     }
-    if !draft_has_code_signature_slot(&draft_pack_bytes) {
-        return Err(PackError::invalid(
-            "draft-unsigned-required: the draft pack has no LC_CODE_SIGNATURE / __LINKEDIT draft slot; it cannot be re-signed in place",
-        ));
+    match draft_signature_slot(&draft_pack_bytes) {
+        DraftSlot::AdhocDraft => {}
+        DraftSlot::Missing => {
+            return Err(PackError::invalid(
+                "draft-unsigned-required: the draft pack has no LC_CODE_SIGNATURE / __LINKEDIT draft slot; it cannot be re-signed in place",
+            ));
+        }
+        DraftSlot::AlreadySigned => {
+            return Err(PackError::invalid(
+                "draft-invalid: the draft pack already carries a CMS/developer signature or a non-adhoc code-signature superblob; drafts must be adhoc -adhoc_codesign only",
+            ));
+        }
     }
     // Signed pack: arm64 MH_DYLIB with LC_CODE_SIGNATURE; record bytes/sha.
     let signed_macho = inspect_macho_arm64_dylib(&options.signed_pack).map_err(|error| {
@@ -2851,21 +2897,35 @@ pub fn sign_draft(options: &SignDraftOptions) -> Result<SignedDraft> {
     if sha256_hex(&game_info_bytes) != manifest.game_info_sha256 {
         return Err(PackError::invalid("draft-invalid: GameInfo.json does not match manifest.gameInfoSha256"));
     }
-    let mut game_info_value: serde_json::Value = serde_json::from_slice(&game_info_bytes)
-        .map_err(|error| PackError::invalid(format!("draft-invalid: GameInfo.json is not valid JSON: {error}")))?;
-    let pack_obj = game_info_value
-        .get_mut("pack")
-        .and_then(|value| value.as_object_mut())
-        .ok_or_else(|| PackError::invalid("draft-invalid: GameInfo.json has no pack record"))?;
-    pack_obj.insert("sha256".to_string(), serde_json::json!(signed_hash.sha256));
-    pack_obj.insert("bytes".to_string(), serde_json::json!(signed_hash.bytes));
-    let new_game_info = serde_json::to_vec_pretty(&game_info_value)
-        .map_err(|error| PackError::invalid(format!("GameInfo.json serialize failed: {error}")))?;
-    // Validate the rewritten GameInfo shape before hashing it into the manifest.
-    let _ = GameInfo::from_json(
-        std::str::from_utf8(&new_game_info).map_err(|_| PackError::invalid("GameInfo.json is not valid UTF-8"))?,
-        draft_path,
-    )?;
+    let game_info_text = std::str::from_utf8(&game_info_bytes)
+        .map_err(|_| PackError::invalid("draft-invalid: GameInfo.json is not valid UTF-8"))?;
+    let mut game_info = GameInfo::from_json(game_info_text, draft_path)?;
+    if game_info.title_id != manifest.title_id {
+        return Err(PackError::invalid(format!(
+            "draft-invalid: GameInfo.json belongs to {} but manifest titleID is {}",
+            game_info.title_id, manifest.title_id
+        )));
+    }
+    let original_pack = game_info.pack.as_ref().ok_or_else(|| {
+        PackError::invalid("draft-invalid: GameInfo.json has no pack record")
+    })?;
+    if original_pack.sha256 != signature.unsigned_sha256
+        || original_pack.bytes != signature.unsigned_bytes
+        || original_pack.format != PackFormat::Macho
+    {
+        return Err(PackError::invalid(format!(
+            "draft-invalid: GameInfo.json pack record ({} bytes / {} / {:?}) does not match the draft manifest pack ({} bytes / {})",
+            original_pack.bytes, original_pack.sha256, original_pack.format, signature.unsigned_bytes, signature.unsigned_sha256
+        )));
+    }
+    // Normalize to the signed pack through the canonical GameInfo struct so the
+    // rewritten JSON keeps the builder's field order and trailing newline.
+    game_info.pack = Some(PackFile {
+        sha256: signed_hash.sha256.clone(),
+        bytes: signed_hash.bytes,
+        format: PackFormat::Macho,
+    });
+    let new_game_info = game_info.to_json()?.into_bytes();
     let new_game_info_sha = sha256_hex(&new_game_info);
     manifest.game_info_sha256 = new_game_info_sha.clone();
     manifest.validate()?;
@@ -5072,12 +5132,21 @@ mod tests {
         bytes.extend_from_slice(&0_u32.to_le_bytes());
         bytes.extend_from_slice(&0_u32.to_le_bytes());
         bytes.extend_from_slice(&0_u32.to_le_bytes());
-        // LC_CODE_SIGNATURE (16 bytes)
+        // LC_CODE_SIGNATURE (16 bytes) + adhoc draft superblob (32 bytes).
         bytes.extend_from_slice(&0x1D_u32.to_le_bytes());
         bytes.extend_from_slice(&16_u32.to_le_bytes());
         bytes.extend_from_slice(&header_len.to_le_bytes());
-        bytes.extend_from_slice(&16_u32.to_le_bytes());
-        bytes.extend_from_slice(&[0xAB; 16]);
+        bytes.extend_from_slice(&32_u32.to_le_bytes());
+        // superblob: magic 0xFADE0CC0, length 32, count 1, index[0] = {type 0, offset 20}
+        bytes.extend_from_slice(&0xFADE_0CC0_u32.to_be_bytes());
+        bytes.extend_from_slice(&32_u32.to_be_bytes());
+        bytes.extend_from_slice(&1_u32.to_be_bytes());
+        bytes.extend_from_slice(&0_u32.to_be_bytes());
+        bytes.extend_from_slice(&20_u32.to_be_bytes());
+        // adhoc CodeDirectory blob: magic 0xFADE0C02, length 12, version 0x20400
+        bytes.extend_from_slice(&0xFADE_0C02_u32.to_be_bytes());
+        bytes.extend_from_slice(&12_u32.to_be_bytes());
+        bytes.extend_from_slice(&0x0002_0400_u32.to_be_bytes());
         bytes
     }
 
