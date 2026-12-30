@@ -223,14 +223,32 @@ final class GameImportService {
         do {
             manifest = try decoder.decode(PortableBuildManifest.self, from: manifestData)
         } catch {
+            if schema == PortablePackageConstants.schemaVersionV4 {
+                // Classify v4 decode failures: provenance shape/enum errors are
+                // invalid-provenance; other v4 structural failures are
+                // invalid-build-manifest (gpu token table / fixtures).
+                if let raw = (try? JSONSerialization.jsonObject(with: manifestData)) as? [String: Any] {
+                    if raw["provenance"] == nil { throw GameImportError.invalidProvenance("provenance missing") }
+                    guard let provObj = raw["provenance"] as? [String: Any] else { throw GameImportError.invalidProvenance("provenance is not an object") }
+                    if let origin = provObj["origin"] as? String, origin != "pc", origin != "device" {
+                        throw GameImportError.invalidProvenance("origin must be pc or device")
+                    }
+                    if (try? decoder.decode(PortableProvenance.self, from: JSONSerialization.data(withJSONObject: provObj))) == nil {
+                        throw GameImportError.invalidProvenance("provenance fields invalid")
+                    }
+                }
+                throw GameImportError.invalidBuildManifest("manifest decode failed")
+            }
             throw GameImportError.badManifest("manifest.json is not a valid schema v3/v4 manifest")
         }
         if manifest.schemaVersion == PortablePackageConstants.schemaVersionV4 {
-            guard let provenance = manifest.provenance,
-                  let signature = manifest.signature,
+            guard let provenance = manifest.provenance else {
+                throw GameImportError.invalidProvenance("provenance missing")
+            }
+            guard let signature = manifest.signature,
                   let signer = signature.signer,
                   let signedAt = signature.signedAt else {
-                throw GameImportError.invalidBuildManifest("missing v4 state/provenance/signature fields")
+                throw GameImportError.invalidBuildManifest("missing v4 signature/signer/signedAt fields")
             }
             let envelope = V4ManifestEnvelope(
                 state: .signed,
