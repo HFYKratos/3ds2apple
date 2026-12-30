@@ -114,6 +114,7 @@ struct SigningPasswordSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Enter p12 password").font(.headline)
+                .accessibilityIdentifier("signing-password-sheet")
             Text("The password is used once for this import and is never stored.").font(.footnote).foregroundStyle(.secondary)
             SecureField("p12 password", text: $model.password)
                 .textInputAutocapitalization(.never)
@@ -137,7 +138,6 @@ struct SigningPasswordSheet: View {
         }
         .padding(20)
         .presentationDetents([.medium])
-        .accessibilityIdentifier("signing-password-sheet")
     }
 }
 
