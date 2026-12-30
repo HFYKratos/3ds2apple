@@ -22,6 +22,10 @@ internal static class Program
         {
             return ThreeDsTwoApple.Launcher.Core.Updates.UpdateCli.Run(args, Console.Out, Console.Error);
         }
+        if (ThreeDsTwoApple.Launcher.Core.Tools.V2Cli.IsCommand(args))
+        {
+            return ThreeDsTwoApple.Launcher.Core.Tools.V2Cli.Run(args, Console.Out, Console.Error);
+        }
         if (Array.Exists(args, a => a == "--self-test"))
         {
             return SelfTest.Run(Console.Out, Console.Error);

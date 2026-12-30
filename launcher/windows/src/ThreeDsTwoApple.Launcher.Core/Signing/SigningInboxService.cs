@@ -275,9 +275,13 @@ public sealed class SigningInboxService
         {
             await RemoveIfPresentAsync(bundleId, InboxPath + "/" + P12FileName, udid, cancellationToken).ConfigureAwait(false);
             await RemoveIfPresentAsync(bundleId, InboxPath + "/" + ImportFileName, udid, cancellationToken).ConfigureAwait(false);
+            await RemoveIfPresentAsync(bundleId, InboxPath + "/" + ResultFileName, udid, cancellationToken).ConfigureAwait(false);
+            await RemoveIfPresentAsync(bundleId, InboxPath, udid, cancellationToken).ConfigureAwait(false);
+            return;
         }
+        // keepFailedP12: leave the encrypted p12 + import.json for a retry/removal;
+        // only the launcher-side result file is removed.
         await RemoveIfPresentAsync(bundleId, InboxPath + "/" + ResultFileName, udid, cancellationToken).ConfigureAwait(false);
-        await RemoveIfPresentAsync(bundleId, InboxPath, udid, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>True when the inbox no longer lists the p12/import.json/result files.</summary>
