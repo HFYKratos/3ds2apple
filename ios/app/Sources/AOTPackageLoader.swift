@@ -380,7 +380,8 @@ final class AOTPackageLoader {
             try GamePackVerifier.verify(url: documents.dylibURL,
                                         expectedSignedBytes: metadata.pack.bytes,
                                         signature: metadata.signature,
-                                        appTeamID: appTeam)
+                                        appTeamID: appTeam,
+                                        expectedIdentifier: metadata.state == nil ? nil : (Bundle.main.bundleIdentifier ?? ""))
         } catch let error as GameImportError {
             AppLog.log("[3ds2apple] pcfree: pack preflight failed title=%@ token=%@ detail=%@",
                        titleID, error.token, error.logDetail)
