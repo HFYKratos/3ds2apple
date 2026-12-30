@@ -19,22 +19,22 @@ enum PortableV4Constants {
     static let zip32Maximum: UInt64 = 0xFFFF_FFFF
 }
 
-enum PackV4State: String, Codable, Equatable {
+enum PackV4State: String, Codable, Hashable {
     case signed
     case draft
 }
 
-enum ProvenanceOrigin: String, Codable, Equatable {
+enum ProvenanceOrigin: String, Codable, Hashable {
     case pc
     case device
 }
 
-enum ProvenanceSigner: String, Codable, Equatable {
+enum ProvenanceSigner: String, Codable, Hashable {
     case pc
     case device
 }
 
-enum ProvenanceGameInfoSource: String, Codable, Equatable {
+enum ProvenanceGameInfoSource: String, Codable, Hashable {
     case pc
     case deviceSMDH = "device-smdh"
     case deviceExisting = "device-existing"
@@ -42,22 +42,22 @@ enum ProvenanceGameInfoSource: String, Codable, Equatable {
     case fixture
 }
 
-enum ProvenanceOptLevel: String, Codable, Equatable {
+enum ProvenanceOptLevel: String, Codable, Hashable {
     case O0, O1, O2, O3, Os
 }
 
-enum ProvenanceLinkMode: String, Codable, Equatable {
+enum ProvenanceLinkMode: String, Codable, Hashable {
     case archive
     case directObjects = "direct-objects"
 }
 
-struct ProvenanceBuiltBy: Codable, Equatable {
+struct ProvenanceBuiltBy: Codable, Hashable {
     let name: String
     let version: String
     let revision: String?
 }
 
-struct ProvenanceToolchain: Codable, Equatable {
+struct ProvenanceToolchain: Codable, Hashable {
     let recomp3ds: String?
     let llvm: String?
     let linker: String?
@@ -65,7 +65,7 @@ struct ProvenanceToolchain: Codable, Equatable {
     let abiVersion: Int?
 }
 
-struct ProvenanceBuild: Codable, Equatable {
+struct ProvenanceBuild: Codable, Hashable {
     let optLevel: ProvenanceOptLevel
     let lto: Bool
     let fastMath: Bool
@@ -76,13 +76,13 @@ struct ProvenanceBuild: Codable, Equatable {
     let workerStackMB: Int?
 }
 
-struct ProvenanceSourceRom: Codable, Equatable {
+struct ProvenanceSourceRom: Codable, Hashable {
     let titleID: String
     let bytes: UInt64
     let sha256: String
 }
 
-struct PortableProvenance: Codable, Equatable {
+struct PortableProvenance: Codable, Hashable {
     let schemaVersion: Int
     let origin: ProvenanceOrigin
     let jobId: String?

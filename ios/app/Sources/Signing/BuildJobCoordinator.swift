@@ -11,7 +11,7 @@ import Foundation
 import Security
 import CryptoKit
 
-enum BuildJobState: String, Codable { case created, built, signing, signed, failed }
+enum BuildJobState: String, Codable, Equatable { case created, built, signing, signed, failed }
 
 struct BuildJobRecord: Codable, Equatable {
     let jobId: String
