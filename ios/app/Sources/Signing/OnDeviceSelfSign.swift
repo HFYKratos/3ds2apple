@@ -64,6 +64,18 @@ struct DeviceSigningIdentity {
     /// is present; a missing identity (wrong password -25293, corrupt data) is
     /// still an error.
     let importStatus: Int32
+    /// Optional SecIdentity handle while the imported identity is being
+    /// installed into the Keychain (nil when loaded from Key+Cert items).
+    let secIdentity: SecIdentity?
+
+    init(certificateDER: Data, privateKey: SecKey, certificateSHA256: String, serialHex: String, importStatus: Int32, secIdentity: SecIdentity? = nil) {
+        self.certificateDER = certificateDER
+        self.privateKey = privateKey
+        self.certificateSHA256 = certificateSHA256
+        self.serialHex = serialHex
+        self.importStatus = importStatus
+        self.secIdentity = secIdentity
+    }
     // NOTE: the Dev cert subject carries the account e-mail/UID. Never log or
     // persist SecCertificateCopySubjectSummary()/subject/UID; the UI shows
     // team + certificate SHA-256 + serial only (see assessment §6.1).
@@ -107,7 +119,8 @@ enum DeviceSigningIdentityLoader {
             privateKey: key,
             certificateSHA256: DeviceSigningIdentityLoader.sha256Hex(certDER),
             serialHex: serial,
-            importStatus: status
+            importStatus: status,
+            secIdentity: identity
         )
     }
 

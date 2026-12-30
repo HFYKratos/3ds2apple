@@ -67,7 +67,7 @@ let pcProv = makePCProvenance()
 expectValid(pcProv, signedEnvelope(prov: pcProv, signer: "pc", unsignedSHA: draftSHA), "valid-PC-built-signed")
 
 // invalid cases
-expectError(.draftInvalid, "draft-with-signature") {
+expectError(.invalidBuildManifest, "draft-with-signature") {
     var env = draftEnvelope(prov: dProv)
     env = V4ManifestEnvelope(state: .draft, platform: env.platform, titleID: env.titleID, packSHA256: env.packSHA256, packFile: env.packFile, sourceLauncherPresent: false, topLevelToolchainLLVM: env.topLevelToolchainLLVM, topLevelBuildOptions: env.topLevelBuildOptions, signature: V4SignatureView(signer: "device", signedAt: "2026-12-30T03:00:00Z", unsignedSHA256: draftSHA))
     try PortableProvenanceValidator.validate(provenance: dProv, envelope: env)
@@ -98,7 +98,7 @@ expectError(.invalidProvenance, "signed-device-draftId-mismatch-unsigned") {
     let prov = makeDeviceProvenance(draftId: String(repeating: "e", count: 64))
     try PortableProvenanceValidator.validate(provenance: prov, envelope: signedEnvelope(prov: prov, signer: "device", unsignedSHA: draftSHA))
 }
-expectError(.invalidBuildManifest, "signed-pc-signer-device") {
+expectError(.invalidProvenance, "signed-pc-signer-device") {
     try PortableProvenanceValidator.validate(provenance: pcProv, envelope: signedEnvelope(prov: pcProv, signer: "device", unsignedSHA: draftSHA))
 }
 expectError(.invalidBuildManifest, "signed-missing-signature") {

@@ -126,7 +126,7 @@ struct SigningIdentitySummary: Equatable {
     let profileExpiresAt: Date?
     let source: String   // "file" or "launcher-inbox"
     let importedAt: Date
-    let state: String    // "none", "active", "expired", "invalid", "profile-mismatch"
+    var state: String    // "none", "active", "expired", "invalid", "profile-mismatch"
 
     var certificateShort: String { String(certificateSHA256.prefix(12)).uppercased() }
 

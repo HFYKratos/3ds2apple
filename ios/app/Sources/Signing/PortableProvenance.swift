@@ -190,7 +190,7 @@ enum PortableProvenanceValidator {
         switch envelope.state {
         case .draft:
             guard provenance.origin == .device else { throw SigningError.invalidProvenance }
-            guard envelope.signature == nil else { throw SigningError.draftInvalid }
+            guard envelope.signature == nil else { throw SigningError.invalidBuildManifest }
             guard let draftId = provenance.draftId, draftId == envelope.packSHA256.lowercased() else {
                 throw SigningError.invalidProvenance
             }
@@ -203,7 +203,7 @@ enum PortableProvenanceValidator {
             case (.pc, .pc):
                 break
             case (.pc, .device):
-                throw SigningError.invalidBuildManifest
+                throw SigningError.invalidProvenance
             case (.device, .device), (.device, .pc):
                 guard let draftId = provenance.draftId, draftId == signature.unsignedSHA256 else {
                     throw SigningError.invalidProvenance

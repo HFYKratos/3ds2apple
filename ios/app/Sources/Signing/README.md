@@ -20,3 +20,10 @@
 - `PackStream.swift`: internal `PackStreamSigner.signStream` (4 MiB chunks / 16 KiB page hashes / precomputed estimate / header patch / atomic output / verifyAfterSign / cancel-space-IO errors / draft no-CMS gate / profile-aware validation).
 - tiny M1 draft `adhoc-draft.dylib` (33,360 B, WDA bundle `com.kratos.wda.xctrunner`): output 39,728 B, CD `97bc3bbe14f93cd8a82f3eef1d9b245bc04825911e91136ae03468704afb77c7` == M1/host reference; `unsignedBytes=32928`, `signatureBytes=6800`; 11/11 streaming tests PASS; host `verify_poc_dylib.py --ref` ok=True (ref_bytes 39728).
 - Pending M1b: `PackSigner.signFile(jobID:)` public entry + `BuildJobCoordinator` + `SigningIdentityStore` (Keychain A) + `SigningImportService` + `SigningInbox`; 524 MB host RSS evidence pending large fixture.
+
+## M1b part1 (2026-12-30 11:22)
+- `SigningIdentityStore.swift`: Keychain A store (SecIdentity preferred, Key+Cert fallback; meta generic password; WhenUnlockedThisDeviceOnly / not synchronizable; atomic replace keeps old on failure; remove; status/loadActive; injected profile reader/clock).
+- `SigningImportService.swift`: one-shot SecPKCS12Import (+ -25293 wrongPassword / invalidP12), multi-identity filter by profile DeveloperCertificates, team/profile/appid validation via M1, RSA key probe, cert/profile expiry (minimal DER validity reader).
+- `SigningInbox.swift`: Library/Caches/Signing Inbox protocol (import.json/import-result.json canonical fields, aliases read by launcher; ad-hoc single p12; success deletes p12+manifest; cancel keeps; failed keeps + optional failed/; 3 attempts constant; cleanup).
+- Token mapping aligned to Lead 11:22 ruling: draft+signature -> invalid-build-manifest; origin=pc+signer=device -> invalid-provenance; draft dylib with CMS -> draft-invalid.
+- Host tests: M0 re-run 22/22 PASS; inbox 14/14 PASS (scan/read/success/cancel/failure/tamper/traversal/expired/ad-hoc).
