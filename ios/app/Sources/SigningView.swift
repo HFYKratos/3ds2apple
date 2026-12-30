@@ -48,6 +48,7 @@ final class SigningModel: ObservableObject {
         } catch let error as SigningError {
             pending = nil
             errorToken = error.token
+            SigningInbox.writeScanFailureResult(directory: dir, error: error)
         } catch {
             pending = nil
         }
@@ -253,9 +254,16 @@ struct BuildResultCard: View {
     private func refreshJob() {
         #if V2_TEST_JOB_HOOK
         let ids = TestJobHook.scan()
-        if let last = ids.last ?? (try? FileManager.default.contentsOfDirectory(atPath: (TestJobHook.directory()?.path ?? "")))?.filter({ !$0.hasPrefix(".") }).sorted().last {
-            job = BuildJobCoordinator.shared.record(jobId: last)
-        } else { job = nil }
+        if let last = ids.last, let rec = BuildJobCoordinator.shared.record(jobId: last) { job = rec; return }
+        // Fallback: read the real jobId from job.json in Test Jobs dirs (dir name is not the jobId).
+        if let dir = TestJobHook.directory(), let entries = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for d in entries.sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
+                if let data = try? Data(contentsOf: d.appendingPathComponent("job.json")),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let jid = obj["jobId"] as? String, let rec = BuildJobCoordinator.shared.record(jobId: jid) { job = rec; return }
+            }
+        }
+        job = nil
         #endif
     }
 

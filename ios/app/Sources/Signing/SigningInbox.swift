@@ -106,6 +106,32 @@ enum SigningInbox {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f.date(from: value)
     }
 
+    /// True when import-result.json records a terminal failure for this request id.
+    /// Such a request is NOT re-prompted; a new launcher push (new requestId)
+    /// starts fresh, and removing result+p12 allows retry.
+    static func hasTerminalFailure(directory: URL, requestId: String, fileManager: FileManager = .default) -> Bool {
+        let url = directory.appendingPathComponent(resultFileName)
+        guard let data = try? Data(contentsOf: url),
+              let result = try? JSONDecoder().decode(SigningInboxResult.self, from: data),
+              result.requestId == requestId, result.state == "failed", result.error != nil else { return false }
+        return true
+    }
+
+    /// Writes a failed result when scanning itself failed (bad manifest, bad sha,
+    /// expired, missing p12). Does not move/delete the files (launcher can retry
+    /// or clean); requestId is taken from import.json when parseable.
+    static func writeScanFailureResult(directory: URL, error: SigningError, now: Date = Date(), fileManager: FileManager = .default) {
+        var requestId = "invalid"
+        var nonce: String? = nil
+        if let data = try? Data(contentsOf: directory.appendingPathComponent(requestFileName)),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let rid = obj["requestId"] as? String, isSafeRequestId(rid) { requestId = rid }
+            nonce = obj["nonce"] as? String
+        }
+        let result = SigningInboxResult(format: resultFormat, schemaVersion: 1, requestId: requestId, nonce: nonce, state: "failed", error: error.token, at: iso(now), teamId: nil, certificateSha256: nil, certificateSerial: nil, profileExpiresAt: nil)
+        try? writeResult(result, directory: directory, fileManager: fileManager)
+    }
+
     /// Returns a pending request, or nil if the inbox has no request.
     static func scan(directory: URL, now: Date = Date(), fileManager: FileManager = .default) throws -> SigningInboxPending? {
         try ensureDirectory(directory, fileManager: fileManager)
@@ -132,6 +158,7 @@ enum SigningInbox {
             let p12: Data
             do { p12 = try Data(contentsOf: fileURL) } catch { throw SigningError.inboxMissing }
             guard sha256Hex(p12) == request.sha256.lowercased() else { throw SigningError.inboxMissing }
+            if hasTerminalFailure(directory: directory, requestId: request.requestId, fileManager: fileManager) { return nil }
             return SigningInboxPending(request: request, fileURL: fileURL, isAdHoc: false)
         }
         // No manifest: only a single p12 is treated as an ad-hoc request.
