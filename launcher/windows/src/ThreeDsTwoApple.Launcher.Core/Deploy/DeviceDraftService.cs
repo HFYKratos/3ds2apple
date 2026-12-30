@@ -522,10 +522,24 @@ public sealed class DeviceDraftService
             var checkPath = Path.Combine(Path.GetTempPath(), "s2a-receipt-" + Guid.NewGuid().ToString("N") + ".json");
             try
             {
-                await _devpush.GetAsync(bundleId, remoteReceiptPath, checkPath, "app", udid, null, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await _devpush.GetAsync(bundleId, remoteReceiptPath, checkPath, "app", udid, null, cancellationToken).ConfigureAwait(false);
+                }
+                catch (LauncherToolException error) when (error.Code is "path_not_found")
+                {
+                    // The 0.7.0 app auto-cleans Documents/Export Here/<TID> as soon as the
+                    // import succeeds (r6/r7). The matching pack.json above is the import
+                    // confirmation, so a missing receipt means "already cleaned", not "not
+                    // imported" (which used to make the CLI wait out the whole timeout).
+                    _log?.Invoke("device draft: import confirmed for " + pulled.TitleId + "; Export Here already cleaned");
+                    return true;
+                }
                 var currentReceipt = ParseReceipt(await File.ReadAllTextAsync(checkPath, cancellationToken).ConfigureAwait(false), out _);
                 if (currentReceipt is null || currentReceipt.UnsignedSha256 != pulled.Receipt.UnsignedSha256)
                 {
+                    // A newer draft has been exported into the slot meanwhile; leave it alone.
+                    _log?.Invoke("device draft: import confirmed for " + pulled.TitleId + "; Export Here slot replaced by a newer draft");
                     return true;
                 }
             }

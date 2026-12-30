@@ -174,7 +174,9 @@ public static class V2Cli
                             ["teamId"] = outcome.TeamId,
                             ["certificateSha256"] = outcome.CertificateSha256,
                         }, $"signed {outcome.TitleId} ({outcome.Sha256[..12]}..., {outcome.Bytes} bytes), pushed to {remote}, confirmed={confirmed}");
-                        return Ok;
+                        // An unconfirmed import (device did not show/confirm the matching
+                        // pack.json within the timeout) must not look like success to CI/QA harnesses.
+                        return confirmed ? Ok : Failed;
                         }
                         finally
                         {
