@@ -179,11 +179,8 @@ final class BuildJobCoordinator {
             throw BuildJobCoordinatorError.invalidJob
         }
         let manifestSHA = Self.sha256Hex(manifestData)
-        if let existing = loadRecord(jobId) {
-            if existing.state == .signed { return existing }
-            if (existing.attempts ?? 0) >= Self.maxAttempts { throw BuildJobCoordinatorError.notAuthorized }
-        }
-        let attempts = (loadRecord(jobId)?.attempts ?? 0) + 1
+        if let existing = loadRecord(jobId), existing.state == .signed { return existing }
+        let attempts = loadRecord(jobId)?.attempts ?? 0
         var record = BuildJobRecord(jobId: jobId, titleID: titleID, draftId: draftId, manifestSha256: manifestSHA, jobDir: directory.path, outDir: outDir.path, source: source, createdAt: iso(now()), state: .built, tokenHash: nil, authorized: false, attempts: attempts, error: nil)
         record.state = .built
         record.tokenHash = nil
@@ -201,6 +198,8 @@ final class BuildJobCoordinator {
     func beginSigning(jobId: String) throws -> String {
         try queue.sync {
             guard var rec = loadRecord(jobId), rec.state == .built || rec.state == .failed else { throw BuildJobCoordinatorError.notAuthorized }
+            guard (rec.attempts ?? 0) < Self.maxAttempts else { throw BuildJobCoordinatorError.notAuthorized }
+            rec.attempts = (rec.attempts ?? 0) + 1
             var bytes = [UInt8](repeating: 0, count: 24)
             guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { throw BuildJobCoordinatorError.notAuthorized }
             let token = bytes.map { String(format: "%02x", $0) }.joined()
