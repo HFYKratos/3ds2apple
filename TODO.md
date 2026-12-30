@@ -21,7 +21,8 @@
 - **用户 10:27 指示**：① **B 现在暂时无法测试**；② **p12 导入改成两种方式**：app **文件自导入** + **启动器部署游戏时导入**；③ **优化现有 GamePack 结构，让手机自编与 PC 编译通用，实现 F4a（p12 签生成物）与 F4b（PC 签设备产物）互通**；④ **出多线程/分块技术评估与 A17 测试计划**（B 不可测，仅评估/计划）。
 - **边界**：p12 仅用于签名生成物（不用于构建）；独立 dylib/pack 路径、不重签/不重建 app；A11 不再跑 full/Kirby/MHXX/长时构建（A 仅 lightweight）；A17 仅计划；不发布/不动公开物/壳/三资产/Release/tag/Pages；不写未测/可游玩/发布 PASS；固定 6 子 agent。scope `.internal/0.7.0-v2-scope.md`。
 - [ ] **第一波（设计/契约/评估；10:40 派发）**：task-45 ios-controls 契约 v2.0（p12 两通道/统一 GamePack v4/F4a/F4b/A-only vs A17 口径）；task-46 gpu 统一 GamePack v4 设计与多线程/分块评估；task-47 launcher p12 deploy inbox + PC 签设备产物 F4b + 统一 pack 读写；task-48 ios-ui app p12 文件/启动器导入 + Keychain/身份 + M1 签名生产化/流式 + 统一 pack/构建 UI；task-49 qa A17 多线程/分块测试计划 + A-only 轻量验证计划；docs 待命。
-- [ ] **第二波（设计评审后）**：实现 p12 两通道 + 统一 GamePack v4 + F4a/F4b 互通（launcher/ios-ui/gpu/ios-controls），A-only 轻量验证（QA；不重构建），docs 回填；多线程/分块按评估决定是否单列实现；A17 测试等 B/其它 A17/8GB+ 可用。
+- [x] **第一波（设计/契约/评估；11:00 冻结）**：契约 v2.0 final `57d9afce…`/54,942 B；gpu unified `4c8f1d29…`/86,847 B + 多线程评估 `94ca0ced…`/47,763 B；launcher v2 设计；ios-ui v1.2；QA A17+A-only 计划；docs 待回填。
+- [ ] **第二波（11:05 派发）**：task-52 gpu v4/F4a/F4b tiny fixtures+verifier；task-53 launcher builder/pack v4+sign-draft+SigningInbox p12 推送+F4b 取回/PC 签/回传+v4 导出/导入+QA-only v2 app build；task-54 ios-ui p12 两通道+Keychain A+PackSigner 流式+统一 v4 importer/F4a/ExportHere/TestJobHook+UI/L10n；task-55 qa 脚本+A-only lightweight（不跑 full；恢复 0.7.0 `66e6faff…`）；task-56 ios-controls 独立复核；task-57 docs 回填（design/pc-free v2.0、README §10 草稿、docs 证据、p12 用户说明、legal 增量）；主 app 不嵌引擎；B 不可测/A17 UNTESTED；不发布。
 
 ## 0.7.0 后续（2026-12-29 20:40 用户新指示；不发布）：未测补测 + 真机导入 ROM→真机构建编译→正常游玩
 
