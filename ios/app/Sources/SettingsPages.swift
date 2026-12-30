@@ -1120,6 +1120,18 @@ struct OtherSettingsPage: View {
 
             Section {
                 SettingsNavigationRow(
+                    title: "Signing identity",
+                    description: "Import, replace or remove the on-device signing identity.",
+                    identifier: "settings-signing-identity"
+                ) {
+                    SigningIdentityPage()
+                }
+            } header: {
+                Text("Signing")
+            }
+
+            Section {
+                SettingsNavigationRow(
                     title: "About",
                     description: "App version, links, acknowledgements and the legal notice.",
                     identifier: "settings-about"

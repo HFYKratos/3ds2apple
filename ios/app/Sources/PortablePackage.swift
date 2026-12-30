@@ -48,6 +48,7 @@ import Foundation
 enum PortablePackageConstants {
     static let format = "3ds2apple-build"
     static let schemaVersion = 3
+    static let schemaVersionV4 = 4
     static let legacySchemas: Set<Int> = [1, 2]
     static let signatureFormat = "apple-codesign-cms"
     static let signatureKind = "apple-development"
@@ -158,6 +159,8 @@ struct PortableSignature: Codable, Hashable {
     let certificateSerial: String?
     let unsignedBytes: UInt64
     let unsignedSha256: String
+    var signer: String? = nil
+    var signedAt: String? = nil
 }
 
 struct PortableRomRef: Codable, Hashable {
@@ -216,6 +219,8 @@ struct PortableBuildManifest: Codable, Hashable {
     let update: PortableUpdateRef?
     let dlc: [PortableDLCRef]?
     let sourceLauncher: PortableSourceLauncher?
+    var state: String? = nil
+    var provenance: PortableProvenance? = nil
 }
 
 /// The schema probe read before decoding a full manifest, so v1/v2 packages
@@ -309,6 +314,8 @@ struct InstalledPackMetadata: Codable, Hashable {
     let update: PortableUpdateRef?
     let dlc: [PortableDLCRef]?
     let origin: InstalledPackOrigin
+    var state: String? = nil
+    var provenance: PortableProvenance? = nil
 }
 
 // MARK: - Errors
@@ -360,6 +367,14 @@ enum GameImportError: Error, Equatable {
     case inUse(String)
     /// The user cancelled the confirmation.
     case cancelled
+    /// v4 draft passed to Import Here / loader.
+    case draftNotSigned
+    /// v4 signature signed for a different app bundle (CD identifier mismatch).
+    case wrongApp(String)
+    /// v4 provenance object/consistency invalid.
+    case invalidProvenance(String)
+    /// v4 manifest structure / state / signature combination invalid.
+    case invalidBuildManifest(String)
 
     /// Log/diagnostic token; matched by QA (pcfree: <token>).
     var token: String {
@@ -384,6 +399,10 @@ enum GameImportError: Error, Equatable {
         case .ioError: return "io-error"
         case .inUse: return "in-use"
         case .cancelled: return "cancelled"
+        case .draftNotSigned: return "draft-not-signed"
+        case .wrongApp: return "wrong-app"
+        case .invalidProvenance: return "invalid-provenance"
+        case .invalidBuildManifest: return "invalid-build-manifest"
         }
     }
 
@@ -401,6 +420,10 @@ enum GameImportError: Error, Equatable {
             return failure.rawValue
         case .cancelled:
             return "cancelled"
+        case .draftNotSigned:
+            return "draft-not-signed"
+        case .wrongApp(let d), .invalidProvenance(let d), .invalidBuildManifest(let d):
+            return d
         }
     }
 
@@ -431,6 +454,12 @@ enum GameImportError: Error, Equatable {
             return L10n.tr("Game is running")
         case .cancelled:
             return L10n.tr("Import cancelled")
+        case .draftNotSigned:
+            return L10n.tr("Draft package")
+        case .wrongApp:
+            return L10n.tr("Signed for another app")
+        case .invalidProvenance, .invalidBuildManifest:
+            return L10n.tr("Unsupported package")
         }
     }
 
@@ -484,6 +513,12 @@ enum GameImportError: Error, Equatable {
             return L10n.tr("Quit the running game before importing, replacing or removing a game pack.")
         case .cancelled:
             return L10n.tr("Import cancelled. Nothing was changed.")
+        case .draftNotSigned:
+            return L10n.tr("This package is an unsigned draft. Sign it on the device or with the PC launcher before importing.")
+        case .wrongApp:
+            return L10n.tr("This game pack was signed for a different app, so it was rejected.")
+        case .invalidProvenance, .invalidBuildManifest:
+            return L10n.tr("This package manifest is not a valid 0.7.0 v4 package.")
         }
     }
 
@@ -595,7 +630,7 @@ enum PortablePackageRules {
         guard manifest.format == PortablePackageConstants.format else {
             throw GameImportError.badManifest("manifest format must be \(PortablePackageConstants.format)")
         }
-        guard manifest.schemaVersion == PortablePackageConstants.schemaVersion else {
+        guard manifest.schemaVersion == PortablePackageConstants.schemaVersion || manifest.schemaVersion == PortablePackageConstants.schemaVersionV4 else {
             throw GameImportError.unsupportedSchema(manifest.schemaVersion)
         }
         guard isBaseTitleID(manifest.titleID) else {

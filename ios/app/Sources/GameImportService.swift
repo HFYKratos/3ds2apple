@@ -144,6 +144,14 @@ final class GameImportService {
     static let shared = GameImportService()
     private init() {}
 
+    /// Internal F4a entry: a signed v4 .32a sealed by DraftSealer is validated,
+    /// installed and loaded through the same path as any imported package.
+    func importLocalSignedPackage(_ sourceURL: URL) throws -> GameImportOutcome {
+        let prepared = try prepare(sourceURL: sourceURL)
+        if prepared.alreadyImported { return finishAlreadyImported(prepared) }
+        return try install(prepared: prepared)
+    }
+
     // MARK: - Prepare
 
     func prepare(sourceURL: URL) throws -> PreparedGameImport {
@@ -200,14 +208,46 @@ final class GameImportService {
         guard let schema = probe.schemaVersion else {
             throw GameImportError.badManifest("manifest schemaVersion is missing")
         }
-        guard schema == PortablePackageConstants.schemaVersion else {
+        guard schema == PortablePackageConstants.schemaVersion || schema == PortablePackageConstants.schemaVersionV4 else {
             throw GameImportError.unsupportedSchema(schema)
+        }
+        if schema == PortablePackageConstants.schemaVersionV4 {
+            guard let raw = (try? JSONSerialization.jsonObject(with: manifestData)) as? [String: Any] else {
+                throw GameImportError.badManifest("manifest.json is not valid JSON")
+            }
+            let state = raw["state"] as? String
+            if state == "draft" { throw GameImportError.draftNotSigned }
+            guard state == "signed" else { throw GameImportError.invalidBuildManifest("state is missing or not signed") }
         }
         let manifest: PortableBuildManifest
         do {
             manifest = try decoder.decode(PortableBuildManifest.self, from: manifestData)
         } catch {
-            throw GameImportError.badManifest("manifest.json is not a valid schema v3 manifest")
+            throw GameImportError.badManifest("manifest.json is not a valid schema v3/v4 manifest")
+        }
+        if manifest.schemaVersion == PortablePackageConstants.schemaVersionV4 {
+            guard let provenance = manifest.provenance,
+                  let signature = manifest.signature,
+                  let signer = signature.signer,
+                  let signedAt = signature.signedAt else {
+                throw GameImportError.invalidBuildManifest("missing v4 state/provenance/signature fields")
+            }
+            let envelope = V4ManifestEnvelope(
+                state: .signed,
+                platform: manifest.platform ?? "",
+                titleID: manifest.titleID,
+                packSHA256: manifest.pack.sha256,
+                packFile: manifest.pack.file,
+                sourceLauncherPresent: manifest.sourceLauncher != nil,
+                topLevelToolchainLLVM: manifest.toolchain?.llvm,
+                topLevelBuildOptions: manifest.buildOptions.map { V4BuildOptionsView(optLevel: $0.optLevel, lto: $0.lto, fastMath: $0.fastMath) },
+                signature: V4SignatureView(signer: signer, signedAt: signedAt, unsignedSHA256: signature.unsignedSha256))
+            do { try PortableProvenanceValidator.validate(provenance: provenance, envelope: envelope) }
+            catch let error as SigningError {
+                if error == .invalidProvenance { throw GameImportError.invalidProvenance("provenance invalid") }
+                if error == .invalidBuildManifest { throw GameImportError.invalidBuildManifest("manifest invalid") }
+                throw GameImportError.invalidBuildManifest(error.token)
+            } catch { throw GameImportError.invalidBuildManifest("provenance invalid") }
         }
         let appTeam = AppSigningIdentity.currentTeamID()
         try PortablePackageRules.validateManifestShape(manifest, appTeamID: appTeam)
@@ -324,7 +364,8 @@ final class GameImportService {
         try GamePackVerifier.verify(url: packURL,
                                     expectedSignedBytes: manifest.pack.bytes,
                                     signature: signature,
-                                    appTeamID: appTeam)
+                                    appTeamID: appTeam,
+                                    expectedIdentifier: manifest.schemaVersion == PortablePackageConstants.schemaVersionV4 ? (Bundle.main.bundleIdentifier ?? "") : nil)
 
         // Existing state.
         let titleID = manifest.titleID
@@ -476,7 +517,9 @@ final class GameImportService {
                 update: manifest.update,
                 dlc: manifest.dlc,
                 origin: InstalledPackOrigin(fileName: prepared.sourceName,
-                                            importedAt: Self.iso8601(Date()))
+                                            importedAt: Self.iso8601(Date())),
+                state: manifest.state,
+                provenance: manifest.provenance
             )
             try Self.writeJSON(metadata, to: packStageDir.appendingPathComponent(PortablePackageConstants.packMetadataFileName))
             if !packOnly {

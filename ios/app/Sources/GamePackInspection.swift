@@ -93,6 +93,7 @@ struct MachOInspection: Hashable {
     let codeSignatureSize: UInt64
     let loadDylibs: [String]
     let codeDirectoryTeamID: String?
+    let codeDirectoryIdentifier: String?
     let certificates: [InspectedCertificate]
     let cmsPresent: Bool
 
@@ -124,7 +125,8 @@ enum GamePackVerifier {
     static func verify(url: URL,
                        expectedSignedBytes: UInt64? = nil,
                        signature: PortableSignature,
-                       appTeamID: String?) throws -> MachOInspection {
+                       appTeamID: String?,
+                       expectedIdentifier: String? = nil) throws -> MachOInspection {
         guard signature.format == PortablePackageConstants.signatureFormat else {
             throw GameImportError.badManifest("signature.format is not apple-codesign-cms")
         }
@@ -138,6 +140,14 @@ enum GamePackVerifier {
             throw GameImportError.untrustedSignature(.otherTeam)
         }
         let inspection = try inspect(url: url)
+        if let expectedIdentifier {
+            guard let cdIdentifier = inspection.codeDirectoryIdentifier else {
+                throw GameImportError.wrongApp("wrong-app-identifier")
+            }
+            guard cdIdentifier == expectedIdentifier else {
+                throw GameImportError.wrongApp("wrong-app-identifier")
+            }
+        }
         if let expectedSignedBytes {
             guard inspection.fileSize == expectedSignedBytes else {
                 throw GameImportError.hashMismatch("the signed GamePack size does not match the manifest")
@@ -289,6 +299,7 @@ enum GamePackVerifier {
             throw GameImportError.invalidArchive("the GamePack code signature could not be read")
         }
         var codeDirectoryTeam: String?
+        var codeDirectoryIdentifier: String?
         var cmsCertificates: [InspectedCertificate] = []
         var cmsPresent = false
         var hasCodeDirectory = false
@@ -321,6 +332,19 @@ enum GamePackVerifier {
                 }
                 hasCodeDirectory = true
                 let version = u32BE(blob, slotOffset + 8)
+                if blobLength >= 44 {
+                    let headerSize = Int(u32BE(blob, slotOffset + 20))
+                    let hashOffset = Int(u32BE(blob, slotOffset + 16))
+                    if headerSize >= 44, hashOffset > headerSize, slotOffset + hashOffset <= superLength {
+                        let start = blob.startIndex + slotOffset + headerSize
+                        let end = blob.startIndex + slotOffset + hashOffset
+                        let slice = blob[start..<end]
+                        if let terminator = slice.firstIndex(of: 0) {
+                            let identifier = String(data: blob[start..<terminator], encoding: .utf8) ?? ""
+                            codeDirectoryIdentifier = identifier.isEmpty ? nil : identifier
+                        }
+                    }
+                }
                 if version >= 0x0002_0200, blobLength >= 52 {
                     let teamOffset = Int(u32BE(blob, slotOffset + 48))
                     if teamOffset > 0, teamOffset < blobLength {
@@ -352,6 +376,7 @@ enum GamePackVerifier {
             codeSignatureSize: signatureRange.size,
             loadDylibs: loadDylibs,
             codeDirectoryTeamID: codeDirectoryTeam,
+            codeDirectoryIdentifier: codeDirectoryIdentifier,
             certificates: cmsCertificates,
             cmsPresent: cmsPresent
         )
