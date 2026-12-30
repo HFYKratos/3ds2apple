@@ -27,3 +27,11 @@
 - `SigningInbox.swift`: Library/Caches/Signing Inbox protocol (import.json/import-result.json canonical fields, aliases read by launcher; ad-hoc single p12; success deletes p12+manifest; cancel keeps; failed keeps + optional failed/; 3 attempts constant; cleanup).
 - Token mapping aligned to Lead 11:22 ruling: draft+signature -> invalid-build-manifest; origin=pc+signer=device -> invalid-provenance; draft dylib with CMS -> draft-invalid.
 - Host tests: M0 re-run 22/22 PASS; inbox 14/14 PASS (scan/read/success/cancel/failure/tamper/traversal/expired/ad-hoc).
+
+## M1b part2 (2026-12-30 11:30)
+- `BuildJobCoordinator.swift`: job record/registry (BuildJobs/<jobId>/record.json), TestJobHook registration (`registerTestJob`: job.json `3ds2apple-test-job` + draft.32a v4 state=draft/origin=device/no signature/draftId==pack.sha256/no CMS slot check), single-use token (`beginSigning`/`authorizeSigning`), `signingContext` re-verifies manifest sha + draft dylib sha + active identity/profile, `completeSigning`/`failSigning`/`cancelSigning`/`discardJob`.
+- `PackSigner.swift`: only public entry `PackSigner.signFile(jobID:)` (only jobId; no URL/bytes/identity) -> coordinator context -> `PackStreamSigner.signStream` -> mark signed/failed.
+- `DraftSealer.swift`: store-only ZIP32 writer + signed v4 `.32a` sealing (state=signed, signature v3+signer/signedAt/unsigned*, pack normalized, provenance preserved, GameInfo.pack normalized + gameInfoSha256).
+- `ExportHereService.swift`: F4b export `Documents/Export Here/<TID>/{draft.32a,manifest.json,receipt.json,README.txt}` via `.exporting-<uuid>` atomic slot; receipt canonical fields; `cleanupIfImported(titleID,unsignedSha256)`.
+- `TestJobHook.swift`: `#if V2_TEST_JOB_HOOK` scan `Documents/Test Jobs/*` -> `registerTestJob`; production build has no hook code.
+- Typecheck (VM): all Signing sources + PortablePackage/Archive/GamePackInspection/Stubs 0 errors. M1a streaming vector re-run with adapted signer: see host-streaming/m1a logs (CD must remain 97bc3bbe).
