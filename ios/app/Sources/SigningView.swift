@@ -40,7 +40,8 @@ final class SigningModel: ObservableObject {
 
     func scanInbox() {
         #if V2_TEST_JOB_HOOK
-        _ = TestJobHook.scan()
+        let registeredJobs = TestJobHook.scan()
+        if !registeredJobs.isEmpty { NotificationCenter.default.post(name: .buildJobsChanged, object: nil) }
         #endif
         guard let dir = SigningInbox.defaultDirectory() else { return }
         do {

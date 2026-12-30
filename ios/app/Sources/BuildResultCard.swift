@@ -5,6 +5,11 @@
 //
 import SwiftUI
 
+extension Notification.Name {
+    /// Posted after TestJobHook registers new test jobs so the Home card refreshes.
+    static let buildJobsChanged = Notification.Name("com.kratos.3ds2apple.buildJobsChanged")
+}
+
 /// Minimal F4a/F4b job card (visible when a registered job exists).
 struct BuildResultCard: View {
     @State private var job: BuildJobRecord?
@@ -13,7 +18,9 @@ struct BuildResultCard: View {
     @State private var busy = false
 
     var body: some View {
-        Group {
+        // Always-present container: an empty Group would never fire onAppear, so
+        // refreshJob() would never run when the card starts with job == nil.
+        VStack(spacing: 0) {
             if let job {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Build result: \(job.titleID)").font(.headline)
@@ -36,7 +43,10 @@ struct BuildResultCard: View {
                 .accessibilityIdentifier("build-result-card")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { refreshJob() }
+        .onReceive(NotificationCenter.default.publisher(for: .buildJobsChanged)) { _ in refreshJob() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refreshJob() }
     }
 
     private func refreshJob() {
