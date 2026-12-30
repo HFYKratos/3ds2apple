@@ -214,6 +214,7 @@ struct SigningInboxBanner: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $model.showPasswordSheet) { SigningPasswordSheet(model: model) }
         .onAppear { model.scanInbox() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.scanInbox() }
     }
