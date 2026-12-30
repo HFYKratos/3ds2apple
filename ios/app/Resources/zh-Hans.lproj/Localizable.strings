@@ -1424,3 +1424,8 @@
 "Exported for PC signing." = "已导出供 PC 签名。";
 "Check signing inbox" = "检查签名收件箱";
 "Confirm" = "确认";
+"Actions" = "操作";
+"Identity" = "身份";
+"p12 password" = "p12 密码";
+"Build result: %@" = "构建结果：%@";
+"draft %@... state=%@" = "草稿 %@… 状态=%@";
