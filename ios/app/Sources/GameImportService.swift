@@ -240,7 +240,7 @@ final class GameImportService {
                 packFile: manifest.pack.file,
                 sourceLauncherPresent: manifest.sourceLauncher != nil,
                 topLevelToolchainLLVM: manifest.toolchain?.llvm,
-                topLevelBuildOptions: manifest.buildOptions.map { V4BuildOptionsView(optLevel: $0.optLevel, lto: $0.lto, fastMath: $0.fastMath) },
+                topLevelBuildOptions: manifest.buildOptions.map { V4BuildOptionsView(optLevel: $0.optLevel ?? "", lto: $0.lto ?? false, fastMath: $0.fastMath ?? false) },
                 signature: V4SignatureView(signer: signer, signedAt: signedAt, unsignedSHA256: signature.unsignedSha256))
             do { try PortableProvenanceValidator.validate(provenance: provenance, envelope: envelope) }
             catch let error as SigningError {
